@@ -27,7 +27,7 @@ The project follows a standard Python package structure:
 │   └── rosaly_hydrogels/    # Main source code
 │       ├── Kinematics/     # Kinematic descriptions
 │       ├── Material/       # Constitutive laws (Hookean, etc.)
-│       ├── Mesh/           # Gmsh wrappers and meshio converters
+│       ├── Mesh_tools/           # Gmsh wrappers and meshio converters
 │       └── Operator/       # FEM weak forms and solvers
 ├── test/                  # Unit and integration tests
 ├── demo/                  # Simulation examples
