@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rosaly_hydrogel"
+version = "0.10.0"
+description = "Modeling collagen hydrogels populated with smooth muscle cells using FEniCSx."
+readme = "README.md"
+authors = [
+  { name = "Thomas Lavigne", email = "thomas.lavigne@polytechnique.edu" },
+]
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "numpy~=2.2.6",
+    "meshio~=5.3.5",
+    "gmsh~=4.14.0",
+    "mpi4py~=4.4.1",
+    "petsc4py~=3.24.0",
+    # Note: fenics-dolfinx is usually installed via conda or apt in the docker container,
+    # but listing it here is good practice if a pip wheel is available for the platform.
+    "dolfinx~=0.10.0" 
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "isort",
+    "flake8"
+]
+
+[project.urls]
+"Homepage" = "https://github.com/yourusername/rosaly_hydrogel"
+"Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
