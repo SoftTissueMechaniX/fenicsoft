@@ -1,0 +1,23 @@
+{
+  "name": "rosaly_env 0.10.0",
+  // Image should be built before
+  "image": "rosaly_env:v0.10.0",
+
+  // Add extensions
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.defaultInterpreterPath": "/usr/local/bin/python"
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "ms-python.vscode-pylance",
+        "oderwat.indent-rainbow"
+      ]
+    }
+  },
+
+  // Add supplementary install commands
+  "postCreateCommand": "pip install -e ../../package_to_be_named"
+}
