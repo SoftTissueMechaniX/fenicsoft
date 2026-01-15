@@ -21,7 +21,7 @@ __version__ = "0.1.0"
 # and utils.py to src/rosaly_hydrogel/utils.py
 
 try:
-    from .Mesh import generator as mesh_gen
+    from .Mesh_tools import generator as mesh_gen
     # from .Material import constitutive as mat
     # Add other submodules here as you refactor
 except ImportError:
