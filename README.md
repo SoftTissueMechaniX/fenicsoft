@@ -1,2 +1,107 @@
-# Hydrogels
+# Rosaly Hydrogels
 
+<!-- ![License]() -->
+![Python](https://img.shields.io/badge/python-3.10+-blue)
+![FEniCSx](https://img.shields.io/badge/FEniCSx-v0.10.0-green)
+
+This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
+
+The codebase is built on [**FEniCSx v0.10.0**](https://fenicsproject.org/download/) and solves coupled **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues.
+
+## Scientific Background
+
+The core model is based on the theory of Poroelasticity (Biot's theory), describing the interaction between the solid collagen matrix and the interstitial fluid.
+
+The governing equations solved include the total **Momentum Balance** and each phase **Mass Conservation**.
+
+Where the material is modeled as a biphasic medium with specific permeability and viscoelastic properties suitable for collagen networks.
+
+## Repository Structure
+
+The project follows a standard Python package structure:
+
+```text
+.
+├── docker/                 # Dockerfile for reproducible environments
+├── src/
+│   └── rosaly_hydrogel/    # Main source code
+│       ├── Kinematics/     # Kinematic descriptions
+│       ├── Material/       # Constitutive laws (Hookean, etc.)
+│       ├── Mesh/           # Gmsh wrappers and meshio converters
+│       └── Operator/       # FEM weak forms and solvers
+├── test/                  # Unit and integration tests
+├── demo/                  # Simulation examples
+└── pyproject.toml          # Package configuration
+
+```
+
+## Installation & Usage
+
+### Option 1: Docker (Recommended)
+
+FEniCSx dependencies are complex. The easiest way to run the code is using the provided Docker image.
+
+1. **Build the image:**
+```bash
+docker build -t rosaly_env:v0.10.0 -f docker/Dockerfile_FEniCSx_0.10.0 .
+
+```
+
+
+2. **Run the container:**
+```bash
+docker run -ti -v $(pwd):/home/fenics/shared rosaly_env:v0.10.0
+
+```
+
+3. **Install the package:**
+
+You can install this package in editable mode:
+```bash
+pip install -e .
+
+```
+
+> If you use vscode, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment. 
+
+### Option 2: Local Installation
+
+If you have a working FEniCSx installation (via Conda or Spack), you can install this package in editable mode:
+
+```bash
+pip install -e .
+
+```
+
+### Running a Simulation
+
+To run the Terzaghi consolidation benchmark:
+
+```bash
+# Inside the container or environment
+python3 demo/consolidation_terzaghi.py
+
+```
+
+## Features 
+
+**This section will be remodelled soon**
+
+* **Meshing:** Automated generation of 2D/3D meshes using `gmsh` with physical tagging.
+* **Analytics:** Built-in analytical solutions for Terzaghi consolidation for L2 error verification.
+* **Post-Processing:**
+* Automatic calculation of  error norms.
+* Export to XDMF (Paraview) and CSV time-series.
+* Mesh quality statistics (volume-weighted mean/std dev of element size).
+
+
+
+## Authors & Funding
+
+* **Authors:** Thomas Lavigne, Jean-Marc Allain, Jules Dichamp
+* **Affiliation:** LMS, École Polytechnique
+* **Funding:** ANR ROSALY
+
+---
+
+*Date: 14/01/2026*
