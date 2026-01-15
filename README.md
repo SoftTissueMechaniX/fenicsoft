@@ -50,7 +50,7 @@ docker build -t rosaly_env:v0.10.0 -f docker/Dockerfile_FEniCSx_0.10.0 .
 
 2. **Run the container:**
 ```bash
-docker run -ti -v $(pwd):/home/fenics/shared rosaly_env:v0.10.0
+docker run -ti --rm -v $(pwd):/home/fenics/shared rosaly_env:v0.10.0  -w /home/fenics/shared bash
 
 ```
 
