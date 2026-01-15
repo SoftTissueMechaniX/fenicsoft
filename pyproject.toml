@@ -23,10 +23,7 @@ dependencies = [
     "meshio~=5.3.5",
     "gmsh~=4.14.0",
     "mpi4py~=4.4.1",
-    "petsc4py~=3.24.0",
-    # Note: fenics-dolfinx is usually installed via conda or apt in the docker container,
-    # but listing it here is good practice if a pip wheel is available for the platform.
-    "dolfinx~=0.10.0" 
+    "petsc4py~=3.24.0"
 ]
 
 [project.optional-dependencies]
@@ -43,3 +40,17 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q"
+testpaths = [
+    "test",
+]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+
+[tool.black]
+line_length = 88
