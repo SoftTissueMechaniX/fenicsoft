@@ -7,7 +7,7 @@
 
 This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
 
-The codebase is built on [**FEniCSx v0.10.0**](https://fenicsproject.org/download/) and solves coupled **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues.
+The codebase is built on [**dolfin_mech**](https://github.com/mgenet/dolfin_mech) (wrapper of FEniCS. Temporary documentation is available here: [documentation](https://th0maslavigne.github.io/dolfin_mech_doc/)) and solves coupled **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues.
 
 ## Scientific Background
 
