@@ -1,0 +1,11 @@
+# Base image from FEniCS Legacy Project
+FROM ghcr.io/scientificcomputing/fenics-gmsh:2024-05-30
+#
+# Install system dependencies (for plotting/GUI/utility)
+RUN apt-get update && \
+    apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils && \
+    python3 -m pip install --upgrade pip
+#
+# Other standard Python packages used by common demos/post-processing
+RUN pip3 install pandas imageio pyvista meshio h5py && \
+    rm -rf /var/lib/apt/lists/*
