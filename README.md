@@ -40,7 +40,7 @@ The project follows a standard Python package structure:
 
 ### Option 1: Docker (Recommended)
 
-FEniCSx dependencies are complex. The easiest way to run the code is using the provided Docker image.
+FEniCS dependencies are complex. The easiest way to run the code is using the provided Docker image.
 
 1. **Build the image:**
 ```bash
@@ -48,7 +48,7 @@ docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile_dolfin .
 
 ```
 
-Inside the environment, install `dolfin_mech`: `pip install dolfin_mech`.
+Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech`.
 
 2. **Run the container:**
 Assuming the following folder organization:
@@ -75,7 +75,7 @@ pip install -e .
 
 ### Option 2: Local Installation
 
-If you have a working FEniCSx installation (via Conda or Spack), you can install this package in editable mode:
+If you have a working FEniCS installation (via Conda or Spack), you can install this package in editable mode:
 
 ```bash
 pip install -e .
