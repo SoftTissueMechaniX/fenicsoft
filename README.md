@@ -43,10 +43,11 @@ FEniCSx dependencies are complex. The easiest way to run the code is using the p
 
 1. **Build the image:**
 ```bash
-docker build -t rosaly_env:v0.10.0 -f docker/Dockerfile_FEniCSx_0.10.0 .
+docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile_dolfin .
 
 ```
 
+Inside the environment, install `dolfin_mech`.
 
 2. **Run the container:**
 Assuming the following folder organization:
@@ -57,7 +58,7 @@ project
 ```
 You can run the project image by mounting the `source` and the `outputs` as
 ```bash
-docker run -ti --rm --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs rosaly_env:v0.10.0
+docker run -ti --rm --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
 
 ```
 
