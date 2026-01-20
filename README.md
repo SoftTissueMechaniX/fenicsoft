@@ -2,7 +2,8 @@
 
 <!-- ![License]() -->
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
-![FEniCSx](https://img.shields.io/badge/FEniCSx-v0.10.0-green)
+![FEniCS](https://img.shields.io/badge/FEniCS-v2019.2.dev0-green)
+![dolfin_mech](https://img.shields.io/badge/dolfin_mech-orange)
 
 This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
 
@@ -24,14 +25,14 @@ The project follows a standard Python package structure:
 .
 ├── docker/                 # Dockerfile for reproducible environments
 ├── src/
-│   └── rosaly_hydrogels/   # Main source code
-│       ├── Kinematics/     # Kinematic descriptions
-│       ├── Material/       # Constitutive laws (Hookean, etc.)
-│       ├── Mesh_tools/     # Gmsh wrappers and meshio converters
-│       └── Operator/       # FEM weak forms and solvers
-├── test/                   # Unit and integration tests
-├── demo/                   # Simulation examples
-└── pyproject.toml          # Package configuration
+│   └── dolfin_mech_to_be/   # Main source code
+│       ├── materials/       # Constitutive laws (Hookean, etc.)
+│       ├── mesh_tools/      # Gmsh wrappers and meshio converters
+│       └── operators/       # FEM weak forms and solvers
+│       └── io/      
+├── tests/                   # Unit and integration tests
+├── demos/                   # Simulation examples
+└── pyproject.toml           # Package configuration
 
 ```
 
@@ -47,7 +48,7 @@ docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile_dolfin .
 
 ```
 
-Inside the environment, install `dolfin_mech`.
+Inside the environment, install `dolfin_mech`: `pip install dolfin_mech`.
 
 2. **Run the container:**
 Assuming the following folder organization:
