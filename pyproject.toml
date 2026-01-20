@@ -19,11 +19,8 @@ classifiers = [
     "Intended Audience :: Science/Research",
 ]
 dependencies = [
-    "numpy~=1.26.4",
-    "meshio~=5.3.5",
-    "gmsh~=4.12.2",
-    "mpi4py~=3.1.6",
-    "petsc4py~=3.19.6"
+    # "numpy~=1.26.4",
+    # "meshio~=5.3.5",
 ]
 
 [project.optional-dependencies]
