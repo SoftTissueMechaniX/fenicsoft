@@ -73,7 +73,6 @@ pip install -e .
 
 > If you use vscode, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment. 
 
-=== "devcontainer.json"
 ```json
 {
   "name": "Dolfin Mech Dev",
