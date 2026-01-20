@@ -2,7 +2,7 @@
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![FEniCS](https://img.shields.io/badge/FEniCS-v2019.2.dev0-green)
 
-> dolfin_mech 
+
 > ![dolfin_mech](https://img.shields.io/badge/dolfin_mech-orange)
 > [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.8010870.svg?style=flat-square)](https://doi.org/10.5281/zenodo.8010870)
 > [![PyPi Version](https://img.shields.io/pypi/v/dolfin-mech.svg?style=flat-square)](https://pypi.org/project/dolfin-mech)
