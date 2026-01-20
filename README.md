@@ -49,8 +49,15 @@ docker build -t rosaly_env:v0.10.0 -f docker/Dockerfile_FEniCSx_0.10.0 .
 
 
 2. **Run the container:**
+Assuming the following folder organization:
+```terminal
+project
+├── outputs
+└── source
+```
+You can run the project image by mounting the `source` and the `outputs` as
 ```bash
-docker run -ti --rm -v $(pwd):/home/fenics/shared rosaly_env:v0.10.0  -w /home/fenics/shared bash
+docker run -ti --rm --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs rosaly_env:v0.10.0
 
 ```
 
