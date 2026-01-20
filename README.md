@@ -72,6 +72,29 @@ pip install -e .
 ```
 
 > If you use vscode, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment. 
+> === "devcontainer.json"
+```json
+{
+  "name": "Dolfin Mech Dev",
+  "image": "dolfin:v2019.2.0.dev0",
+  
+  // Définit l'utilisateur interne (comme dans l'image FEniCS)
+  // "remoteUser": "root",
+
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "ms-python.vscode-pylance",
+        "oderwat.indent-rainbow"
+      ]
+    }
+  },
+
+  "postCreateCommand": ["pip3 install -e ./src/","pip3 install -e ../dolfin_mech/"]
+}
+```
 
 ### Option 2: Local Installation
 
