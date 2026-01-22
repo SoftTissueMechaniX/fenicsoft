@@ -87,7 +87,7 @@ slurm-*.out
 # Matches outputs, output, Outputs, Results, results_01, etc.
 *[Oo]utput*/
 *[Rr]esult*/
-*[Mm]esh*/
+*[Mm]esh/
 
 # --------------------------------------------------------------------
 # 6. Data Tables & Figures
