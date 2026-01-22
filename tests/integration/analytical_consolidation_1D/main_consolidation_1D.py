@@ -421,5 +421,5 @@ if __name__=="__main__":
         print(f"Success. Plot saved to {str(images_folder)+'/' + 'L2_error_vs_time.png'}")
         print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)}, max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")       
     
-        l2_errors, times_plotted = post_process.compute_L2_error_test(V_p, t_list, geometry_config.length, left_pressure, cv , 0, 200, str(outputs_base_name), "liquid_pressure") 
-        print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)}, max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")      
+        # l2_errors, times_plotted = post_process.compute_L2_error_test(V_p, t_list, geometry_config.length, left_pressure, cv , 0, 200, str(outputs_base_name), "liquid_pressure") 
+        # print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)}, max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")      
