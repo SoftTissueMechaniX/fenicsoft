@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel", "setuptools_scm>=8.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rosaly_hydrogels"
+# version = "2019.2.0"
+dynamic = ["version"]
+description = "Modeling collagen hydrogels populated with smooth muscle cells using FEniCSx."
+readme = "README.md"
+authors = [
+  { name = "Thomas Lavigne", email = "thomas.lavigne@polytechnique.edu" },
+]
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    # "numpy~=1.26.4",
+    # "meshio~=5.3.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "black",
+    "isort",
+    "flake8"
+]
+
+[project.urls]
+"Homepage" = "https://github.com/yourusername/rosaly_hydrogel"
+"Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
+
+# Configure setuptools_scm
+[tool.setuptools_scm]
+version_scheme = "post-release" 
+local_scheme = "node-and-date"
+fallback_version = "0.0.0"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+minversion = "6.0"
+addopts = "-ra -q"
+testpaths = [
+    "test",
+]
+
+[tool.isort]
+profile = "black"
+line_length = 88
+
+[tool.black]
+line_length = 88
