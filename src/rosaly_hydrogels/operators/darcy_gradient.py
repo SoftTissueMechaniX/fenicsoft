@@ -9,13 +9,13 @@
 ################################################################################
 
 import dolfin
-import dolfin_mech as dmech
-from .Operator import Operator
+from dolfin_mech import Operator
+# from .Operator import Operator
 from typing import Optional, Any
 
 ################################################################################
 
-class operator_darcy_gradient(Operator):
+class DarcyGradient(Operator):
     """
     Implements the Darcy flux term for fluid flow in a porous medium.
 

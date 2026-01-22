@@ -9,13 +9,13 @@
 ################################################################################
 
 import dolfin
-import dolfin_mech as dmech
-from .Operator import Operator
+from dolfin_mech import Operator
+# from .Operator import Operator
 from typing import Optional, Any
 
 ################################################################################
 
-class operator_fluid_stress(Operator):
+class FluidStress(Operator):
     """
     Implements the mechanical contribution of the fluid pressure on the solid skeleton.
 
@@ -48,7 +48,7 @@ class operator_fluid_stress(Operator):
         $$
 
     :param kinematics: The kinematics object containing F, J, C_inv, etc.
-    :type kinematics: dmech.Kinematics
+    :type kinematics: dolfin_mech.Kinematics
     :param function: The fluid pressure function :math:`p`.
     :type function: dolfin.Function or dolfin.Argument
     :param displacement: The displacement function (used for differentiation).

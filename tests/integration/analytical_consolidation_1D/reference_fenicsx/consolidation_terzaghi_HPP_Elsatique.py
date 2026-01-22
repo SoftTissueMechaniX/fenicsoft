@@ -123,8 +123,8 @@ if __name__=="__main__":
     #--------      Time     --------#
 
     t_init = 0.0
-    T_end = 6.0 # Total simulation time
-    dt    = 6/1000
+    T_end = 15.0 # Total simulation time
+    dt    = 15/300
 
     #--------    Geometry   --------#
 

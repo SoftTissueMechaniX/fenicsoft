@@ -9,13 +9,13 @@
 ################################################################################
 
 import dolfin
-import dolfin_mech
-from .Operator import Operator
-from typing import Optional, Any
+from dolfin_mech import Operator
+# from .Operator import Operator
+from typing import Optional
 
 ################################################################################
 
-class operator_change_rate(Operator):
+class ChangeRate(Operator):
     """
     Implements a time-derivative term for a scalar field, typically used to enforce incompressibility or mass balance constraints.
 
@@ -75,4 +75,4 @@ class operator_change_rate(Operator):
         """
         # We assign the float value 'dt' to the dolfin.Constant 'self.dt'
         self.dt.assign(dt)
-        print("Operator dt value is", float(self.dt))
+        # dolfin.info(f"Operator dt value is {float(self.dt)}")

@@ -51,7 +51,7 @@ docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile_dolfin .
 
 ```
 
-Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech`.
+Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech` for user-only usage or `git clone` the [repository](https://github.com/mgenet/dolfin_mech) and `pip install -e ./dolfinmech` for dolfin_mech developers.
 
 2. **Run the container:**
 Assuming the following folder organization:
@@ -78,11 +78,12 @@ pip install -e .
 
 ```json
 {
-  "name": "Dolfin Mech Dev",
+  "name": "Rosaly hydrogels Dev",
   "image": "dolfin:v2019.2.0.dev0",
   
-  // Définit l'utilisateur interne (comme dans l'image FEniCS)
-  // "remoteUser": "root",
+  "containerEnv": {
+    "PIP_ROOT_USER_ACTION": "ignore"
+  },
 
   "customizations": {
     "vscode": {
@@ -95,13 +96,19 @@ pip install -e .
     }
   },
 
-  "postCreateCommand": ["pip3 install -e ./src/","pip3 install -e ../dolfin_mech/"]
+  "mounts": [
+  // We explicitly mount the sibling folder to /workspaces/dolfin_mech
+  "source=${localWorkspaceFolder}/../dolfin_mech,target=/workspaces/dolfin_mech,type=bind"
+  ],
+  
+  // This guarantees pip finds it regardless of the current working directory.
+  "postCreateCommand": "pip3 install -e . && pip3 install -e /workspaces/dolfin_mech"
 }
 ```
 
 ### Option 2: Local Installation
 
-If you have a working FEniCS installation (via Conda or Spack), you can install this package in editable mode:
+If you have a working FEniCS + dolfin_mech installation (via Conda or Spack), you can install this package in editable mode:
 
 ```bash
 pip install -e .
@@ -114,7 +121,7 @@ To run the Terzaghi consolidation benchmark:
 
 ```bash
 # Inside the container or environment
-python3 demo/consolidation_terzaghi.py
+python3 demos/consolidation_terzaghi.py
 
 ```
 
