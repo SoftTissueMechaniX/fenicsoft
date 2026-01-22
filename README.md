@@ -28,7 +28,7 @@ The project follows a standard Python package structure:
 .
 ├── docker/                 # Dockerfile for reproducible environments
 ├── src/
-│   └── dolfin_mech_to_be/   # Main source code
+│   └── rosaly_hydrogels/    # Main source code
 │       ├── materials/       # Constitutive laws (Hookean, etc.)
 │       ├── mesh_tools/      # Gmsh wrappers and meshio converters
 │       └── operators/       # FEM weak forms and solvers
