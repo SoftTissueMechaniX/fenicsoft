@@ -346,7 +346,7 @@ def run_consolidation_1D():
 if __name__ == "__main__":
 	begin_t = time.time()
 
-	# ------------------------- Environement ------------------------- #
+	# ------------------------- Environment ------------------------- #
 	# Get MPI communicator and rank
 	comm = dolfin.MPI.comm_world
 	rank = dolfin.MPI.rank(comm)
