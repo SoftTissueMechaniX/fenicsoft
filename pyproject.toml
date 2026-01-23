@@ -52,9 +52,9 @@ testpaths = [
     "test",
 ]
 
-[tool.isort]
-profile = "black"
-line_length = 88
+[tool.ruff]
+line-length = 120
 
-[tool.black]
-line_length = 88
+[tool.ruff.format]
+indent-style = "tab"
+docstring-code-format = true
