@@ -32,11 +32,12 @@ logger = logging.getLogger(__name__)
 
 @unique
 class Marker(IntEnum):
-	LEFT = 1
-	TOP = 2
-	RIGHT = 3
-	BOTTOM = 4
-	DOMAIN = 10
+	LEFT = 1  # Edge facing -x (1D)
+	RIGHT = 2  # Edge facing +x (1D)
+	BOTTOM = 3  # Edge facing -y (1D)
+	TOP = 4  # Edge facing +y (1D)
+
+	DOMAIN = 10  # Whole rectangle (2D)
 
 
 @dataclasses.dataclass(slots=True)
@@ -75,40 +76,41 @@ class MeshGenerator:
 	def __post_init__(self) -> None:
 		self.output_dir.mkdir(parents=True, exist_ok=True)
 
-	def _apply_physical_groups(self) -> None:
+	def _apply_physical_groups(self, gdim: int, gtag: int) -> None:
 		"""
 		Identifies boundaries and assigns physical markers.
-		Uses Bounding Box logic which is robust for rectangles.
+		Uses Center of Mass logic which is robust for rectangles.
 		"""
 
+		fdim = gdim - 1
+
 		eps = 1e-6
-		group_map: Dict[Marker, int] = {}
+		group_map: Dict[Marker, List[int]] = {marker: [] for marker in self.geometry.markers}
 
 		# Identify the edges
-		for dim, tag in gmsh.model.getEntities(1):
+		for dim, tag in gmsh.model.getEntities(fdim):
 			x, y, _ = gmsh.model.occ.getCenterOfMass(dim, tag)
 
-			identification = zip(
-				[Marker.LEFT, Marker.RIGHT, Marker.BOTTOM, Marker.TOP],
-				[(x, 0), (x, self.geometry.length), (y, 0), (y, self.geometry.height)],
-			)
+			identification = [
+				(Marker.LEFT, x, 0.0),
+				(Marker.RIGHT, x, self.geometry.length),
+				(Marker.BOTTOM, y, 0.0),
+				(Marker.TOP, y, self.geometry.height),
+			]
 
-			for marker, elems in identification:
-				if marker in self.geometry.markers and np.isclose(*elems, atol=eps):
-					group_map[marker] = tag
+			for marker, elem, comp in identification:
+				if marker in self.geometry.markers and np.isclose(elem, comp, atol=eps):
+					group_map[marker].append(tag)
 					break
 
 		# Assign Boundary Tags
 		for marker, tags in group_map.items():
-			if tags and marker in self.geometry.markers:
-				gmsh.model.addPhysicalGroup(1, [tags], marker.value, name=marker.name)
+			if len(tags) != 0 and marker in self.geometry.markers:
+				gmsh.model.addPhysicalGroup(fdim, tags, marker, name=marker.name)
 
 		# Assign Domain Tag
-		surfaces = gmsh.model.getEntities(2)
-		print(surfaces.__len__())
-		surface_tags = [s[1] for s in surfaces]
 		if Marker.DOMAIN in self.geometry.markers:
-			gmsh.model.addPhysicalGroup(2, surface_tags, Marker.DOMAIN.value, name=Marker.DOMAIN.name)
+			gmsh.model.addPhysicalGroup(gdim, [gtag], Marker.DOMAIN, name=Marker.DOMAIN.name)
 
 		return
 
@@ -116,6 +118,7 @@ class MeshGenerator:
 		"""
 		Generates the .msh file. Returns the path to the generated file or None if failed.
 		"""
+
 		if not gmsh.is_initialized():
 			gmsh.initialize()
 
@@ -125,17 +128,19 @@ class MeshGenerator:
 		self.options.configure_gmsh()
 
 		# Create Geometry
-		gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.height)
+		gdim, gtag = gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.height)
 		gmsh.model.occ.synchronize()
 
 		# Tagging
-		self._apply_physical_groups()
+		self._apply_physical_groups(gdim, gtag)
 
 		# Generate
-		gmsh.model.mesh.generate(2)
+		gmsh.model.mesh.generate(gdim)
 
 		output_path = self.output_dir / f"{filename}.msh"
 		gmsh.write(str(output_path))
 		logger.info(f"Gmsh file generated at: {output_path}")
+
+		gmsh.finalize()
 
 		return output_path
