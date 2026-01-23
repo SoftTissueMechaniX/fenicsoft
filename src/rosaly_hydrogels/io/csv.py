@@ -4,7 +4,8 @@
 # Fund:          ANR ROSALY           #
 # Date:          18-12-2025           #
 # ----------------------------------- #
-#
+
+
 def transpose_csv(input_file, output_file):
 	import csv
 

@@ -4,31 +4,31 @@
 # Fund:          ANR ROSALY           #
 # Date:          18-12-2025           #
 # ----------------------------------- #
-#
+
 # ----------------------------------- #
 #        In-house Packages            #
 # ----------------------------------- #
-#
-import time
 
-#
-# ----------------------------------- #
-#          Python Packages            #
-# ----------------------------------- #
-#
+import logging
+import time
 from pathlib import Path
 
+# ----------------------------------- #
+#        External Packages            #
+# ----------------------------------- #
+import dolfin
 import dolfin_mech
+import fenics
 import matplotlib
 import numpy
 import pandas
 import post_process
 
 import rosaly_hydrogels
+from rosaly_hydrogels.mesh_geometries import rectangle
 
+# Configure matplotlib
 matplotlib.use("Agg")
-#
-import logging
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -38,13 +38,6 @@ logger = logging.getLogger(__name__)
 logging.getLogger("ffc").setLevel(logging.WARNING)
 logging.getLogger("ufl").setLevel(logging.WARNING)
 logging.getLogger("dolfin").setLevel(logging.WARNING)
-
-# ----------------------------------- #
-#          FEnics Packages            #
-# ----------------------------------- #
-
-import dolfin
-import fenics
 
 print("dolfin version: ", dolfin.__version__)
 
@@ -74,7 +67,7 @@ def safe_enable_extrapolation(func_obj):
 #
 def run_consolidation_1D():
 	# ------------------------- Initialise ------------------------- #
-	logger.info(f"Start FEM solving.")
+	logger.info("Start FEM solving.")
 	begin_t_fem = time.time()
 	# initialize
 	problem = dolfin_mech.Problem()
@@ -133,7 +126,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.pl_subsol.fs,
 			sub_domains=boundaries_mf,
-			sub_domain_id=geometry_config.markers["Left"],
+			sub_domain_id=rectangle.Marker.LEFT,
 			val=0.0,
 			k_step=index_step,
 		)
@@ -141,7 +134,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(1),
 			sub_domains=boundaries_mf,
-			sub_domain_id=geometry_config.markers["Top"],
+			sub_domain_id=rectangle.Marker.TOP,
 			# val_ini=0.0,
 			# val_fin=1.0,
 			val=0.0,
@@ -151,7 +144,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(1),
 			sub_domains=boundaries_mf,
-			sub_domain_id=geometry_config.markers["Bottom"],
+			sub_domain_id=rectangle.Marker.BOTTOM,
 			val=0.0,
 			k_step=index_step,
 		)
@@ -159,7 +152,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(0),
 			sub_domains=boundaries_mf,
-			sub_domain_id=geometry_config.markers["Right"],
+			sub_domain_id=rectangle.Marker.RIGHT,
 			# val_ini=0.0,
 			# val_fin=1.0,
 			val=0.0,
@@ -175,7 +168,7 @@ def run_consolidation_1D():
 		U_test=problem.displacement_subsol.dsubtest,
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
-		measure=problem.dS(geometry_config.markers["Left"]),
+		measure=problem.dS(rectangle.Marker.LEFT),
 		P_val=left_pressure,
 	)
 	# apply it to first step
@@ -286,7 +279,7 @@ def run_consolidation_1D():
 
 	problem.add_qoi(
 		name="klxxds",
-		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(geometry_config.markers["Right"]),
+		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(rectangle.Marker.RIGHT),
 	)
 
 	problem.add_qoi(
@@ -358,7 +351,7 @@ if __name__ == "__main__":
 	comm = dolfin.MPI.comm_world
 	rank = dolfin.MPI.rank(comm)
 
-	project_prefix = Path(".")
+	project_prefix = Path("./results")
 
 	mesh_folder = project_prefix / "mesh"
 	results_folder = project_prefix / "results"
@@ -374,7 +367,7 @@ if __name__ == "__main__":
 
 	########### Geometrical
 
-	geometry_config = rosaly_hydrogels.mesh_geometries.rectangle.RectangularGeometry(
+	geometry_config = rectangle.Geometry(
 		length=1e-4,
 		height=1e-5,
 	)
@@ -427,13 +420,13 @@ if __name__ == "__main__":
 
 	# ------------------------- Mesh generation and loading ------------------------- #
 	msh_file = None
+
 	# considering we generate on 1 CPU (default gmsh)
 	if rank == 0:
-		generator = rosaly_hydrogels.mesh_geometries.rectangle.RectangleMeshGenerator(
-			geometry_config, mesh_options, mesh_folder
-		)
+		generator = rectangle.MeshGenerator(geometry_config, mesh_options, mesh_folder)
 		msh_file = generator.generate(filename="rectangle_mesh")
 		rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file, prune_z=True)
+
 	# Wait for Rank 0 to finish writing files to disk
 	comm.Barrier()
 	msh_file = comm.bcast(msh_file, root=0)
