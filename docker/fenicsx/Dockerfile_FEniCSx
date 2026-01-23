@@ -12,12 +12,12 @@ LABEL usage="$REPO_URL/-/wikis/home"
 
 # Install system dependencies
 RUN apt-get update && \
-    apt-get install -y xvfb libxrender1 libgl1-mesa-dev libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils gzip && \
-    python3 -m pip install --upgrade pip
+	apt-get install -y xvfb libxrender1 libgl1-mesa-dev libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils gzip && \
+	python3 -m pip install --upgrade pip
 
 # Other standard Python packages used by common demos/post-processing
 RUN pip3 install pandas imageio pyvista meshio h5py ipykernel matplotlib scipy && \
-    rm -rf /var/lib/apt/lists/*
+	rm -rf /var/lib/apt/lists/*
 
 # Final image configuration
 WORKDIR /home/fenicsx

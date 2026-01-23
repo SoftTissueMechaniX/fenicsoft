@@ -38,7 +38,7 @@ dev = [
 
 # Configure setuptools_scm
 [tool.setuptools_scm]
-version_scheme = "post-release" 
+version_scheme = "post-release"
 local_scheme = "node-and-date"
 fallback_version = "0.0.0"
 
