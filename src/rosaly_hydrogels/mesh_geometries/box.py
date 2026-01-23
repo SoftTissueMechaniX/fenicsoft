@@ -135,7 +135,8 @@ class MeshGenerator:
 		self.options.configure_gmsh()
 
 		# Create Geometry
-		gdim, gtag = gmsh.model.occ.addBox(
+		gdim = 3
+		gtag = gmsh.model.occ.addBox(
 			*(0, 0, 0),
 			*(self.geometry.length, self.geometry.width, self.geometry.height),
 		)

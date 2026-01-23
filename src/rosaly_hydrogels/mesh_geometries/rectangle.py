@@ -128,7 +128,8 @@ class MeshGenerator:
 		self.options.configure_gmsh()
 
 		# Create Geometry
-		gdim, gtag = gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.height)
+		gdim = 2
+		gtag = gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.height)
 		gmsh.model.occ.synchronize()
 
 		# Tagging
