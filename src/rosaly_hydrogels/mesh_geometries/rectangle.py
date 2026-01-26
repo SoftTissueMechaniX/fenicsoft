@@ -66,7 +66,7 @@ class Geometry:
 @dataclasses.dataclass(slots=True, frozen=True)
 class MeshGenerator:
 	"""
-	Handles the generation of a rectangular mesh using Gmsh.
+	Handles the generation of a rectangle mesh using Gmsh.
 	"""
 
 	geometry: Geometry
