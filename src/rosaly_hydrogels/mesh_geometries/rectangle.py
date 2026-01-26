@@ -72,6 +72,7 @@ class MeshGenerator:
 	geometry: Geometry
 	options: MeshOptions
 	output_dir: Path
+	eps: float = 1.0e-8
 
 	def __post_init__(self) -> None:
 		self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -83,8 +84,6 @@ class MeshGenerator:
 		"""
 
 		fdim = gdim - 1
-
-		eps = 1e-6
 		group_map: Dict[Marker, List[int]] = {marker: [] for marker in self.geometry.markers}
 
 		# Identify the edges
@@ -99,7 +98,7 @@ class MeshGenerator:
 			]
 
 			for marker, elem, comp in identification:
-				if marker in self.geometry.markers and np.isclose(elem, comp, atol=eps):
+				if marker in self.geometry.markers and np.isclose(elem, comp, atol=self.eps):
 					group_map[marker].append(tag)
 					break
 
