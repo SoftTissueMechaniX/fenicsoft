@@ -37,7 +37,6 @@ logging.getLogger("dolfin").setLevel(logging.WARNING)
 # ----------------------------------- #
 
 
-@dataclasses.dataclass(slots=True, frozen=True)
 class GmshKeys:
 	"""Namespace for valid Gmsh option keys to avoid typo errors."""
 
