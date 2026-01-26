@@ -14,7 +14,7 @@ import dataclasses
 import logging
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import gmsh
 import numpy as np
@@ -42,7 +42,7 @@ class Marker(IntEnum):
 	DOMAIN = 10  # Whole box (3D)
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class Geometry:
 	"""Defines the dimensions and markers for a rectangle."""
 
@@ -68,7 +68,7 @@ class Geometry:
 # ----------------------------------- #
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class MeshGenerator:
 	"""
 	Handles the generation of a rectangular mesh using Gmsh.
@@ -77,6 +77,7 @@ class MeshGenerator:
 	geometry: Geometry
 	options: MeshOptions
 	output_dir: Path
+	rel_tol: float = 1.0e-3
 
 	def __post_init__(self) -> None:
 		self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -88,25 +89,23 @@ class MeshGenerator:
 		"""
 
 		fdim = gdim - 1
-
-		eps = 1e-6
 		group_map: Dict[Marker, List[int]] = {marker: [] for marker in self.geometry.markers}
 
 		# Identify the edges
 		for dim, tag in gmsh.model.getEntities(fdim):
 			x, y, z = gmsh.model.occ.getCenterOfMass(dim, tag)
 
-			identification = [
-				(Marker.LEFT, x, 0.0),
-				(Marker.RIGHT, x, self.geometry.length),
-				(Marker.FRONT, y, 0.0),
-				(Marker.BACK, y, self.geometry.width),
-				(Marker.TOP, z, 0.0),
-				(Marker.BOTTOM, z, self.geometry.height),
+			identification: List[Tuple[Marker, float, float, float]] = [
+				(Marker.LEFT, x, 0.0, self.geometry.length),
+				(Marker.RIGHT, x, self.geometry.length, self.geometry.length),
+				(Marker.FRONT, y, 0.0, self.geometry.width),
+				(Marker.BACK, y, self.geometry.width, self.geometry.width),
+				(Marker.TOP, z, 0.0, self.geometry.height),
+				(Marker.BOTTOM, z, self.geometry.height, self.geometry.height),
 			]
 
-			for marker, elem, comp in identification:
-				if marker in self.geometry.markers and np.isclose(elem, comp, atol=eps):
+			for marker, elem, comp, tol in identification:
+				if marker in self.geometry.markers and np.isclose(elem, comp, atol=abs(self.rel_tol * tol)):
 					group_map[marker].append(tag)
 					break
 
@@ -135,7 +134,8 @@ class MeshGenerator:
 		self.options.configure_gmsh()
 
 		# Create Geometry
-		gdim, gtag = gmsh.model.occ.addBox(
+		gdim = 3
+		gtag = gmsh.model.occ.addBox(
 			*(0, 0, 0),
 			*(self.geometry.length, self.geometry.width, self.geometry.height),
 		)
