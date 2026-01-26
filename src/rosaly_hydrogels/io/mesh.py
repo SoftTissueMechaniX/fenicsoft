@@ -12,8 +12,9 @@
 
 import dataclasses
 import logging
+from enum import IntEnum
 from pathlib import Path
-from typing import Dict, Tuple, Union
+from typing import Dict, Sequence, Tuple, Union
 
 import dolfin
 import fenics
@@ -36,7 +37,6 @@ logging.getLogger("dolfin").setLevel(logging.WARNING)
 # ----------------------------------- #
 
 
-@dataclasses.dataclass
 class GmshKeys:
 	"""Namespace for valid Gmsh option keys to avoid typo errors."""
 
@@ -54,7 +54,7 @@ class GmshKeys:
 	BINARY = "Mesh.Binary"
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(slots=True, frozen=True)
 class MeshOptions:
 	"""
 	Configuration container for Gmsh generation parameters.
@@ -134,7 +134,11 @@ class MeshOptions:
 				raise ValueError(f"Failed to set Gmsh option '{key}': {e}")
 
 
-def tagging_sanity_check(domains_mf: dolfin.MeshFunction, boundaries_mf: dolfin.MeshFunction, markers: dict) -> None:
+def tagging_sanity_check(
+	domains_mf: dolfin.MeshFunction,
+	boundaries_mf: dolfin.MeshFunction,
+	markers: Sequence[IntEnum],
+) -> None:
 	"""
 	Validates that tags in domain and boundary MeshFunctions match the expected markers.
 
@@ -172,7 +176,7 @@ def tagging_sanity_check(domains_mf: dolfin.MeshFunction, boundaries_mf: dolfin.
 	# 4. Standard Filtering and Validation
 	# Filter out FEniCS default initialization values (often size_t max).
 	real_found_tags = {t for t in global_found_tags if t < 9999}
-	expected_tags = set(markers.values())
+	expected_tags = set(markers)
 
 	missing_tags = expected_tags - real_found_tags
 	unexpected_tags = real_found_tags - expected_tags
@@ -362,14 +366,14 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 
 
 def load_mesh_data(
-	xdmf_base_path: str, markers: Dict[str, int], data_label: str = "name_to_read"
+	xdmf_base_path: str, markers: Sequence[IntEnum], data_label: str = "name_to_read"
 ) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.MeshFunction]:
 	"""
 	Loads mesh geometry and physical tags (domains/boundaries) from XDMF files.
 
 	Args:
 		xdmf_base_path (str): msh_filename. match msh_filename.stem
-		markers (dict): Dictionary of expected physical tags.
+		markers (list): Dictionary of expected physical tags.
 		data_label (str): The label used for the data array in the XDMF file.
 
 	Returns:

@@ -10,9 +10,9 @@ import xml.etree.ElementTree as ET
 
 import dolfin
 import h5py
-import matplotlib
 import numpy
 import terzaghi_analytics
+from matplotlib import pyplot
 
 
 def plot_p_vs_p_analytics(p, t, filename, L, x_loc, load_magnitude, cv, t_init, kmax):
@@ -25,21 +25,21 @@ def plot_p_vs_p_analytics(p, t, filename, L, x_loc, load_magnitude, cv, t_init, 
 		val = numpy.zeros(1)
 		terzaghi_expr.eval(val, numpy.array(x_loc))
 		pl_terz.append(val[0])
-	matplotlib.pyplot.figure(figsize=(10, 6))
-	matplotlib.pyplot.plot(t, p, label="Model", color="blue", linestyle="-", marker="o", markersize=4)
-	matplotlib.pyplot.plot(t, pl_terz, label="Analytical", color="orange", linestyle="--", marker="x", markersize=4)
-	matplotlib.pyplot.xlabel("Time (t)")
-	matplotlib.pyplot.ylabel("Pressure (Pa)")
-	matplotlib.pyplot.legend()
-	matplotlib.pyplot.grid(True, linestyle=":", alpha=0.6)
-	matplotlib.pyplot.savefig(filename, dpi=300)
+	pyplot.figure(figsize=(10, 6))
+	pyplot.plot(t, p, label="Model", color="blue", linestyle="-", marker="o", markersize=4)
+	pyplot.plot(t, pl_terz, label="Analytical", color="orange", linestyle="--", marker="x", markersize=4)
+	pyplot.xlabel("Time (t)")
+	pyplot.ylabel("Pressure (Pa)")
+	pyplot.legend()
+	pyplot.grid(True, linestyle=":", alpha=0.6)
+	pyplot.savefig(filename, dpi=300)
 	pass
 
 
 def plot_data(values, t, labels, filename):
-	matplotlib.pyplot.figure(figsize=(10, 6))
+	pyplot.figure(figsize=(10, 6))
 	# Plot Displacement vs Time
-	matplotlib.pyplot.plot(
+	pyplot.plot(
 		t,
 		values,
 		label="run_terzaghi (U)",
@@ -48,11 +48,11 @@ def plot_data(values, t, labels, filename):
 		marker="s",  # Using squares to distinguish from the previous plot
 		markersize=4,
 	)
-	matplotlib.pyplot.xlabel(labels[1])
-	matplotlib.pyplot.ylabel(labels[0])
-	matplotlib.pyplot.legend()
-	matplotlib.pyplot.grid(True, linestyle=":", alpha=0.6)
-	matplotlib.pyplot.savefig(filename, dpi=300)
+	pyplot.xlabel(labels[1])
+	pyplot.ylabel(labels[0])
+	pyplot.legend()
+	pyplot.grid(True, linestyle=":", alpha=0.6)
+	pyplot.savefig(filename, dpi=300)
 	pass
 
 
@@ -77,7 +77,7 @@ def compute_L2_error(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name
 		time_node = grid.find("Time")
 		if time_node is None:
 			continue
-		t_val = float(time_node.get("Value"))
+		t_val = float(time_node.get("Value", 0))
 		# Look for the specific Attribute (Field) by Name
 		# We assume the user provided name matches exactly (e.g. "liquid_pressure")
 		target_attr = None

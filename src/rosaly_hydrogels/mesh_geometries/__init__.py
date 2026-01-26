@@ -1,9 +1,9 @@
-from .rectangle import (
-	RectangleMeshGenerator,
-	RectangularGeometry,
+from . import (
+	box,
+	rectangle,
 )
 
 __all__ = [
-	"RectangularGeometry",
-	"RectangleMeshGenerator",
+	"box",
+	"rectangle",
 ]
