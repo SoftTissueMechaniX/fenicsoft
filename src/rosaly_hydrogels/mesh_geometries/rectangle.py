@@ -40,7 +40,7 @@ class Marker(IntEnum):
 	DOMAIN = 10  # Whole rectangle (2D)
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class Geometry:
 	"""Defines the dimensions and markers for a rectangle."""
 
@@ -63,7 +63,7 @@ class Geometry:
 # ----------------------------------- #
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class MeshGenerator:
 	"""
 	Handles the generation of a rectangular mesh using Gmsh.

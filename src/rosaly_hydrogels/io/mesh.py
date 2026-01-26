@@ -55,7 +55,7 @@ class GmshKeys:
 	BINARY = "Mesh.Binary"
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class MeshOptions:
 	"""
 	Configuration container for Gmsh generation parameters.
