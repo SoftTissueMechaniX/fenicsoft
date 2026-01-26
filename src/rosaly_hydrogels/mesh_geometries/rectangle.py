@@ -14,7 +14,7 @@ import dataclasses
 import logging
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import gmsh
 import numpy as np
@@ -72,7 +72,7 @@ class MeshGenerator:
 	geometry: Geometry
 	options: MeshOptions
 	output_dir: Path
-	eps: float = 1.0e-8
+	rel_tol: float = 1.0e-3
 
 	def __post_init__(self) -> None:
 		self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -90,15 +90,15 @@ class MeshGenerator:
 		for dim, tag in gmsh.model.getEntities(fdim):
 			x, y, _ = gmsh.model.occ.getCenterOfMass(dim, tag)
 
-			identification = [
-				(Marker.LEFT, x, 0.0),
-				(Marker.RIGHT, x, self.geometry.length),
-				(Marker.BOTTOM, y, 0.0),
-				(Marker.TOP, y, self.geometry.height),
+			identification: List[Tuple[Marker, float, float, float]] = [
+				(Marker.LEFT, x, 0.0, self.geometry.length),
+				(Marker.RIGHT, x, self.geometry.length, self.geometry.length),
+				(Marker.BOTTOM, y, 0.0, self.geometry.height),
+				(Marker.TOP, y, self.geometry.height, self.geometry.height),
 			]
 
-			for marker, elem, comp in identification:
-				if marker in self.geometry.markers and np.isclose(elem, comp, atol=self.eps):
+			for marker, elem, comp, tol in identification:
+				if marker in self.geometry.markers and np.isclose(elem, comp, atol=abs(self.rel_tol * tol)):
 					group_map[marker].append(tag)
 					break
 
