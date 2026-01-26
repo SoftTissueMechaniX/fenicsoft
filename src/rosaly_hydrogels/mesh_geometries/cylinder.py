@@ -14,7 +14,7 @@ import dataclasses
 import logging
 from enum import IntEnum, unique
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 import gmsh
 import numpy as np
@@ -39,7 +39,7 @@ class Marker(IntEnum):
 	DOMAIN = 10  # Whole cylinder (3D)
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class Geometry:
 	"""Defines the dimensions and markers for a cylinder."""
 
@@ -61,15 +61,16 @@ class Geometry:
 # ----------------------------------- #
 
 
-@dataclasses.dataclass(slots=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class MeshGenerator:
 	"""
-	Handles the generation of a rectangular mesh using Gmsh.
+	Handles the generation of a cylinder mesh using Gmsh.
 	"""
 
 	geometry: Geometry
 	options: MeshOptions
 	output_dir: Path
+	rel_tol: float = 1.0e-3
 
 	def __post_init__(self) -> None:
 		self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -81,22 +82,20 @@ class MeshGenerator:
 		"""
 
 		fdim = gdim - 1
-
-		eps = 1e-6
 		group_map: Dict[Marker, List[int]] = {marker: [] for marker in self.geometry.markers}
 
 		# Identify the edges
 		for dim, tag in gmsh.model.getEntities(fdim):
 			_, _, z = gmsh.model.occ.getCenterOfMass(dim, tag)
 
-			identification = [
-				(Marker.BOTTOM, z, 0.0),
-				(Marker.TOP, z, self.geometry.height),
-				(Marker.WALL, z, self.geometry.height / 2),
+			identification: List[Tuple[Marker, float, float, float]] = [
+				(Marker.BOTTOM, z, 0.0, self.geometry.height),
+				(Marker.TOP, z, self.geometry.height, self.geometry.height),
+				(Marker.WALL, z, self.geometry.height / 2, self.geometry.height),
 			]
 
-			for marker, elem, comp in identification:
-				if marker in self.geometry.markers and np.isclose(elem, comp, atol=eps):
+			for marker, elem, comp, tol in identification:
+				if marker in self.geometry.markers and np.isclose(elem, comp, atol=abs(self.rel_tol * tol)):
 					group_map[marker].append(tag)
 					break
 
