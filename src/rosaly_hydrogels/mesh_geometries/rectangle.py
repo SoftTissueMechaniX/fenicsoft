@@ -27,12 +27,12 @@ class Rectangle(Geometry):
 	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
 		return [
 			# Surfaces
-			(Marker.LEFT, 1, BoundingBox((0, 0, 0), (0, self.width, 0))),
-			(Marker.RIGHT, 1, BoundingBox((self.length, 0, 0), (self.length, self.width, 0))),
-			(Marker.FRONT, 1, BoundingBox((0, 0, 0), (self.length, 0, 0))),
-			(Marker.BACK, 1, BoundingBox((0, self.width, 0), (self.length, self.width, 0))),
+			(Marker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
+			(Marker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
+			(Marker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
+			(Marker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
 			# Domain
-			(Marker.DOMAIN, 2, BoundingBox((0, 0, 0), (self.length, self.width, 0))),
+			(Marker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
 		]
 
 	@property
