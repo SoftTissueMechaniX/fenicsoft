@@ -1,8 +1,12 @@
-from .mesh_geometries import Marker, MeshGenerator
-from .rectangle import Rectangle
+from .mesh_geometries import GmshKeys, MeshOptions
+from .rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
 
 __all__ = [
-	"Marker",
-	"MeshGenerator",
-	"Rectangle",
+	# mesh_geometries
+	"GmshKeys",
+	"MeshOptions",
+	# rectangle
+	"RectangleGeometry",
+	"RectangleMarker",
+	"RectangleMeshGenerator",
 ]

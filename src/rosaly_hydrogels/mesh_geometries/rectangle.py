@@ -3,19 +3,34 @@
 # ----------------------------------- #
 
 from dataclasses import dataclass
+from enum import auto, unique
 from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Marker
+from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
 
 # ----------------------------------- #
 #           Configuration             #
 # ----------------------------------- #
 
 
+@unique
+class RectangleMarker(Marker):
+	"""
+	Markers of the rectangle geometry
+	"""
+
+	LEFT = auto()  # Face facing -x (1D)
+	RIGHT = auto()  # Face facing +x (1D)
+	FRONT = auto()  # Face facing -y (1D)
+	BACK = auto()  # Face facing +y (1D)
+
+	DOMAIN = auto()  # Whole object (gdim)
+
+
 @dataclass(slots=True, frozen=True)
-class Rectangle(Geometry):
+class RectangleGeometry(Geometry):
 	"""Defines the dimensions and markers for a rectangle."""
 
 	dimension: ClassVar[int] = 2
@@ -27,17 +42,21 @@ class Rectangle(Geometry):
 	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
 		return [
 			# Surfaces
-			(Marker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
-			(Marker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
-			(Marker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
-			(Marker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
+			(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
+			(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
+			(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
+			(RectangleMarker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
 			# Domain
-			(Marker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
+			(RectangleMarker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
 		]
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
 		return (self.length, self.width, min(self.length, self.width))
 
-	def create(self):
-		gmsh.model.occ.addRectangle(0, 0, 0, self.length, self.width)
+
+class RectangleMeshGenerator(MeshGenerator):
+	geometry: RectangleGeometry
+
+	def initialize(self) -> None:
+		gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.width)
