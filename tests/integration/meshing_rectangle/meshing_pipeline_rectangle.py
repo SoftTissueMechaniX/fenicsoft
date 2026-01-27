@@ -8,6 +8,7 @@
 import logging
 from pathlib import Path
 
+from rosaly_hydrogels import mesh_geometries
 from rosaly_hydrogels.io.mesh import (
 	GmshKeys,
 	MeshOptions,
@@ -15,7 +16,6 @@ from rosaly_hydrogels.io.mesh import (
 	get_element_size_stats_legacy,
 	load_mesh_data,
 )
-from rosaly_hydrogels.mesh_geometries import rectangle
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -23,9 +23,9 @@ logger = logging.getLogger(__name__)
 
 
 def run_meshing_pipeline():
-	geometry_config = rectangle.Geometry(
+	geometry_config = mesh_geometries.Rectangle(
 		length=1e-4,
-		height=1e-5,
+		width=1e-5,
 	)
 
 	lc = geometry_config.length / 50.0
@@ -45,7 +45,7 @@ def run_meshing_pipeline():
 		},
 	)
 
-	generator = rectangle.MeshGenerator(geometry_config, options, mesh_folder)
+	generator = mesh_geometries.MeshGenerator(geometry_config, options, mesh_folder)
 	msh_file = generator.generate(filename="rectangle_mesh")
 
 	try:
