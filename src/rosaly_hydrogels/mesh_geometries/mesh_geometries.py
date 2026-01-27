@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -10,8 +12,22 @@ import numpy
 
 from ..io.mesh import MeshOptions
 
-# (xmin, ymin, zmin, xmax, ymax, zmax)
-BoundingBox = Tuple[float, float, float, float, float, float]
+
+@dataclass(slots=True, frozen=True)
+class BoundingBox:
+	x_min: Tuple[float, float, float]
+	x_max: Tuple[float, float, float]
+
+	@classmethod
+	def from_tuple(cls, t: Tuple[float, float, float, float, float, float]) -> BoundingBox:
+		return cls((t[0], t[1], t[2]), (t[3], t[4], t[5]))
+
+	def is_close_to(self, other: BoundingBox, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
+		return all(
+			numpy.isclose(self.x_min[i], other.x_min[i], atol=abs(rel_tol * ref_lengths[i]))
+			and numpy.isclose(self.x_max[i], other.x_max[i], atol=abs(rel_tol * ref_lengths[i]))
+			for i in range(3)
+		)
 
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -62,7 +78,7 @@ class Geometry(ABC):
 
 	@property
 	@abstractmethod
-	def coordinates_order(self) -> Tuple[float, float, float]:
+	def ref_lengths(self) -> Tuple[float, float, float]:
 		pass
 
 	@property  # TODO: make so we don´t have to make this a property anymore
@@ -108,20 +124,15 @@ class MeshGenerator:
 		NOTE: Maybe for the future modify this to be able to apply tags to different sections of the same element/surface ???
 		"""
 
-		def are_bounding_box_equal(
-			box: BoundingBox, ref: BoundingBox, order: Tuple[float, float, float], rel_tol: float
-		) -> bool:
-			return all(numpy.isclose(box[i], ref[i], atol=abs(rel_tol * order[i % 3])) for i in range(6))
-
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
 			identifiers = [(marker, bbox) for marker, edim, bbox in self.geometry.identifiers if edim == dim]
 			group_map = {marker: [] for marker, _ in identifiers}
 
 			for _, tag in gmsh.model.getEntities(dim):
-				bbox = gmsh.model.getBoundingBox(dim, tag)
+				bbox = BoundingBox.from_tuple(gmsh.model.getBoundingBox(dim, tag))
 
 				for marker, ref in identifiers:
-					if are_bounding_box_equal(bbox, ref, self.geometry.coordinates_order, self.rel_tol):
+					if bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol):
 						group_map[marker].append(tag)
 						break
 
@@ -131,13 +142,8 @@ class MeshGenerator:
 			for marker, tags in [(marker, tags) for marker, tags in group_map.items() if len(tags) != 0]:
 				gmsh.model.addPhysicalGroup(dim, tags, marker, name=marker.name)
 
-		gdim = self.geometry.dimension
-		fdim = gdim - 1
-
-		# Model
-		tag_elements(identify_elements(gdim), gdim)
-		# Boundaries
-		tag_elements(identify_elements(fdim), fdim)
+		for dim in range(self.geometry.dimension + 1):
+			tag_elements(identify_elements(dim), dim)
 
 		return
 
