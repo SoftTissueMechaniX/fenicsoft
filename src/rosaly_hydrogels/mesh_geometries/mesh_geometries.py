@@ -147,7 +147,7 @@ class MeshGenerator:
 
 		return
 
-	def generate(self, filename: str) -> Path:
+	def generate(self, filename: Path) -> Path:
 		"""
 		Generates the .msh file. Returns the path to the generated file or None if failed.
 		"""
