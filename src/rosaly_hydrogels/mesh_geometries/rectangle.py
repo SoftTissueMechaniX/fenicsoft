@@ -24,15 +24,15 @@ class Rectangle(Geometry):
 	width: float  # Length in the +y direction
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
 		return [
 			# Surfaces
-			(Marker.LEFT, (0, 0, 0, 0, self.width, 0)),
-			(Marker.RIGHT, (self.length, 0, 0, self.length, self.width, 0)),
-			(Marker.FRONT, (0, 0, 0, self.length, 0, 0)),
-			(Marker.BACK, (0, self.width, 0, self.length, self.width, 0)),
+			(Marker.LEFT, 1, (0, 0, 0, 0, self.width, 0)),
+			(Marker.RIGHT, 1, (self.length, 0, 0, self.length, self.width, 0)),
+			(Marker.FRONT, 1, (0, 0, 0, self.length, 0, 0)),
+			(Marker.BACK, 1, (0, self.width, 0, self.length, self.width, 0)),
 			# Domain
-			(Marker.DOMAIN, (0, 0, 0, self.length, self.width, 0)),
+			(Marker.DOMAIN, 2, (0, 0, 0, self.length, self.width, 0)),
 		]
 
 	@property

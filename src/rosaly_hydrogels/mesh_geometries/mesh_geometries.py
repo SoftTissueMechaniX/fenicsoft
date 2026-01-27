@@ -54,7 +54,10 @@ class Geometry(ABC):
 
 	@property
 	@abstractmethod
-	def identifiers(self) -> Sequence[Tuple[Marker, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+		"""
+		[(marker, dim, bounding_box)]
+		"""
 		pass
 
 	@property
@@ -71,7 +74,7 @@ class Geometry(ABC):
 			Refactor Thomas's code so that we dont have to use this anymore
 		"""
 
-		return [marker for marker, _ in self.identifiers]
+		return [marker for marker, _, _ in self.identifiers]
 
 	@abstractmethod
 	def create(self) -> None:
@@ -111,7 +114,7 @@ class MeshGenerator:
 			return all(numpy.isclose(box[i], ref[i], atol=abs(rel_tol * order[i % 3])) for i in range(6))
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
-			identifiers = self.geometry.identifiers
+			identifiers = [(marker, bbox) for marker, edim, bbox in self.geometry.identifiers if edim == dim]
 			group_map = {marker: [] for marker, _ in identifiers}
 
 			for _, tag in gmsh.model.getEntities(dim):
