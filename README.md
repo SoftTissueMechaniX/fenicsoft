@@ -116,7 +116,7 @@ pip install -e .
 ```
 
 ### Option 3: Conda installation
-
+ In order to install both `dolfin_mech` and `hydrogels` libraries using `conda`, run:
 ```bash
 conda create -y -c conda-forge -n hydrogels fenics=2019.1.0 matplotlib=3.5 meshio=5.3 mpi4py=3.1.3 numpy=1.23 pandas=1.3 pip python=3.10 vtk=9.2
 conda activate hydrogels
