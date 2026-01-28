@@ -33,8 +33,7 @@ def run_meshing_pipeline():
 
 	lc = geometry_config.length / 50.0
 
-	project_prefix = Path("tests/integration/meshing_rectangle")
-	mesh_folder = project_prefix / "mesh"
+	mesh_folder = Path("mesh")
 
 	options = MeshOptions(
 		min_size=lc,

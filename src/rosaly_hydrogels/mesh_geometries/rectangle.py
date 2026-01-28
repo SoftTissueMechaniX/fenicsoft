@@ -26,7 +26,7 @@ class RectangleMarker(Marker):
 	FRONT = auto()  # Face facing -y (1D)
 	BACK = auto()  # Face facing +y (1D)
 
-	DOMAIN = auto()  # Whole object (gdim)
+	DOMAIN = auto()  # Whole object (3D)
 
 
 @dataclass(slots=True, frozen=True)
@@ -59,4 +59,4 @@ class RectangleMeshGenerator(MeshGenerator):
 	geometry: RectangleGeometry
 
 	def initialize(self) -> None:
-		gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.width)
+		gmsh.model.occ.addRectangle(0.0, 0.0, 0.0, self.geometry.length, self.geometry.width)
