@@ -138,7 +138,7 @@ class Geometry(ABC):
 	TODO: format the documentation so that it is compatible with Sphynx Autodoc
 
 	dimension: Dimension of the object - Has to be defined by the subclass
-	identifiers: List of elements and their corresponding bounding box - Has to be defined by the subclass
+	identifiers: List of elements and their corresponding bounding box (before deformation) - Has to be defined by the subclass
 	coordinates_order: Tuple of order of magnitude the object is is the three charthesian directions - Has to be defined by the subclass
 	markers: Compatibility layer for Thomas's code (preferably do not use..)
 	create: Function that executes all the gmsh commands to create the initial geometry - Has to be defined by the subclass
