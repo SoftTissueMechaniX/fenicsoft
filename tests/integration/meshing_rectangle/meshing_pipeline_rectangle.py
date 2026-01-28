@@ -9,13 +9,16 @@ import logging
 from pathlib import Path
 
 from rosaly_hydrogels.io.mesh import (
-	GmshKeys,
-	MeshOptions,
 	convert_msh_to_xdmf,
 	get_element_size_stats_legacy,
 	load_mesh_data,
 )
-from rosaly_hydrogels.mesh_geometries import rectangle
+from rosaly_hydrogels.mesh_geometries import (
+	GmshKeys,
+	MeshOptions,
+	RectangleGeometry,
+	RectangleMeshGenerator,
+)
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -23,15 +26,14 @@ logger = logging.getLogger(__name__)
 
 
 def run_meshing_pipeline():
-	geometry_config = rectangle.Geometry(
+	geometry_config = RectangleGeometry(
 		length=1e-4,
-		height=1e-5,
+		width=1e-5,
 	)
 
 	lc = geometry_config.length / 50.0
 
-	project_prefix = Path("tests/integration/meshing_rectangle")
-	mesh_folder = project_prefix / "mesh"
+	mesh_folder = Path("mesh")
 
 	options = MeshOptions(
 		min_size=lc,
@@ -45,8 +47,8 @@ def run_meshing_pipeline():
 		},
 	)
 
-	generator = rectangle.MeshGenerator(geometry_config, options, mesh_folder)
-	msh_file = generator.generate(filename="rectangle_mesh")
+	with RectangleMeshGenerator(geometry_config, options, mesh_folder) as generator:
+		msh_file = generator.generate(filename=Path("rectangle_mesh"))
 
 	try:
 		convert_msh_to_xdmf(msh_file, prune_z=True)

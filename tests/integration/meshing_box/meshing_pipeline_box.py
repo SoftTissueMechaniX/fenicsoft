@@ -9,13 +9,16 @@ import logging
 from pathlib import Path
 
 from rosaly_hydrogels.io.mesh import (
-	GmshKeys,
-	MeshOptions,
 	convert_msh_to_xdmf,
 	get_element_size_stats_legacy,
 	load_mesh_data,
 )
-from rosaly_hydrogels.mesh_geometries import box
+from rosaly_hydrogels.mesh_geometries import (
+	BoxGeometry,
+	BoxMeshGenerator,
+	GmshKeys,
+	MeshOptions,
+)
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -23,18 +26,15 @@ logger = logging.getLogger(__name__)
 
 
 def run_meshing_pipeline():
-	geometry_config = box.Geometry(
-		length=1.0,
-		width=1.5,
-		height=0.5,
-	)
+	geometry_config = BoxGeometry(length=1.5, width=1.0, height=0.5)
 
-	project_prefix = Path("tests/integration/meshing_box")
-	mesh_folder = project_prefix / "mesh"
+	lc = geometry_config.length / 50.0
+
+	mesh_folder = Path("mesh")
 
 	options = MeshOptions(
-		min_size=0.25,
-		max_size=0.30,
+		min_size=lc,
+		max_size=lc,
 		generate_quads=False,  # it is hard to load the quads. try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		extra_opts={
 			GmshKeys.TERMINAL: 0,  # "General.Terminal"
@@ -44,8 +44,8 @@ def run_meshing_pipeline():
 		},
 	)
 
-	generator = box.MeshGenerator(geometry_config, options, mesh_folder)
-	msh_file = generator.generate(filename="box_mesh")
+	with BoxMeshGenerator(geometry_config, options, mesh_folder) as generator:
+		msh_file = generator.generate(filename=Path("box_mesh"))
 
 	try:
 		convert_msh_to_xdmf(msh_file, prune_z=True)

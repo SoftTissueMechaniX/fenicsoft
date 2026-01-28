@@ -3,8 +3,6 @@ from .csv import (
 	transpose_csv,
 )
 from .mesh import (
-	GmshKeys,
-	MeshOptions,
 	convert_msh_to_xdmf,
 	get_element_size_stats_legacy,
 	load_mesh_data,
@@ -12,10 +10,10 @@ from .mesh import (
 )
 
 __all__ = [
+	# csv
 	"transpose_csv",
 	"export_to_csv",
-	"GmshKeys",
-	"MeshOptions",
+	# mesh
 	"tagging_sanity_check",
 	"get_element_size_stats_legacy",
 	"convert_msh_to_xdmf",

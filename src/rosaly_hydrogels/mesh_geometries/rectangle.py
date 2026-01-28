@@ -1,29 +1,14 @@
 # ----------------------------------- #
-# Author:        Thomas Lavigne       #
-# Affiliation:   LMS, Polytechnique   #
-# Refactored using: Gemini AI         #
-# Fund:          ANR ROSALY           #
-# Date:          18-12-2025           #
-# ----------------------------------- #
-
-# ----------------------------------- #
 #             Libraries               #
 # ----------------------------------- #
 
-import dataclasses
-import logging
-from enum import IntEnum, unique
-from pathlib import Path
-from typing import Dict, List, Tuple
+from dataclasses import dataclass
+from enum import auto, unique
+from typing import ClassVar, Sequence, Tuple
 
 import gmsh
-import numpy as np
 
-from ..io.mesh import MeshOptions
-
-# Configure Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
 
 # ----------------------------------- #
 #           Configuration             #
@@ -31,116 +16,47 @@ logger = logging.getLogger(__name__)
 
 
 @unique
-class Marker(IntEnum):
-	LEFT = 1  # Edge facing -x (1D)
-	RIGHT = 2  # Edge facing +x (1D)
-	BOTTOM = 3  # Edge facing -y (1D)
-	TOP = 4  # Edge facing +y (1D)
+class RectangleMarker(Marker):
+	"""
+	Markers of the rectangle geometry
+	"""
 
-	DOMAIN = 10  # Whole rectangle (2D)
+	LEFT = auto()  # Face facing -x (1D)
+	RIGHT = auto()  # Face facing +x (1D)
+	FRONT = auto()  # Face facing -y (1D)
+	BACK = auto()  # Face facing +y (1D)
+
+	DOMAIN = auto()  # Whole object (3D)
 
 
-@dataclasses.dataclass(slots=True, frozen=True)
-class Geometry:
+@dataclass(slots=True, frozen=True)
+class RectangleGeometry(Geometry):
 	"""Defines the dimensions and markers for a rectangle."""
 
-	length: float
-	height: float
+	dimension: ClassVar[int] = 2
 
-	markers: List[Marker] = dataclasses.field(
-		default_factory=lambda: [
-			Marker.LEFT,
-			Marker.RIGHT,
-			Marker.TOP,
-			Marker.BOTTOM,
-			Marker.DOMAIN,
+	length: float  # Length in the +x direction
+	width: float  # Length in the +y direction
+
+	@property
+	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+		return [
+			# Surfaces
+			(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
+			(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
+			(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
+			(RectangleMarker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
+			# Domain
+			(RectangleMarker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
 		]
-	)
+
+	@property
+	def ref_lengths(self) -> Tuple[float, float, float]:
+		return (self.length, self.width, min(self.length, self.width))
 
 
-# ----------------------------------- #
-#         Meshing Classes             #
-# ----------------------------------- #
+class RectangleMeshGenerator(MeshGenerator):
+	geometry: RectangleGeometry
 
-
-@dataclasses.dataclass(slots=True, frozen=True)
-class MeshGenerator:
-	"""
-	Handles the generation of a rectangle mesh using Gmsh.
-	"""
-
-	geometry: Geometry
-	options: MeshOptions
-	output_dir: Path
-	rel_tol: float = 1.0e-3
-
-	def __post_init__(self) -> None:
-		self.output_dir.mkdir(parents=True, exist_ok=True)
-
-	def _apply_physical_groups(self, gdim: int, gtag: int) -> None:
-		"""
-		Identifies boundaries and assigns physical markers.
-		Uses Center of Mass logic which is robust for rectangles.
-		"""
-
-		fdim = gdim - 1
-		group_map: Dict[Marker, List[int]] = {marker: [] for marker in self.geometry.markers}
-
-		# Identify the edges
-		for dim, tag in gmsh.model.getEntities(fdim):
-			x, y, _ = gmsh.model.occ.getCenterOfMass(dim, tag)
-
-			identification: List[Tuple[Marker, float, float, float]] = [
-				(Marker.LEFT, x, 0.0, self.geometry.length),
-				(Marker.RIGHT, x, self.geometry.length, self.geometry.length),
-				(Marker.BOTTOM, y, 0.0, self.geometry.height),
-				(Marker.TOP, y, self.geometry.height, self.geometry.height),
-			]
-
-			for marker, elem, comp, tol in identification:
-				if marker in self.geometry.markers and np.isclose(elem, comp, atol=abs(self.rel_tol * tol)):
-					group_map[marker].append(tag)
-					break
-
-		# Assign Boundary Tags
-		for marker, tags in group_map.items():
-			if len(tags) != 0 and marker in self.geometry.markers:
-				gmsh.model.addPhysicalGroup(fdim, tags, marker, name=marker.name)
-
-		# Assign Domain Tag
-		if Marker.DOMAIN in self.geometry.markers:
-			gmsh.model.addPhysicalGroup(gdim, [gtag], Marker.DOMAIN, name=Marker.DOMAIN.name)
-
-		return
-
-	def generate(self, filename: str) -> Path:
-		"""
-		Generates the .msh file. Returns the path to the generated file or None if failed.
-		"""
-
-		if not gmsh.is_initialized():
-			gmsh.initialize()
-
-		gmsh.clear()
-		gmsh.model.add("Rectangle")
-
-		self.options.configure_gmsh()
-
-		# Create Geometry
-		gdim = 2
-		gtag = gmsh.model.occ.addRectangle(0, 0, 0, self.geometry.length, self.geometry.height)
-		gmsh.model.occ.synchronize()
-
-		# Tagging
-		self._apply_physical_groups(gdim, gtag)
-
-		# Generate
-		gmsh.model.mesh.generate(gdim)
-
-		output_path = self.output_dir / f"{filename}.msh"
-		gmsh.write(str(output_path))
-		logger.info(f"Gmsh file generated at: {output_path}")
-
-		gmsh.finalize()
-
-		return output_path
+	def initialize(self) -> None:
+		gmsh.model.occ.addRectangle(0.0, 0.0, 0.0, self.geometry.length, self.geometry.width)

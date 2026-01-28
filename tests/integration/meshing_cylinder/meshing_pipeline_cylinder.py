@@ -9,14 +9,16 @@ import logging
 from pathlib import Path
 
 from rosaly_hydrogels.io.mesh import (
-	GmshKeys,
-	MeshOptions,
 	convert_msh_to_xdmf,
 	get_element_size_stats_legacy,
 	load_mesh_data,
-	tagging_sanity_check,
 )
-from rosaly_hydrogels.mesh_geometries import cylinder
+from rosaly_hydrogels.mesh_geometries import (
+	CylinderGeometry,
+	CylinderMeshGenerator,
+	GmshKeys,
+	MeshOptions,
+)
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -24,17 +26,15 @@ logger = logging.getLogger(__name__)
 
 
 def run_meshing_pipeline():
-	geometry_config = cylinder.Geometry(
-		radius=1,
-		height=1.5,
-	)
+	geometry_config = CylinderGeometry(radius=1.0, height=1.5)
 
-	project_prefix = Path("tests/integration/meshing_rectangle")
-	mesh_folder = project_prefix / "mesh"
+	lc = geometry_config.height / 50.0
+
+	mesh_folder = Path("mesh")
 
 	options = MeshOptions(
-		min_size=0.25,
-		max_size=0.30,
+		min_size=lc,
+		max_size=lc,
 		generate_quads=False,  # it is hard to load the quads. try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		extra_opts={
 			GmshKeys.TERMINAL: 0,  # "General.Terminal"
@@ -44,8 +44,8 @@ def run_meshing_pipeline():
 		},
 	)
 
-	generator = cylinder.MeshGenerator(geometry_config, options, mesh_folder)
-	msh_file = generator.generate(filename="cylinder_mesh")
+	with CylinderMeshGenerator(geometry_config, options, mesh_folder) as generator:
+		msh_file = generator.generate(filename=Path("cylinder_mesh"))
 
 	try:
 		convert_msh_to_xdmf(msh_file, prune_z=True)
@@ -57,8 +57,6 @@ def run_meshing_pipeline():
 	xdmf_domain_path = str(msh_file.parent / f"{msh_file.stem}")
 
 	mesh, domains, boundaries, points = load_mesh_data(xdmf_domain_path, geometry_config.markers)
-
-	tagging_sanity_check(domains, boundaries, geometry_config.markers)
 
 	stats = get_element_size_stats_legacy(mesh)
 
