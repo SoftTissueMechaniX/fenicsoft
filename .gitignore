@@ -47,6 +47,7 @@ jit_cache/
 *.c
 *.o
 *.so
+jitfailure-ffc*
 
 # ADIOS2 Checkpoints (Common in FEniCSx 0.10.0)
 # ADIOS2 often creates directories ending in .bp

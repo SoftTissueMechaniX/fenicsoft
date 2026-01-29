@@ -10,17 +10,12 @@
 #             Libraries               #
 # ----------------------------------- #
 
-import dataclasses
 import logging
-from enum import IntEnum
 from pathlib import Path
-from typing import Dict, Sequence, Tuple, Union
+from typing import Tuple
 
 import dolfin
-import fenics
-import gmsh
 import meshio
-import numpy as np
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -35,121 +30,6 @@ logging.getLogger("dolfin").setLevel(logging.WARNING)
 # ----------------------------------- #
 #              Content                #
 # ----------------------------------- #
-
-
-def tagging_sanity_check(
-	domains_mf: dolfin.MeshFunction,
-	boundaries_mf: dolfin.MeshFunction,
-	markers: Sequence[IntEnum],
-) -> None:
-	"""
-	Validates that tags in domain and boundary MeshFunctions match the expected markers.
-
-	This function aggregates unique integer tags found in the provided MeshFunctions
-	and compares them against the values in the 'markers' dictionary.
-
-	It ignores large initialization values (assumed > 9999) often used by FEniCS
-	to denote unmarked entities.
-
-	(MPI Compatible: Aggregates tags from all processors before checking)
-
-	Args:
-		domains_mf (dolfin.MeshFunction): The cell/volume markers (dim N).
-		boundaries_mf (dolfin.MeshFunction): The facet/boundary markers (dim N-1).
-		markers (dict): A dictionary of {name: int_tag} expected in the simulation.
-
-	Raises:
-		ValueError: If there are missing expected tags or unexpected found tags.
-	"""
-
-	# 1. Collect Local Tags (found on this processor)
-	local_domain_tags = set(domains_mf.array())
-	local_boundary_tags = set(boundaries_mf.array())
-	local_all_tags = local_domain_tags.union(local_boundary_tags)
-
-	# 2. Gather Tags from All Processors
-	# 'comm.allgather' sends the local set from every rank to every other rank
-	comm = dolfin.MPI.comm_world
-	gathered_tag_sets = comm.allgather(local_all_tags)
-
-	# 3. Unite into a Global Set
-	# This combines the sets: e.g., [{1,2}, {2,3}] -> {1, 2, 3}
-	global_found_tags = set().union(*gathered_tag_sets)
-
-	# 4. Standard Filtering and Validation
-	# Filter out FEniCS default initialization values (often size_t max).
-	real_found_tags = {t for t in global_found_tags if t < 9999}
-	expected_tags = set(markers)
-
-	missing_tags = expected_tags - real_found_tags
-	unexpected_tags = real_found_tags - expected_tags
-
-	# Log info only on Rank 0 to avoid clutter
-	if dolfin.MPI.rank(comm) == 0:
-		dolfin.info(f"Tags found in mesh (Global): {sorted(list(real_found_tags))}")
-		dolfin.info(f"Tags expected from markers:  {sorted(list(expected_tags))}")
-
-	errors = []
-	if missing_tags:
-		errors.append(f"Missing expected tags (Global): {missing_tags}")
-
-	if unexpected_tags:
-		errors.append(f"Found unexpected/undefined tags in mesh: {unexpected_tags}")
-
-	if errors:
-		error_msg = "Tagging Inconsistency Detected:\n" + "\n".join(errors)
-		dolfin.error(error_msg)
-		raise ValueError(error_msg)
-
-	# Only print success on master
-	if dolfin.MPI.rank(comm) == 0:
-		dolfin.info("Tagging sanity check passed.")
-
-
-def get_element_size_stats_legacy(mesh_obj: fenics.Mesh) -> dict:
-	"""
-	Calculates the volume-weighted mean and standard deviation of the element size parameter (h).
-
-	This metric weights larger cells more heavily, providing a better representation
-	of the physical domain's discretization than a simple arithmetic mean.
-
-	Works for both 2D (Triangles) and 3D (Tetrahedra) automatically via FEniCS UFL.
-
-	Args:
-		mesh_obj (fenics.Mesh): The legacy FEniCS/DOLFIN mesh object.
-
-	Returns:
-		Dict[str, float]: A dictionary containing:
-			- 'mean_h': The volume-weighted average cell diameter.
-			- 'std_dev_h': The volume-weighted standard deviation.
-			Returns zeros if the mesh volume is effectively zero.
-
-	Example:
-		>>> mesh = fenics.UnitSquareMesh(10, 10)
-		>>> stats = get_element_size_stats_legacy(mesh)
-		>>> dolfin.info(f"Mean size: {stats['mean_h']:.4f}")
-	"""
-	h = fenics.CellDiameter(mesh_obj)
-	dx = fenics.Measure("dx", domain=mesh_obj)
-
-	# 1. Total Volume (MPI: assemble performs global reduction automatically)
-	total_vol = fenics.assemble(fenics.Constant(1.0) * dx)
-
-	if total_vol < np.finfo(float).eps:
-		return {"mean_h": 0.0, "std_dev_h": 0.0}
-
-	# 2. Weighted Mean
-	mean_h = fenics.assemble(h * dx) / total_vol
-
-	# 3. Weighted Variance
-	# Optimization: Wrap mean_h in Constant to prevent JIT recompilation loops
-	mu_c = fenics.Constant(mean_h)
-	variance_h = fenics.assemble((h - mu_c) ** 2 * dx) / total_vol
-
-	# Clamp to zero to handle negative floating point noise
-	variance_h = max(0.0, variance_h)
-
-	return {"mean_h": mean_h, "std_dev_h": np.sqrt(variance_h)}
 
 
 def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
@@ -213,6 +93,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 		if prune_z:
 			logger.warning("Argument 'prune_z=True' ignored for 3D mesh.")
 			prune_z = False
+
 	else:
 		logger.info("Detected 2D Mesh.")
 		domain_types = cells_2d
@@ -269,7 +150,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 
 
 def load_mesh_data(
-	xdmf_base_path: str, markers: Sequence[IntEnum], data_label: str = "name_to_read"
+	xdmf_base_path: str, data_label: str = "name_to_read"
 ) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.MeshFunction]:
 	"""
 	Loads mesh geometry and physical tags (domains/boundaries) from XDMF files.
@@ -315,8 +196,6 @@ def load_mesh_data(
 	# Create Points Tags (Vertex markers) - Required by dolfin_mech
 	points_mf = dolfin.MeshFunction("size_t", mesh, 0)
 	points_mf.set_all(0)
-
-	tagging_sanity_check(domains_mf, boundaries_mf, markers)
 
 	dolfin.info("Mesh loaded successfully.")
 	return mesh, domains_mf, boundaries_mf, points_mf

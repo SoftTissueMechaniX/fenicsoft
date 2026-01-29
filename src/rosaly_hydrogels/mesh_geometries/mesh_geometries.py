@@ -129,6 +129,10 @@ class BoundingBox:
 
 
 class Marker(IntEnum):
+	"""
+	Base class for mesh markers
+	"""
+
 	pass
 
 
@@ -212,15 +216,16 @@ class MeshGenerator(ABC):
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
 			identifiers = [(marker, bbox) for marker, edim, bbox in self.geometry.identifiers if edim == dim]
-			group_map = {marker: [] for marker, _ in identifiers}
+			group_map: Dict[Marker, List[int]] = {marker: [] for marker, _ in identifiers}
 
-			for _, tag in gmsh.model.getEntities(dim):
-				bbox = BoundingBox.from_tuple(gmsh.model.getBoundingBox(dim, tag))
-
-				for marker, ref in identifiers:
+			for marker, ref in identifiers:
+				for _, tag in gmsh.model.getEntities(dim):
+					bbox = BoundingBox.from_tuple(gmsh.model.getBoundingBox(dim, tag))
 					if bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol):
 						group_map[marker].append(tag)
 						break
+				else:
+					raise ValueError(f"Couldn't match the identifier: {marker} - {ref}")
 
 			return group_map
 
@@ -237,8 +242,6 @@ class MeshGenerator(ABC):
 		"""
 		Generates the .msh file. Returns the path to the generated file or None if failed.
 		"""
-
-		assert gmsh.is_initialized()
 
 		gmsh.model.add(str(self.geometry))
 
