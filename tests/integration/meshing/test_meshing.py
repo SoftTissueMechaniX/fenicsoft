@@ -1,0 +1,142 @@
+import logging
+import time
+from pathlib import Path
+
+from rosaly_hydrogels.debug.mesh import (
+	get_mesh_object_size_stats,
+	tagging_sanity_check,
+)
+from rosaly_hydrogels.io.mesh import (
+	convert_msh_to_xdmf,
+	load_mesh_data,
+)
+from rosaly_hydrogels.mesh_geometries import (
+	BoxGeometry,
+	BoxMeshGenerator,
+	CylinderGeometry,
+	CylinderMeshGenerator,
+	Geometry,
+	GmshKeys,
+	MeshOptions,
+	RectangleGeometry,
+	RectangleMeshGenerator,
+)
+
+# Configure Logging
+logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+logger = logging.getLogger(__name__)
+
+
+def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> None:
+	convert_msh_to_xdmf(msh_file)
+
+	mesh, domains, boundaries, points = load_mesh_data(str(msh_file.parent / f"{msh_file.stem}"))
+
+	tagging_sanity_check(domains, boundaries, geometry.markers)
+
+	mean, std_dev = get_mesh_object_size_stats(mesh)
+
+	print("-" * 30)
+	print(f"Mesh Statistics for: {msh_file.stem}")
+	print(f"Mean Element Size:   {mean:.4e}")
+	print(f"Std Dev Size:        {std_dev:.4e}")
+	print("-" * 30)
+
+	return
+
+
+def test_meshing_pipeline_rectangle() -> None:
+	logger.info("Beginning to generate and check the Rectangle meshing process")
+	begin_t = time.time()
+
+	geometry = RectangleGeometry(
+		length=1e-4,
+		width=1e-5,
+	)
+	options = MeshOptions(
+		min_size=2.0e-6,
+		max_size=3.0e-6,
+		# it is hard to load the quads.
+		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
+		generate_quads=False,
+		extra_opts={
+			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
+			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
+			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
+		},
+	)
+
+	with RectangleMeshGenerator(geometry, options, Path("mesh")) as generator:
+		msh_file = generator.generate(filename=Path("rectangle_mesh"))
+
+	check_meshing(msh_file, geometry, options)
+
+	logger.info(f"Rectangle Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
+
+
+def test_meshing_pipeline_box() -> None:
+	logger.info("Beginning to generate and check the Box meshing process")
+	begin_t = time.time()
+
+	geometry = BoxGeometry(
+		length=1.5,
+		width=1,
+		height=0.5,
+	)
+	options = MeshOptions(
+		min_size=2.0e-2,
+		max_size=3.0e-2,
+		# it is hard to load the quads.
+		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
+		generate_quads=False,
+		extra_opts={
+			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
+			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
+			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
+		},
+	)
+
+	with BoxMeshGenerator(geometry, options, Path("mesh")) as generator:
+		msh_file = generator.generate(filename=Path("box_mesh"))
+
+	check_meshing(msh_file, geometry, options)
+
+	logger.info(f"Box Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
+
+
+def test_meshing_pipeline_cylinder() -> None:
+	logger.info("Beginning to generate and check the Cylinder meshing process")
+	begin_t = time.time()
+
+	geometry = CylinderGeometry(
+		radius=1.0,
+		height=1.5,
+	)
+	options = MeshOptions(
+		min_size=2.0e-2,
+		max_size=3.0e-2,
+		# it is hard to load the quads.
+		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
+		generate_quads=False,
+		extra_opts={
+			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
+			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
+			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
+		},
+	)
+
+	with CylinderMeshGenerator(geometry, options, Path("mesh")) as generator:
+		msh_file = generator.generate(filename=Path("box_mesh"))
+
+	check_meshing(msh_file, geometry, options)
+
+	logger.info(f"Cylinder Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
+
+
+if __name__ == "__main__":
+	test_meshing_pipeline_rectangle()
+	test_meshing_pipeline_box()
+	test_meshing_pipeline_cylinder()

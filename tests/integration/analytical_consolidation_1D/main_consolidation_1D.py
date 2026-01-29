@@ -25,7 +25,14 @@ import pandas
 import post_process
 
 import rosaly_hydrogels
-from rosaly_hydrogels.mesh_geometries import rectangle
+from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
+from rosaly_hydrogels.mesh_geometries import (
+	GmshKeys,
+	MeshOptions,
+	RectangleGeometry,
+	RectangleMarker,
+	RectangleMeshGenerator,
+)
 
 # Configure matplotlib
 matplotlib.use("Agg")
@@ -126,7 +133,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.pl_subsol.fs,
 			sub_domains=boundaries_mf,
-			sub_domain_id=rectangle.Marker.LEFT,
+			sub_domain_id=RectangleMarker.LEFT,
 			val=0.0,
 			k_step=index_step,
 		)
@@ -134,7 +141,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(1),
 			sub_domains=boundaries_mf,
-			sub_domain_id=rectangle.Marker.TOP,
+			sub_domain_id=RectangleMarker.BACK,
 			# val_ini=0.0,
 			# val_fin=1.0,
 			val=0.0,
@@ -144,7 +151,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(1),
 			sub_domains=boundaries_mf,
-			sub_domain_id=rectangle.Marker.BOTTOM,
+			sub_domain_id=RectangleMarker.FRONT,
 			val=0.0,
 			k_step=index_step,
 		)
@@ -152,7 +159,7 @@ def run_consolidation_1D():
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(0),
 			sub_domains=boundaries_mf,
-			sub_domain_id=rectangle.Marker.RIGHT,
+			sub_domain_id=RectangleMarker.RIGHT,
 			# val_ini=0.0,
 			# val_fin=1.0,
 			val=0.0,
@@ -168,7 +175,7 @@ def run_consolidation_1D():
 		U_test=problem.displacement_subsol.dsubtest,
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
-		measure=problem.dS(rectangle.Marker.LEFT),
+		measure=problem.dS(int(RectangleMarker.LEFT)),
 		P_val=left_pressure,
 	)
 	# apply it to first step
@@ -266,33 +273,33 @@ def run_consolidation_1D():
 	problem.add_qoi(
 		name="pressure_right",
 		expr=problem.pl_subsol.subfunc,
-		point=[geometry_config.length, geometry_config.height / 2],
+		point=[geometry_config.length, geometry_config.width / 2],
 		update_type="direct",
 	)
 
 	problem.add_qoi(
 		name="Displacement",
 		expr=problem.displacement_subsol.subfunc[0],
-		point=[0, geometry_config.height / 2],
+		point=[0, geometry_config.width / 2],
 		update_type="direct",
 	)
 
 	problem.add_qoi(
 		name="klxxds",
-		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(rectangle.Marker.RIGHT),
+		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(int(RectangleMarker.RIGHT)),
 	)
 
 	problem.add_qoi(
 		name="k_l_curr_bottom_norm",
 		expr=k_l_curr_norm_foi.func,
-		point=[geometry_config.length, geometry_config.height / 2],
+		point=[geometry_config.length, geometry_config.width / 2],
 		update_type="direct",
 	)
 
 	problem.add_qoi(
 		name="k_l_curr_bottom_xx",
 		expr=k_l_curr_xx_foi.func,
-		point=[geometry_config.length, geometry_config.height / 2],
+		point=[geometry_config.length, geometry_config.width / 2],
 		update_type="direct",
 	)
 
@@ -367,18 +374,18 @@ if __name__ == "__main__":
 
 	########### Geometrical
 
-	geometry_config = rectangle.Geometry(
+	geometry_config = RectangleGeometry(
 		length=1e-4,
-		height=1e-5,
+		width=1e-5,
 	)
 
-	mesh_options = rosaly_hydrogels.io.mesh.MeshOptions(
+	mesh_options = MeshOptions(
 		min_size=geometry_config.length / 50,
 		max_size=geometry_config.length / 50,
 		generate_quads=False,  # it is hard to load the quads. try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		extra_opts={
-			rosaly_hydrogels.io.GmshKeys.TERMINAL: 0,  # "General.Terminal"
-			rosaly_hydrogels.io.GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
+			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
 		},
 	)
 
@@ -423,22 +430,22 @@ if __name__ == "__main__":
 
 	# considering we generate on 1 CPU (default gmsh)
 	if rank == 0:
-		generator = rectangle.MeshGenerator(geometry_config, mesh_options, mesh_folder)
-		msh_file = generator.generate(filename="rectangle_mesh")
-		rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file, prune_z=True)
+		with RectangleMeshGenerator(geometry_config, mesh_options, mesh_folder) as generator:
+			msh_file = generator.generate(filename=Path("rectangle_mesh"))
+		rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file)
 
 	# Wait for Rank 0 to finish writing files to disk
 	comm.Barrier()
 	msh_file = comm.bcast(msh_file, root=0)
 	xdmf_base_path = str(msh_file.parent / f"{msh_file.stem}")
-	mesh, domains_mf, boundaries_mf, points_mf = rosaly_hydrogels.io.mesh.load_mesh_data(
-		xdmf_base_path, geometry_config.markers
-	)
-	stats = rosaly_hydrogels.io.mesh.get_element_size_stats_legacy(mesh)
+	mesh, domains_mf, boundaries_mf, points_mf = rosaly_hydrogels.io.mesh.load_mesh_data(xdmf_base_path)
+
+	mean_h, std_dev_h = get_mesh_object_size_stats(mesh)
+
 	dolfin.info("-" * 30)
 	dolfin.info(f"Mesh Statistics for: {msh_file.stem}")
-	dolfin.info(f"Mean Element Size:   {stats['mean_h']:.4e}")
-	dolfin.info(f"Std Dev Size:        {stats['std_dev_h']:.4e}")
+	dolfin.info(f"Mean Element Size:   {mean_h:.4e}")
+	dolfin.info(f"Std Dev Size:        {std_dev_h:.4e}")
 	dolfin.info("-" * 30)
 
 	logger.info(f"Mesh creation and loading completed in {time.time() - begin_t:.2f} seconds.")
@@ -483,7 +490,7 @@ if __name__ == "__main__":
 			t_list,
 			str(images_folder) + "/" + "pressure_vs_time.png",
 			geometry_config.length,
-			[geometry_config.length, geometry_config.height / 2],
+			[geometry_config.length, geometry_config.width / 2],
 			left_pressure,
 			cv,
 			0.0,
