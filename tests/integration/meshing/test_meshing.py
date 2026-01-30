@@ -11,8 +11,11 @@ from rosaly_hydrogels.io.mesh import (
 	load_mesh_data,
 )
 from rosaly_hydrogels.mesh_geometries import (
+	Bicone,
 	BoxGeometry,
 	BoxMeshGenerator,
+	CorneaGeometry,
+	CorneaMeshGenerator,
 	CylinderGeometry,
 	CylinderMeshGenerator,
 	Geometry,
@@ -60,7 +63,7 @@ def test_meshing_pipeline_rectangle() -> None:
 		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		generate_quads=False,
 		extra_opts={
-			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.TERMINAL: 1,  # "General.Terminal"
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
 			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
@@ -91,7 +94,7 @@ def test_meshing_pipeline_box() -> None:
 		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		generate_quads=False,
 		extra_opts={
-			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.TERMINAL: 1,  # "General.Terminal"
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
 			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
@@ -121,7 +124,7 @@ def test_meshing_pipeline_cylinder() -> None:
 		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
 		generate_quads=False,
 		extra_opts={
-			GmshKeys.TERMINAL: 0,  # "General.Terminal"
+			GmshKeys.TERMINAL: 1,  # "General.Terminal"
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
 			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
@@ -129,7 +132,42 @@ def test_meshing_pipeline_cylinder() -> None:
 	)
 
 	with CylinderMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(filename=Path("box_mesh"))
+		msh_file = generator.generate(filename=Path("cylinder_mesh"))
+
+	check_meshing(msh_file, geometry, options)
+
+	logger.info(f"Cylinder Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
+
+
+def test_meshing_pipeline_cornea() -> None:
+	logger.info("Beginning to generate and check the Cylinder meshing process")
+	begin_t = time.time()
+
+	geometry = CorneaGeometry(
+		bicone_bot=Bicone(6.5, 5.8, -0.85, -0.65),
+		bicone_top=Bicone(7.5, 6.8, -0.7, -0.9),
+		a0=5.5,
+		b0=5,
+		a1=11.85 / 2,
+		b1=5.25,
+		spacing=0.581,
+	)
+	options = MeshOptions(
+		min_size=1.0e-1,
+		max_size=2.0e-1,
+		# it is hard to load the quads.
+		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
+		generate_quads=False,
+		extra_opts={
+			GmshKeys.TERMINAL: 1,  # "General.Terminal"
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
+			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
+			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
+		},
+	)
+
+	with CorneaMeshGenerator(geometry, options, Path("mesh")) as generator:
+		msh_file = generator.generate(filename=Path("cornea_mesh"))
 
 	check_meshing(msh_file, geometry, options)
 
@@ -140,3 +178,4 @@ if __name__ == "__main__":
 	test_meshing_pipeline_rectangle()
 	test_meshing_pipeline_box()
 	test_meshing_pipeline_cylinder()
+	test_meshing_pipeline_cornea()

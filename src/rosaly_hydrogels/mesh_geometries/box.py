@@ -4,7 +4,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
+from .mesh_geometries import BoundingBox, Geometry, Identifier, Marker, MeshGenerator
 
 # ----------------------------------- #
 #           Configuration             #
@@ -29,7 +29,7 @@ class BoxMarker(Marker):
 
 @dataclass(slots=True, frozen=True)
 class BoxGeometry(Geometry):
-	"""Defines the dimensions and markers for a rectangle."""
+	"""Defines the dimensions and markers for a box."""
 
 	dimension: ClassVar[int] = 3
 
@@ -38,7 +38,7 @@ class BoxGeometry(Geometry):
 	height: float  # Length in the +z direction
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		return [
 			# Surfaces
 			(BoxMarker.LEFT, 2, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, self.height))),

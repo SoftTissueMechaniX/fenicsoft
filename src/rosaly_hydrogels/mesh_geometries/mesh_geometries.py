@@ -128,6 +128,43 @@ class BoundingBox:
 		)
 
 
+@dataclass(slots=True, frozen=True)
+class CenterOfMass:
+	x: float
+	y: float
+	z: float
+
+	@classmethod
+	def from_tuple(cls, t: Tuple[float, float, float]) -> CenterOfMass:
+		return cls(t[0], t[1], t[2])
+
+	def is_close_to(self, other: CenterOfMass, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
+		return all(
+			(
+				numpy.isclose(self.x, other.x, atol=abs(rel_tol * ref_lengths[0])),
+				numpy.isclose(self.y, other.y, atol=abs(rel_tol * ref_lengths[1])),
+				numpy.isclose(self.z, other.z, atol=abs(rel_tol * ref_lengths[2])),
+			)
+		)
+
+
+@dataclass(slots=True, frozen=True)
+class NumberOfEdges:
+	"""
+	Number of edges this surface has (dim - 1)
+	"""
+
+	n: int
+
+
+@dataclass(slots=True, frozen=True)
+class Everything:
+	pass
+
+
+Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything]
+
+
 class Marker(IntEnum):
 	"""
 	Base class for mesh markers
@@ -153,7 +190,7 @@ class Geometry(ABC):
 
 	@property
 	@abstractmethod
-	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		"""
 		[(marker, dim, bounding_box)]
 		"""
@@ -185,7 +222,7 @@ class MeshGenerator(ABC):
 	geometry: Geometry
 	options: MeshOptions
 	output_dir: Path
-	rel_tol: float = 1.0e-1
+	rel_tol: float = 1.0e-2
 
 	@abstractmethod
 	def initialize(self) -> None:
@@ -215,17 +252,34 @@ class MeshGenerator(ABC):
 		"""
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
-			identifiers = [(marker, bbox) for marker, edim, bbox in self.geometry.identifiers if edim == dim]
+			identifiers = [(marker, ref) for marker, edim, ref in self.geometry.identifiers if edim == dim]
 			group_map: Dict[Marker, List[int]] = {marker: [] for marker, _ in identifiers}
+			entities = gmsh.model.getEntities(dim)
 
 			for marker, ref in identifiers:
-				for _, tag in gmsh.model.getEntities(dim):
-					bbox = BoundingBox.from_tuple(gmsh.model.getBoundingBox(dim, tag))
-					if bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol):
+				for _, tag in entities:
+					match ref:
+						case BoundingBox():
+							bbox = BoundingBox.from_tuple(gmsh.model.occ.getBoundingBox(dim, tag))
+							matched = bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol)
+						case CenterOfMass():
+							com = CenterOfMass.from_tuple(gmsh.model.occ.getCenterOfMass(dim, tag))
+							matched = com.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol)
+						case NumberOfEdges():
+							edges = gmsh.model.getBoundary([(dim, tag)])
+							matched = NumberOfEdges(len(edges)) == ref
+						case Everything():
+							matched = True
+						case _:
+							raise ValueError(
+								f'The reference (here of type "{type(ref)}") should be a valid Identifier: {Identifier}'
+							)
+
+					if matched:
 						group_map[marker].append(tag)
 						break
 				else:
-					raise ValueError(f"Couldn't match the identifier: {marker} - {ref}")
+					raise ValueError(f"Couldn't match the identifier: {marker.name} - {ref} ({dim})")
 
 			return group_map
 

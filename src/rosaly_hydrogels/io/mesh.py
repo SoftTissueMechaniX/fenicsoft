@@ -22,10 +22,10 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 # --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
-logging.getLogger("ffc").setLevel(logging.WARNING)
-logging.getLogger("FFC").setLevel(logging.WARNING)
-logging.getLogger("ufl").setLevel(logging.WARNING)
-logging.getLogger("dolfin").setLevel(logging.WARNING)
+logging.getLogger("ffc").setLevel(logging.DEBUG)
+logging.getLogger("FFC").setLevel(logging.DEBUG)
+logging.getLogger("ufl").setLevel(logging.DEBUG)
+logging.getLogger("dolfin").setLevel(logging.DEBUG)
 
 # ----------------------------------- #
 #              Content                #
