@@ -4,7 +4,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
+from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Marker, MeshGenerator, NumberOfEdges
 
 # ----------------------------------- #
 #           Configuration             #
@@ -14,7 +14,7 @@ from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
 @unique
 class CylinderMarker(Marker):
 	"""
-	Markers of the rectangle geometry
+	Markers of the rectangle cylinder
 	"""
 
 	BOTTOM = auto()  # Face facing -z (2D)
@@ -34,30 +34,14 @@ class CylinderGeometry(Geometry):
 	height: float  # Height of the cylinder (in the +z direction)
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		return [
 			# Surfaces
-			(
-				CylinderMarker.BOTTOM,
-				2,
-				BoundingBox((-self.radius, -self.radius, 0.0), (self.radius, self.radius, 0.0)),
-			),
-			(
-				CylinderMarker.TOP,
-				2,
-				BoundingBox((-self.radius, -self.radius, self.height), (self.radius, self.radius, self.height)),
-			),
-			(
-				CylinderMarker.WALL,
-				2,
-				BoundingBox((-self.radius, -self.radius, 0.0), (self.radius, self.radius, self.height)),
-			),
+			(CylinderMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
+			(CylinderMarker.TOP, 2, CenterOfMass(0.0, 0.0, self.height)),
+			(CylinderMarker.WALL, 2, NumberOfEdges(2)),
 			# Domain
-			(
-				CylinderMarker.DOMAIN,
-				3,
-				BoundingBox((-self.radius, -self.radius, 0.0), (self.radius, self.radius, self.height)),
-			),
+			(CylinderMarker.DOMAIN, 3, Everything()),
 		]
 
 	@property

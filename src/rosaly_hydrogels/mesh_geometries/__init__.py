@@ -1,4 +1,5 @@
 from .box import BoxGeometry, BoxMarker, BoxMeshGenerator
+from .cornea import Bicone, CorneaGeometry, CorneaMarker, CorneaMeshGenerator
 from .cylinder import CylinderGeometry, CylinderMarker, CylinderMeshGenerator
 from .mesh_geometries import Geometry, GmshKeys, Marker, MeshOptions
 from .rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
@@ -9,16 +10,21 @@ __all__ = [
 	"MeshOptions",
 	"Geometry",
 	"Marker",
-	# rectangle
+	# Rectangle
 	"RectangleGeometry",
 	"RectangleMarker",
 	"RectangleMeshGenerator",
-	# box
+	# Box
 	"BoxGeometry",
 	"BoxMarker",
 	"BoxMeshGenerator",
-	# cylinder
+	# Cylinder
 	"CylinderGeometry",
 	"CylinderMarker",
 	"CylinderMeshGenerator",
+	# Cornea
+	"Bicone",
+	"CorneaGeometry",
+	"CorneaMarker",
+	"CorneaMeshGenerator",
 ]

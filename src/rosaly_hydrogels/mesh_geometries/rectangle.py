@@ -8,7 +8,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator
+from .mesh_geometries import BoundingBox, Geometry, Identifier, Marker, MeshGenerator
 
 # ----------------------------------- #
 #           Configuration             #
@@ -39,7 +39,7 @@ class RectangleGeometry(Geometry):
 	width: float  # Length in the +y direction
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, BoundingBox]]:
+	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		return [
 			# Surfaces
 			(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
