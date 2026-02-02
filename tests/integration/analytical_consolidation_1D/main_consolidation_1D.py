@@ -406,7 +406,7 @@ if __name__ == "__main__":
 		mat_params["parameters"]["E"], mat_params["parameters"]["nu"]
 	)
 	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
-		dolfin.info(f"M = {longitudinal_modulus:.4f}")
+		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")
 	cv = hydraulic_conductivity_scalar * longitudinal_modulus
 
 	############ BCs
