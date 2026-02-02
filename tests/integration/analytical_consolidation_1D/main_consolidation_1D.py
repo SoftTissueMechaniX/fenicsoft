@@ -358,9 +358,6 @@ if __name__ == "__main__":
 	begin_t = time.time()
 
 	# ------------------------- Environment ------------------------- #
-	# Get MPI communicator and rank
-	comm = dolfin.MPI.comm_world
-	rank = dolfin.MPI.rank(comm)
 
 	project_prefix = Path("./outputs")
 	mesh_folder = project_prefix / "mesh"
