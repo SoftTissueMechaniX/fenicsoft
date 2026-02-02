@@ -323,20 +323,18 @@ def run_consolidation_1D():
 		relax_type="constant",
 		write_iter=0,
 	)
-
-	out_str = str(outputs_base_name)
-	# xml_out_str = str(xml_outputs_base_name)
+	#
+	out_out = str(outputs_base_name)
+	out_sol = str(results_base_name)
+	# 
 	integrator = dolfin_mech.TimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=time_integrator_param,
-		print_out=out_str,
-		print_sta=out_str,
-		write_qois=out_str + "-qois",
-		write_sol=out_str,
-		# write_vtus=out_str,
-		# write_vtus_with_preserved_connectivity=True,
-		# write_xmls=xml_out_str,
+		print_out=out_out,
+		print_sta=out_out,
+		write_qois=out_sol + "-qois",
+		write_sol=out_sol,
 	)
 
 	success = integrator.integrate()
@@ -364,8 +362,7 @@ if __name__ == "__main__":
 	comm = dolfin.MPI.comm_world
 	rank = dolfin.MPI.rank(comm)
 
-	project_prefix = Path("./results")
-
+	project_prefix = Path("./outputs")
 	mesh_folder = project_prefix / "mesh"
 	results_folder = project_prefix / "results"
 	images_folder = project_prefix / "images"
@@ -373,9 +370,9 @@ if __name__ == "__main__":
 	for folder in [mesh_folder, results_folder, images_folder]:
 		folder.mkdir(parents=True, exist_ok=True)
 
-	outputs_base_name = results_folder / "consolidation_1D"
-	# xml_outputs_base_name = results_folder / "xml" / "consolidation_1D"
-
+		# 
+	outputs_base_name = project_prefix / "consolidation_1D"
+	results_base_name = results_folder / "consolidation_1D"
 	# ------------------------- User inputs ------------------------- #
 
 	########### Geometrical
@@ -467,7 +464,7 @@ if __name__ == "__main__":
 	if rank == 0:
 		logger.info(f"FEM operated in {t_hours:.2f} h {tmin:.2f} min {tsec:.2f} seconds.")
 	t_list = None
-	dat_file = str(outputs_base_name) + "-qois.dat"
+	dat_file = str(results_base_name) + "-qois.dat"
 	comm.Barrier()
 	if rank == 0:
 		if Path(dat_file).exists():
@@ -507,7 +504,7 @@ if __name__ == "__main__":
 
 		# not yet mpisafe
 		l2_errors, times_plotted = post_process.compute_L2_error(
-			V_p, t_list, geometry_config.length, left_pressure, cv, 0, 200, str(outputs_base_name), "liquid_pressure"
+			V_p, t_list, geometry_config.length, left_pressure, cv, 0, 200, str(results_base_name), "liquid_pressure"
 		)
 
 		post_process.plot_data(
