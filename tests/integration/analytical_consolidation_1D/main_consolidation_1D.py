@@ -47,9 +47,13 @@ logging.getLogger("FFC").setLevel(logging.WARNING)
 logging.getLogger("ufl").setLevel(logging.WARNING)
 logging.getLogger("dolfin").setLevel(logging.WARNING)
 
-print("dolfin version: ", dolfin.__version__)
-
-
+# 
+# Get MPI communicator and rank
+comm = dolfin.MPI.comm_world
+rank = dolfin.MPI.rank(comm)
+# 
+if rank == 0:
+	print("dolfin version: ", dolfin.__version__)
 # ----------------------------------- #
 #           Specific functions        #
 # ----------------------------------- #
@@ -75,7 +79,8 @@ def safe_enable_extrapolation(func_obj):
 #
 def run_consolidation_1D():
 	# ------------------------- Initialise ------------------------- #
-	logger.info("Start FEM solving.")
+	if rank == 0:
+		logger.info("Start FEM solving.")
 	begin_t_fem = time.time()
 	# initialize
 	problem = dolfin_mech.Problem()
@@ -449,10 +454,8 @@ if __name__ == "__main__":
 	dolfin.info(f"Std Dev Size:        {std_dev_h:.4e}")
 	dolfin.info("-" * 30)
 
-	logger.info(f"Mesh creation and loading completed in {time.time() - begin_t:.2f} seconds.")
-
-	############################################################################################
-
+	if rank == 0:
+		logger.info(f"Mesh creation and loading completed in {time.time() - begin_t:.2f} seconds.")
 	begin_t_fem = time.time()
 
 	success = run_consolidation_1D()
@@ -461,11 +464,8 @@ if __name__ == "__main__":
 	t_hours = int((end_t - begin_t_fem) // 3600)
 	tmin = int(((end_t - begin_t_fem) % 3600) // 60)
 	tsec = int(((end_t - begin_t_fem) % 3600) % 60)
-	logger.info(f"FEM operated in {t_hours:.2f} h {tmin:.2f} min {tsec:.2f} seconds.")
-
-	###################################################
-	###################################################
-	# Post processing needs to be cleaned still
+	if rank == 0:
+		logger.info(f"FEM operated in {t_hours:.2f} h {tmin:.2f} min {tsec:.2f} seconds.")
 	t_list = None
 	dat_file = str(outputs_base_name) + "-qois.dat"
 	comm.Barrier()
