@@ -435,8 +435,8 @@ if __name__ == "__main__":
 	if rank == 0:
 		with RectangleMeshGenerator(geometry_config, mesh_options, mesh_folder) as generator:
 			msh_file = generator.generate(filename=Path("rectangle_mesh"))
-		rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file)
-
+		rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file, prune_z=True)
+	#
 	# Wait for Rank 0 to finish writing files to disk
 	comm.Barrier()
 	msh_file = comm.bcast(msh_file, root=0)
