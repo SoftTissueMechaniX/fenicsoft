@@ -62,7 +62,6 @@ def main():
 	# ------------------------- Initialise ------------------------- #
 	if rank == 0:
 		logger.info("Start FEM solving.")
-	begin_t_fem = time.time()
 	# initialize
 	problem = dolfin_mech.Problem()
 	# load mesh
@@ -101,20 +100,13 @@ def main():
 	problem.kinematics = dolfin_mech.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
-	#
-	if rank == 0:
-		logger.info(f"Initialised the problem: {begin_t_fem - begin_t:.2f} seconds.")
 	# ------------------------- Step ------------------------- #
 	#
-	begin_t_step = time.time()
 	for element in steps:
 		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
-	if rank == 0:
-		logger.info(f"Define steps: {begin_t_step - begin_t:.2f} seconds.")
 	#
 	# ------------------------- Dirichlet BCs ------------------------- #
 	#
-	begin_t_dirichlet = time.time()
 	# BCs for all steps:
 	for index_step, step_step in enumerate(problem.steps):
 		problem.add_constraint(
@@ -152,11 +144,8 @@ def main():
 			val=0.0,
 			k_step=index_step,
 		)
-	if rank == 0:
-		logger.info(f"Added dirichlet BCs: {begin_t_dirichlet - begin_t:.2f} seconds.")
 	#
 	# ------------------------- Neumann BCs ------------------------- #
-	begin_t_neumann = time.time()
 	#
 	operator_neumann = dolfin_mech.SurfacePressureLoadingOperator(
 		U_test=problem.displacement_subsol.dsubtest,
@@ -168,10 +157,7 @@ def main():
 	# apply it to first step
 	problem.add_operator(operator=operator_neumann, k_step=0)
 
-	if rank == 0:
-		logger.info(f"Added Neumann BCs: {begin_t_neumann - begin_t:.2f} seconds.")
 	# ------------------------- Residual / Weak form ------------------------- #
-	begin_t_residual = time.time()
 	operator_darcy_gradient = rosaly_hydrogels.operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
 		test=problem.pl_subsol.dsubtest,
@@ -218,11 +204,8 @@ def main():
 		problem.add_operator(operator=operator_solid_stress, k_step=index_step)
 		problem.add_operator(operator=operator_liquid_stress, k_step=index_step)
 
-	if rank == 0:
-		logger.info(f"Added residuals: {begin_t_neumann - begin_t:.2f} seconds.")
 
 	# ------------------------- Fois ------------------------- #
-	begin_t_foi = time.time()
 	problem.set_foi_finite_elements_DG(degree=0)
 	problem.set_foi_function_spaces()
 
@@ -244,12 +227,8 @@ def main():
 	K_l_ref_foi = problem.add_foi(
 		expr=mat_params["flow"]["K_l"], fs=problem.mfoi_fs, name="K_l_ref", update_type="project"
 	)
-
-	if rank == 0:
-		logger.info(f"Added fois: {begin_t_foi - begin_t:.2f} seconds.")
-
+	#
 	# ------------------------- Qois ------------------------- #
-	begin_t_qoi = time.time()
 	# 1. Grab the global mixed solution function
 	problem.sol_func.set_allow_extrapolation(True)
 	# Enable for projected Fields of Interest (FOIs)
@@ -289,11 +268,7 @@ def main():
 		update_type="direct",
 	)
 
-	if rank == 0:
-		logger.info(f"Added qois: {begin_t_qoi - begin_t:.2f} seconds.")
-
 	# ------------------------- Solver & Integrator ------------------------- #
-	begin_t_solve = time.time()
 	solver = dolfin_mech.NonlinearSolver(
 		problem=problem,
 		parameters={
@@ -324,8 +299,6 @@ def main():
 
 	comm.Barrier()
 
-	if rank == 0:
-		logger.info(f"Ended prepare solving: {begin_t_solve - begin_t:.2f} seconds.")
 
 	return success
 
