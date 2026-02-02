@@ -57,25 +57,6 @@ if rank == 0:
 # ----------------------------------- #
 #           Specific functions        #
 # ----------------------------------- #
-
-
-# Helper to fix AttributeError: 'Indexed' object has no attribute 'set_allow_extrapolation'
-def safe_enable_extrapolation(func_obj):
-	"""
-	Safely enables extrapolation on a function, handling cases where the
-	object is a UFL Indexed view (sub-component of a mixed space).
-	"""
-	target = func_obj
-	# If it is an indexed object (e.g. u[0]), get the parent Function
-	if hasattr(func_obj, "ufl_operands") and len(func_obj.ufl_operands) > 0:
-		target = func_obj.ufl_operands[0]
-
-	if hasattr(target, "set_allow_extrapolation"):
-		target.set_allow_extrapolation(True)
-	else:
-		logger.warning(f"Could not set allow_extrapolation on object type: {type(target)}")
-
-
 #
 def main():
 	# ------------------------- Initialise ------------------------- #
@@ -270,8 +251,7 @@ def main():
 	# ------------------------- Qois ------------------------- #
 	begin_t_qoi = time.time()
 	# 1. Grab the global mixed solution function
-	safe_enable_extrapolation(problem.pl_subsol.subfunc)
-
+	problem.sol_func.set_allow_extrapolation(True)
 	# Enable for projected Fields of Interest (FOIs)
 	k_l_curr_norm_foi.func.set_allow_extrapolation(True)
 	k_l_curr_xx_foi.func.set_allow_extrapolation(True)
