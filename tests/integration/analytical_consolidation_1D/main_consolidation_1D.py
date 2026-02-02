@@ -414,6 +414,7 @@ if __name__ == "__main__":
 	# 
 	# ------------------ Post-Processing ------------------- #
 	# 
+	begin_t_post_proc = time.time()
 	t_list = None
 	dat_file = str(results_base_name) + "-qois.dat"
 	comm.Barrier()
@@ -473,4 +474,11 @@ if __name__ == "__main__":
 		# print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)}, max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")
 		# 
 		# To be included if not mpisafe qois: # pl_list = post_process.extract_function(name,position)?
+	# 
+	end_t = time.time()
+	t_hours = int((end_t - begin_t_post_proc) // 3600)
+	tmin = int(((end_t - begin_t_post_proc) % 3600) // 60)
+	tsec = int(((end_t - begin_t_post_proc) % 3600) % 60)
+	if rank == 0:
+		logger.info(f"Post processing operated in {t_hours:.2f} h {tmin:.2f} min {tsec:.2f} seconds.")
 # EoF
