@@ -77,7 +77,7 @@ def safe_enable_extrapolation(func_obj):
 
 
 #
-def run_consolidation_1D():
+def main():
 	# ------------------------- Initialise ------------------------- #
 	if rank == 0:
 		logger.info("Start FEM solving.")
@@ -454,9 +454,8 @@ if __name__ == "__main__":
 	if rank == 0:
 		logger.info(f"Mesh creation and loading completed in {time.time() - begin_t:.2f} seconds.")
 	begin_t_fem = time.time()
-
-	success = run_consolidation_1D()
-
+	#
+	success = main()
 	end_t = time.time()
 	t_hours = int((end_t - begin_t_fem) // 3600)
 	tmin = int(((end_t - begin_t_fem) % 3600) // 60)
