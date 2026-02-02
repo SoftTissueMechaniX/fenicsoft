@@ -43,6 +43,7 @@ logger = logging.getLogger(__name__)
 
 # --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
 logging.getLogger("ffc").setLevel(logging.WARNING)
+logging.getLogger("FFC").setLevel(logging.WARNING)
 logging.getLogger("ufl").setLevel(logging.WARNING)
 logging.getLogger("dolfin").setLevel(logging.WARNING)
 
