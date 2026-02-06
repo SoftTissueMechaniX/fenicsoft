@@ -100,7 +100,6 @@ slurm-*.out
 *.tsv
 *.xlsx
 *.xls
-*.json
 *.txt
 
 # Images
