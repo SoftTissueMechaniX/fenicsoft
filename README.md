@@ -165,6 +165,6 @@ pipx ensurepath
 pipx install pre-commit
 pipx ensurepath
 source ~/.bashrc
-sudo chown -R $USER:$USER .git
+sudo chown -R $USER:$USER .
 pre-commit install
 ```

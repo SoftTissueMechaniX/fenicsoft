@@ -10,10 +10,10 @@ import numpy
 
 
 class TerzaghiExpression(dolfin.UserExpression):
-	def __init__(self, p0, L, cv, t, tstart, kmax, **kwargs):
+	def __init__(self, p0, length, cv, t, tstart, kmax, **kwargs):
 		super().__init__(**kwargs)
 		self.p0 = p0
-		self.L = L
+		self.L = length
 		self.cv = cv
 		self.t = t
 		self.tstart = tstart
@@ -36,9 +36,9 @@ class TerzaghiExpression(dolfin.UserExpression):
 		for k in range(1, self.kmax):
 			# Term index
 			m = 2 * k - 1
-			M = m * 0.5 * pi
+			coeff = m * 0.5 * pi
 			term = (4.0 / pi) * ((-1) ** (k - 1)) / m
-			term *= numpy.cos(M * geom_factor)
+			term *= numpy.cos(coeff * geom_factor)
 			term *= numpy.exp(-(m**2) * (pi**2) * 0.25 * tv_factor)
 			pression += term
 		value[0] = self.p0 * pression

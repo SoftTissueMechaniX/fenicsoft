@@ -7,7 +7,7 @@
 #
 
 
-def get_longitudinal_modulus_young_poisson(E, nu):
+def get_longitudinal_modulus_young_poisson(young, nu):
 	r"""Calculates the longitudinal modulus from Young's modulus and Poisson's ratio.
 
 	The longitudinal modulus ($M$) is calculated using the following formula:
@@ -23,4 +23,4 @@ def get_longitudinal_modulus_young_poisson(E, nu):
 		The calculated longitudinal modulus.
 	"""
 
-	return (E * (1 - nu)) / ((1 + nu) * (1 - 2 * nu))
+	return (young * (1 - nu)) / ((1 + nu) * (1 - 2 * nu))

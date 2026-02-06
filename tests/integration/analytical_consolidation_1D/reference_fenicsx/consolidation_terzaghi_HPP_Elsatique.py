@@ -11,7 +11,7 @@
 # def evaluate_point(mesh, function, contributing_cells, point, output_list, index):
 #     """
 #     Suitable Evaluations functions for Parallel computation
-#     Inputs: mesh, function to evaluate, contributing cells to the point, point, output list to store the value, index in the list
+#     Inputs: mesh, function to evaluate, contributing cells, output list to store the value, index in the list
 #     Outputs: the evaluated function value is added at the index location in output list
 #     """
 #     from mpi4py            import MPI
@@ -39,10 +39,8 @@ import basix
 # Core FEniCSx
 import dolfinx
 import mpi4py
-import petsc4py
 import ufl
-from dolfinx.fem.petsc import NewtonSolverNonlinearProblem, NonlinearProblem
-from dolfinx.nls.petsc import NewtonSolver
+from dolfinx.fem.petsc import NonlinearProblem
 
 if mpi4py.MPI.COMM_WORLD.rank == 0:
 	print("dolfinx version is ", dolfinx.__version__)
@@ -97,7 +95,7 @@ def set_measures(domain, metadata):
 	return SimulationMeasures(dx=dx, ds=ds, normal=normal)
 
 
-def L2_error(mesh, solution, load, time, material, dimensions, kmax, measures):
+def l2_error(mesh, solution, load, time, material, dimensions, kmax, measures):
 	"""
 	Docstring for L2_error
 
@@ -116,8 +114,8 @@ def L2_error(mesh, solution, load, time, material, dimensions, kmax, measures):
 	p_theo.interpolate(
 		lambda x: terzaghi_analytics.analytical_pressure_terzaghi(x, load, time, material, dimensions, kmax)
 	)
-	L2_error = dolfinx.fem.form(ufl.inner(solution.sub(0) - p_theo, solution.sub(0) - p_theo) * measures.dx)
-	error_local = dolfinx.fem.assemble_scalar(L2_error)
+	l2_error = dolfinx.fem.form(ufl.inner(solution.sub(0) - p_theo, solution.sub(0) - p_theo) * measures.dx)
+	error_local = dolfinx.fem.assemble_scalar(l2_error)
 	error = mesh.comm.allreduce(error_local, op=mpi4py.MPI.SUM)
 
 	return error
@@ -176,7 +174,7 @@ if __name__ == "__main__":
 		try:
 			print("Generating mesh on rank 0...")
 			success = meshing_functions.gmsh_rectangle(dimensions, markers, export, options)
-		except:
+		except Exception as e:
 			print(f"Failed to generate the mesh: {e}")
 			exit(1)
 	#
@@ -333,7 +331,7 @@ if __name__ == "__main__":
 	)
 
 	# Weak form
-	def Hookean(u):
+	def hookean(u):
 		"""
 		Fixed Hookean Law.
 		Error in original code: ufl.sym(ufl.nabla_div(u)) expects a tensor, but nabla_div is scalar.
@@ -352,7 +350,7 @@ if __name__ == "__main__":
 	) * ufl.dot(ufl.grad(fluid_pressure), ufl.grad(q_p)) * measures.dx
 	# Momentum balance
 	residual += (
-		ufl.inner(ufl.grad(q_u), Hookean(displacement)) * measures.dx
+		ufl.inner(ufl.grad(q_u), hookean(displacement)) * measures.dx
 		- fluid_pressure * ufl.nabla_div(q_u) * measures.dx
 		+ p_left * ufl.inner(q_u, measures.normal) * measures.ds(domain.physical_groups["Left"].tag)
 	)
@@ -466,7 +464,7 @@ if __name__ == "__main__":
 
 			max_disp = numpy.max(numpy.abs(u_export.x.array))  # Simplified local max
 
-			L2_error_value = L2_error(
+			L2_error_value = l2_error(
 				domain.mesh,
 				solution,
 				load=p_left,
@@ -517,7 +515,8 @@ if __name__ == "__main__":
 						break
 				csv_writer.writerow([t, avg_p_right, max_disp, u_value, L2_error_value])
 				print(
-					f"step: {step:<5} | time: {t:<10.4f}s | iterations: {iter:<12} | L2_norm: {L2_error_value:<10.4e} Pa^2 | {'Converged':<15}"
+					f"step: {step:<5} | time: {t:<10.4f}s | iterations: {iter:<12} | "
+					f"L2_norm: {L2_error_value:<10.4e} Pa^2 | {'Converged':<15}"
 				)
 
 			# sometimes you want to deform the mesh by a displacement or

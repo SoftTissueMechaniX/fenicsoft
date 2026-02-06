@@ -59,7 +59,8 @@ class Bicone:
 		We recall that the biconic function is defined as:
 
 		.. math::
-			f(x, y, r_x, r_y, q_x, q_y) = \\frac{\\frac{x^2}{r_x} + \\frac{y^2}{r_y}}{1 + \\sqrt{1 - (1 + q_x) \\left(\\frac{x}{r_x}\\right)^2 - (1 + q_y) \\left(\\frac{y}{r_y}\\right)^2}}
+			f(x, y, r_x, r_y, q_x, q_y) = \\frac{\\frac{x^2}{r_x} + \\frac{y^2}{r_y}}{1 + \\sqrt{1 - (1 + q_x)
+			\\left(\\frac{x}{r_x}\\right)^2 - (1 + q_y) \\left(\\frac{y}{r_y}\\right)^2}}
 		"""
 
 		return ((x**2 / self.r_x) + (y**2 / self.r_y)) / (
@@ -140,8 +141,8 @@ class CorneaMeshGenerator(MeshGenerator):
 		"""
 		Initialisation of a Elliptical frustum geometry.
 
-		The cornea can be seen as an Elliptical frustum (a cylinder defined by two elliptical faces, with the two faces not
-		being necessarily equal), defomed on both its surfaces by two biconic functions.
+		The cornea can be seen as an Elliptical frustum (a cylinder defined by two elliptical faces, with the two faces
+		not	being necessarily equal), defomed on both its surfaces by two biconic functions.
 		"""
 
 		def create_ellipse(r_x: float, r_y: float, z: float) -> int:
@@ -156,18 +157,20 @@ class CorneaMeshGenerator(MeshGenerator):
 			Returns the tag of the created ellipse.
 			"""
 
-			xAxis = [1, 0, 0]
-			zAxis = [0, 0, 1]
+			x_axis = [1, 0, 0]
+			z_axis = [0, 0, 1]
 			angle1 = 0
 			angle2 = 2 * numpy.pi
 
 			if r_x < r_y:
 				r_x, r_y = r_y, r_x
-				xAxis = [0, 1, 0]
+				x_axis = [0, 1, 0]
 				angle1 = numpy.pi * (-1 / 2)
 				angle2 = numpy.pi * (3 / 2)
 
-			return gmsh.model.occ.addEllipse(0, 0, z, r_x, r_y, angle1=angle1, angle2=angle2, zAxis=zAxis, xAxis=xAxis)
+			return gmsh.model.occ.addEllipse(
+				0, 0, z, r_x, r_y, angle1=angle1, angle2=angle2, zAxis=z_axis, xAxis=x_axis
+			)
 
 		gmsh.model.occ.addThruSections(
 			[
@@ -183,7 +186,8 @@ class CorneaMeshGenerator(MeshGenerator):
 		"""
 		Deformation of the Elliptical frustum into a cornea.
 
-		Each node is displaced along the z-axis, by linearly interpolating the displacements between the top and bottom surface.
+		Each node is displaced along the z-axis, by linearly interpolating the
+		displacements between the top and bottom surface.
 		Also takes into account the change in shape of the two ellipses.
 		"""
 

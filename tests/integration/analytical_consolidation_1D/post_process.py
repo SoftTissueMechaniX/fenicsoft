@@ -15,9 +15,9 @@ import terzaghi_analytics
 from matplotlib import pyplot
 
 
-def plot_p_vs_p_analytics(p, t, filename, L, x_loc, load_magnitude, cv, t_init, kmax):
+def plot_p_vs_p_analytics(p, t, filename, length, x_loc, load_magnitude, cv, t_init, kmax):
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
-		p0=load_magnitude, L=L, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
+		p0=load_magnitude, length=length, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
 	)
 	pl_terz = []
 	for current_t in t:
@@ -56,7 +56,7 @@ def plot_data(values, t, labels, filename):
 	pass
 
 
-def compute_L2_error(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name, pl_func_name):
+def compute_l2_error(function_space, t, length, load_magnitude, cv, t_init, kmax, xdmf_stem_name, pl_func_name):
 	# Setup paths
 	xdmf_path = xdmf_stem_name + ".xdmf"
 	h5_path = xdmf_stem_name + ".h5"
@@ -103,10 +103,10 @@ def compute_L2_error(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name
 		print(f"Available variables: {available}")
 		return
 	# 2. Setup FEniCS Functions
-	p_theo = dolfin.Function(V_p, name="Analytical Pressure")
-	p_num = dolfin.Function(V_p, name="Numerical Pressure")
+	p_theo = dolfin.Function(function_space, name="Analytical Pressure")
+	p_num = dolfin.Function(function_space, name="Numerical Pressure")
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
-		p0=load_magnitude, L=L, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
+		p0=load_magnitude, length=length, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
 	)
 	l2_errors = []
 	times_plotted = []
@@ -139,8 +139,8 @@ def compute_L2_error(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name
 					# Compute Error
 					terzaghi_expr.t = t_req
 					p_theo.interpolate(terzaghi_expr)
-					error_L2 = dolfin.errornorm(p_theo, p_num, "L2")
-					l2_errors.append(error_L2)
+					error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
+					l2_errors.append(error_l2)
 					times_plotted.append(t_req)
 				else:
 					print(f"Warning: Path {dataset_path} not found in HDF5.")
@@ -154,7 +154,7 @@ def compute_L2_error(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name
 	return l2_errors, times_plotted
 
 
-def compute_L2_error_test(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem_name, pl_func_name):
+def compute_l2_error_test(function_space, t, length, load_magnitude, cv, t_init, kmax, xdmf_stem_name, pl_func_name):
 	"""
 	Computes L2 error norms comparing numerical results to Terzaghi analytical solution.
 	Modified to be MPI-safe using dolfin.XDMFFile.read_checkpoint.
@@ -200,11 +200,11 @@ def compute_L2_error_test(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem
 		return [], []
 
 	# 2. Setup FEniCS Functions
-	p_theo = dolfin.Function(V_p, name="Analytical Pressure")
-	p_num = dolfin.Function(V_p, name="Numerical Pressure")
+	p_theo = dolfin.Function(function_space, name="Analytical Pressure")
+	p_num = dolfin.Function(function_space, name="Numerical Pressure")
 
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
-		p0=load_magnitude, L=L, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
+		p0=load_magnitude, length=length, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
 	)
 
 	l2_errors = []
@@ -240,9 +240,9 @@ def compute_L2_error_test(V_p, t, L, load_magnitude, cv, t_init, kmax, xdmf_stem
 				p_theo.interpolate(terzaghi_expr)
 
 				# Compute Error (MPI-safe: errornorm performs global reduction)
-				error_L2 = dolfin.errornorm(p_theo, p_num, "L2")
+				error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
 
-				l2_errors.append(error_L2)
+				l2_errors.append(error_l2)
 				times_plotted.append(t_req)
 
 			except Exception as e:

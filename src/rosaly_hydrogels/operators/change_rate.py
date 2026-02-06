@@ -19,23 +19,25 @@ from dolfin_mech import Operator
 
 class ChangeRate(Operator):
 	"""
-	Implements a time-derivative term for a scalar field, typically used to enforce incompressibility or mass balance constraints.
+	Implements a time-derivative term for a scalar field, typically used to enforce incompressibility
+	or mass balance constraints.
 
-	This operator contributes the rate of change of a scalar function (e.g., Jacobian $J$) tested against a scalar test function (e.g., pressure $p$) to the residual.
+	This operator contributes the rate of change of a scalar function (e.g., Jacobian $J$) tested against a scalar test
+	function (e.g., pressure $p$) to the residual.
 
 	**Weak Formulation:**
 
 	The residual form contribution is defined as:
 
 	$$
-	R(f, q) = \int_{\Omega} q \\frac{f - f_{n}}{\Delta t} \, dX
+	R(f, q) = \\int_{\\Omega} q \\frac{f - f_{n}}{\\Delta t} \\, dX
 	$$
 
 	Where:
 		* :math:`f` is the scalar function (argument ``function``), typically the Jacobian :math:`J`.
 		* :math:`f_n` is the function at the previous time step (argument ``function_old``).
 		* :math:`q` is the test function (argument ``test``), typically the pressure test function.
-		* :math:`\Delta t` is the time step size.
+		* :math:`\\Delta t` is the time step size.
 
 	:param function: The current scalar function (e.g., J).
 	:type function: dolfin.Function or dolfin.Expression
@@ -43,7 +45,7 @@ class ChangeRate(Operator):
 	:type function_old: dolfin.Function or dolfin.Expression
 	:param test: The test function (e.g., for pressure).
 	:type test: dolfin.TestFunction
-	:param dt: The time step size :math:`\Delta t`.
+	:param dt: The time step size :math:`\\Delta t`.
 	:type dt: dolfin.Constant or float
 	:param dx: The integration measure (e.g., dolfin.dx). Must not be None.
 	:type dx: Optional[dolfin.Measure]

@@ -21,8 +21,9 @@ def create_mesh(mesh: meshio.Mesh, cell_type: str, prune_z: bool = False) -> mes
 	"""
 	Extracts a specific cell type from a meshio object and formats it for FEniCS/DOLFIN import.
 
-	This function isolates specific geometric entities (e.g., 3D: "tetra", "hexahedron", "wedge", "pyramid" ; 2D: "triangle", "quad"; 1D: "line" or lines) and
-	their associated physical tags, removing the z-coordinate if necessary for 2D simulations.
+	This function isolates specific geometric entities (e.g., 3D: "tetra", "hexahedron", "wedge", "pyramid" ;
+	2D: "triangle", "quad"; 1D: "line" or lines) and their associated physical tags, removing the
+	z-coordinate if necessary for 2D simulations.
 
 	:param mesh: The input meshio Mesh object containing mixed cell types.
 	:param cell_type: The type of cell to extract (e.g., "triangle", "line").
@@ -59,7 +60,7 @@ def setup_gmsh_options(options: dict[str, Any]):
 
 def apply_physical_groups(geometry: dict[str, Any], markers: dict[str, int]):
 	"""Identifies geometric entities and assigns physical markers based on coordinates."""
-	L, H = geometry["Length"], geometry["Height"]
+	length, height = geometry["Length"], geometry["Height"]
 
 	# Get all 1D entities (lines)
 	lines = gmsh.model.getEntities(1)
@@ -71,9 +72,9 @@ def apply_physical_groups(geometry: dict[str, Any], markers: dict[str, int]):
 		com = gmsh.model.occ.getCenterOfMass(line[0], line[1])
 		if numpy.isclose(com[0], 0):
 			groups["Left"].append(line[1])
-		elif numpy.isclose(com[1], H):
+		elif numpy.isclose(com[1], height):
 			groups["Top"].append(line[1])
-		elif numpy.isclose(com[0], L):
+		elif numpy.isclose(com[0], length):
 			groups["Right"].append(line[1])
 		elif numpy.isclose(com[1], 0):
 			groups["Bottom"].append(line[1])
