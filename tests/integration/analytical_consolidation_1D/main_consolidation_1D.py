@@ -8,11 +8,12 @@
 # ----------------------------------- #
 #        In-house Packages            #
 # ----------------------------------- #
-# 
+#
 import logging
 import time
 from pathlib import Path
-# 
+
+#
 # ----------------------------------- #
 #        External Packages            #
 # ----------------------------------- #
@@ -23,7 +24,8 @@ import matplotlib
 import numpy
 import pandas
 import post_process
-# 
+
+#
 import rosaly_hydrogels
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
 from rosaly_hydrogels.mesh_geometries import (
@@ -33,27 +35,33 @@ from rosaly_hydrogels.mesh_geometries import (
 	RectangleMarker,
 	RectangleMeshGenerator,
 )
-# 
+
+#
 # Configure matplotlib
 matplotlib.use("Agg")
-# 
+#
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-# 
+#
 # --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
 logging.getLogger("ffc").setLevel(logging.WARNING)
 logging.getLogger("FFC").setLevel(logging.WARNING)
 logging.getLogger("ufl").setLevel(logging.WARNING)
 logging.getLogger("dolfin").setLevel(logging.WARNING)
-# 
+#
 # Get MPI communicator and rank
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
-# 
-if rank == 0:
+#
+if rank != 0:
+	logging.getLogger().setLevel(logging.ERROR)
+else:
+	logging.getLogger().setLevel(logging.INFO)
 	print("dolfin version: ", dolfin.__version__)
-# 
+
+
+#
 # ----------------------------------- #
 #           Specific functions        #
 # ----------------------------------- #
@@ -65,13 +73,7 @@ def main():
 	# initialize
 	problem = dolfin_mech.Problem()
 	# load mesh
-	problem.set_mesh(
-		mesh,
-		define_spatial_coordinates=True,
-		define_facet_normals=True,
-		compute_bbox=False,
-		compute_local_cylindrical_basis=False,
-	)
+	problem.set_mesh(mesh, define_facet_normals=True)
 	# identify dV and dS based on tags
 	problem.set_measures(domains=domains_mf, boundaries=boundaries_mf, points=points_mf)
 	#
@@ -156,7 +158,7 @@ def main():
 	)
 	# apply it to first step only
 	problem.add_operator(operator=operator_neumann, k_step=0)
-	# 
+	#
 	# ------------------------- Residual / Weak form ------------------------- #
 	operator_darcy_gradient = rosaly_hydrogels.operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -165,7 +167,7 @@ def main():
 		dx=problem.dV,
 	)
 	#
-	# Change for divergence : IsochoricOperator = dot{J}
+	# Change for divergence : ChangeRate = dot{J}
 	operator_change_rate = rosaly_hydrogels.operators.ChangeRate(
 		function=problem.kinematics.J,
 		function_old=problem.kinematics.J_old,
@@ -213,27 +215,17 @@ def main():
 	)
 	e1 = dolfin.Constant((1.0, 0.0))
 	#
-	k_l_curr_foi = problem.add_foi(expr=k_l_cur_expr, fs=problem.mfoi_fs, name="K_l_curr", update_type="project")
-	k_l_curr_norm_foi = problem.add_foi(
-		expr=dolfin.inner(k_l_cur_expr, k_l_cur_expr), fs=problem.sfoi_fs, name="K_l_curr_norm", update_type="project"
-	)
+	problem.add_foi(expr=k_l_cur_expr, fs=problem.mfoi_fs, name="K_l_curr", update_type="project")
+
 	k_l_curr_xx_foi = problem.add_foi(
 		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)),
 		fs=problem.sfoi_fs,
 		name="K_l_curr_xx",
 		update_type="project",
 	)
-	K_l_ref_foi = problem.add_foi(
-		expr=mat_params["flow"]["K_l"], fs=problem.mfoi_fs, name="K_l_ref", update_type="project"
-	)
+	problem.add_foi(expr=mat_params["flow"]["K_l"], fs=problem.mfoi_fs, name="K_l_ref", update_type="project")
 	#
 	# ------------------------- Qois ------------------------- #
-	# 1. Grab the global mixed solution function
-	problem.sol_func.set_allow_extrapolation(True)
-	#
-	# Enable for projected Fields of Interest (FOIs)
-	k_l_curr_norm_foi.func.set_allow_extrapolation(True)
-	k_l_curr_xx_foi.func.set_allow_extrapolation(True)
 	#
 	problem.add_qoi(
 		name="pressure_right",
@@ -249,16 +241,13 @@ def main():
 		update_type="direct",
 	)
 	#
+	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(RectangleMarker.RIGHT)))
+	computed = 1.0
+	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local) / dolfin.MPI.sum(dolfin.MPI.comm_world, computed)
+
 	problem.add_qoi(
 		name="klxxds",
-		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(int(RectangleMarker.RIGHT)),
-	)
-	#
-	problem.add_qoi(
-		name="k_l_curr_bottom_norm",
-		expr=k_l_curr_norm_foi.func,
-		point=[geometry_config.length, geometry_config.width / 2],
-		update_type="direct",
+		expr=1 / surf_global * dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(int(RectangleMarker.RIGHT)),
 	)
 	#
 	problem.add_qoi(
@@ -281,7 +270,7 @@ def main():
 	#
 	out_out = str(outputs_base_name)
 	out_sol = str(results_base_name)
-	# 
+	#
 	integrator = dolfin_mech.TimeIntegrator(
 		problem=problem,
 		solver=solver,
@@ -300,7 +289,9 @@ def main():
 	comm.Barrier()
 	#
 	return success
-# 
+
+
+#
 # ----------------------------------- #
 #              Main Script            #
 # ----------------------------------- #
@@ -310,17 +301,17 @@ if __name__ == "__main__":
 	#
 	# ------------------------- Environment ------------------------- #
 	project_prefix = Path("./outputs")
-	# 
+	#
 	mesh_folder = project_prefix / "mesh"
 	results_folder = project_prefix / "results"
 	images_folder = project_prefix / "images"
-	# 
+	#
 	for folder in [mesh_folder, results_folder, images_folder]:
 		folder.mkdir(parents=True, exist_ok=True)
-		# 
+		#
 	outputs_base_name = project_prefix / "consolidation_1D"
 	results_base_name = results_folder / "consolidation_1D"
-	# 
+	#
 	# ------------------------- User inputs ------------------------- #
 	#
 	# -------------------------- Geometry --------------------------- #
@@ -333,7 +324,8 @@ if __name__ == "__main__":
 	mesh_options = MeshOptions(
 		min_size=geometry_config.length / 50,
 		max_size=geometry_config.length / 50,
-		generate_quads=False,  # it is hard to load the quads. try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
+		# it is hard to load the quads. try "Transfinite" (structured grid) algorithm in Gmsh: triangles recommended
+		generate_quads=False,
 		extra_opts={
 			GmshKeys.TERMINAL: 0,  # "General.Terminal"
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
@@ -411,9 +403,9 @@ if __name__ == "__main__":
 	tsec = int(((end_t - begin_t_fem) % 3600) % 60)
 	if rank == 0:
 		logger.info(f"FEM operated in {t_hours:.2f} h {tmin:.2f} min {tsec:.2f} seconds.")
-	# 
+	#
 	# ------------------ Post-Processing ------------------- #
-	# 
+	#
 	begin_t_post_proc = time.time()
 	t_list = None
 	dat_file = str(results_base_name) + "-qois.dat"
@@ -422,17 +414,16 @@ if __name__ == "__main__":
 		if Path(dat_file).exists():
 			df_dat = pandas.read_csv(
 				dat_file,
-				sep="\s+",
+				sep=r"\s+",
 				skiprows=1,
-				names=["t", "pressure_right", "Displacement", "klxxds", "k_l_curr_bottom_norm", "k_l_curr_bottom_xx"],
+				names=["t", "pressure_right", "Displacement", "klxxds", "k_l_curr_bottom_xx"],
 			)
 			t_list, pl_list, u_list = df_dat["t"].values, df_dat["pressure_right"].values, df_dat["Displacement"].values
+			k_l_curr_bottom_xx, klxxds = df_dat["k_l_curr_bottom_xx"].values, df_dat["klxxds"].values
 		else:
 			logger.error(f"QoI file not found: {dat_file}")
 	comm.Barrier()
 	t_list = comm.bcast(t_list, root=0)
-	#
-	V_p = dolfin.FunctionSpace(mesh, "CG", 1)
 	#
 	if rank == 0:
 		post_process.plot_p_vs_p_analytics(
@@ -454,11 +445,38 @@ if __name__ == "__main__":
 			str(images_folder) + "/" + "displacement_vs_time.png",
 		)
 		#
-		# not yet mpisafe
-		l2_errors, times_plotted = post_process.compute_L2_error(
-			V_p, t_list, geometry_config.length, left_pressure, cv, 0, 200, str(results_base_name), "liquid_pressure"
+		post_process.plot_data(
+			k_l_curr_bottom_xx[1:],
+			t_list[1:],
+			["k_l_curr_bottom_xx", "time (s)"],
+			str(images_folder) + "/" + "k_l_curr_bottom_xx.png",
 		)
-		# 
+		#
+		post_process.plot_data(
+			klxxds[1:],
+			t_list[1:],
+			["klxxds", "time (s)"],
+			str(images_folder) + "/" + "klxxds.png",
+		)
+		#
+	#
+	rank = 1.0
+	nb_ranks = dolfin.MPI.sum(dolfin.MPI.comm_world, rank)
+	if nb_ranks <= 1:
+		# not yet mpisafe
+		function_space = dolfin.FunctionSpace(mesh, "CG", 1)
+		l2_errors, times_plotted = post_process.compute_l2_error(
+			function_space,
+			t_list,
+			geometry_config.length,
+			left_pressure,
+			cv,
+			0,
+			200,
+			str(results_base_name),
+			"liquid_pressure",
+		)
+		#
 		post_process.plot_data(
 			l2_errors,
 			times_plotted,
@@ -466,15 +484,18 @@ if __name__ == "__main__":
 			str(images_folder) + "/" + "L2_error_vs_time.png",
 		)
 		print(f"Success. Plot saved to {str(images_folder) + '/' + 'L2_error_vs_time.png'}")
-		print(
-			f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors):.4e}, max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
+		msg = (
+			f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors):.4e}, "
+			f"max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
 		)
-		# 
-		# l2_errors, times_plotted = post_process.compute_L2_error_test(V_p, t_list, geometry_config.length, left_pressure, cv , 0, 200, str(outputs_base_name), "liquid_pressure")
-		# print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)}, max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")
-		# 
+		print(msg)
+		#
+		# l2_errors, times_plotted = post_process.compute_L2_error_test(V_p, t_list, geometry_config.length,
+		# left_pressure, cv , 0, 200, str(outputs_base_name), "liquid_pressure")
+		# print(f"L2 error in pressure: (sqrt(int[(p-pex)**2]) : min: {numpy.min(l2_errors)},
+		# max: {numpy.max(l2_errors)}, std: {numpy.std(l2_errors)}")
+		#
 		# To be included if not mpisafe qois: # pl_list = post_process.extract_function(name,position)?
-	# 
 	end_t = time.time()
 	t_hours = int((end_t - begin_t_post_proc) // 3600)
 	tmin = int(((end_t - begin_t_post_proc) % 3600) // 60)
