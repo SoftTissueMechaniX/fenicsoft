@@ -88,7 +88,7 @@ def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> do
 	material_law = "SaintVenantKirchhoff"  # Name of the material law passed into `material_factory`
 	step_duration = 15.0  # total step duration
 	step_dt = 1.0  # substep duration
-	p_fin = (1.5e-2,)  # MPa (10E3 Kg m^(-1) s^(-2)) - Target pressure (that will be reached on the last substep)
+	p_fin = 1.5e-2  # MPa (10E3 Kg m^(-1) s^(-2)) - Target pressure (that will be reached on the last substep)
 
 	problem = dolfin_mech.HyperelasticityProblem(
 		w_incompressibility=False,
