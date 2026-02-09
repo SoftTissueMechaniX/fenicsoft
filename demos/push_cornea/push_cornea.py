@@ -1,10 +1,5 @@
 # %% ----------------------------------------------------------- #
 # rosaly_hydrogels Demo: Push Conea                              #
-#                                                                #
-# This file is supposed to be ran directly using python.         #
-#                                                                #
-# Alternatively, notice that is file is a jupyter notebook:      #
-# https://jupytext.readthedocs.io/en/latest/formats-scripts.html #
 # -------------------------------------------------------------- #
 
 
