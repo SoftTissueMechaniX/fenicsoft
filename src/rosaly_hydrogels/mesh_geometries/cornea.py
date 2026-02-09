@@ -33,8 +33,8 @@ class Bicone:
 	Used to define the geometry of a cornea.
 
 	Attributes:
-		r_x (float): x-radius
-		r_y (float): y-radius
+		r_x (float): x-radius (:math:`mm`)
+		r_y (float): y-radius (:math:`mm`)
 		q_x (float): x-asphericity
 		q_y (float): y-asphericity
 	"""
@@ -87,14 +87,12 @@ class CorneaGeometry(Geometry):
 		bicone_bot (Bicone): Bicone of the bottom face
 		bicone_top (Bicone): Bicone of the top face
 
-		a0 (float): x-radius of the bottom face
-		b0 (float): y-radius of the bottom face
-		a1 (float): x-radius of the top face
-		b1 (float): y-radius of the top face
+		a0 (float): x-radius of the bottom face (:math:`mm`)
+		b0 (float): y-radius of the bottom face (:math:`mm`)
+		a1 (float): x-radius of the top face (:math:`mm`)
+		b1 (float): y-radius of the top face (:math:`mm`)
 
 		spacing (float): Spacing between the two faces
-
-
 	"""
 
 	dimension: ClassVar[int] = 3

@@ -192,7 +192,7 @@ class Geometry(ABC):
 	@abstractmethod
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		"""
-		[(marker, dim, bounding_box)]
+		[(marker, dim, identifier)]
 		"""
 		pass
 

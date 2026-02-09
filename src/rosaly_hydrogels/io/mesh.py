@@ -157,7 +157,7 @@ def load_mesh_data(
 
 	Args:
 		xdmf_base_path (str): msh_filename. match msh_filename.stem
-		markers (list): Dictionary of expected physical tags.
+		markers (list): List of expected physical tags.
 		data_label (str): The label used for the data array in the XDMF file.
 
 	Returns:
