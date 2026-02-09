@@ -33,7 +33,6 @@ from dolfin import (
 	derivative,
 	det,
 	diff,
-	div,
 	dot,
 	dx,
 	grad,
@@ -43,7 +42,6 @@ from dolfin import (
 	near,
 	solve,
 	split,
-	sym,
 	tr,
 	variable,
 )
@@ -130,20 +128,8 @@ bcs = [bc_u_bottom, bc_u_right, bc_u_top, bc_p_left]
 # ----------------------------------- #
 #            Variational Form         #
 # ----------------------------------- #
-def sigma_eff(u):
-	epsilon = sym(grad(u))
-	return lambda_lame * div(u) * Identity(gdim) + 2 * mu_lame * epsilon
 
-
-# # Mass balance
-# res_mass = (1.0 / dt) * div(u - u_n) * q_p * dx + (permeability / viscosity) * dot(grad(p), grad(q_p)) * dx
-
-# # Momentum balance
-# # Note: p_applied is used for the Neumann traction on the left
 n = FacetNormal(mesh)
-# res_mom = inner(sigma_eff(u), grad(q_u)) * dx - p * div(q_u) * dx + p_applied * dot(q_u, n) * ds
-
-# F = res_mass + res_mom
 
 
 class RightBoundary(SubDomain):
