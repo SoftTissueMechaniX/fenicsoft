@@ -90,7 +90,6 @@ def get_element_size_stats(mesh_obj) -> dict:
 	    deviation ('std_dev_h') of the element size.
 	"""
 	import dolfinx.fem as fem
-	import dolfinx.mesh as mesh
 	import numpy as np
 	import ufl
 	from mpi4py import MPI

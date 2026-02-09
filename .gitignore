@@ -100,7 +100,6 @@ slurm-*.out
 *.tsv
 *.xlsx
 *.xls
-*.json
 *.txt
 
 # Images
@@ -125,3 +124,6 @@ slurm-*.out
 .vscode/
 .idea/
 *.swp
+
+# ruff
+.ruff_cache/

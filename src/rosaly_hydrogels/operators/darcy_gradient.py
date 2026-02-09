@@ -9,7 +9,7 @@
 ################################################################################
 
 # from .Operator import Operator
-from typing import Any, Optional
+from typing import Optional
 
 import dolfin
 from dolfin_mech import Operator
@@ -21,20 +21,21 @@ class DarcyGradient(Operator):
 	"""
 	Implements the Darcy flux term for fluid flow in a porous medium.
 
-	This operator contributes the spatial gradient term of Darcy's Law (diffusion) to the residual, formulated in the reference configuration (Lagrangian description).
+	This operator contributes the spatial gradient term of Darcy's Law (diffusion) to the residual,
+	formulated in the reference configuration (Lagrangian description).
 
 	**Weak Formulation:**
 
 	The residual form contribution :math:`R(p, q)` is defined as:
 
 	$$
-	R(p, q) = \int_{\Omega_0} \\nabla q \cdot \mathbf{K}_l \cdot \\nabla p \, dX
+	R(p, q) = \\int_{\\Omega_0} \\nabla q \\cdot \\mathbf{K}_l \\cdot \\nabla p \\, dX
 	$$
 
 	Where:
 		* :math:`p` is the fluid pressure (argument ``function``).
 		* :math:`q` is the test function (argument ``test``).
-		* :math:`\mathbf{K}_l` is the hydraulic conductivity tensor in the reference configuration.
+		* :math:`\\mathbf{K}_l` is the hydraulic conductivity tensor in the reference configuration.
 		* :math:`\\nabla` denotes the gradient with respect to reference coordinates :math:`X`.
 
 	:param function: The trial function for fluid pressure :math:`p`.
@@ -42,7 +43,7 @@ class DarcyGradient(Operator):
 	:param test: The test function for fluid pressure :math:`q`.
 	:type test: dolfin.TestFunction
 	:param K_l: The hydraulic conductivity tensor in the reference configuration.
-				Commonly defined as :math:`\mathbf{K}_l = J \mathbf{F}^{-1} \mathbf{k} \mathbf{F}^{-T}`.
+				Commonly defined as :math:`\\mathbf{K}_l = J \\mathbf{F}^{-1} \\mathbf{k} \\mathbf{F}^{-T}`.
 	:type K_l: dolfin.as_tensor
 	:param dx: The integration measure (e.g., dolfin.dx). Must not be None.
 	:type dx: Optional[dolfin.Measure]

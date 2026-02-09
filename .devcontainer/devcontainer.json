@@ -1,0 +1,38 @@
+{
+  "name": "Rosaly hydrogels Dev",
+  "image": "dolfin:v2019.2.0.dev0",
+  
+  "containerEnv": {
+    "PIP_ROOT_USER_ACTION": "ignore"
+  },
+
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "python.analysis.importFormat": "absolute",
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.formatOnSave": true,
+          "editor.codeActionsOnSave": {
+            "source.fixAll.ruff": "explicit",
+            "source.organizeImports.ruff": "explicit"
+          }
+        },
+        "ruff.importStrategy": "fromEnvironment"
+      },
+      "extensions": [
+        "ms-python.python",
+        "ms-toolsai.jupyter",
+        "ms-python.vscode-pylance",
+        "oderwat.indent-rainbow",
+        "charliermarsh.ruff"
+      ]
+    }
+  },
+
+  "mounts": [
+    "source=${localWorkspaceFolder}/../dolfin_mech,target=/workspaces/dolfin_mech,type=bind"
+  ],
+  
+  "postCreateCommand": "pip3 install ruff pre-commit && pip3 install -e . && pip3 install -e /workspaces/dolfin_mech && pre-commit install"
+}

@@ -40,8 +40,8 @@ class MeshOptions:
 		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
 		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).
 		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
-					or prisms/hexahedra (3D). Defaults to False. it is hard to load the quads. try forcing a "Transfinite"
-					(structured grid) algorithm in Gmsh but triangles are recommended
+					or prisms/hexahedra (3D). Defaults to False. it is hard to load the quads.
+					try forcing a "Transfinite"	(structured grid) algorithm in Gmsh but triangles are recommended
 		extra_opts (Dict[str, float]): A dictionary of additional Gmsh option keys and values.
 
 			Common 'extra_opts' keys:
@@ -178,11 +178,15 @@ class Geometry(ABC):
 	"""
 	TODO: format the documentation so that it is compatible with Sphynx Autodoc
 
-	dimension: Dimension of the object - Has to be defined by the subclass
-	identifiers: List of elements and their corresponding bounding box (before deformation) - Has to be defined by the subclass
-	coordinates_order: Tuple of order of magnitude the object is is the three charthesian directions - Has to be defined by the subclass
+	dimension: Dimension of the object:
+					Has to be defined by the subclass
+	identifiers: List of elements and their corresponding bounding box (before deformation):
+					Has to be defined by the subclass
+	coordinates_order: Tuple of order of magnitude the object is is the three charthesian directions:
+					Has to be defined by the subclass
 	markers: Compatibility layer for Thomas's code (preferably do not use..)
-	create: Function that executes all the gmsh commands to create the initial geometry - Has to be defined by the subclass
+	create: Function that executes all the gmsh commands to create the initial geometry:
+					Has to be defined by the subclass
 	deform: Function that executes all the gmsh commands to deform the initial geometry
 	"""
 
@@ -248,7 +252,7 @@ class MeshGenerator(ABC):
 
 		NOTE: Unttill now the elements are tagged *before* the base shape is deformed!
 
-		NOTE: Maybe for the future modify this to be able to apply tags to different sections of the same element/surface ???
+		NOTE: Maybe for the future modify this to be able to apply tags to different sections of same element/surface
 		"""
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:

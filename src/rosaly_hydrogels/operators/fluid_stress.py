@@ -9,7 +9,6 @@
 ################################################################################
 
 # from .Operator import Operator
-from typing import Any, Optional
 
 import dolfin
 from dolfin_mech import Operator
@@ -21,14 +20,15 @@ class FluidStress(Operator):
 	"""
 	Implements the mechanical contribution of the fluid pressure on the solid skeleton.
 
-	This operator adds the work done by the fluid pressure (pore pressure) to the solid equilibrium equation. It represents the "coupling" term where fluid pressure induces stress in the solid.
+	This operator adds the work done by the fluid pressure (pore pressure) to the solid equilibrium equation.
+	It represents the "coupling" term where fluid pressure induces stress in the solid.
 
 	**Constitutive Relation:**
 
 	The fluid stress contribution to the total Cauchy stress is isotropic:
 
 	$$
-	\\boldsymbol{\sigma}_f = -p \\mathbf{I}
+	\\boldsymbol{\\sigma}_f = -p \\mathbf{I}
 	$$
 
 	**Weak Formulation:**
@@ -36,7 +36,7 @@ class FluidStress(Operator):
 	The residual contribution depends on the chosen stress measure:
 
 	1. **PK1 Formulation (First Piola-Kirchhoff):**
-		The stress is :math:`\\mathbf{P}_f = J \\boldsymbol{\sigma}_f \\mathbf{F}^{-T} = -p J \\mathbf{F}^{-T}`.
+		The stress is :math:`\\mathbf{P}_f = J \\boldsymbol{\\sigma}_f \\mathbf{F}^{-T} = -p J \\mathbf{F}^{-T}`.
 
 		$$
 		R = \\int_{\\Omega_0} -p J \\mathbf{F}^{-T} : \\delta \\mathbf{F} \\, dX
@@ -68,13 +68,16 @@ class FluidStress(Operator):
 		self.measure = measure
 		if formulation == "PK1":
 			# Derivative of F with respect to displacement test function
-			dF_test = dolfin.derivative(kinematics.F, displacement, test)
+			dgradient_transform_test = dolfin.derivative(kinematics.F, displacement, test)
 			# P_fluid = -p * J * F^(-T)
 			# Residual = P_fluid : dF_test
-			self.res_form = -dolfin.inner(function * kinematics.J * dolfin.inv(kinematics.F).T, dF_test) * self.measure
+			self.res_form = (
+				-dolfin.inner(function * kinematics.J * dolfin.inv(kinematics.F).T, dgradient_transform_test)
+				* self.measure
+			)
 		elif formulation == "PK2":
 			# Derivative of Green-Lagrange strain E with respect to displacement
-			dE_test = dolfin.derivative(kinematics.E, displacement, test)
-			self.res_form = -dolfin.inner(function * kinematics.J * kinematics.C_inv, dE_test) * self.measure
+			dgreen_strain_test = dolfin.derivative(kinematics.E, displacement, test)
+			self.res_form = -dolfin.inner(function * kinematics.J * kinematics.C_inv, dgreen_strain_test) * self.measure
 		else:
 			raise ValueError(f"Unknown formulation: {formulation}. Choose 'PK1' or 'PK2'.")
