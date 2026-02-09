@@ -146,6 +146,12 @@ def main():
 			val=0.0,
 			k_step=index_step,
 		)
+	# ensure consistency between BCs and initial conditions (global + initial step)
+	for constraint in problem.constraints:
+		constraint.bc.apply(problem.sol_func.vector())
+	if len(problem.steps) > 0:
+		for constraint in problem.steps[0].constraints:
+			constraint.bc.apply(problem.sol_func.vector())
 	#
 	# ------------------------- Neumann BCs ------------------------- #
 	#
@@ -353,7 +359,7 @@ if __name__ == "__main__":
 	left_pressure = 100  # [Pa]
 	#
 	# ------------------ Initial conditions ------------------- #
-	initial_pressure = 0.0  # [Pa]
+	initial_pressure = left_pressure  # [Pa]
 	#
 	# ---------------------- FE Problem ----------------------- #
 	quadrature_degree = 4
