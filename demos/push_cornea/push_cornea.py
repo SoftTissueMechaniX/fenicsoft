@@ -42,23 +42,21 @@ logger = logging.getLogger(__name__)
 
 matplotlib.use("QtAgg")
 
-# mesh_folder = Path("mesh")
-# data_folder = Path("data")
-# mesh_filename = Path("cornea")
-# res_path = data_folder / "push_cornea"
-# out_str = str(res_path)
-# dat_filename = Path(out_str + ".dat")
-
-
-# data_folder.mkdir(parents=True, exist_ok=True)
-
-
 # %% -------------------------------- #
 #      Generating the mesh            #
 # ----------------------------------- #
 
 
 def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: Path, mesh_filename: Path) -> None:
+	"""
+	Helper function to generate the cornea mesh.
+
+	Args:
+		geometry (CorneaGeometry): The cornea geometry.
+		options (MeshOptions): Generation options for gmsh.
+		mesh_folder (Path): Path of the folder in which the generated mesh will be contained.
+		mesh_filename (Path): filename of the exported mesh file (will be contained in `mesh_folder`).
+	"""
 
 	with CorneaMeshGenerator(geometry, options, mesh_folder) as generator:
 		msh_file = generator.generate(filename=mesh_filename)
@@ -72,8 +70,25 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 
 
 def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> dolfin_mech.Problem:
+	"""
+	Helper function to initialize the problem.
+
+	Args:
+		E (float): Young's modulus of the material.
+		nu (float): Poisson's ratio of the material.
+		filepath (str): path to the mesh files.
+		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement)
+	"""
 
 	mesh, domains, boundaries, points = load_mesh_data(filepath)
+
+	# Variables (magic numbers for now, might change later)
+	displacement_degree = 2
+	quadrature_degree = 4
+	material_law = "SaintVenantKirchhoff"  # Name of the material law passed into `material_factory`
+	step_duration = 15.0  # total step duration
+	step_dt = 1.0  # substep duration
+	p_fin = (1.5e-2,)  # MPa (10E3 Kg m^(-1) s^(-2)) - Target pressure (that will be reached on the last substep)
 
 	problem = dolfin_mech.HyperelasticityProblem(
 		w_incompressibility=False,
@@ -81,28 +96,21 @@ def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> do
 		domains_mf=domains,
 		boundaries_mf=boundaries,
 		points_mf=points,
-		displacement_degree=2,
-		quadrature_degree=4,
+		displacement_degree=displacement_degree,
+		quadrature_degree=quadrature_degree,
 		elastic_behavior={
-			"model": "SaintVenantKirchhoff",
+			"model": material_law,
 			"parameters": {
 				"E": E,
 				"nu": nu,
 			},
 		},
-		# elastic_behavior={
-		# 	"model": "NeoHookean",
-		# 	"parameters": {
-		# 		"E": 4.5,
-		# 		"nu": 0.49,
-		# 	},
-		# },
 		define_facet_normals=True,
 	)
 
 	step = problem.add_step(
-		Deltat=15.0,
-		dt_ini=1.0,
+		Deltat=step_duration,
+		dt_ini=step_dt,
 	)
 
 	problem.add_constraint(
@@ -115,7 +123,7 @@ def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> do
 	pressure_operator = problem.add_surface_pressure_loading_operator(
 		measure=problem.dS(int(CorneaMarker.BOTTOM)),
 		P_ini=0.0,
-		P_fin=1.5e-2,  # MPa (10E3 Kg m^(-1) s^(-2))
+		P_fin=p_fin,
 		k_step=step,
 	)
 
@@ -143,6 +151,13 @@ def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> do
 
 
 def run_problem(problem: dolfin_mech.Problem, out_str: str) -> None:
+	"""
+	Helper function to run the given problem.
+
+	Args:
+		problem (dolfin_mech.Problem): Problem to be solved.
+		out_str (str): general path to the output files.
+	"""
 
 	integrator = dolfin_mech.TimeIntegrator(
 		problem=problem,
@@ -173,22 +188,36 @@ def run_problem(problem: dolfin_mech.Problem, out_str: str) -> None:
 
 
 # %% -------------------------------- #
-#         Theoretical Data            #
+#         Experimental Data            #
 # ----------------------------------- #
 
 
-def load_theoretical_data(filepath: Path):
-	theoretical_data = pandas.read_csv(filepath)
+def load_experimental_data(filepath: Path):
+	"""
+	Helper function to load (and prepare) the experimental data
+
+	Args:
+		filepath (Path): Path to the csv file that contains the data.
+	"""
+
+	experimental_data = pandas.read_csv(filepath)
 
 	# Scale from mmHg to MPa
-	theoretical_data["internal_pressure"] *= 1.33322e-4
+	experimental_data["internal_pressure"] *= 1.33322e-4
 	# Remove the Delta pressure
-	theoretical_data["internal_pressure"] -= theoretical_data["internal_pressure"][0]
+	experimental_data["internal_pressure"] -= experimental_data["internal_pressure"][0]
 
-	return theoretical_data
+	return experimental_data
 
 
 def load_simulation_data(filepath: Path):
+	"""
+	Helper function to load (and prepare) the simulation data
+
+	Args:
+		filepath (Path): Path to the csv file that contains the data.
+	"""
+
 	return pandas.read_csv(
 		filepath,
 		sep="\s+",
@@ -203,6 +232,15 @@ def load_simulation_data(filepath: Path):
 
 
 def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> float:
+	"""
+	Helper function to compute the error between two data sets.
+	Linearly interpolates when the two points are not on the same pressure.
+
+	Args:
+		test (Dict[str, List[float]]): data to compare
+		ref (Dict[str, List[float]]): data to be compared to
+	"""
+
 	res = 0
 
 	ref_pressure = ref["internal_pressure"]
@@ -239,9 +277,18 @@ def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> 
 
 def plot_results(
 	simulation_data: Dict[str, List[float]],
-	theoretical_data: Dict[str, List[float]],
+	experimental_data: Dict[str, List[float]],
 	filepath: str,
 ) -> None:
+	"""
+	Helper function to plot both experimental data and simulation results using matplotlib.
+
+	Args:
+		simulation_data (Dict[str, List[float]]): Simulation data
+		experimental_data (Dict[str, List[float]]): Experimental data
+
+	"""
+
 	plt.plot(
 		simulation_data["internal_pressure"],
 		simulation_data["apex_displacement"],
@@ -249,8 +296,8 @@ def plot_results(
 	)
 
 	plt.plot(
-		theoretical_data["internal_pressure"],
-		theoretical_data["apex_displacement"],
+		experimental_data["internal_pressure"],
+		experimental_data["apex_displacement"],
 		"-o",
 	)
 
@@ -272,9 +319,23 @@ def run_test_push_cornea(
 	filepath: str,
 	spacing: float,
 	out_str: str,
-	theoretical_data: Dict[str, List[float]],
-	plot: bool = False,
+	experimental_data: Dict[str, List[float]],
+	plot: bool,
 ) -> float:
+	"""
+	Function ran using `scipy.optimize.minimize` to find the apropriate `data_args`.
+
+
+	Args:
+		data_args (Tuple[float, float]): The material paramters (E, nu).
+		filepath (str): Path to the mesh files.
+		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement).
+		out_str: (str): General path for the output files.
+		experimental_data (Dict[str, List[float]]): Experimental data to comare the simulation results to.
+		plot (bool): whether to plot the curves using matplotlib.
+
+	Returns: the distance between the experimental data and the simulation result.
+	"""
 
 	E = data_args[0]
 	nu = data_args[1]
@@ -287,11 +348,11 @@ def run_test_push_cornea(
 
 	simulation_data = load_simulation_data(Path(out_str + ".dat"))
 
-	error = compute_error(simulation_data, theoretical_data)
+	error = compute_error(simulation_data, experimental_data)
 	logger.log(logging.INFO, "The error is: " + str(error))
 
 	if plot:
-		plot_results(simulation_data, theoretical_data, out_str + ".png")
+		plot_results(simulation_data, experimental_data, out_str + ".png")
 
 	return error
 
@@ -320,17 +381,6 @@ if __name__ == "__main__":
 		mesh_filename=Path("cornea"),
 	)
 
-	# run_test_push_cornea(
-	# 	E=2.2,
-	# 	nu=0.49,
-	# 	filepath="mesh/cornea",
-	# 	spacing=spacing,
-	# 	out_str="data/push_cornea",
-	# 	theoretical_data=load_theoretical_data(Path("images/apex_vs_pressure_2.csv")),
-	# 	plot=True,
-	# )
-	#
-
 	res = scipy.optimize.minimize(
 		run_test_push_cornea,
 		# [2.2, 0.49],
@@ -339,7 +389,7 @@ if __name__ == "__main__":
 			"mesh/cornea",
 			spacing,
 			"data/push_cornea",
-			load_theoretical_data(Path("images/apex_vs_pressure_2.csv")),
+			load_experimental_data(Path("images/apex_vs_pressure_2.csv")),
 			True,
 		),
 		bounds=[(0, None), (0, 0.49)],
