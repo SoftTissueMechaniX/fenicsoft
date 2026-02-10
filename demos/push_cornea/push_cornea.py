@@ -1,7 +1,6 @@
-# %% ----------------------------------------------------------- #
-# rosaly_hydrogels Demo: Push Conea                              #
-# -------------------------------------------------------------- #
-
+"""
+A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+"""
 
 # %% -------------------------------- #
 #         Importing libraries         #
@@ -14,9 +13,7 @@ from typing import Dict, List, Tuple
 import dolfin_mech
 import matplotlib
 import numpy
-import pandas
 import scipy
-from matplotlib import pyplot as plt
 
 from rosaly_hydrogels.io import convert_msh_to_xdmf, load_mesh_data
 from rosaly_hydrogels.mesh_geometries import (
@@ -28,6 +25,9 @@ from rosaly_hydrogels.mesh_geometries import (
 	MeshOptions,
 )
 
+from .parse import load_experimental_data, load_simulation_data
+from .post_processing import plot_results
+
 # %% -------------------------------- #
 #    Configuring external elements    #
 # ----------------------------------- #
@@ -38,13 +38,15 @@ logger = logging.getLogger(__name__)
 matplotlib.use("QtAgg")
 
 # %% -------------------------------- #
-#      Generating the mesh            #
+#         Setting up the mesh         #
 # ----------------------------------- #
 
 
 def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: Path, mesh_filename: Path) -> None:
 	"""
 	Helper function to generate the cornea mesh.
+
+	The mesh is exported and converted into xdmf format.
 
 	Args:
 		geometry (CorneaGeometry): The cornea geometry.
@@ -60,7 +62,7 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 
 
 # %% -------------------------------- #
-#       Setting up the problem        #
+#       Initialize the problem        #
 # ----------------------------------- #
 
 
@@ -68,11 +70,22 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 	"""
 	Helper function to initialize the problem.
 
+	Handles:
+		Problem initialization
+		Matertial law/properties
+		Steps
+		Boundary conditions
+		Operators (external pressure)
+		Qualities of interests (QOI)
+
+
 	Args:
 		E (float): Young's modulus of the material.
 		nu (float): Poisson's ratio of the material.
 		filepath (Path): path to the mesh files.
 		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement)
+
+	Returns: The created problem.
 	"""
 
 	mesh, domains, boundaries, points = load_mesh_data(filepath)
@@ -141,17 +154,19 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 
 
 # %% -------------------------------- #
-#       Solving up the problem        #
+#         Running the problem         #
 # ----------------------------------- #
 
 
-def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> None:
+def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> bool:
 	"""
 	Helper function to run the given problem.
 
 	Args:
 		problem (dolfin_mech.Problem): Problem to be solved.
 		out_str (Path): general path to the output files.
+
+	Returns: Whether the integrator succeeded or not.
 	"""
 
 	integrator = dolfin_mech.TimeIntegrator(
@@ -174,59 +189,10 @@ def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> None:
 		write_sol=str(out_str),
 	)
 
-	success = integrator.integrate()
-	assert success, "Integration failed. Aborting."
-
-	integrator.close()
-
-	return
+	return integrator.integrate()
 
 
-# %% -------------------------------- #
-#         Experimental Data            #
-# ----------------------------------- #
-
-
-def load_experimental_data(filepath: Path):
-	"""
-	Helper function to load (and prepare) the experimental data
-
-	Args:
-		filepath (Path): Path to the csv file that contains the data.
-	"""
-
-	experimental_data = pandas.read_csv(filepath)
-
-	# Scale from mmHg to MPa
-	experimental_data["internal_pressure"] *= 1.33322e-4
-	# Remove the Delta pressure
-	experimental_data["internal_pressure"] -= experimental_data["internal_pressure"][0]
-
-	return experimental_data
-
-
-def load_simulation_data(filepath: Path):
-	"""
-	Helper function to load (and prepare) the simulation data
-
-	Args:
-		filepath (Path): Path to the csv file that contains the data.
-	"""
-
-	return pandas.read_csv(
-		filepath,
-		sep="\s+",
-		skiprows=1,
-		names=["t", "apex_displacement", "internal_pressure"],
-	)
-
-
-# %% -------------------------------- #
-#         Compute the error           #
-# ----------------------------------- #
-
-
-def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> float:
+def compute_error_from_interpolated_data(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> float:
 	"""
 	Helper function to compute the error between two data sets.
 	Linearly interpolates when the two points are not on the same pressure.
@@ -234,6 +200,8 @@ def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> 
 	Args:
 		test (Dict[str, List[float]]): data to compare
 		ref (Dict[str, List[float]]): data to be compared to
+
+	Returns: The computed error.
 	"""
 
 	res = 0
@@ -270,41 +238,9 @@ def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> 
 	return numpy.sqrt(res)
 
 
-def plot_results(
-	simulation_data: Dict[str, List[float]],
-	experimental_data: Dict[str, List[float]],
-	filepath: Path,
-) -> None:
-	"""
-	Helper function to plot both experimental data and simulation results using matplotlib.
-
-	Args:
-		simulation_data (Dict[str, List[float]]): Simulation data
-		experimental_data (Dict[str, List[float]]): Experimental data
-
-	"""
-
-	plt.plot(
-		simulation_data["internal_pressure"],
-		simulation_data["apex_displacement"],
-		"-o",
-	)
-
-	plt.plot(
-		experimental_data["internal_pressure"],
-		experimental_data["apex_displacement"],
-		"-o",
-	)
-
-	plt.xlabel("Surface Pressure $P$ ($MPa$)")
-	plt.ylabel("Apex displacement $D$ ($mm$)")
-
-	plt.legend(["Simulation Result", "Experimental Data"])
-
-	plt.savefig(filepath)
-	plt.clf()
-
-	return
+# %% -------------------------------- #
+#          Testing function           #
+# ----------------------------------- #
 
 
 def run_test_push_cornea(
@@ -318,18 +254,20 @@ def run_test_push_cornea(
 	plot: bool,
 ) -> float:
 	"""
-	Function ran using `scipy.optimize.minimize` to find the apropriate `data_args`.
+	Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
+
+	Handles everything from initialising the problem, solver, integrator, and error computation.
 
 
 	Args:
-		data_args (Tuple[float, float]): The material paramters (E, nu).
+		data_args (Tuple[float, float]): The material parameters (E, nu).
 		filepath (Path): Path to the mesh files.
 		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement).
 		out_str: (Path): General path for the output files.
-		experimental_data (Dict[str, List[float]]): Experimental data to comare the simulation results to.
+		experimental_data (Dict[str, List[float]]): Experimental data to compare the simulation results to.
 		plot (bool): whether to plot the curves using matplotlib.
 
-	Returns: the distance between the experimental data and the simulation result.
+	Returns: the error between the experimental data and the simulation result.
 	"""
 
 	E = data_args[0]
@@ -339,11 +277,11 @@ def run_test_push_cornea(
 
 	logger.log(logging.INFO, str(data_args))
 
-	run_problem(initialize_problem(E, nu, filepath, spacing), out_str)
+	assert run_problem(initialize_problem(E, nu, filepath, spacing), out_str), "Integrator failed! Aborting!"
 
 	simulation_data = load_simulation_data(Path(f"{out_str}.dat"))
 
-	error = compute_error(simulation_data, experimental_data)
+	error = compute_error_from_interpolated_data(simulation_data, experimental_data)
 	logger.log(logging.INFO, "The error is: " + str(error))
 
 	if plot:
@@ -351,6 +289,10 @@ def run_test_push_cornea(
 
 	return error
 
+
+# %% -------------------------------- #
+#              Main code              #
+# ----------------------------------- #
 
 if __name__ == "__main__":
 	spacing = 0.581

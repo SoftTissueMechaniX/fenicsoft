@@ -156,7 +156,7 @@ def load_mesh_data(
 	Loads mesh geometry and physical tags (domains/boundaries) from XDMF files.
 
 	Args:
-		xdmf_base_path (str): msh_filename. match msh_filename.stem
+		xdmf_base_path (Path): msh_filename. match msh_filename.stem
 		markers (list): List of expected physical tags.
 		data_label (str): The label used for the data array in the XDMF file.
 
