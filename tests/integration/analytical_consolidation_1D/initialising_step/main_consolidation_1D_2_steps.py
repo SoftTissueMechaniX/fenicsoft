@@ -68,6 +68,8 @@ applied load, which then dissipates over time as drainage occurs at $x = 0$.
 """
 
 import logging
+import shutil
+import sys
 import time
 from pathlib import Path
 from typing import Tuple
@@ -76,7 +78,6 @@ import dolfin
 import dolfin_mech
 import numpy
 import pandas
-import post_process
 
 import rosaly_hydrogels
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
@@ -87,6 +88,13 @@ from rosaly_hydrogels.mesh_geometries import (
 	RectangleMarker,
 	RectangleMeshGenerator,
 )
+
+parent_dir = str(Path(__file__).resolve().parent.parent)
+if parent_dir not in sys.path:
+	sys.path.append(parent_dir)
+
+
+import post_process  # noqa: E402
 
 # MPI Setup
 comm = dolfin.MPI.comm_world
@@ -187,6 +195,13 @@ def configure_environment(project_prefix: Path, base_name: str) -> Tuple[Path, P
 	    PosixPath('sim/results/test')
 
 	"""
+	if rank == 0:
+		if project_prefix.exists():
+			logging.getLogger(__name__).info(f"Cleaning project directory: {project_prefix}")
+			shutil.rmtree(project_prefix)
+
+	# Ensure all ranks wait until Rank 0 has finished deleting the folder
+	comm.Barrier()
 	mesh_folder = project_prefix / "mesh"
 	results_folder = project_prefix / "results"
 	images_folder = project_prefix / "images"
@@ -883,7 +898,7 @@ def post_processing(
 			geometry_config.length,
 			problem.left_pressure,
 			cv,
-			0,
+			0.000001,
 			200,
 			str(results_base_name),
 			"liquid_pressure",
@@ -899,7 +914,7 @@ def post_processing(
 			print(f"Success. Plot saved to {images_folder / str('L2_error_vs_time.png')}")
 
 			msg = (
-				f"L2 error in pressure: min: {numpy.min(l2_errors):.4e}, "
+				f"L2 error in pressure: min: {numpy.min(l2_errors):.4e}, mean: {numpy.mean(l2_errors):.4e},"
 				f"max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
 			)
 			print(msg)
