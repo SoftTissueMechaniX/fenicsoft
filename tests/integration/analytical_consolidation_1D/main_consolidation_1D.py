@@ -178,7 +178,6 @@ def main():
 		function=problem.kinematics.J,
 		function_old=problem.kinematics.J_old,
 		test=problem.pl_subsol.dsubtest,
-		dt=dolfin.Constant(steps[0]["dt_ini"]),
 		dx=problem.dV,
 	)
 	#

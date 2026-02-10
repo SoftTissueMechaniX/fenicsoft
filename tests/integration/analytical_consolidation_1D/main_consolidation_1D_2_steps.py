@@ -468,7 +468,6 @@ if __name__ == "__main__":
 		)
 		#
 	#
-	exit()
 	rank = 1.0
 	nb_ranks = dolfin.MPI.sum(dolfin.MPI.comm_world, rank)
 	if nb_ranks <= 1:
