@@ -1,6 +1,4 @@
-"""
-Debug function for the library (might move somewhere else later)
-"""
+"""Debug function for the library (might move somewhere else later)."""
 
 from . import mesh
 

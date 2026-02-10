@@ -1,31 +1,15 @@
-"""
-Rosaly Hydrogels / Dolfin Mech To Be
-====================================
-
-A dolfin_mech-based wrapper for modeling collagen hydrogels populated
-with smooth muscle cells.
-"""
+"""Rosaly Hydrogels, A dolfin_mech-based wrapper for modeling collagen hydrogels populated with smooth muscle cells."""
 
 import importlib.metadata
 
 # Try to get the version from pyproject.toml metadata
 try:
-	__version__ = importlib.metadata.version("dolfin_mech_to_be")
+	__version__ = importlib.metadata.version("rosaly_hydrogels")
 except importlib.metadata.PackageNotFoundError:
 	__version__ = "0.0.0"
 
 # Expose sub-packages
-from . import (
-	io,
-	materials,
-	mesh_geometries,
-	operators,
-)
+from . import debug, io, materials, mesh_geometries, operators
 
 # Define what gets imported when someone uses `from rosaly_hydrogels import *`
-__all__ = [
-	"io",
-	"materials",
-	"mesh_geometries",
-	"operators",
-]
+__all__ = ["io", "materials", "mesh_geometries", "operators", "debug"]
