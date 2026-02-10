@@ -5,18 +5,25 @@
 # Date:          18-12-2025           #
 # ----------------------------------- #
 #
-# ----------------------------------- #
-#        In-house Packages            #
-# ----------------------------------- #
+"""Execute a transient thermal diffusion simulation on a rectangle.
+
+This module sets up and solves a 2D heat equation problem using dolfin_mech.
+It covers automated mesh generation with GMSH, finite element assembly,
+time integration, and automated post-processing of temperature quantities
+of interest (QoIs).
+
+Author:
+    Thomas Lavigne (LMS, Polytechnique)
+Date:
+    18-12-2025
+"""
+
 #
 import logging
 import time
 from pathlib import Path
 
 #
-# ----------------------------------- #
-#        External Packages            #
-# ----------------------------------- #
 import dolfin
 import dolfin_mech
 import matplotlib

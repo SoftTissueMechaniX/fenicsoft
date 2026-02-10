@@ -5,18 +5,23 @@
 # Date:          18-12-2025           #
 # ----------------------------------- #
 #
-# ----------------------------------- #
-#        In-house Packages            #
-# ----------------------------------- #
+"""Execute a two-step transient thermal diffusion simulation on a rectangle.
+
+This script demonstrates a multi-step simulation where an initial thermal
+equilibrium is perturbed by a boundary condition change, modeled using
+dolfin_mech and GMSH.
+
+Submodules:
+    main: The primary FEM solver execution loop.
+    OperatorThermalDiffusion: The variational form for heat conduction.
+"""
+
 #
 import logging
 import time
 from pathlib import Path
 
 #
-# ----------------------------------- #
-#        External Packages            #
-# ----------------------------------- #
 import dolfin
 import dolfin_mech
 import matplotlib
