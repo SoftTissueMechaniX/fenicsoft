@@ -199,6 +199,10 @@ def compute_error_from_interpolated_data(test: Dict[str, List[float]], ref: Dict
 	Helper function to compute the error between two data sets.
 	Linearly interpolates when the two points are not on the same pressure.
 
+	.. math::
+		E = \\sqrt{ \\sum_i (D_test (P_{ref, i} - D_ref (P_{ref, i})))^2}
+
+
 	Args:
 		test (Dict[str, List[float]]): data to compare
 		ref (Dict[str, List[float]]): data to be compared to
