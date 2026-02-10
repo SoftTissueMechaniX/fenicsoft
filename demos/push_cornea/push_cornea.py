@@ -162,6 +162,8 @@ def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> bool:
 	"""
 	Helper function to run the given problem.
 
+	Handles the initialization/configuration of the integrator and solver.
+
 	Args:
 		problem (dolfin_mech.Problem): Problem to be solved.
 		out_str (Path): general path to the output files.
