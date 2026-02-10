@@ -1,3 +1,7 @@
+"""
+Collection of post-processing functions for the demo.
+"""
+
 from pathlib import Path
 from typing import Dict, List
 
