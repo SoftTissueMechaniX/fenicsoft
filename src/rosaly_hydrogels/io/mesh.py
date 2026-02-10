@@ -150,7 +150,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 
 
 def load_mesh_data(
-	xdmf_base_path: str, data_label: str = "name_to_read"
+	xdmf_base_path: Path, data_label: str = "name_to_read"
 ) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.MeshFunction]:
 	"""
 	Loads mesh geometry and physical tags (domains/boundaries) from XDMF files.

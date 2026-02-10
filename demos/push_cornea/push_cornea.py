@@ -64,14 +64,14 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 # ----------------------------------- #
 
 
-def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> dolfin_mech.Problem:
+def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> dolfin_mech.Problem:
 	"""
 	Helper function to initialize the problem.
 
 	Args:
 		E (float): Young's modulus of the material.
 		nu (float): Poisson's ratio of the material.
-		filepath (str): path to the mesh files.
+		filepath (Path): path to the mesh files.
 		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement)
 	"""
 
@@ -145,13 +145,13 @@ def initialize_problem(E: float, nu: float, filepath: str, spacing: float) -> do
 # ----------------------------------- #
 
 
-def run_problem(problem: dolfin_mech.Problem, out_str: str) -> None:
+def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> None:
 	"""
 	Helper function to run the given problem.
 
 	Args:
 		problem (dolfin_mech.Problem): Problem to be solved.
-		out_str (str): general path to the output files.
+		out_str (Path): general path to the output files.
 	"""
 
 	integrator = dolfin_mech.TimeIntegrator(
@@ -169,9 +169,9 @@ def run_problem(problem: dolfin_mech.Problem, out_str: str) -> None:
 			"accel_coeff": 2.0,
 			"decel_coeff": 2.0,
 		},
-		print_sta=out_str,
-		write_qois=out_str,
-		write_sol=out_str,
+		print_sta=str(out_str),
+		write_qois=str(out_str),
+		write_sol=str(out_str),
 	)
 
 	success = integrator.integrate()
@@ -273,7 +273,7 @@ def compute_error(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> 
 def plot_results(
 	simulation_data: Dict[str, List[float]],
 	experimental_data: Dict[str, List[float]],
-	filepath: str,
+	filepath: Path,
 ) -> None:
 	"""
 	Helper function to plot both experimental data and simulation results using matplotlib.
@@ -311,9 +311,9 @@ def run_test_push_cornea(
 	# Problem Variables
 	data_args: Tuple[float, float],
 	# Problem constants
-	filepath: str,
+	filepath: Path,
 	spacing: float,
-	out_str: str,
+	out_str: Path,
 	experimental_data: Dict[str, List[float]],
 	plot: bool,
 ) -> float:
@@ -323,9 +323,9 @@ def run_test_push_cornea(
 
 	Args:
 		data_args (Tuple[float, float]): The material paramters (E, nu).
-		filepath (str): Path to the mesh files.
+		filepath (Path): Path to the mesh files.
 		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement).
-		out_str: (str): General path for the output files.
+		out_str: (Path): General path for the output files.
 		experimental_data (Dict[str, List[float]]): Experimental data to comare the simulation results to.
 		plot (bool): whether to plot the curves using matplotlib.
 
@@ -335,19 +335,19 @@ def run_test_push_cornea(
 	E = data_args[0]
 	nu = data_args[1]
 
-	out_str = f"{out_str}_E_{E}_nu_{nu}"
+	out_str = Path(f"{out_str}_E_{E}_nu_{nu}")
 
 	logger.log(logging.INFO, str(data_args))
 
 	run_problem(initialize_problem(E, nu, filepath, spacing), out_str)
 
-	simulation_data = load_simulation_data(Path(out_str + ".dat"))
+	simulation_data = load_simulation_data(Path(f"{out_str}.dat"))
 
 	error = compute_error(simulation_data, experimental_data)
 	logger.log(logging.INFO, "The error is: " + str(error))
 
 	if plot:
-		plot_results(simulation_data, experimental_data, out_str + ".png")
+		plot_results(simulation_data, experimental_data, Path(f"{out_str}.png"))
 
 	return error
 
@@ -381,9 +381,9 @@ if __name__ == "__main__":
 		# [2.2, 0.49],
 		[4.52312889, 0.49],
 		args=(
-			"mesh/cornea",
+			Path("mesh/cornea"),
 			spacing,
-			"data/push_cornea",
+			Path("data/push_cornea"),
 			load_experimental_data(Path("images/apex_vs_pressure_2.csv")),
 			True,
 		),
