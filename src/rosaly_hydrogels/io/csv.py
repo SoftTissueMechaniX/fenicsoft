@@ -1,14 +1,36 @@
-# ----------------------------------- #
-# Author:        Thomas Lavigne       #
-# Affiliation:   LMS, Polytechnique   #
-# Fund:          ANR ROSALY           #
-# Date:          18-12-2025           #
-# ----------------------------------- #
+"""CSV Processing Utilities for ANR ROSALY.
+
+This module provides tools for manipulating CSV files, specifically for
+transposing data structures and exporting datasets for LaTeX-ready
+documentation.
+
+Author:
+    Thomas Lavigne (LMS, Polytechnique)
+Fund:
+    ANR ROSALY
+Date:
+    18-12-2025
+"""
+
+import csv
+from typing import Any, List, Optional
 
 
-def transpose_csv(input_file, output_file):
-	import csv
+def transpose_csv(input_file: str, output_file: str) -> None:
+	"""Transposes the data rows of a CSV while keeping the header intact.
 
+	This function reads a CSV, preserves the first row as a header, and
+	rotates the subsequent data rows (turning columns into rows).
+
+	Args:
+	    input_file (str): Path to the source CSV file.
+	    output_file (str): Path where the transposed CSV will be saved.
+
+	Note:
+	    This is particularly useful for preparing datasets where LaTeX
+	    table packages require a specific orientation.
+
+	"""
 	with open(input_file, newline="") as f:
 		reader = csv.reader(f)
 		rows = list(reader)
@@ -28,34 +50,22 @@ def transpose_csv(input_file, output_file):
 	print(f"Transposition terminée pour latex: {output_file}")
 
 
-def export_to_csv(data, filename, header=None):
-	"""
-	Exports data to a CSV file with an optional header.
+def export_to_csv(data: List[List[Any]], filename: str, header: Optional[List[str]] = None):
+	"""Export data to a CSV file with an optional header.
 
-	Parameters:
-	----------
-	data : list of lists
-		The data to be written to the CSV file. Each inner list represents a row.
+	Args:
+	    data (list of list): The data to be written to the CSV file.
+	        Each inner list represents a row.
+	    filename (str): The name/path of the CSV file to be created.
+	    header (list, optional): A list representing the header row.
+	        Defaults to None.
 
-	filename : str
-		The name of the CSV file to which the data will be written. This file will
-		be created if it doesn't exist, or overwritten if it does.
+	Raises:
+	    IOError: If the file cannot be opened or written to.
 
-	header : list, optional
-		A list representing the header row. If provided, this will be written at the
-		top of the CSV file before any data rows.
+	Note:
+	    The file is opened in 'w' mode, which overwrites existing files.
 
-	Exceptions:
-	-----------
-	If an error occurs during file writing, an error message will be printed
-	with details of the exception.
-
-	Notes:
-	------
-	- The file is written in write mode ('w'), so any existing file with the same
-	name will be overwritten.
-	- The 'newline' parameter is set to an empty string to avoid extra blank lines
-	between rows on Windows systems.
 	"""
 	import csv
 

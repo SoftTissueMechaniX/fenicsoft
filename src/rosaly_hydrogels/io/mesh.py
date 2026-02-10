@@ -1,11 +1,15 @@
-# ----------------------------------- #
-# Author:        Thomas Lavigne       #
-# Affiliation:   LMS, Polytechnique   #
-# Refactored using: Gemini AI         #
-# Fund:          ANR ROSALY           #
-# Date:          18-12-2025           #
-# ----------------------------------- #
+"""Mesh processing utilities for ANR ROSALY.
 
+This module provides tools for converting GMSH files to FEniCS-compatible
+XDMF formats and loading those meshes directly into DOLFIN structures.
+
+Author:
+    Thomas Lavigne (LMS, Polytechnique)
+Fund:
+    ANR ROSALY
+Date:
+    18-12-2025
+"""
 # ----------------------------------- #
 #             Libraries               #
 # ----------------------------------- #
@@ -22,10 +26,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 logger = logging.getLogger(__name__)
 
 # --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
-logging.getLogger("ffc").setLevel(logging.DEBUG)
-logging.getLogger("FFC").setLevel(logging.DEBUG)
-logging.getLogger("ufl").setLevel(logging.DEBUG)
-logging.getLogger("dolfin").setLevel(logging.DEBUG)
+for module in ["ffc", "FFC", "ufl", "dolfin"]:
+	logging.getLogger(module).setLevel(logging.DEBUG)
 
 # ----------------------------------- #
 #              Content                #
@@ -33,8 +35,7 @@ logging.getLogger("dolfin").setLevel(logging.DEBUG)
 
 
 def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
-	"""
-	Converts a GMSH .msh file to .xdmf files compatible with FEniCS/DOLFIN.
+	"""Convert a GMSH .msh file to .xdmf files compatible with FEniCS/DOLFIN.
 
 	This function automatically detects the dimensionality of the input mesh.
 	It extracts the highest-dimensional cells as the 'domain' and the
@@ -67,6 +68,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 		>>> path = Path("meshes/cylinder.msh")
 		>>> convert_msh_to_xdmf(path, prune_z=True)
 		# Output: meshes/cylinder_domain.xdmf, meshes/cylinder_boundaries.xdmf
+
 	"""
 	if not msh_path.exists():
 		logger.error(f"File not found: {msh_path}")
@@ -102,8 +104,8 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	# Handle point pruning (Z-coordinate)
 	points = msh.points[:, :2] if prune_z else msh.points
 
-	def _extract_and_write(target_types: set, name_suffix: str):
-		"""Helper to extract specific cell types and write to XDMF."""
+	def _extract_and_write(target_types: set[str], name_suffix: str) -> None:
+		"""Extract specific cell types and write to XDMF."""
 		# Find which of the target types actually exist in this mesh
 		valid_types = existing_types.intersection(target_types)
 
@@ -152,8 +154,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 def load_mesh_data(
 	xdmf_base_path: str, data_label: str = "name_to_read"
 ) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.MeshFunction]:
-	"""
-	Loads mesh geometry and physical tags (domains/boundaries) from XDMF files.
+	"""Load mesh geometry and physical tags (domains/boundaries) from XDMF files.
 
 	Args:
 		xdmf_base_path (str): msh_filename. match msh_filename.stem
@@ -162,8 +163,11 @@ def load_mesh_data(
 
 	Returns:
 		tuple: (mesh, domains_mf, boundaries_mf, points_mf)
-	"""
 
+	Raises:
+		FileNotFoundError: If the domain XDMF file is not found.
+
+	"""
 	domain_path = Path(f"{xdmf_base_path}_domain.xdmf")
 	boundary_path = Path(f"{xdmf_base_path}_boundaries.xdmf")
 

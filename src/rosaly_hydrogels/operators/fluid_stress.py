@@ -1,70 +1,82 @@
 # coding=utf8
 
-################################################################################
-###                                                                          ###
-### Created by Thomas Lavigne, 2026                                          ###
-###                                                                          ###
-### École Polytechnique, Palaiseau, France                                   ###
-###                                                                          ###
-################################################################################
+"""Fluid stress coupling operator for poroelasticity in ROSALY.
 
-# from .Operator import Operator
+This module provides the FluidStress class, which implements the mechanical
+interaction between pore fluid pressure and the solid skeleton using either
+First or Second Piola-Kirchhoff stress formulations.
+
+Author:
+    Thomas Lavigne (École Polytechnique, Palaiseau, France)
+Date:
+    2026
+"""
+
+from typing import Any
 
 import dolfin
-from dolfin_mech import Operator
+from dolfin_mech import Kinematics, Operator
 
 ################################################################################
 
 
 class FluidStress(Operator):
-	"""
-	Implements the mechanical contribution of the fluid pressure on the solid skeleton.
+	r"""Implement the mechanical contribution of fluid pressure on the solid skeleton.
 
-	This operator adds the work done by the fluid pressure (pore pressure) to the solid equilibrium equation.
-	It represents the "coupling" term where fluid pressure induces stress in the solid.
+	This operator adds the work done by the fluid pressure (pore pressure) to
+	the solid equilibrium equation, representing the coupling term where
+	fluid pressure induces stress in the solid.
 
 	**Constitutive Relation:**
 
 	The fluid stress contribution to the total Cauchy stress is isotropic:
 
-	$$
-	\\boldsymbol{\\sigma}_f = -p \\mathbf{I}
-	$$
+	.. math::
+	    \boldsymbol{\sigma}_f = -p \mathbf{I}
 
 	**Weak Formulation:**
 
 	The residual contribution depends on the chosen stress measure:
 
 	1. **PK1 Formulation (First Piola-Kirchhoff):**
-		The stress is :math:`\\mathbf{P}_f = J \\boldsymbol{\\sigma}_f \\mathbf{F}^{-T} = -p J \\mathbf{F}^{-T}`.
+	    The stress is $\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}$.
 
-		$$
-		R = \\int_{\\Omega_0} -p J \\mathbf{F}^{-T} : \\delta \\mathbf{F} \\, dX
-		$$
+	    .. math::
+	        R = \int_{\Omega_0} -p J \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
 
 	2. **PK2 Formulation (Second Piola-Kirchhoff):**
-		The stress is :math:`\\mathbf{S}_f = \\mathbf{F}^{-1} \\mathbf{P}_f = -p J \\mathbf{C}^{-1}`.
+	    The stress is $\mathbf{S}_f = \mathbf{F}^{-1} \mathbf{P}_f = -p J \mathbf{C}^{-1}$.
 
-		$$
-		R = \\int_{\\Omega_0} -p J \\mathbf{C}^{-1} : \\delta \\mathbf{E} \\, dX
-		$$
+	    .. math::
+	        R = \int_{\Omega_0} -p J \mathbf{C}^{-1} : \delta \mathbf{E} \, dX
 
-	:param kinematics: The kinematics object containing F, J, C_inv, etc.
-	:type kinematics: dolfin_mech.Kinematics
-	:param function: The fluid pressure function :math:`p`.
-	:type function: dolfin.Function or dolfin.Argument
-	:param displacement: The displacement function (used for differentiation).
-	:type displacement: dolfin.Function
-	:param test: The test function for displacement (delta U).
-	:type test: dolfin.TestFunction
-	:param measure: The integration measure (dx).
-	:type measure: dolfin.Measure
-	:param formulation: The stress formulation to use ("PK1" or "PK2"). Defaults to "PK1".
-	:type formulation: str
+	Args:
+	    kinematics (dolfin_mech.Kinematics): Kinematics object containing $F, J, C^{-1}$, etc.
+	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
+	        function $p$.
+	    displacement (dolfin.Function): The displacement function used for
+	        differentiation.
+	    test (dolfin.TestFunction): The test function for displacement ($\delta U$).
+	    measure (dolfin.Measure): The integration measure ($dx$).
+	    formulation (str): The stress formulation to use ("PK1" or "PK2").
+	        Defaults to "PK1".
+
+	Attributes:
+	    measure (dolfin.Measure): The integration measure used for the form.
+	    res_form (dolfin.Form): The UFL form representing the fluid stress residual.
+
 	"""
 
-	# adapted from operator hyperelasticity
-	def __init__(self, kinematics, function, displacement, test, measure, formulation="PK1"):
+	def __init__(
+		self,
+		kinematics: Kinematics,
+		function: Any,
+		displacement: Any,
+		test: Any,  # type: ignore
+		measure: dolfin.Measure,
+		formulation: str = "PK1",
+	) -> None:
+		"""Initialize the fluid stress operator with the chosen formulation."""
 		self.measure = measure
 		if formulation == "PK1":
 			# Derivative of F with respect to displacement test function

@@ -1,4 +1,14 @@
-"""Rosaly Hydrogels, A dolfin_mech-based wrapper for modeling collagen hydrogels populated with smooth muscle cells."""
+"""Model collagen hydrogels populated with smooth muscle cells using dolfin_mech.
+
+This package provides a high-level wrapper for FEniCS-based simulations of
+hydrogel mechanics, including specialized material models, mesh generation
+for complex geometries (like the cornea), and poroelastic operators.
+
+Author:
+    Thomas Lavigne (École Polytechnique, Palaiseau, France)
+Date:
+    2026
+"""
 
 import importlib.metadata
 
