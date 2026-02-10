@@ -33,7 +33,8 @@
         "reportUnknownMemberType": "none",
         "reportUnknownArgumentType": "none",
         "reportAttributeAccessIssue": "none",
-        "reportOperatorIssue": "none"
+        "reportOperatorIssue": "none",
+        "reportMissingTypeStubs":"none"
         },
         "[python]": {
           "editor.defaultFormatter": "charliermarsh.ruff",
