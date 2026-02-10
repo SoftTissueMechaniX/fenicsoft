@@ -25,7 +25,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 		y = x[0]
 		# Handle time <= tstart
 		if self.t <= self.tstart:
-			value[0] = 0.0
+			value[0] = self.p0
 			return
 		# Terzaghi Summation
 		pression = 0.0
