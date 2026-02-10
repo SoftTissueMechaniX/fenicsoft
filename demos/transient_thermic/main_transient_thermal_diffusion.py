@@ -64,7 +64,17 @@ else:
 #           Specific functions        #
 # ----------------------------------- #
 #
-def main():
+def main() -> bool:
+	"""Execute the FEM solving process for thermal diffusion.
+
+	This function initializes the dolfin_mech problem, sets up function spaces,
+	defines kinematics/steps, applies boundary conditions, and integrates
+	the variational form over time.
+
+	Returns:
+	    bool: True if the time integration completed successfully, False otherwise.
+
+	"""
 	# ------------------------- Initialise ------------------------- #
 	if rank == 0:
 		logger.info("Start FEM solving.")
@@ -102,7 +112,7 @@ def main():
 	# ------------------------- Dirichlet BCs ------------------------- #
 	#
 	# BCs for all steps:
-	for index_step, step_step in enumerate(problem.steps):
+	for index_step, _step_step in enumerate(problem.steps):
 		problem.add_constraint(
 			V=problem.temp_subsol.fs,
 			sub_domains=boundaries_mf,
@@ -123,7 +133,17 @@ def main():
 	#
 	# ------------------------- Residual / Weak form ------------------------- #
 	class OperatorThermalDiffusion(dolfin_mech.Operator):
-		def __init__(self, problem, k, rho_cp):
+		"""Define the variational form for thermal diffusion using Implicit Euler."""
+
+		def __init__(self, problem: dolfin_mech.Problem, k: float, rho_cp: float):
+			"""Initialize the operator with thermal conductivity and heat capacity.
+
+			Args:
+			    problem (dolfin_mech.Problem): The mechanics problem container.
+			    k (float): Thermal conductivity.
+			    rho_cp (float): Volumetric heat capacity.
+
+			"""
 			super().__init__()
 			# Récupération des fonctions inconnues (T) et de test (v)
 			temp = problem.temp_subsol.subfunc
@@ -141,10 +161,8 @@ def main():
 				+ k * dolfin.dot(dolfin.grad(temp), dolfin.grad(v)) * self.measure
 			)
 
-		def set_dt(self, dt):
-			"""
-			Updates the time step value in the weak form without recompilation.
-			"""
+		def set_dt(self, dt: float):
+			"""Update the time step value in the weak form without recompilation."""
 			self.tv_dt.set_value(dt)
 			# print(float(self.tv_dt.val))
 
@@ -186,7 +204,7 @@ def main():
 			"linear_solver_type": "petsc",
 		},
 		relax_type="constant",
-		write_iter=0,
+		write_iter=False,
 	)
 	#
 	out_out = str(outputs_base_name)
@@ -196,10 +214,10 @@ def main():
 		problem=problem,
 		solver=solver,
 		parameters=time_integrator_param,
-		print_out=out_out,
-		print_sta=out_out,
-		write_qois=out_sol + "-qois",
-		write_sol=out_sol,
+		print_out=out_out,  # type: ignore
+		print_sta=out_out,  # type: ignore
+		write_qois=out_sol + "-qois",  # type: ignore
+		write_sol=out_sol,  # type: ignore
 	)
 	#
 	success = integrator.integrate()
@@ -329,21 +347,21 @@ if __name__ == "__main__":
 	if rank == 0:
 		#
 		post_process.plot_data(
-			tr_list,
+			tr_list,  # type: ignore
 			t_list,
 			["Temperature right (°C)", "time (s)"],
 			str(images_folder) + "/" + "temp_right.png",
 		)
 		#
 		post_process.plot_data(
-			tm_list,
+			tm_list,  # type: ignore
 			t_list,
 			["Temperature middle (°C)", "time (s)"],
 			str(images_folder) + "/" + "temp_middle.png",
 		)
 		#
 		post_process.plot_data(
-			tl_list,
+			tl_list,  # type: ignore
 			t_list,
 			["Temperature left (°C)", "time (s)"],
 			str(images_folder) + "/" + "temp_left.png",
