@@ -7,26 +7,64 @@
 
 r"""Baseline implementation of Monolithic Small-Strain Poromechanics.
 
-This module provides a working "plain" example of poromechanics using FEniCS.
-It serves as a reference for comparison with the `dolfin_mech` implementation,
-utilizing GMSH for mesh generation.
+This module provides a reference implementation of a coupled poromechanical system
+using FEniCS. It is designed to model the interaction between fluid pressure and
+solid deformation in a porous medium, specifically simulating a 1D-style
+compression test (Terzaghi's problem) in a 2D domain.
 
-Mathematical Formulation:
-    The problem is solved in the reference configuration.
+.. image:: ./resources/geometry_bcs.png
+   :align: center
+   :alt: Geometry and Boundary Conditions
+   :width: 600px
 
-    Unknowns:
-        Fluid pressure $p$ and solid displacement $\mathbf{u}$.
-        $(p, \mathbf{u}) \in L_0^2(\Omega) \times [H^1(\Omega)]^{dim}$.
+Problem Description
+-------------------
+The simulation considers a rectangular domain of length $L$. An external pressure
+$\mathcal{P}_{ext}$ is applied at the left boundary ($x=0$), while the fluid is
+allowed to drain ($p^f = 0$). The right, top, and bottom boundaries are
+constrained to prevent normal fluid flow and specific solid displacements.
 
-    Mass Balance:
-        $$\mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-		+ \nabla_X p_\ell \cdot \mathbf{K}_\ell \cdot \nabla_X (\delta p) \right) dV = 0$$
+Mathematical Formulation
+------------------------
+The problem is formulated in the reference configuration using a monolithic approach
+where the displacement and pressure fields are solved simultaneously.
 
-    Momentum Balance:
-        $$\mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
-		- J p_\ell \mathbbm{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
-		- \int_{\Omega_0} \mathbf{f}_0 \cdot \delta \mathbf{u} \, dV
-		- \int_{\partial \Omega_0} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0$$
+**Unknowns:**
+    * Solid displacement: $\mathbf{u} \in [H^1(\Omega)]^{dim}$
+    * Fluid pressure: $p \in L^2(\Omega)$
+
+**Mass Balance (Continuity Equation):**
+    The rate of change in fluid content is balanced by the flux (Darcy's Law):
+
+    $$\mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
+    + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0$$
+
+**Momentum Balance (Equilibrium Equation):**
+    The total stress is decomposed into effective solid stress and fluid pressure
+    (Biot's theory):
+
+    $$\mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
+    - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
+    - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0$$
+
+Boundary Conditions
+-------------------
+* **At $x = 0$ (Inlet):** External traction $\mathcal{P}_{ext}$ applied; drained condition $p^f = 0$.
+* **At $x = L$ (Outlet):** Fixed solid displacement $\mathbf{u} = \mathbf{0}$; no normal fluid flow.
+* **Top/Bottom Walls:** No normal solid displacement $u_y = 0$; no normal fluid flow.
+
+Initial Conditions
+------------------
+To simulate the instantaneous loading of a saturated medium, the fluid pressure
+field is initialized to be in equilibrium with the applied external load:
+
+* **Fluid Pressure:** $p(x, y, t=0) = \mathcal{P}_{ext}$ throughout the domain $\Omega$.
+* **Displacement:** $\mathbf{u}(x, y, t=0) = \mathbf{0}$.
+
+
+
+This setup ensures that at the first increment, the fluid carries the entire
+applied load, which then dissipates over time as drainage occurs at $x = 0$.
 """
 
 import logging
