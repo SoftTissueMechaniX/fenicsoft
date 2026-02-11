@@ -8,7 +8,9 @@
 r"""Baseline implementation of Monolithic Small-Strain Poromechanics.
 
 This module provides a reference implementation of a coupled poromechanical system
-using FEniCS. It is designed to model the interaction between fluid pressure and
+using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
+([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)).
+It is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
 compression test (Terzaghi's problem) in a 2D domain.
 

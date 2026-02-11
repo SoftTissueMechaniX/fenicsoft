@@ -1,6 +1,7 @@
 """Model collagen hydrogels populated with smooth muscle cells using dolfin_mech.
 
-This package provides a high-level wrapper for FEniCS-based simulations of
+This package provides a high-level wrapper for  [dolfin_mech](https://github.com/mgenet/dolfin_mech)
+([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)) (FEniCS-based) simulations of
 hydrogel mechanics, including specialized material models, mesh generation
 for complex geometries (like the cornea), and poroelastic operators.
 

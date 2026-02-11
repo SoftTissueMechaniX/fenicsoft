@@ -7,6 +7,11 @@
 
 r"""Execute a two-step transient thermal diffusion simulation on a rectangle.
 
+This module provides a structured implementation of a heat equation solver
+using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
+([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)).
+It simulates temperature evolution in a solid medium with a Dirichlet boundary condition at the left inlet.
+
 This module models a 2D heat equation where an initially uniform temperature
 field ($100^{\circ}C$) is subjected to a sudden boundary temperature drop
 at the inlet ($x=0$). The simulation is split into two temporal phases to
