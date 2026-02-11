@@ -132,4 +132,10 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	# Clamp to zero to handle negative floating point noise
 	variance_h = max(0.0, variance_h)
 
+	dolfin.info("-" * 30)
+	dolfin.info("Mesh Statistics:")
+	dolfin.info(f"Mean Element Size:   {mean_h:.4e}")
+	dolfin.info(f"Std Dev Size:        {numpy.sqrt(variance_h):.4e}")
+	dolfin.info("-" * 30)
+
 	return mean_h, numpy.sqrt(variance_h)
