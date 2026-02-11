@@ -12,7 +12,7 @@ using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
 ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)).
 It is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
-compression test (Terzaghi's problem) in a 2D domain.
+compression test (Terzaghi's problem) in a 2D domain $\Omega$ of boundary $\partial \Omega$.
 
 .. image:: ./resources/geometry_bcs.png
    :align: center
