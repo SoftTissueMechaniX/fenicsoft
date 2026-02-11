@@ -4,13 +4,50 @@
 # Fund:          ANR ROSALY           #
 # Date:          18-12-2025           #
 # ----------------------------------- #
+"""Terzaghi's consolidation module for the ANR ROSALY project.
+
+This module provides analytical solutions for soil mechanics problems, specifically
+focusing on one-dimensional consolidation. It integrates with the FEniCS (dolfin)
+framework to provide boundary conditions and initial analytical comparisons.
+"""
+
+from typing import Any, Tuple
 
 import dolfin
 import numpy
 
 
 class TerzaghiExpression(dolfin.UserExpression):
-	def __init__(self, p0, length, cv, t, tstart, kmax, **kwargs):
+	"""Analytical solution for Terzaghi's 1D consolidation pressure.
+
+	This expression calculates the pore water pressure distribution over time
+	using a Fourier series summation based on Terzaghi's theory.
+
+	Attributes:
+	----------
+	    p0 (float): Initial excess pore pressure.
+	    L (float): Total length of the drainage path.
+	    cv (float): Coefficient of consolidation.
+	    t (float): Current simulation time.
+	    tstart (float): Time at which consolidation begins.
+	    kmax (int): Number of terms in the Fourier series summation.
+
+	"""
+
+	def __init__(self, p0: float, length: float, cv: float, t: float, tstart: float, kmax: int, **kwargs: Any) -> None:
+		"""Initialize the Terzaghi expression with physical parameters.
+
+		Args:
+		----
+		    p0 (float): Initial excess pore pressure.
+		    length (float): Total length of the drainage path.
+		    cv (float): Coefficient of consolidation.
+		    t (float): Current simulation time.
+		    tstart (float): Time at which consolidation begins.
+		    kmax (int): Number of terms in the summation.
+		    **kwargs: Extra arguments passed to the dolfin.UserExpression.
+
+		"""
 		super().__init__(**kwargs)
 		self.p0 = p0
 		self.L = length
@@ -19,13 +56,26 @@ class TerzaghiExpression(dolfin.UserExpression):
 		self.tstart = tstart
 		self.kmax = kmax
 
-	def eval(self, value, x):
+	def eval(self, value: numpy.typing.NDArray, x: numpy.typing.NDArray) -> None:
+		r"""Evaluate the pressure expression at a specific point and time.
+
+		The evaluation follows the standard 1D consolidation equation:
+
+		.. math::
+		    T_v = \frac{c_v (t - t_{start})}{L^2}
+
+		Args:
+		----
+		    value (numpy.ndarray): The array to store the result (size 1).
+		    x (numpy.ndarray): The spatial coordinates, where x[0] is depth.
+
+		"""
 		# Map x[0] (length direction) to 'y' in Terzaghi formula
 		# Assuming flow is along X-axis (Left=0 to Right=L)
 		y = x[0]
 		# Handle time <= tstart
 		if self.t <= self.tstart:
-			value[0] = 0.0
+			value[0] = self.p0
 			return
 		# Terzaghi Summation
 		pression = 0.0
@@ -43,5 +93,12 @@ class TerzaghiExpression(dolfin.UserExpression):
 			pression += term
 		value[0] = self.p0 * pression
 
-	def value_shape(self):
+	def value_shape(self) -> Tuple[()]:
+		"""Return the shape of the expression output.
+
+		Returns:
+		-------
+		    Tuple[()]: An empty tuple indicating a scalar output.
+
+		"""
 		return ()

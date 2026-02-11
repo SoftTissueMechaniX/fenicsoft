@@ -1,3 +1,15 @@
+"""Mesh generation infrastructure for ROSALY.
+
+This module provides the abstract base classes and configuration containers
+for geometric modeling and Gmsh-based mesh generation, including robust
+physical group tagging via geometric identifiers.
+
+Author:
+    Thomas Lavigne and Gaspard Deremble (LMS, Polytechnique)
+Date:
+    18-12-2025
+"""
+
 from __future__ import annotations
 
 import logging
@@ -5,7 +17,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
-from typing import ClassVar, Dict, List, Sequence, Tuple, Union
+from typing import Any, ClassVar, Dict, List, Sequence, Tuple, Union
 
 import gmsh
 import numpy
@@ -33,10 +45,10 @@ class GmshKeys:
 
 @dataclass(slots=True, frozen=True)
 class MeshOptions:
-	"""
-	Configuration container for Gmsh generation parameters.
+	"""Configuration container for Gmsh generation parameters.
 
 	Attributes:
+	----------
 		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
 		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).
 		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
@@ -72,6 +84,7 @@ class MeshOptions:
 			File Output:
 				- "Mesh.MshFileVersion": File format version (e.g., 2.2 for legacy, 4.1 for modern).
 				- "Mesh.Binary": 1 to write binary .msh files (smaller), 0 for ASCII.
+
 	"""
 
 	min_size: float
@@ -80,21 +93,18 @@ class MeshOptions:
 	extra_opts: Dict[str, Union[float, int]] = field(default_factory=dict)
 
 	def __post_init__(self):
-		"""Validates options after initialization."""
-
+		"""Validate options after initialization."""
 		if self.min_size > self.max_size:
 			raise ValueError(f"min_size ({self.min_size}) cannot be larger than max_size ({self.max_size})")
 		if self.min_size <= 0:
 			raise ValueError("Mesh size must be positive.")
 
 	def configure_gmsh(self) -> None:
-		"""
-		Applies these options to the active Gmsh session.
+		"""Apply these options to the active Gmsh session.
 
 		This maps the class attributes to their corresponding Gmsh option names
 		and applies any extra options provided.
 		"""
-
 		gmsh.option.setNumber("Mesh.MeshSizeMin", self.min_size)
 		gmsh.option.setNumber("Mesh.MeshSizeMax", self.max_size)
 
@@ -113,14 +123,25 @@ class MeshOptions:
 
 @dataclass(slots=True, frozen=True)
 class BoundingBox:
+	"""Define a 3D axial bounding box for element identification.
+
+	Args:
+	----
+	    x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
+	    x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
+
+	"""
+
 	x_min: Tuple[float, float, float]
 	x_max: Tuple[float, float, float]
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float, float, float, float]) -> BoundingBox:
+		"""Create a BoundingBox from a flat 6-element tuple."""
 		return cls((t[0], t[1], t[2]), (t[3], t[4], t[5]))
 
 	def is_close_to(self, other: BoundingBox, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
+		"""Check if two bounding boxes are equivalent within a relative tolerance."""
 		return all(
 			numpy.isclose(self.x_min[i], other.x_min[i], atol=abs(rel_tol * ref_lengths[i]))
 			and numpy.isclose(self.x_max[i], other.x_max[i], atol=abs(rel_tol * ref_lengths[i]))
@@ -130,15 +151,27 @@ class BoundingBox:
 
 @dataclass(slots=True, frozen=True)
 class CenterOfMass:
+	"""Represent the center of mass of a geometric entity.
+
+	Args:
+	----
+	    x (float): X coordinate.
+	    y (float): Y coordinate.
+	    z (float): Z coordinate.
+
+	"""
+
 	x: float
 	y: float
 	z: float
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float]) -> CenterOfMass:
+		"""Create a CenterOfMass from a 3-element tuple."""
 		return cls(t[0], t[1], t[2])
 
 	def is_close_to(self, other: CenterOfMass, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
+		"""Check if two centers of mass are equivalent within a relative tolerance."""
 		return all(
 			(
 				numpy.isclose(self.x, other.x, atol=abs(rel_tol * ref_lengths[0])),
@@ -150,8 +183,12 @@ class CenterOfMass:
 
 @dataclass(slots=True, frozen=True)
 class NumberOfEdges:
-	"""
-	Number of edges this surface has (dim - 1)
+	"""Identify a surface by its number of boundary edges.
+
+	Args:
+	----
+	    n (int): Expected number of edges.
+
 	"""
 
 	n: int
@@ -159,6 +196,8 @@ class NumberOfEdges:
 
 @dataclass(slots=True, frozen=True)
 class Everything:
+	"""Identify all entities of a given dimension."""
+
 	pass
 
 
@@ -166,28 +205,17 @@ Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything]
 
 
 class Marker(IntEnum):
-	"""
-	Base class for mesh markers
-	"""
+	"""Base class for mesh physical markers."""
 
 	pass
 
 
 @dataclass(slots=True, frozen=True)
 class Geometry(ABC):
-	"""
-	TODO: format the documentation so that it is compatible with Sphynx Autodoc
+	"""Abstract base class for geometric definitions.
 
-	dimension: Dimension of the object:
-					Has to be defined by the subclass
-	identifiers: List of elements and their corresponding bounding box (before deformation):
-					Has to be defined by the subclass
-	coordinates_order: Tuple of order of magnitude the object is is the three charthesian directions:
-					Has to be defined by the subclass
-	markers: Compatibility layer for Thomas's code (preferably do not use..)
-	create: Function that executes all the gmsh commands to create the initial geometry:
-					Has to be defined by the subclass
-	deform: Function that executes all the gmsh commands to deform the initial geometry
+	Subclasses must define the topological dimension, identification
+	logic for physical groups, and reference lengths for tolerances.
 	"""
 
 	dimension: ClassVar[int]
@@ -195,32 +223,39 @@ class Geometry(ABC):
 	@property
 	@abstractmethod
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
-		"""
-		[(marker, dim, bounding_box)]
-		"""
+		"""Return a mapping of markers to geometric identifiers."""
 		pass
 
 	@property
 	@abstractmethod
 	def ref_lengths(self) -> Tuple[float, float, float]:
+		"""Return the characteristic lengths used for tolerance calculations."""
 		pass
 
 	@property  # TODO: make so we don´t have to make this a property anymore
 	def markers(self) -> List[Marker]:
-		"""
-		Compatibility layer for Thomas's code
+		"""Return the list of markers associated with the geometry.
 
-		TODO:
-			Refactor Thomas's code so that we dont have to use this anymore
-		"""
+		Note:
+		----
+		    This property serves as a compatibility layer and may be
+		    refactored in future versions.
 
+		"""
 		return [marker for marker, _, _ in self.identifiers]
 
 
 @dataclass(slots=True, frozen=True)
 class MeshGenerator(ABC):
-	"""
-	Handles the generation of a rectangle mesh using Gmsh.
+	"""Handle the generation and deformation of meshes using Gmsh.
+
+	Args:
+	----
+	    geometry (Geometry): Geometric primitive to mesh.
+	    options (MeshOptions): Gmsh configuration parameters.
+	    output_dir (Path): Directory where the .msh file will be saved.
+	    rel_tol (float): Relative tolerance for geometric matching.
+
 	"""
 
 	geometry: Geometry
@@ -230,24 +265,29 @@ class MeshGenerator(ABC):
 
 	@abstractmethod
 	def initialize(self) -> None:
+		"""Build the initial geometry in the Gmsh model."""
 		pass
 
 	def deform(self) -> None:
+		"""Apply geometric deformations to the mesh nodes."""
 		return None
 
 	def __post_init__(self) -> None:
+		"""Ensure the output directory exists."""
 		self.output_dir.mkdir(parents=True, exist_ok=True)
 
 	def __enter__(self):
+		"""Initialize the Gmsh API context."""
 		gmsh.initialize()
 		return self
 
-	def __exit__(self, exc_type, exc_val, exc_tb):
+	def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any):
+		"""Finalize the Gmsh API context."""
 		gmsh.finalize()
 
 	def _apply_physical_groups(self) -> None:
-		"""
-		Identifies boundaries and assigns physical markers.
+		"""Identify boundaries and assigns physical markers.
+
 		Uses Bounding Box logic which is robust for rectangles.
 
 		NOTE: Unttill now the elements are tagged *before* the base shape is deformed!
@@ -297,10 +337,17 @@ class MeshGenerator(ABC):
 		return
 
 	def generate(self, filename: Path) -> Path:
-		"""
-		Generates the .msh file. Returns the path to the generated file or None if failed.
-		"""
+		"""Generate the .msh file.
 
+		Args:
+		----
+		    filename (str): The name of the output file (without extension).
+
+		Returns:
+		-------
+		    Path: The path to the generated .msh file.
+
+		"""
 		gmsh.model.add(str(self.geometry))
 
 		self.options.configure_gmsh()

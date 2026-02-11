@@ -114,6 +114,15 @@ slurm-*.out
 *.pdf
 *.eps
 
+!**/resources/
+!**/resources/**/*.png
+!**/resources/**/*.PNG
+!**/resources/**/*.JPG
+!**/resources/**/*.jpg
+!**/resources/**/*.JPEG
+!**/resources/**/*.jpeg
+!**/resources/**/*.pdf
+
 # --------------------------------------------------------------------
 # 7. IDE & System
 # --------------------------------------------------------------------

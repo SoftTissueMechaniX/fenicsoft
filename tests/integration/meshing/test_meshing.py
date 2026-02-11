@@ -1,3 +1,11 @@
+"""Testing suite for the ROSALY hydrogel meshing pipeline.
+
+This module provides automated testing functions to verify the generation,
+conversion, and tagging sanity of various geometric primitives (Rectangle,
+Box, Cylinder) and complex anatomical structures (Cornea).
+
+"""
+
 import logging
 import time
 from pathlib import Path
@@ -31,9 +39,21 @@ logger = logging.getLogger(__name__)
 
 
 def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> None:
+	"""Perform a sanity check on a generated mesh file.
+
+	Convert the .msh file to XDMF, load the resulting data, and verify that
+	the physical markers match the geometry definition.
+
+	Args:
+	----
+	    msh_file (Path): Path to the generated Gmsh .msh file.
+	    geometry (Geometry): The geometry object used to generate the mesh.
+	    options (MeshOptions): The configuration options used for meshing.
+
+	"""
 	convert_msh_to_xdmf(msh_file)
 
-	mesh, domains, boundaries, points = load_mesh_data(str(msh_file.parent / f"{msh_file.stem}"))
+	mesh, domains, boundaries, _points = load_mesh_data(str(msh_file.parent / f"{msh_file.stem}"))
 
 	tagging_sanity_check(domains, boundaries, geometry.markers)
 
@@ -49,6 +69,7 @@ def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> N
 
 
 def test_meshing_pipeline_rectangle() -> None:
+	"""Test the generation and conversion pipeline for a 2D Rectangle."""
 	logger.info("Beginning to generate and check the Rectangle meshing process")
 	begin_t = time.time()
 
@@ -79,6 +100,7 @@ def test_meshing_pipeline_rectangle() -> None:
 
 
 def test_meshing_pipeline_box() -> None:
+	"""Test the generation and conversion pipeline for a 3D Box."""
 	logger.info("Beginning to generate and check the Box meshing process")
 	begin_t = time.time()
 
@@ -110,6 +132,7 @@ def test_meshing_pipeline_box() -> None:
 
 
 def test_meshing_pipeline_cylinder() -> None:
+	"""Test the generation and conversion pipeline for a 3D Cylinder."""
 	logger.info("Beginning to generate and check the Cylinder meshing process")
 	begin_t = time.time()
 
@@ -140,6 +163,14 @@ def test_meshing_pipeline_cylinder() -> None:
 
 
 def test_meshing_pipeline_cornea() -> None:
+	"""Test the generation, deformation, and conversion pipeline for a Cornea.
+
+	Note:
+	----
+	    This pipeline is more complex than standard primitives as it involves
+	    linear node interpolation based on biconic surface parameters.
+
+	"""
 	logger.info("Beginning to generate and check the Cylinder meshing process")
 	begin_t = time.time()
 
