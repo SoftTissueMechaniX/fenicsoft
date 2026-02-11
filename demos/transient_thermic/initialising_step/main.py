@@ -118,7 +118,8 @@ def main(
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
 	# Post-process results
-	post_processing(results_base_name, images_folder)
+	if success:
+		post_processing(results_base_name, images_folder)
 
 	return success
 
