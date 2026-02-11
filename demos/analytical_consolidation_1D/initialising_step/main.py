@@ -25,6 +25,8 @@ The simulation considers a rectangular domain of length $L$. An external pressur
 $\mathcal{P}_{ext}$ is applied at the left boundary ($x=0$), while the fluid is
 allowed to drain ($p^f = 0$). The right, top, and bottom boundaries are
 constrained to prevent normal fluid flow and specific solid displacements.
+Two steps are considered, first quasi-instantaneous step allows to dissipate the left pressure
+from its initial value to its boundary value.
 
 Mathematical Formulation
 ------------------------
