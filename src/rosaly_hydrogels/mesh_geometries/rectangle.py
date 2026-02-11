@@ -29,7 +29,8 @@ from .mesh_geometries import BoundingBox, Geometry, Identifier, Marker, MeshGene
 class RectangleMarker(Marker):
 	"""Represent boundary and domain markers for a rectangle geometry.
 
-	Attributes:
+	Attributes
+	----------
 	    LEFT: Edge facing -x (1D).
 	    RIGHT: Edge facing +x (1D).
 	    FRONT: Edge facing -y (1D).
@@ -51,6 +52,7 @@ class RectangleGeometry(Geometry):
 	"""Define the dimensions and markers for a 2D rectangle.
 
 	Args:
+	----
 	    length (float): Dimension along the x-axis.
 	    width (float): Dimension along the y-axis.
 
@@ -65,7 +67,8 @@ class RectangleGeometry(Geometry):
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		"""Return the mapping of markers to geometric bounding boxes.
 
-		Returns:
+		Returns
+		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: List containing the marker,
 		        the topological dimension (1 for edges, 2 for surface), and the
 		        BoundingBox.
@@ -85,7 +88,8 @@ class RectangleGeometry(Geometry):
 	def ref_lengths(self) -> Tuple[float, float, float]:
 		"""Return the reference lengths for the geometry.
 
-		Returns:
+		Returns
+		-------
 		    Tuple[float, float, float]: (length, width, characteristic_thickness).
 
 		"""
@@ -95,7 +99,8 @@ class RectangleGeometry(Geometry):
 class RectangleMeshGenerator(MeshGenerator):
 	"""Generate a mesh for a rectangle geometry.
 
-	Attributes:
+	Attributes
+	----------
 	    geometry (RectangleGeometry): The rectangle dimensions used for generation.
 
 	"""

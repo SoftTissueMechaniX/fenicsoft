@@ -47,7 +47,8 @@ class GmshKeys:
 class MeshOptions:
 	"""Configuration container for Gmsh generation parameters.
 
-	Attributes:
+	Attributes
+	----------
 		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
 		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).
 		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
@@ -125,6 +126,7 @@ class BoundingBox:
 	"""Define a 3D axial bounding box for element identification.
 
 	Args:
+	----
 	    x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
 	    x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
 
@@ -152,6 +154,7 @@ class CenterOfMass:
 	"""Represent the center of mass of a geometric entity.
 
 	Args:
+	----
 	    x (float): X coordinate.
 	    y (float): Y coordinate.
 	    z (float): Z coordinate.
@@ -183,6 +186,7 @@ class NumberOfEdges:
 	"""Identify a surface by its number of boundary edges.
 
 	Args:
+	----
 	    n (int): Expected number of edges.
 
 	"""
@@ -233,6 +237,7 @@ class Geometry(ABC):
 		"""Return the list of markers associated with the geometry.
 
 		Note:
+		----
 		    This property serves as a compatibility layer and may be
 		    refactored in future versions.
 
@@ -245,6 +250,7 @@ class MeshGenerator(ABC):
 	"""Handle the generation and deformation of meshes using Gmsh.
 
 	Args:
+	----
 	    geometry (Geometry): Geometric primitive to mesh.
 	    options (MeshOptions): Gmsh configuration parameters.
 	    output_dir (Path): Directory where the .msh file will be saved.
@@ -334,9 +340,11 @@ class MeshGenerator(ABC):
 		"""Generate the .msh file.
 
 		Args:
+		----
 		    filename (str): The name of the output file (without extension).
 
 		Returns:
+		-------
 		    Path: The path to the generated .msh file.
 
 		"""

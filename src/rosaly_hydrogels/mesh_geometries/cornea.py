@@ -26,7 +26,8 @@ from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Mar
 class CorneaMarker(Marker):
 	"""Represent boundary and domain markers for cornea geometry.
 
-	Attributes:
+	Attributes
+	----------
 	    BOTTOM: Face facing -z (2D surface).
 	    TOP: Face facing +z (2D surface).
 	    WALL: The lateral wall face (2D surface).
@@ -48,6 +49,7 @@ class Bicone:
 	Used to define the mathematical curvature of cornea surfaces.
 
 	Args:
+	----
 	    r_x (float): Radius in the x-direction.
 	    r_y (float): Radius in the y-direction.
 	    q_x (float): Asphericity constant in the x-direction.
@@ -79,10 +81,12 @@ class Bicone:
 		    \left(\frac{x}{r_x}\right)^2 - (1 + q_y) \left(\frac{y}{r_y}\right)^2}}
 
 		Args:
+		----
 		    x (float): X-coordinate.
 		    y (float): Y-coordinate.
 
 		Returns:
+		-------
 		    float: The calculated height (z-value).
 
 		"""
@@ -93,7 +97,8 @@ class Bicone:
 	def get_ellipse_radius(self) -> tuple[float, float]:
 		"""Calculate the radii of the ellipse over which the bicone is defined.
 
-		Returns:
+		Returns
+		-------
 		    Tuple[float, float]: (radius_x, radius_y).
 
 		"""
@@ -107,6 +112,7 @@ class CorneaGeometry(Geometry):
 	A cornea is represented as an elliptical frustum defined by two biconic surfaces.
 
 	Args:
+	----
 	    bicone_bot (Bicone): Bicone definition for the bottom face.
 	    bicone_top (Bicone): Bicone definition for the top face.
 	    a0 (float): x-radius of the bottom face boundary.
@@ -142,7 +148,8 @@ class CorneaGeometry(Geometry):
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		"""Return the mapping of markers to geometric identifiers.
 
-		Returns:
+		Returns
+		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: Marker mapping for
 		        BOTTOM, TOP, WALL, and DOMAIN.
 
@@ -160,7 +167,8 @@ class CorneaGeometry(Geometry):
 	def ref_lengths(self) -> Tuple[float, float, float]:
 		"""Return the reference lengths for mesh scaling.
 
-		Returns:
+		Returns
+		-------
 		    Tuple[float, float, float]: Minimum (x_radius, y_radius, spacing).
 
 		"""
@@ -170,7 +178,8 @@ class CorneaGeometry(Geometry):
 class CorneaMeshGenerator(MeshGenerator):
 	"""Generate a mesh for an elliptical frustum deformed into a cornea.
 
-	Attributes:
+	Attributes
+	----------
 	    geometry (CorneaGeometry): The cornea definition used for generation.
 
 	"""
@@ -188,11 +197,13 @@ class CorneaMeshGenerator(MeshGenerator):
 			"""Create an ellipse in GMSH handling r_x < r_y cases.
 
 			Args:
+			----
 			    r_x (float): Radius in x.
 			    r_y (float): Radius in y.
 			    z (float): Z-coordinate of the ellipse plane.
 
 			Returns:
+			-------
 			    int: The GMSH tag of the created ellipse.
 
 			"""

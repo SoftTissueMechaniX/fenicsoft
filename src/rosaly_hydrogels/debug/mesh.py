@@ -23,16 +23,19 @@ def tagging_sanity_check(
 	all MPI ranks and compare them against the provided `markers`.
 
 	Note:
+	----
 	    - This is a **collective MPI operation**. It must be called by all
 	        ranks in the communicator to avoid a deadlock.
 	    - Tags > 9999 are ignored (assumed to be uninitialized FEniCS default values).
 
 	Args:
+	----
 		domains_mf: MeshFunction defining cell/volume markers (topological dim N).
 		boundaries_mf: MeshFunction defining facet/boundary markers (dim N-1).
 		markers: A sequence or set of integer tags expected to be present.
 
 	Raises:
+	------
 		ValueError: If expected tags are missing or if the mesh contains unrecognized/unmapped tags.
 
 	"""
@@ -92,15 +95,18 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	$$ \sigma_v = \sqrt{\frac{\sum (h_i - \bar{h}_v)^2 V_i}{\sum V_i}} $$
 
 	Args:
+	----
 	    mesh_obj: The FEniCS/DOLFIN Mesh object.
 
 	Returns:
+	-------
 	    A dictionary containing:
 	        - 'mean_h': The volume-weighted average cell diameter.
 	        - 'std_h': The volume-weighted standard deviation.
 	        Both values are 0.0 if the total mesh volume is zero.
 
 	Example:
+	-------
 	    >>> mesh = dolfin.UnitSquareMesh(10, 10)
 	    >>> stats = get_element_size_stats_legacy(mesh)
 	    >>> print(f"Mean size: {stats['mean_h']:.4f}")

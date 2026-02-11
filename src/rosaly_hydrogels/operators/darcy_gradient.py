@@ -33,6 +33,7 @@ class DarcyGradient(Operator):
 	    R(p, q) = \int_{\Omega_0} \nabla q \cdot \mathbf{K}_l \cdot \nabla p \, dX
 
 	Args:
+	----
 	    function (Union[dolfin.Function, dolfin.Argument]): The trial function
 	        for fluid pressure $p$.
 	    test (dolfin.TestFunction): The test function for fluid pressure $q$.
@@ -41,6 +42,7 @@ class DarcyGradient(Operator):
 	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
 
 	Attributes:
+	----------
 	    measure (dolfin.Measure): The integration measure used for the form.
 	    res_form (dolfin.Form): The UFL form representing the Darcy flux residual.
 

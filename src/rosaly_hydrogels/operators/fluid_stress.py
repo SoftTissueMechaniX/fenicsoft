@@ -51,6 +51,7 @@ class FluidStress(Operator):
 	        R = \int_{\Omega_0} -p J \mathbf{C}^{-1} : \delta \mathbf{E} \, dX
 
 	Args:
+	----
 	    kinematics (dolfin_mech.Kinematics): Kinematics object containing $F, J, C^{-1}$, etc.
 	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
 	        function $p$.
@@ -62,6 +63,7 @@ class FluidStress(Operator):
 	        Defaults to "PK1".
 
 	Attributes:
+	----------
 	    measure (dolfin.Measure): The integration measure used for the form.
 	    res_form (dolfin.Form): The UFL form representing the fluid stress residual.
 

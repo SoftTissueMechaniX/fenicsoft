@@ -45,6 +45,7 @@ def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> N
 	the physical markers match the geometry definition.
 
 	Args:
+	----
 	    msh_file (Path): Path to the generated Gmsh .msh file.
 	    geometry (Geometry): The geometry object used to generate the mesh.
 	    options (MeshOptions): The configuration options used for meshing.
@@ -165,6 +166,7 @@ def test_meshing_pipeline_cornea() -> None:
 	"""Test the generation, deformation, and conversion pipeline for a Cornea.
 
 	Note:
+	----
 	    This pipeline is more complex than standard primitives as it involves
 	    linear node interpolation based on biconic surface parameters.
 

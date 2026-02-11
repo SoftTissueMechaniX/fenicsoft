@@ -43,6 +43,7 @@ def plot_p_vs_p_analytics(
 	"""Plot numerical pressure vs. Terzaghi analytical solution over time.
 
 	Args:
+	----
 		p: Numerical pressure values.
 		t: Time steps corresponding to the pressure values.
 		filename: Path where the resulting plot will be saved.
@@ -84,6 +85,7 @@ def plot_data(
 	"""Plot generic data (e.g., Displacement vs Time).
 
 	Args:
+	----
 		values: Data points to plot on the Y-axis.
 		t: Time steps for the X-axis.
 		labels: A tuple containing (Y-axis label, X-axis label).
@@ -123,10 +125,12 @@ def compute_l2_error(
 	"""Compute L2 error norms by reading HDF5 data directly via h5py.
 
 	Note:
+	----
 		This method is primarily for serial execution or specific HDF5 structures.
 		For parallel/MPI runs, use `compute_l2_error_test`.
 
 	Args:
+	----
 		function_space: The FEniCS function space for the solution.
 		t: Array of requested time steps.
 		length: Drainage path length.
@@ -138,6 +142,7 @@ def compute_l2_error(
 		pl_func_name: Name of the variable inside the XDMF file.
 
 	Returns:
+	-------
 		A tuple (l2_errors, times_plotted) containing the calculated errors
 		and the corresponding successful time steps.
 
