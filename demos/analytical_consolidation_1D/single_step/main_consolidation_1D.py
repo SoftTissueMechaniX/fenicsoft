@@ -113,12 +113,14 @@ def main(
 	"""Orchestrates the FEM simulation and post-processing.
 
 	Args:
+	----
 	    mesh_folder: Path to store mesh files.
 	    images_folder: Path to store plots.
 	    outputs_base_name: Prefix for general output files.
 	    results_base_name: Prefix for simulation result files.
 
 	Returns:
+	-------
 	    bool: True if the integration was successful.
 
 	"""
@@ -175,12 +177,14 @@ def configure_environment(project_prefix: Path, base_name: str) -> Tuple[Path, P
 	    all processes proceed only once the filesystem is ready.
 
 	Args:
+	----
 	    project_prefix (Path): The root directory where the simulation
 	        workspace will be established.
 	    base_name (str): The common naming prefix used for generated
 	        files (e.g., 'poromechanics_case_01').
 
 	Returns:
+	-------
 	    Tuple[Path, Path, Path, Path, Path]: A collection of paths structured as:
 	        * ``mesh_folder``: Path to store generated .msh and .xml meshes.
 	        * ``results_folder``: Path for simulation data (XDMF/HDF5).
@@ -189,6 +193,7 @@ def configure_environment(project_prefix: Path, base_name: str) -> Tuple[Path, P
 	        * ``results_base_name``: Result-specific prefix (includes the results folder).
 
 	Example:
+	-------
 	    >>> mesh, res, img, out_prefix, res_prefix = configure_environment(Path("./sim"), "test")
 	    >>> print(res_prefix)
 	    PosixPath('sim/results/test')
@@ -230,13 +235,16 @@ def configure_logging(rank: int) -> logging.Logger:
 	    restricting ``INFO`` and ``WARNING`` messages to Rank 0.
 
 	Args:
+	----
 	    rank (int): The MPI rank of the current process (typically from
 	        ``comm.Get_rank()``).
 
 	Returns:
+	-------
 	    logging.Logger: A configured logger instance for the current module.
 
 	Example:
+	-------
 	    >>> logger = configure_logging(comm.Get_rank())
 	    >>> logger.info("Assembling stiffness matrix...")
 	    # Only prints once, even if running on 64 cores.
@@ -282,10 +290,12 @@ def create_mesh(
 	    loading the mesh via dolfin-native parallel I/O.
 
 	Args:
+	----
 	    mesh_folder (Path): Directory where GMSH (.msh) and XDMF files
 	        will be generated or retrieved.
 
 	Returns:
+	-------
 	    Tuple: A 5-element tuple containing:
 	        * ``mesh`` (dolfin.Mesh): The parallel-distributed mesh object.
 	        * ``domains_mf`` (dolfin.MeshFunction): Cell markers for physical subdomains.
@@ -294,6 +304,7 @@ def create_mesh(
 	        * ``geometry_config`` (RectangleGeometry): The geometric parameters (length, width) used.
 
 	Example:
+	-------
 	    >>> mesh, _, boundaries, _, config = create_mesh(Path("./mesh"))
 	    >>> print(f"Domain Length: {config.length}")
 
@@ -365,12 +376,14 @@ def initialise_problem(
 	       dissipation of pore pressure and subsequent solid deformation.
 
 	Args:
+	----
 	    mesh (dolfin.Mesh): The triangulated domain.
 	    domains_mf (dolfin.MeshFunction): Subdomain markers (cell-wise).
 	    boundaries_mf (dolfin.MeshFunction): Facet markers for BC application.
 	    points_mf (dolfin.MeshFunction): Point markers for singular constraints.
 
 	Returns:
+	-------
 	    dolfin_mech.Problem: A fully initialized problem container including:
 	        * **Sub-solutions:** Displacement ($\mathbf{u}$) and Pressure ($p$).
 	        * **Kinematics:** Updates for finite strain/displacement.
@@ -440,11 +453,13 @@ def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.M
 	      impermeable wall.
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The problem container to update.
 	    boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
 	        LEFT, RIGHT, FRONT, and BACK boundaries.
 
 	Returns:
+	-------
 	    dolfin_mech.Problem: The problem object with updated Dirichlet
 	        constraints assigned to specific time steps.
 
@@ -509,10 +524,12 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	      constant total stress across both the impulse and consolidation steps.
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The problem container holding the
 	        kinematics and displacement test functions.
 
 	Returns:
+	-------
 	    dolfin_mech.Problem: The problem with the Neumann surface loading
 	        operators registered for all simulation steps.
 
@@ -552,10 +569,12 @@ def set_weak_form(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	      total stress ($J p \mathbf{F}^{-T}$).
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The problem container to populate
 	        with weak form operators.
 
 	Returns:
+	-------
 	    dolfin_mech.Problem: The problem with the full set of governing
 	        equations applied to all time steps.
 
@@ -638,11 +657,13 @@ def set_qois_fois(problem: dolfin_mech.Problem, geometry_config: RectangleGeomet
 	      across the right boundary.
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The problem container to update.
 	    geometry_config (RectangleGeometry): Geometric parameters used to
 	        locate probe points (e.g., $L$, $W$).
 
 	Returns:
+	-------
 	    dolfin_mech.Problem: The problem object with registered FOIs for
 	        XDMF export and QOIs for time-series logging.
 
@@ -727,20 +748,23 @@ def solve_problem(problem: dolfin_mech.Problem, results_base_name: Path, outputs
 	      and convergence logs (``.out``).
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The fully configured poromechanical
 	        problem with weak forms, BCs, and FOIs.
 	    results_base_name (Path): Prefix for XDMF and HDF5 solution data.
 	    outputs_base_name (Path): Prefix for solver performance metadata.
 
 	Returns:
+	-------
 	    bool: True if the entire temporal sequence reached completion successfully.
 
 	Raises:
+	------
 	    AssertionError: If the integrator fails to converge within the
 	        minimum time-step limits.
 
 	"""
-	solver_param = {"sol_tol": [1e-14], "n_iter_max": 32}
+	solver_param = {"sol_tol": [1e-12], "n_iter_max": 32}
 	time_integrator_param = {
 		"n_iter_for_accel": 4,
 		"n_iter_for_decel": 16,
@@ -804,6 +828,7 @@ def post_processing(
 	    ranks to facilitate parallel error computation where applicable.
 
 	Args:
+	----
 	    problem (dolfin_mech.Problem): The solved problem containing
 	        material parameters.
 	    results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.

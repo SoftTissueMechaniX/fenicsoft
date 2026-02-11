@@ -21,12 +21,14 @@ def plot_data(values: Sequence[float], t: Sequence[float], labels: Sequence[str]
 	and a grid, then exports it as a high-resolution image.
 
 	Args:
+	----
 	    values (Sequence[float]): The data values to plot on the y-axis.
 	    t (Sequence[float]): The time points or x-axis values.
 	    labels (Sequence[str]): A sequence containing [ylabel, xlabel].
 	    filename (str): The path and name of the file to save (e.g., 'plot.png').
 
 	Note:
+	----
 	    The plot is configured with a predefined style including green
 	    lines and square markers to maintain consistency across reports.
 

@@ -23,7 +23,8 @@ class TerzaghiExpression(dolfin.UserExpression):
 	This expression calculates the pore water pressure distribution over time
 	using a Fourier series summation based on Terzaghi's theory.
 
-	Attributes:
+	Attributes
+	----------
 	    p0 (float): Initial excess pore pressure.
 	    L (float): Total length of the drainage path.
 	    cv (float): Coefficient of consolidation.
@@ -37,6 +38,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 		"""Initialize the Terzaghi expression with physical parameters.
 
 		Args:
+		----
 		    p0 (float): Initial excess pore pressure.
 		    length (float): Total length of the drainage path.
 		    cv (float): Coefficient of consolidation.
@@ -63,6 +65,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 		    T_v = \frac{c_v (t - t_{start})}{L^2}
 
 		Args:
+		----
 		    value (numpy.ndarray): The array to store the result (size 1).
 		    x (numpy.ndarray): The spatial coordinates, where x[0] is depth.
 
@@ -93,7 +96,8 @@ class TerzaghiExpression(dolfin.UserExpression):
 	def value_shape(self) -> Tuple[()]:
 		"""Return the shape of the expression output.
 
-		Returns:
+		Returns
+		-------
 		    Tuple[()]: An empty tuple indicating a scalar output.
 
 		"""
