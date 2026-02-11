@@ -47,7 +47,7 @@ class GmshKeys:
 class MeshOptions:
 	"""Configuration container for Gmsh generation parameters.
 
-	Attributes
+	Attributes:
 	----------
 		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
 		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).

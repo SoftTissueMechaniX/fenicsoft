@@ -23,7 +23,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 	This expression calculates the pore water pressure distribution over time
 	using a Fourier series summation based on Terzaghi's theory.
 
-	Attributes
+	Attributes:
 	----------
 	    p0 (float): Initial excess pore pressure.
 	    L (float): Total length of the drainage path.
@@ -96,7 +96,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 	def value_shape(self) -> Tuple[()]:
 		"""Return the shape of the expression output.
 
-		Returns
+		Returns:
 		-------
 		    Tuple[()]: An empty tuple indicating a scalar output.
 

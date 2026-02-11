@@ -26,7 +26,7 @@ from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Mar
 class CorneaMarker(Marker):
 	"""Represent boundary and domain markers for cornea geometry.
 
-	Attributes
+	Attributes:
 	----------
 	    BOTTOM: Face facing -z (2D surface).
 	    TOP: Face facing +z (2D surface).
@@ -97,7 +97,7 @@ class Bicone:
 	def get_ellipse_radius(self) -> tuple[float, float]:
 		"""Calculate the radii of the ellipse over which the bicone is defined.
 
-		Returns
+		Returns:
 		-------
 		    Tuple[float, float]: (radius_x, radius_y).
 
@@ -148,7 +148,7 @@ class CorneaGeometry(Geometry):
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
 		"""Return the mapping of markers to geometric identifiers.
 
-		Returns
+		Returns:
 		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: Marker mapping for
 		        BOTTOM, TOP, WALL, and DOMAIN.
@@ -167,7 +167,7 @@ class CorneaGeometry(Geometry):
 	def ref_lengths(self) -> Tuple[float, float, float]:
 		"""Return the reference lengths for mesh scaling.
 
-		Returns
+		Returns:
 		-------
 		    Tuple[float, float, float]: Minimum (x_radius, y_radius, spacing).
 
@@ -178,7 +178,7 @@ class CorneaGeometry(Geometry):
 class CorneaMeshGenerator(MeshGenerator):
 	"""Generate a mesh for an elliptical frustum deformed into a cornea.
 
-	Attributes
+	Attributes:
 	----------
 	    geometry (CorneaGeometry): The cornea definition used for generation.
 
