@@ -141,3 +141,4 @@ slurm-*.out
 
 # documentation build
 docs/build_docs/
+*api_toc.md
