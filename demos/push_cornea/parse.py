@@ -9,8 +9,7 @@ import pandas
 
 
 def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
-	"""
-	Helper function to load (and prepare) the experimental data.
+	"""Helper function to load (and prepare) the experimental data.
 
 	The experimental pressure values are given in mmHg, and are shifted by some delta value.
 	This function removes the shift, and converts the values in compatible units (MPa) for the demo
@@ -20,7 +19,6 @@ def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
 
 	Returns: Dictionary-like object containing the data (keys: {"internal_pressure", apex_displacement"})
 	"""
-
 	experimental_data = pandas.read_csv(filepath)
 
 	# Scale from mmHg to MPa
@@ -32,16 +30,13 @@ def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
 
 
 def load_simulation_data(filepath: Path) -> Dict[str, List[float]]:
-	"""
-	Helper function to load (and prepare) the simulation data
+	"""Helper function to load (and prepare) the simulation data.
 
 	Args:
 		filepath (Path): Path to the csv file that contains the data.
 
 		Returns: Dictionary-like object containing the data (keys: {"internal_pressure", apex_displacement", "t"})
-
 	"""
-
 	return pandas.read_csv(
 		filepath,
 		sep="\s+",

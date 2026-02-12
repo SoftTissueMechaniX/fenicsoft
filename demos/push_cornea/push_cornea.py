@@ -1,21 +1,24 @@
-"""
-A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
-"""
+"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea."""
 
 # %% -------------------------------- #
 #         Importing libraries         #
 # ----------------------------------- #
 
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import dolfin_mech
-import matplotlib
 import numpy
 import scipy
 
-from rosaly_hydrogels.io import convert_msh_to_xdmf, load_mesh_data
+# File modules
+from parse import load_experimental_data, load_simulation_data
+from post_processing import plot_results
+
+import rosaly_hydrogels
+from rosaly_hydrogels.io import SimulationPaths, convert_msh_to_xdmf, load_mesh_data
 from rosaly_hydrogels.mesh_geometries import (
 	Bicone,
 	CorneaGeometry,
@@ -25,26 +28,98 @@ from rosaly_hydrogels.mesh_geometries import (
 	MeshOptions,
 )
 
-from .parse import load_experimental_data, load_simulation_data
-from .post_processing import plot_results
-
-# %% -------------------------------- #
-#    Configuring external elements    #
-# ----------------------------------- #
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
-matplotlib.use("QtAgg")
+
+@dataclass(slots=True, frozen=True)
+class UserInputs:
+	"""Configuration parameters for the cornea simulation.
+
+	This class centralizes all geometric, material, and numerical settings.
+	It uses a frozen dataclass to ensure parameters remain constant throughout
+	the simulation execution.
+
+	Attributes:
+		outputs_prefix (Path): Base folder for all output files.
+		stem_name (str): Base filename for output files.
+		stem_mesh_name (str): Base name for the generated mesh files.
+		geometry (CorneaGeometry): Geometry values for the cornea.
+		mesh_options (MeshOptions): Mesh generation options.
+		displacement_degree (int): Polynomial degree for the displacement field.
+		nb_steps (int): Number of substeps the simulation takes each time (to reach the target pressure).
+		pressure_final (float): Target pressure.
+		initial_guess_e (float): Initial guess for the Young's modulus of the material
+		initial_guess_nu (float): Initial guess for the Poisson
+	"""
+
+	outputs_prefix: Path = Path("./outputs")
+	stem_name: str = "push_cornea"
+	stem_mesh_name: str = "cornea_mesh"
+
+	geometry: CorneaGeometry = field(
+		default_factory=lambda: CorneaGeometry(
+			bicone_bot=Bicone(6.5, 5.8, -0.85, -0.65),
+			bicone_top=Bicone(7.5, 6.8, -0.7, -0.9),
+			a0=11 / 2,
+			b0=5,
+			a1=11.85 / 2,
+			b1=5.25,
+			spacing=0.581,
+		),
+	)
+
+	mesh_options: MeshOptions = field(
+		default_factory=lambda: MeshOptions(
+			min_size=0.20,
+			max_size=0.25,
+			extra_opts={
+				GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
+			},
+		)
+	)
+
+	displacement_degree: int = 2
+	nb_steps: int = 15
+	pressure_final: float = 1.5e-2
+
+	initial_guess_e: float = 2.2
+	initial_guess_nu: float = 0.49
+
+	optimize_bounds_e: Optional[Tuple[Optional[float], Optional[float]]] = (0, None)
+	optimize_bounds_nu: Optional[Tuple[Optional[float], Optional[float]]] = (0, 0.49)
+
+	solver_parameters: Dict[str, Any] = field(
+		default_factory=lambda: {
+			"sol_tol": [1e-6],
+			"n_iter_max": 32,
+		}
+	)
+
+	integrator_parameters: Dict[str, Any] = field(
+		default_factory=lambda: {
+			"n_iter_for_accel": 4,
+			"n_iter_for_decel": 16,
+			"accel_coeff": 2.0,
+			"decel_coeff": 2.0,
+		}
+	)
+
+	optimize_parameters: Dict[str, int] = field(
+		default_factory=lambda: {
+			"maxiter": 3,
+		}
+	)
+
+	plot_results: bool = True
+
 
 # %% -------------------------------- #
 #         Setting up the mesh         #
 # ----------------------------------- #
 
 
-def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: Path, mesh_filename: Path) -> None:
-	"""
-	Helper function to generate the cornea mesh.
+def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: Path, mesh_stem_name: str) -> Path:
+	"""Helper function to generate the cornea mesh.
 
 	The mesh is exported and converted into xdmf format.
 
@@ -52,13 +127,16 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 		geometry (CorneaGeometry): The cornea geometry.
 		options (MeshOptions): Generation options for gmsh.
 		mesh_folder (Path): Path of the folder in which the generated mesh will be contained.
-		mesh_filename (Path): filename of the exported mesh file (will be contained in `mesh_folder`).
-	"""
+		mesh_stem_name (str): filename of the exported mesh file (will be contained in `mesh_folder`).
 
+	Returns: The base path to the generated xdmf files.
+	"""
 	with CorneaMeshGenerator(geometry, options, mesh_folder) as generator:
-		msh_file = generator.generate(filename=mesh_filename)
+		msh_file = generator.generate(mesh_stem_name)
 
 	convert_msh_to_xdmf(msh_file)
+
+	return mesh_folder / mesh_stem_name
 
 
 # %% -------------------------------- #
@@ -66,9 +144,8 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 # ----------------------------------- #
 
 
-def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> dolfin_mech.Problem:
-	"""
-	Helper function to initialize the problem.
+def initialize_problem(e: float, nu: float, xdmf_base_filepath: Path, user_inputs: UserInputs) -> dolfin_mech.Problem:
+	"""Helper function to initialize the problem.
 
 	Handles:
 		Problem initialization
@@ -80,23 +157,14 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 
 
 	Args:
-		E (float): Young's modulus of the material.
+		e (float): Young's modulus of the material.
 		nu (float): Poisson's ratio of the material.
-		filepath (Path): path to the mesh files.
-		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement)
+		xdmf_base_filepath (Path): path to the mesh files.
+		user_inputs (UserInputs): Simulation configuration.
 
 	Returns: The created problem.
 	"""
-
-	mesh, domains, boundaries, points = load_mesh_data(filepath)
-
-	# Variables (magic numbers for now, might change later)
-	displacement_degree = 2
-	quadrature_degree = 4
-	material_law = "SaintVenantKirchhoff"  # Name of the material law passed into `material_factory`
-	step_duration = 15.0  # total step duration
-	step_dt = 1.0  # substep duration
-	p_fin = 1.5e-2  # MPa (10E3 Kg m^(-1) s^(-2)) - Target pressure (that will be reached on the last substep)
+	mesh, domains, boundaries, points = load_mesh_data(xdmf_base_filepath)
 
 	problem = dolfin_mech.HyperelasticityProblem(
 		w_incompressibility=False,
@@ -104,12 +172,12 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 		domains_mf=domains,
 		boundaries_mf=boundaries,
 		points_mf=points,
-		displacement_degree=displacement_degree,
-		quadrature_degree=quadrature_degree,
+		displacement_degree=user_inputs.displacement_degree,
+		# Will change this once the new elastic operator has been created
 		elastic_behavior={
-			"model": material_law,
+			"model": "SaintVenantKirchhoff",
 			"parameters": {
-				"E": E,
+				"E": e,
 				"nu": nu,
 			},
 		},
@@ -117,8 +185,8 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 	)
 
 	step = problem.add_step(
-		Deltat=step_duration,
-		dt_ini=step_dt,
+		Deltat=user_inputs.nb_steps,
+		dt_ini=1.0,
 	)
 
 	problem.add_constraint(
@@ -131,7 +199,7 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 	pressure_operator = problem.add_surface_pressure_loading_operator(
 		measure=problem.dS(int(CorneaMarker.BOTTOM)),
 		P_ini=0.0,
-		P_fin=p_fin,
+		P_fin=user_inputs.pressure_final,
 		k_step=step,
 	)
 
@@ -140,7 +208,7 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 	problem.add_qoi(
 		name="apex_displacement",
 		expr=problem.displacement_subsol.subfunc[2],
-		point=[0, 0, spacing],
+		point=[0, 0, user_inputs.geometry.spacing],
 		update_type="direct",
 	)
 
@@ -158,45 +226,39 @@ def initialize_problem(E: float, nu: float, filepath: Path, spacing: float) -> d
 # ----------------------------------- #
 
 
-def run_problem(problem: dolfin_mech.Problem, out_str: Path) -> bool:
-	"""
-	Helper function to run the given problem.
+def run_problem(
+	problem: dolfin_mech.Problem, user_inputs: UserInputs, results_base_file_path: Path, output_base_file_path: Path
+) -> bool:
+	"""Helper function to run the given problem.
 
 	Handles the initialization/configuration of the integrator and solver.
 
 	Args:
 		problem (dolfin_mech.Problem): Problem to be solved.
-		out_str (Path): general path to the output files.
+		user_inputs (UserInputs): Simulation configuration.
+		results_base_file_path (Path): General path to the result files.
+		output_base_file_path (Path): General path to the output files (log).
 
 	Returns: Whether the integrator succeeded or not.
 	"""
-
 	integrator = dolfin_mech.TimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.NonlinearSolver(
 			problem=problem,
-			parameters={
-				"sol_tol": [1e-6] * len(problem.subsols),
-				"n_iter_max": 32,
-			},
+			parameters=user_inputs.solver_parameters,
 		),
-		parameters={
-			"n_iter_for_accel": 4,
-			"n_iter_for_decel": 16,
-			"accel_coeff": 2.0,
-			"decel_coeff": 2.0,
-		},
-		print_sta=str(out_str),
-		write_qois=str(out_str),
-		write_sol=str(out_str),
+		parameters=user_inputs.integrator_parameters,
+		print_sta=str(output_base_file_path),
+		write_qois=str(results_base_file_path),
+		write_sol=str(results_base_file_path),
 	)
 
 	return integrator.integrate()
 
 
 def compute_error_from_interpolated_data(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> float:
-	"""
-	Helper function to compute the error between two data sets.
+	r"""Helper function to compute the error between two data sets.
+
 	Linearly interpolates when the two points are not on the same pressure.
 
 	.. math::
@@ -209,7 +271,6 @@ def compute_error_from_interpolated_data(test: Dict[str, List[float]], ref: Dict
 
 	Returns: The computed error.
 	"""
-
 	res = 0
 
 	ref_pressure = ref["internal_pressure"]
@@ -253,14 +314,12 @@ def run_test_push_cornea(
 	# Problem Variables
 	data_args: Tuple[float, float],
 	# Problem constants
-	filepath: Path,
-	spacing: float,
-	out_str: Path,
+	user_inputs: UserInputs,
+	simulation_paths: SimulationPaths,
+	xdmf_base_file_path: Path,
 	experimental_data: Dict[str, List[float]],
-	plot: bool,
 ) -> float:
-	"""
-	Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
+	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
 
 	Handles everything from initialising the problem, solver, integrator, and error computation.
 
@@ -275,23 +334,33 @@ def run_test_push_cornea(
 
 	Returns: the error between the experimental data and the simulation result.
 	"""
-
-	E = data_args[0]
+	e = data_args[0]
 	nu = data_args[1]
 
-	out_str = Path(f"{out_str}_E_{E}_nu_{nu}")
+	results_filename = Path(f"{simulation_paths.results_base_name}_E_{e}_nu_{nu}")
+	out_filename = Path(f"{simulation_paths.outputs_base_name}_E_{e}_nu_{nu}")
 
 	logger.log(logging.INFO, str(data_args))
 
-	assert run_problem(initialize_problem(E, nu, filepath, spacing), out_str), "Integrator failed! Aborting!"
+	assert run_problem(
+		initialize_problem(
+			e,
+			nu,
+			xdmf_base_file_path,
+			user_inputs,
+		),
+		user_inputs,
+		results_filename,
+		out_filename,
+	), "Integrator failed! Aborting!"
 
-	simulation_data = load_simulation_data(Path(f"{out_str}.dat"))
+	simulation_data = load_simulation_data(Path(f"{results_filename}.dat"))
 
 	error = compute_error_from_interpolated_data(simulation_data, experimental_data)
 	logger.log(logging.INFO, "The error is: " + str(error))
 
-	if plot:
-		plot_results(simulation_data, experimental_data, Path(f"{out_str}.png"))
+	if user_inputs.plot_results:
+		plot_results(simulation_data, experimental_data, Path(f"{simulation_paths.images_folder}.png"))
 
 	return error
 
@@ -300,45 +369,38 @@ def run_test_push_cornea(
 #              Main code              #
 # ----------------------------------- #
 
-if __name__ == "__main__":
-	spacing = 0.581
 
-	generate_mesh(
-		CorneaGeometry(
-			bicone_bot=Bicone(6.5, 5.8, -0.85, -0.65),
-			bicone_top=Bicone(7.5, 6.8, -0.7, -0.9),
-			a0=11 / 2,
-			b0=5,
-			a1=11.85 / 2,
-			b1=5.25,
-			spacing=spacing,
-		),
-		MeshOptions(
-			min_size=0.20,
-			max_size=0.25,
-			extra_opts={
-				GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
-			},
-		),
-		mesh_folder=Path("mesh"),
-		mesh_filename=Path("cornea"),
+def main(user_inputs: UserInputs):
+	"""Main function of the program.
+
+	Args:
+		user_inputs (UserInputs): Configuration for the simulation.
+
+	Returns: The optimised material parameters
+	"""
+	simulation_paths = rosaly_hydrogels.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
+
+	xdmf_base_file_path = generate_mesh(
+		user_inputs.geometry, user_inputs.mesh_options, simulation_paths.mesh_folder, user_inputs.stem_mesh_name
 	)
+
+	experimental_data = load_experimental_data(Path("images/apex_vs_pressure_2.csv"))
 
 	res = scipy.optimize.minimize(
 		run_test_push_cornea,
-		# [2.2, 0.49],
-		[4.52312889, 0.49],
+		[user_inputs.initial_guess_e, user_inputs.initial_guess_nu],
 		args=(
-			Path("mesh/cornea"),
-			spacing,
-			Path("data/push_cornea"),
-			load_experimental_data(Path("images/apex_vs_pressure_2.csv")),
-			True,
+			user_inputs,
+			simulation_paths,
+			xdmf_base_file_path,
+			experimental_data,
 		),
-		bounds=[(0, None), (0, 0.49)],
-		options={
-			"maxiter": 3,
-		},
+		bounds=[user_inputs.optimize_bounds_e, user_inputs.optimize_bounds_nu],
+		options=user_inputs.optimize_parameters,
 	)
 
-	print(res)
+	return res
+
+
+if __name__ == "__main__":
+	res = main(UserInputs())

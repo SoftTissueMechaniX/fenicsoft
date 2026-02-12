@@ -13,17 +13,15 @@ def plot_results(
 	experimental_data: Dict[str, List[float]],
 	filepath: Path,
 ) -> None:
-	"""
-	Helper function to plot both experimental data and simulation results using matplotlib.
+	"""Helper function to plot both experimental data and simulation results using matplotlib.
 
 	Args:
 		simulation_data (Dict[str, List[float]]): Simulation data
 		experimental_data (Dict[str, List[float]]): Experimental data
+		filepath (Path): Path to save output figure
 
 	Returns: Nothing.
-
 	"""
-
 	plt.plot(
 		simulation_data["internal_pressure"],
 		simulation_data["apex_displacement"],
