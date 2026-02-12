@@ -12,10 +12,13 @@ LABEL vsc-url="$REPO_URL"
 LABEL usage="$REPO_URL/-/wikis/home"
 #
 ENV PIP_ROOT_USER_ACTION=ignore
+# to build doc
+ENV LANG=C.UTF-8
+ENV LC_ALL=C.UTF-8
 #
 # Install system dependencies (for plotting/GUI/utility)
 RUN apt-get update && \
-    apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils && \
+    apt-get install -y nano xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils && \
     python3 -m pip install --upgrade pip
 #
 # Other standard Python packages used by common demos/post-processing

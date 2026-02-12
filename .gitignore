@@ -134,5 +134,10 @@ slurm-*.out
 .idea/
 *.swp
 
-# ruff
+# ruff and pytest
 .ruff_cache/
+.pytest_cache/
+.coverage
+
+# documentation build
+docs/build_docs/

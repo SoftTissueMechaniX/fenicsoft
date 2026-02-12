@@ -134,6 +134,14 @@ To install the documentation dependencies (`sphinx`) run:
 pip install -e .[docs]
 ```
 
+To install all:
+```bash
+pip install -e .[dev,docs]
+```
+
+### Developping
+For developping consider using the `Makefile` for the install.
+
 ### Running a Simulation
 
 To run the Terzaghi consolidation benchmark:
