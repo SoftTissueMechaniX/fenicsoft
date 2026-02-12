@@ -21,10 +21,13 @@
         "python.analysis.importFormat": "absolute",
         "python.analysis.extraPaths": [
                 "/usr/lib/python3/dist-packages", 
-                "/workspaces/dolfin_mech"
+                "/workspaces/dolfin_mech",
+                "/workspaces/hydrogels/src"
             ],
             "python.autoComplete.extraPaths": [
-                "/usr/lib/python3/dist-packages"
+                "/usr/lib/python3/dist-packages",
+                "/workspaces/dolfin_mech",
+                "/workspaces/hydrogels/src"
             ],
         "python.analysis.diagnosticSeverityOverrides": {
         // Silences "Type of parameter is unknown" for fenics objects
@@ -42,7 +45,9 @@
           "editor.codeActionsOnSave": {
             "source.fixAll.ruff": "explicit",
             "source.organizeImports.ruff": "explicit"
-          }
+          },
+          "editor.insertSpaces": false,
+          "editor.tabSize": 4
         },
         "ruff.importStrategy": "fromEnvironment"
       },
@@ -63,5 +68,6 @@
     "source=${localWorkspaceFolder}/../dolfin_mech,target=/workspaces/dolfin_mech,type=bind"
   ],
   
-  "postCreateCommand": "pip3 install --upgrade pip && pip3 install ruff pre-commit && pip3 install -e . && pip3 install -e /workspaces/dolfin_mech && pre-commit install"
+  //"postCreateCommand": "pip3 install --upgrade pip && pip3 install -e .[dev,docs] && pip3 install -e /workspaces/dolfin_mech && pre-commit install"
+  "postCreateCommand": "make install"
 }
