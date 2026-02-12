@@ -55,6 +55,11 @@ class Bicone:
 	    q_x (float): Asphericity constant in the x-direction.
 	    q_y (float): Asphericity constant in the y-direction.
 
+	Attributes:
+		r_x (float): x-radius (:math:`mm`)
+		r_y (float): y-radius (:math:`mm`)
+		q_x (float): x-asphericity
+		q_y (float): y-asphericity
 	"""
 
 	r_x: float

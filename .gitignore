@@ -89,6 +89,8 @@ slurm-*.out
 *[Oo]utput*/
 *[Rr]esult*/
 *[Mm]esh/
+*[Ii]mage*/
+*[Dd]ata/
 
 # --------------------------------------------------------------------
 # 6. Data Tables & Figures

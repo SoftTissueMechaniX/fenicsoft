@@ -336,12 +336,12 @@ class MeshGenerator(ABC):
 
 		return
 
-	def generate(self, filename: Path) -> Path:
+	def generate(self, mesh_stem_name: str) -> Path:
 		"""Generate the .msh file.
 
 		Args:
 		----
-		    filename (str): The name of the output file (without extension).
+		    mesh_stem_name (str): The name of the output file (without extension).
 
 		Returns:
 		-------
@@ -365,7 +365,7 @@ class MeshGenerator(ABC):
 		# Deform
 		self.deform()
 
-		output_path = self.output_dir / f"{filename}.msh"
+		output_path = self.output_dir / f"{mesh_stem_name}.msh"
 		gmsh.write(str(output_path))
 		logger.info(f"Gmsh file generated at: {output_path}")
 
