@@ -1,3 +1,13 @@
+"""Cornea geometry and mesh generation for ANR ROSALY.
+
+This module defines biconic surface primitives, cornea-specific geometric
+parameters, and the mesh generation logic required to model elliptical
+frustums with biconic surface deformations.
+
+Author:
+    Gaspard Deremble (LMS, Polytechnique)
+"""
+
 from dataclasses import dataclass
 from enum import auto, unique
 from typing import ClassVar, Sequence, Tuple
@@ -14,8 +24,15 @@ from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Mar
 
 @unique
 class CorneaMarker(Marker):
-	"""
-	Markers of the rectangle geometry
+	"""Represent boundary and domain markers for cornea geometry.
+
+	Attributes:
+	----------
+	    BOTTOM: Face facing -z (2D surface).
+	    TOP: Face facing +z (2D surface).
+	    WALL: The lateral wall face (2D surface).
+	    DOMAIN: The entire 3D volume.
+
 	"""
 
 	BOTTOM = auto()  # Face facing -z (2D)
@@ -27,10 +44,16 @@ class CorneaMarker(Marker):
 
 @dataclass(slots=True, frozen=True)
 class Bicone:
-	"""
-	Helper class that contains a bicone.
+	"""Provide helper methods for biconic surface calculations.
 
-	Used to define the geometry of a cornea.
+	Used to define the mathematical curvature of cornea surfaces.
+
+	Args:
+	----
+	    r_x (float): Radius in the x-direction.
+	    r_y (float): Radius in the y-direction.
+	    q_x (float): Asphericity constant in the x-direction.
+	    q_y (float): Asphericity constant in the y-direction.
 
 	Attributes:
 		r_x (float): x-radius (:math:`mm`)
@@ -45,6 +68,7 @@ class Bicone:
 	q_y: float
 
 	def __post_init__(self) -> None:
+		"""Validate bicone parameters upon initialization."""
 		if self.r_x <= 0 or self.r_y <= 0:
 			raise ValueError(f"The radiuses of the bicone must be strictly positive ({self})")
 		if self.q_x <= -1 or self.q_y <= -1:
@@ -53,46 +77,55 @@ class Bicone:
 		return
 
 	def get_z(self, x: float, y: float) -> float:
-		"""
-		Returns the biconic function evaluated at x, y.
+		r"""Calculate the biconic function value at (x, y).
 
-		We recall that the biconic function is defined as:
+		The biconic function is defined as:
 
 		.. math::
-			f(x, y, r_x, r_y, q_x, q_y) = \\frac{\\frac{x^2}{r_x} + \\frac{y^2}{r_y}}{1 + \\sqrt{1 - (1 + q_x) \\left(\\frac{x}{r_x}\\right)^2 - (1 + q_y) \\left(\\frac{y}{r_y}\\right)^2}}
-		"""
+		    f(x, y, r_x, r_y, q_x, q_y) = \frac{\frac{x^2}{r_x} + \frac{y^2}{r_y}}{1 + \sqrt{1 - (1 + q_x)
+		    \left(\frac{x}{r_x}\right)^2 - (1 + q_y) \left(\frac{y}{r_y}\right)^2}}
 
+		Args:
+		----
+		    x (float): X-coordinate.
+		    y (float): Y-coordinate.
+
+		Returns:
+		-------
+		    float: The calculated height (z-value).
+
+		"""
 		return ((x**2 / self.r_x) + (y**2 / self.r_y)) / (
 			1 + numpy.sqrt(1 - (1 + self.q_x) * (x / self.r_x) ** 2 - (1 + self.q_y) * (y / self.r_y) ** 2)
 		)
 
 	def get_ellipse_radius(self) -> tuple[float, float]:
-		"""
-		The biconic function is defined over an ellipse.
+		"""Calculate the radii of the ellipse over which the bicone is defined.
 
-		This method returns the radiuses of the said ellipse.
-		"""
+		Returns:
+		-------
+		    Tuple[float, float]: (radius_x, radius_y).
 
+		"""
 		return (self.r_x / numpy.sqrt(1 + self.q_x), self.r_y / numpy.sqrt(1 + self.q_y))
 
 
 @dataclass(slots=True, frozen=True)
 class CorneaGeometry(Geometry):
-	"""
-	Defines the dimensions and markers for a cornea.
+	"""Define the dimensions and markers for a cornea.
 
-	Attributes:
-		dimension (int): The dimension of the object
+	A cornea is represented as an elliptical frustum defined by two biconic surfaces.
 
-		bicone_bot (Bicone): Bicone of the bottom face
-		bicone_top (Bicone): Bicone of the top face
+	Args:
+	----
+	    bicone_bot (Bicone): Bicone definition for the bottom face.
+	    bicone_top (Bicone): Bicone definition for the top face.
+	    a0 (float): x-radius of the bottom face boundary.
+	    b0 (float): y-radius of the bottom face boundary.
+	    a1 (float): x-radius of the top face boundary.
+	    b1 (float): y-radius of the top face boundary.
+	    spacing (float): Vertical distance between the two faces.
 
-		a0 (float): x-radius of the bottom face (:math:`mm`)
-		b0 (float): y-radius of the bottom face (:math:`mm`)
-		a1 (float): x-radius of the top face (:math:`mm`)
-		b1 (float): y-radius of the top face (:math:`mm`)
-
-		spacing (float): Spacing between the two faces
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -108,6 +141,7 @@ class CorneaGeometry(Geometry):
 	spacing: float
 
 	def __post_init__(self) -> None:
+		"""Validate cornea dimensions upon initialization."""
 		if self.a0 <= 0 or self.a1 <= 0 or self.b0 <= 0 or self.b1 <= 0:
 			raise ValueError(f"The radiuses must be strictly positive ({self})")
 		if self.spacing <= 0:
@@ -117,6 +151,14 @@ class CorneaGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+		"""Return the mapping of markers to geometric identifiers.
+
+		Returns:
+		-------
+		    Sequence[Tuple[Marker, int, Identifier]]: Marker mapping for
+		        BOTTOM, TOP, WALL, and DOMAIN.
+
+		"""
 		return [
 			# Surfaces
 			(CorneaMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
@@ -128,44 +170,62 @@ class CorneaGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
+		"""Return the reference lengths for mesh scaling.
+
+		Returns:
+		-------
+		    Tuple[float, float, float]: Minimum (x_radius, y_radius, spacing).
+
+		"""
 		return (min(self.a0, self.a1), min(self.b0, self.b1), self.spacing)
 
 
 class CorneaMeshGenerator(MeshGenerator):
+	"""Generate a mesh for an elliptical frustum deformed into a cornea.
+
+	Attributes:
+	----------
+	    geometry (CorneaGeometry): The cornea definition used for generation.
+
+	"""
+
 	geometry: CorneaGeometry
 
 	def initialize(self) -> None:
-		"""
-		Initialisation of a Elliptical frustum geometry.
+		"""Initialize the elliptical frustum geometry using GMSH/OCC.
 
-		The cornea can be seen as an Elliptical frustum (a cylinder defined by two elliptical faces, with the two faces not
-		being necessarily equal), defomed on both its surfaces by two biconic functions.
+		The geometry is created by lofting (ThruSections) between two
+		elliptical wires defined at z=0 and z=spacing.
 		"""
 
 		def create_ellipse(r_x: float, r_y: float, z: float) -> int:
+			"""Create an ellipse in GMSH handling r_x < r_y cases.
+
+			Args:
+			----
+			    r_x (float): Radius in x.
+			    r_y (float): Radius in y.
+			    z (float): Z-coordinate of the ellipse plane.
+
+			Returns:
+			-------
+			    int: The GMSH tag of the created ellipse.
+
 			"""
-			Helper function to create an ellipse in gmsh.
-
-			`gmsh.model.occ.addEllipse` assumes that r_1 >= r_2.
-			However, that might not always be the case (depending on the cornea geometry).
-			This function does such that this still work (by changing the angle/referencial plane)
-			It also does not change the initial angle
-
-			Returns the tag of the created ellipse.
-			"""
-
-			xAxis = [1, 0, 0]
-			zAxis = [0, 0, 1]
+			x_axis = [1, 0, 0]
+			z_axis = [0, 0, 1]
 			angle1 = 0
 			angle2 = 2 * numpy.pi
 
 			if r_x < r_y:
 				r_x, r_y = r_y, r_x
-				xAxis = [0, 1, 0]
+				x_axis = [0, 1, 0]
 				angle1 = numpy.pi * (-1 / 2)
 				angle2 = numpy.pi * (3 / 2)
 
-			return gmsh.model.occ.addEllipse(0, 0, z, r_x, r_y, angle1=angle1, angle2=angle2, zAxis=zAxis, xAxis=xAxis)
+			return gmsh.model.occ.addEllipse(
+				0, 0, z, r_x, r_y, angle1=angle1, angle2=angle2, zAxis=z_axis, xAxis=x_axis
+			)
 
 		gmsh.model.occ.addThruSections(
 			[
@@ -178,13 +238,11 @@ class CorneaMeshGenerator(MeshGenerator):
 		return
 
 	def deform(self) -> None:
-		"""
-		Deformation of the Elliptical frustum into a cornea.
+		"""Deform the elliptical frustum into a cornea shape.
 
-		Each node is displaced along the z-axis, by linearly interpolating the displacements between the top and bottom surface.
-		Also takes into account the change in shape of the two ellipses.
+		Displace each node along the z-axis by linearly interpolating
+		the displacements between the top and bottom biconic surfaces.
 		"""
-
 		node_tags, coords, _ = gmsh.model.mesh.getNodes(returnParametricCoord=False)
 
 		a_bot, b_bot = self.geometry.bicone_bot.get_ellipse_radius()

@@ -1,0 +1,836 @@
+# ----------------------------------- #
+# Author:          Thomas Lavigne       #
+# Affiliation:     LMS, Polytechnique   #
+# Fund:            ANR ROSALY           #
+# Date:            18-12-2025           #
+# ----------------------------------- #
+
+r"""Baseline implementation of Monolithic Small-Strain Poromechanics.
+
+This module provides a reference implementation of a coupled poromechanical system
+using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
+([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)).
+It is designed to model the interaction between fluid pressure and
+solid deformation in a porous medium, specifically simulating a 1D-style
+compression test (Terzaghi's problem) in a 2D domain $\Omega$ of boundary $\partial \Omega$.
+
+.. image:: ./resources/geometry_bcs.png
+   :align: center
+   :alt: Geometry and Boundary Conditions
+   :width: 600px
+
+Problem Description
+-------------------
+The simulation considers a rectangular domain of length $L$. An external pressure
+$\mathcal{P}_{ext}$ is applied at the left boundary ($x=0$), while the fluid is
+allowed to drain ($p^f = 0$). The right, top, and bottom boundaries are
+constrained to prevent normal fluid flow and specific solid displacements.
+
+Mathematical Formulation
+------------------------
+The problem is formulated in the reference configuration using a monolithic approach
+where the displacement and pressure fields are solved simultaneously.
+
+**Unknowns:**
+    * Solid displacement: $\mathbf{u} \in [H^1(\Omega)]^{dim}$
+    * Fluid pressure: $p \in L^2(\Omega)$
+
+**Mass Balance (Continuity Equation):**
+    The rate of change in fluid content is balanced by the flux (Darcy's Law):
+
+    $$\mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
+    + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0$$
+
+**Momentum Balance (Equilibrium Equation):**
+    The total stress is decomposed into effective solid stress and fluid pressure
+    (Biot's theory):
+
+    $$\mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
+    - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
+    - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0$$
+
+Boundary Conditions
+-------------------
+* **At $x = 0$ (Inlet):** External traction $\mathcal{P}_{ext}$ applied; drained condition $p^f = 0$.
+* **At $x = L$ (Outlet):** Fixed solid displacement $\mathbf{u} = \mathbf{0}$; no normal fluid flow.
+* **Top/Bottom Walls:** No normal solid displacement $u_y = 0$; no normal fluid flow.
+
+Initial Conditions
+------------------
+To simulate the instantaneous loading of a saturated medium, the fluid pressure
+field is initialized to be in equilibrium with the applied external load:
+
+* **Fluid Pressure:** $p(x, y, t=0) = \mathcal{P}_{ext}$ throughout the domain $\Omega$.
+* **Displacement:** $\mathbf{u}(x, y, t=0) = \mathbf{0}$.
+
+
+
+This setup ensures that at the first increment, the fluid carries the entire
+applied load, which then dissipates over time as drainage occurs at $x = 0$.
+"""
+
+import logging
+import shutil
+import sys
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Sequence
+
+import dolfin
+import dolfin_mech
+import numpy
+import pandas
+
+from rosaly_hydrogels import io, materials, operators
+from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
+from rosaly_hydrogels.mesh_geometries import (
+	GmshKeys,
+	MeshOptions,
+	RectangleGeometry,
+	RectangleMarker,
+	RectangleMeshGenerator,
+)
+
+parent_dir = str(Path(__file__).resolve().parent.parent)
+if parent_dir not in sys.path:
+	sys.path.append(parent_dir)
+
+import post_process  # noqa: E402
+
+# MPI Setup
+comm = dolfin.MPI.comm_world
+rank = dolfin.MPI.rank(comm)
+
+# --------------------------------------------------------- #
+#                     Core Orchestration                    #
+# --------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class UserInputs:
+	"""Configuration parameters for the 1D consolidation simulation.
+
+	This class centralizes all geometric, material, and numerical settings.
+	It uses a frozen dataclass to ensure parameters remain constant throughout
+	the simulation execution.
+
+	Attributes:
+	    project_prefix (Path): Root directory for simulation outputs.
+	    stem_name (str): Base filename for results and logs.
+	    stem_mesh_name (str): Filename for the generated Gmsh mesh.
+	    regenerate_mesh (bool): If True, ignores existing mesh files and forces
+	        regeneration.
+	    length (float): Longitudinal dimension of the domain (m).
+	    width (float): Transverse dimension of the domain (m).
+	    min_char_length (float): Minimum element size for the mesh.
+	    max_char_length (float): Maximum element size for the mesh.
+	    load_magnitude (float): Magnitude of the external pressure load (Pa).
+	    quadrature_degree (int): Integration degree for the weak form assembly.
+	    sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
+	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
+		foi_degree (int): Field of interest FE degree
+	    steps (Sequence[dict[str, float]]): Temporal phases defining duration and
+	        time-step constraints.
+	    hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
+	    hydraulic_conductivity_matrix (Any): Dolfin tensor representation of permeability.
+	    mat_params (dict[str, Any]): Constitutive model type and elastic parameters.
+	    time_integrator_param (dict[str, int]): Adaptive time-stepping control parameters.
+	    n_iter_max (int): Maximum allowed Newton-Raphson iterations per step.
+	"""
+
+	project_prefix: Path = Path("./outputs")
+	stem_name: str = "consolidation_1D"
+	stem_mesh_name: str = "rectangle_mesh"
+	regenerate_mesh: bool = False
+	length: float = 1e-4
+	width: float = 1e-5
+	min_char_length: float = 1e-4 / 50
+	max_char_length: float = 1e-4 / 50
+
+	load_magnitude: float = 100.0
+	quadrature_degree: int = 4
+
+	sol_tol: Any = field(default_factory=lambda: [1e-10, 1e-10])
+	function_degree: int = 2
+	foi_degree: int = 0
+
+	steps: Sequence[Any] = field(
+		default_factory=lambda: [
+			{"duration": 15, "dt_ini": 15 / 5, "dt_min": 15 / 5},
+		]
+	)
+
+	hydraulic_conductivity_scalar: float = 1.8e-15 / 1e-2
+	hydraulic_conductivity_matrix: Any = dolfin.as_tensor(
+		[
+			[1.8e-15 / 1e-2, 0],
+			[0, 1.8e-15 / 1e-2],
+		]
+	)
+
+	mat_params: Any = field(
+		default_factory=lambda: {
+			"model": "Kirchhoff",
+			"parameters": {"E": 5e3, "nu": 0.4},
+		}
+	)
+
+	time_integrator_param: Any = field(
+		default_factory=lambda: {
+			"n_iter_for_accel": 4,
+			"n_iter_for_decel": 16,
+			"accel_coeff": 2,
+			"decel_coeff": 2,
+		}
+	)
+
+	n_iter_max: int = 10
+
+
+def main(user_inputs: UserInputs = UserInputs()) -> bool:
+	"""Orchestrates the poromechanical FEM simulation and post-processing.
+
+	This function coordinates the full simulation lifecycle: environment setup,
+	mesh generation (conditional), problem assembly, solving, and post-processing.
+	It is MPI-aware, ensuring filesystem operations and data synchronization
+	are handled correctly across multiple processes.
+
+	Args:
+	    user_inputs (UserInputs): Instance of UserInputs dataclass containing
+	        geometric, material, and solver parameters. Defaults to a standard
+	        UserInputs configuration.
+
+	Returns:
+	    bool: True if the simulation and temporal integration reached completion
+	        successfully; False otherwise.
+	"""
+	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
+	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
+
+	geometry_config = RectangleGeometry(length=user_inputs.length, width=user_inputs.width)
+
+	if not mesh_file_path.exists() or user_inputs.regenerate_mesh:
+		msh_file = None
+		if rank == 0:
+			if simulation_paths.mesh_folder.exists():
+				shutil.rmtree(simulation_paths.mesh_folder)
+				simulation_paths.mesh_folder.mkdir(parents=True, exist_ok=True)
+
+			begin_t = time.time()
+
+			mesh_options = MeshOptions(
+				min_size=user_inputs.min_char_length,
+				max_size=user_inputs.max_char_length,
+				generate_quads=False,
+				extra_opts={
+					GmshKeys.TERMINAL: 0,
+					GmshKeys.OPTIMIZE_NETGEN: 1,
+				},
+			)
+
+			with RectangleMeshGenerator(geometry_config, mesh_options, simulation_paths.mesh_folder) as generator:
+				msh_file = generator.generate(filename=Path(user_inputs.stem_mesh_name))
+
+			io.convert_msh_to_xdmf(msh_file, prune_z=True)
+			logging.getLogger(__name__).info(f"Mesh creation completed in {time.time() - begin_t:.2f}s.")
+
+		comm.Barrier()
+
+		msh_file = comm.bcast(msh_file, root=0)
+
+	xdmf_base_path = str(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
+	mesh, domains_mf, boundaries_mf, points_mf = io.mesh.load_mesh_data(xdmf_base_path)
+
+	get_mesh_object_size_stats(mesh)
+
+	begin_t_fem = time.time()
+
+	# Initialization and Assembly
+	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
+	problem = set_boundary_dirichlet(problem, boundaries_mf)
+	problem = set_boundary_neumann(problem)
+	problem = set_weak_form(problem, user_inputs)
+	problem = set_qois_fois(problem, geometry_config, user_inputs)
+
+	# Solve
+	success = solve_problem(
+		problem, simulation_paths.results_base_name, simulation_paths.outputs_base_name, user_inputs
+	)
+
+	# Execution time logging
+	end_t = time.time()
+	elapsed = end_t - begin_t_fem
+	t_hours, rem = divmod(elapsed, 3600)
+	tmin, tsec = divmod(rem, 60)
+
+	if rank == 0:
+		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
+
+	# Post-process results
+	if success:
+		post_processing(problem, simulation_paths.results_base_name, simulation_paths.images_folder, geometry_config)
+
+	return success
+
+
+# --------------------------------------------------------- #
+#                     Mesh & Problem Setup                  #
+# --------------------------------------------------------- #
+
+
+def initialise_problem(
+	mesh: dolfin.Mesh,
+	domains_mf: dolfin.MeshFunction,
+	boundaries_mf: dolfin.MeshFunction,
+	points_mf: dolfin.MeshFunction,
+	user_inputs: UserInputs,
+) -> dolfin_mech.Problem:
+	r"""Initializes the poromechanical problem, function spaces, and time steps.
+
+	This function sets up the mixed finite element formulation (u-p coupling)
+	and the temporal discretization. It implements a Taylor-Hood-like element
+	pair to ensure numerical stability.
+
+	Note:
+	    **Element Stability:** The displacement field uses $P_k$ Lagrange
+	    elements, while the liquid pressure uses $P_{k-1}$ elements. This
+	    pairing satisfies the Ladyshenskaya-Babuška-Brezzi (LBB) condition,
+	    preventing spurious pressure oscillations.
+
+
+
+	**Time Stepping Strategy:**
+	    1. **Initial Impulse:** A near-instantaneous step to establish the
+	       initial undrained pressurized state.
+	    2. **Consolidation:** A long-term phase to observe the dissipation
+	       of pore pressure and skeletal deformation.
+
+	Args:
+	    mesh (dolfin.Mesh): The computational domain mesh.
+	    domains_mf (dolfin.MeshFunction): Subdomain markers for cell-wise data.
+	    boundaries_mf (dolfin.MeshFunction): Facet markers for BC application.
+	    points_mf (dolfin.MeshFunction): Point markers for singular constraints.
+	    user_inputs (UserInputs): Configuration dataclass containing degrees
+	        of freedom and time-step definitions.
+
+	Returns:
+	    dolfin_mech.Problem: An initialized problem container with sub-solutions,
+	        kinematics, and the configured time sequence.
+	"""
+	problem = dolfin_mech.Problem()
+	problem.left_pressure = user_inputs.load_magnitude
+
+	problem.set_mesh(mesh, define_facet_normals=True)
+	problem.set_measures(
+		domains=domains_mf,
+		boundaries=boundaries_mf,
+		points=points_mf,
+	)
+	problem.set_quadrature_degree(quadrature_degree=user_inputs.quadrature_degree)
+
+	problem.displacement_degree = user_inputs.function_degree
+	problem.displacement_subsol = problem.add_vector_subsol(
+		name="displacement", family="CG", degree=problem.displacement_degree
+	)
+
+	problem.pressure_degree = problem.displacement_degree - 1
+	problem.pl_subsol = problem.add_scalar_subsol(
+		name="liquid_pressure",
+		family="CG",
+		degree=problem.pressure_degree,
+		init_val=problem.left_pressure,
+	)
+
+	problem.set_solution_finite_element()
+	problem.set_solution_function_space()
+	problem.set_solution_functions()
+
+	problem.kinematics = dolfin_mech.Kinematics(
+		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
+	)
+
+	for element in user_inputs.steps:
+		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+
+	return problem
+
+
+def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.MeshFunction) -> dolfin_mech.Problem:
+	r"""Applies Dirichlet boundary conditions for displacement and pressure.
+
+	This function implements the essential constraints for 1D consolidation.
+	It handles the critical transition at the inlet ($x=0$) from an
+	initially pressurized undrained state to a drained condition. Consistency
+	between IC and BC is ensured by applying BCs to the solution.
+
+	**Pressure Boundary Conditions:**
+	    * **Inlet (LEFT):** In steps (consolidation), it is fixed at $0.0$ (drained).
+	    * **Others:** Implicitly zero-flux (Neumann) unless specified.
+
+	**Displacement Boundary Conditions:**
+	    * **Confined Walls (BACK/FRONT):** $u_y = 0$ (roller BCs) to ensure
+	      strictly 1D strain in the x-direction.
+	    * **Rigid Base (RIGHT):** $u_x = 0$ to simulate an impermeable
+	      fixed support.
+
+
+
+	Args:
+	    problem (dolfin_mech.Problem): The poromechanical problem container.
+	    boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
+	        LEFT, RIGHT, FRONT, and BACK boundaries of the rectangle.
+
+	Returns:
+	    dolfin_mech.Problem: The problem object with step-specific Dirichlet
+	        constraints registered.
+	"""
+	# Displacement BCs
+	for index_step in range(len(problem.steps)):
+		problem.add_constraint(
+			V=problem.pl_subsol.fs,
+			sub_domains=boundaries_mf,
+			sub_domain_id=RectangleMarker.LEFT,
+			val=0.0,
+			k_step=index_step,
+		)
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(1),
+			sub_domains=boundaries_mf,
+			sub_domain_id=RectangleMarker.BACK,
+			val=0.0,
+			k_step=index_step,
+		)
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(1),
+			sub_domains=boundaries_mf,
+			sub_domain_id=RectangleMarker.FRONT,
+			val=0.0,
+			k_step=index_step,
+		)
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(0),
+			sub_domains=boundaries_mf,
+			sub_domain_id=RectangleMarker.RIGHT,
+			val=0.0,
+			k_step=index_step,
+		)
+
+	# ensure consistency between BCs and initial conditions (global + initial step)
+	for constraint in problem.constraints:
+		constraint.bc.apply(problem.sol_func.vector())
+	if len(problem.steps) > 0:
+		for constraint in problem.steps[0].constraints:
+			constraint.bc.apply(problem.sol_func.vector())
+
+	return problem
+
+
+def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
+	r"""Apply external mechanical traction (Neumann condition) to the inlet boundary.
+
+	This function implements the external pressure loading $\mathcal{P}_{ext}$
+	on the left boundary ($x=0$). This load represents the total stress
+	applied to the poromechanical system, which is initially balanced by
+	pore pressure and gradually transferred to the solid skeleton.
+
+	.. image:: ./resources/geometry_bcs.png
+	   :align: center
+	   :width: 400px
+
+	**Operator Details:**
+	    * **Type:** ``SurfacePressureLoadingOperator`` acting on the solid phase.
+	    * **Target:** The LEFT facet marker (defined in ``RectangleMarker``).
+	    * **Magnitude:** Set to ``problem.left_pressure``, maintaining a
+	      constant total stress across both the impulse and consolidation steps.
+
+	Args:
+	----
+	    problem (dolfin_mech.Problem): The problem container holding the
+	        kinematics and displacement test functions.
+
+	Returns:
+	-------
+	    dolfin_mech.Problem: The problem with the Neumann surface loading
+	        operators registered for all simulation steps.
+
+	"""
+	operator_neumann = dolfin_mech.SurfacePressureLoadingOperator(
+		U_test=problem.displacement_subsol.dsubtest,
+		kinematics=problem.kinematics,
+		N=problem.mesh_normals,
+		measure=problem.dS(int(RectangleMarker.LEFT)),
+		P_val=problem.left_pressure,
+	)
+	problem.add_operator(operator=operator_neumann, k_step=0)
+	return problem
+
+
+def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolfin_mech.Problem:
+	r"""Defines the governing variational statements for coupled poromechanics.
+
+	This function assembles the weak form by registering operators for solid
+	phase equilibrium and fluid mass conservation. It implements a monolithic
+	finite strain formulation where the Jacobian $J$ links volumetric
+	deformation to fluid content changes.
+
+	**Constitutive Models:**
+	    * **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
+	      modeling the effective stress of the porous skeleton.
+	    * **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
+	      conductivity $\mathbf{K}_l$.
+
+
+
+	**Operators Overview:**
+	    * ``DarcyGradient``: Models pore pressure diffusion
+	      ($-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p$).
+	    * ``ChangeRate``: Couples kinematics to mass balance via the rate of
+	      change of the determinant of the deformation gradient ($\dot{J}$).
+	    * ``HyperElasticityOperator``: Computes the internal virtual work
+	      of the solid matrix (effective stress).
+	    * ``FluidStress``: Accounts for the fluid pressure contribution to
+	      the total stress ($J p \mathbf{F}^{-T}$).
+
+	Args:
+	    problem (dolfin_mech.Problem): The problem container to populate
+	        with weak form operators.
+	    user_inputs (UserInputs): Configuration dataclass containing material
+	        properties and conductivity tensors.
+
+	Returns:
+	    dolfin_mech.Problem: The problem object with governing equations
+	        assigned to all simulation steps.
+	"""
+	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
+
+	problem.mat_params = user_inputs.mat_params
+
+	operator_darcy_gradient = operators.DarcyGradient(
+		function=problem.pl_subsol.subfunc,
+		test=problem.pl_subsol.dsubtest,
+		conductivity=user_inputs.hydraulic_conductivity_matrix,
+		dx=problem.dV,
+	)
+
+	operator_change_rate = operators.ChangeRate(
+		function=problem.kinematics.J,
+		function_old=problem.kinematics.J_old,
+		test=problem.pl_subsol.dsubtest,
+		dx=problem.dV,
+	)
+
+	operator_solid_stress = dolfin_mech.HyperElasticityOperator(
+		U=problem.displacement_subsol.subfunc,
+		U_test=problem.displacement_subsol.dsubtest,
+		kinematics=problem.kinematics,
+		material_model=problem.mat_params["model"],
+		material_parameters=problem.mat_params["parameters"],
+		measure=problem.dV,
+		formulation="PK2",
+	)
+
+	operator_liquid_stress = operators.FluidStress(
+		kinematics=problem.kinematics,
+		function=problem.pl_subsol.subfunc,
+		displacement=problem.displacement_subsol.subfunc,
+		test=problem.displacement_subsol.dsubtest,
+		measure=problem.dV,
+		formulation="PK2",
+	)
+
+	for index_step in range(len(problem.steps)):
+		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
+		problem.add_operator(operator=operator_change_rate, k_step=index_step)
+		problem.add_operator(operator=operator_solid_stress, k_step=index_step)
+		problem.add_operator(operator=operator_liquid_stress, k_step=index_step)
+
+	return problem
+
+
+def set_qois_fois(
+	problem: dolfin_mech.Problem, geometry_config: RectangleGeometry, user_inputs: UserInputs
+) -> dolfin_mech.Problem:
+	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
+
+	This function establishes the diagnostic variables required to evaluate the
+	simulation's physical validity. It defines spatial tensor fields (FOIs)
+	and scalar "probes" (QOIs) at critical geometric locations.
+
+	**Hydraulic Conductivity Mapping:**
+	    The permeability tensor is mapped from the reference configuration to
+	    the current configuration using the Piola transformation:
+	    $$\mathbf{k}_{curr} = \frac{1}{J} \mathbf{F} \cdot \mathbf{K}_{ref} \cdot \mathbf{F}^T$$
+	    This accounts for geometric changes in pore structure during deformation.
+
+
+
+	**Quantities of Interest (Monitoring Probes):**
+	    * **Pressure Right:** Pore pressure monitored at the impermeable wall ($x=L$).
+	    * **Displacement:** Horizontal settlement monitored at the loading inlet ($x=0$).
+	    * **Permeability Flux:** Average $x$-component of the current conductivity
+	      integrated across the right boundary.
+
+	Args:
+	    problem (dolfin_mech.Problem): The problem container to update.
+	    geometry_config (RectangleGeometry): Geometric parameters used to
+	        locate probe points (e.g., $L$, $W$).
+	    user_inputs (UserInputs): Configuration dataclass containing the
+	        reference hydraulic conductivity and foi_degree.
+
+	Returns:
+	    dolfin_mech.Problem: The problem object with registered FOIs for
+	        XDMF export and QOIs for time-series logging.
+	"""
+	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
+	problem.set_foi_function_spaces()
+
+	k_l_cur_expr = (1.0 / problem.kinematics.J) * dolfin.dot(
+		problem.kinematics.F,
+		dolfin.dot(user_inputs.hydraulic_conductivity_matrix, problem.kinematics.F.T),
+	)
+	e1 = dolfin.Constant((1.0, 0.0))
+
+	problem.add_foi(expr=k_l_cur_expr, fs=problem.mfoi_fs, name="K_l_curr", update_type="project")
+
+	k_l_curr_xx_foi = problem.add_foi(
+		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)),
+		fs=problem.sfoi_fs,
+		name="K_l_curr_xx",
+		update_type="project",
+	)
+	problem.add_foi(
+		expr=user_inputs.hydraulic_conductivity_matrix,
+		fs=problem.mfoi_fs,
+		name="K_l_ref",
+		update_type="project",
+	)
+
+	# ------------------------- Qois ------------------------- #
+	problem.add_qoi(
+		name="pressure_right",
+		expr=problem.pl_subsol.subfunc,
+		point=[geometry_config.length, geometry_config.width / 2],
+		update_type="direct",
+	)
+
+	problem.add_qoi(
+		name="Displacement",
+		expr=problem.displacement_subsol.subfunc[0],
+		point=[0, geometry_config.width / 2],
+		update_type="direct",
+	)
+
+	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(RectangleMarker.RIGHT)))
+	computed = 1.0
+	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local) / dolfin.MPI.sum(dolfin.MPI.comm_world, computed)
+
+	problem.add_qoi(
+		name="klxxds",
+		expr=1 / surf_global * dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)) * problem.dS(int(RectangleMarker.RIGHT)),
+	)
+
+	problem.add_qoi(
+		name="k_l_curr_bottom_xx",
+		expr=k_l_curr_xx_foi.func,
+		point=[geometry_config.length, geometry_config.width / 2],
+		update_type="direct",
+	)
+	return problem
+
+
+def solve_problem(
+	problem: dolfin_mech.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
+) -> bool:
+	r"""Executes the temporal integration of the poromechanical system.
+
+	This function instantiates the nonlinear Newton-Raphson solver and the
+	adaptive time-integrator. It manages the iterative solution of the coupled
+	system across the specified time steps, handling file I/O for both
+	spatial fields (XDMF) and scalar quantities of interest (DAT).
+
+	**Solver Configuration:**
+	    * **Newton-Raphson:** Uses a constant relaxation approach with a strict
+	      tolerance across all sub-solutions (displacement and
+	      pressure).
+	    * **Adaptive Time-Stepping:** The integrator monitors the number of
+	      iterations required for convergence. It "accelerates" (doubles $dt$)
+	      if the system converges quickly and "decelerates" (halves $dt$)
+	      if nonlinearities prove difficult to resolve.
+
+
+
+	**Output Management:**
+	    * ``results_base_name``: Primary path for spatial solution fields
+	      and field-of-interest (FOI) data.
+	    * ``outputs_base_name``: Destination for solver statistics (``.sta``)
+	      and convergence logs (``.out``).
+
+	Args:
+	    problem (dolfin_mech.Problem): The fully configured poromechanical
+	        problem with weak forms, BCs, and FOIs.
+	    results_base_name (Path): Prefix for XDMF and HDF5 solution data.
+	    outputs_base_name (Path): Prefix for solver performance metadata.
+	    user_inputs (UserInputs): Configuration dataclass containing solver
+	        tolerances and adaptive step parameters.
+
+	Returns:
+	    bool: True if the entire temporal sequence reached completion
+	        successfully.
+
+	Raises:
+	    AssertionError: If the integrator fails to converge within the
+	        minimum time-step limits specified in `user_inputs`.
+	"""
+	solver = dolfin_mech.NonlinearSolver(
+		problem=problem,
+		parameters={
+			"sol_tol": user_inputs.sol_tol,
+			"n_iter_max": user_inputs.n_iter_max,
+		},
+		relax_type="constant",
+		write_iter=False,
+	)
+
+	integrator = dolfin_mech.TimeIntegrator(
+		problem=problem,
+		solver=solver,
+		parameters=user_inputs.time_integrator_param,
+		print_out=str(outputs_base_name),  # type: ignore
+		print_sta=str(outputs_base_name),  # type: ignore
+		write_qois=str(results_base_name) + "-qois",  # type: ignore
+		write_sol=str(results_base_name),  # type: ignore
+	)
+
+	success = integrator.integrate()
+	assert success, "Integration failed. Aborting."
+	integrator.close()
+	comm.Barrier()
+
+	return success
+
+
+def post_processing(
+	problem: dolfin_mech.Problem,
+	results_base_name: Path,
+	images_folder: Path,
+	geometry_config: RectangleGeometry,
+) -> None:
+	r"""Perform automated data analysis, V&V comparison, and visualization.
+
+	This function processes the raw simulation output by:
+	1. Calculating the **Longitudinal Modulus** ($M$) and **Consolidation
+	   Coefficient** ($c_v$) from material parameters.
+	2. Extracting Quantities of Interest (QOIs) from generated data files.
+	3. Generating comparison plots between numerical results and the
+	   **Terzaghi analytical solution**.
+	4. Computing temporal $L^2$ error norms to quantify solver accuracy.
+
+	**Consolidation Theory:**
+	    The rate of pressure dissipation is governed by:
+	    $$c_v = k \cdot M = k \cdot \frac{E(1-\nu)}{(1+\nu)(1-2\nu)}$$
+	    where $k$ is the hydraulic conductivity.
+
+	.. note::
+	    **MPI Handling:** Plotting and file reading are restricted to Rank 0 to
+	    prevent filesystem conflicts. The time-step list is broadcast to all
+	    ranks to facilitate parallel error computation where applicable.
+
+	Args:
+	----
+	    problem (dolfin_mech.Problem): The solved problem containing
+	        material parameters.
+	    results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.
+	    images_folder (Path): Destination directory for PNG plots.
+	    geometry_config (RectangleGeometry): Geometric metadata for
+	        analytical scaling.
+	    mesh (dolfin.Mesh): The computational mesh used for error projections.
+
+	"""
+	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
+		problem.mat_params["parameters"]["E"], problem.mat_params["parameters"]["nu"]
+	)
+	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
+		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")
+
+	cv = problem.hydraulic_conductivity_scalar * longitudinal_modulus
+	begin_t_post_proc = time.time()
+	t_list = None
+	dat_file = str(results_base_name) + "-qois.dat"
+
+	comm.Barrier()
+	if rank == 0:
+		if Path(dat_file).exists():
+			df_dat = pandas.read_csv(
+				dat_file,
+				sep=r"\s+",
+				skiprows=1,
+				names=["t", "pressure_right", "Displacement", "klxxds", "k_l_curr_bottom_xx"],
+			)
+			t_list = df_dat["t"].values
+
+		else:
+			logging.getLogger(__name__).error(f"QoI file not found: {dat_file}")
+
+	comm.Barrier()
+	t_list = comm.bcast(t_list, root=0)
+
+	# Error computation (only single rank for now)
+	nb_ranks = dolfin.MPI.sum(dolfin.MPI.comm_world, 1.0)
+
+	if nb_ranks <= 1 and t_list is not None:
+		function_space = problem.pl_subsol.fs.collapse()
+
+		# Capture the result in a single variable to avoid unpacking errors
+		error_result = post_process.compute_l2_error(
+			function_space,
+			t_list,
+			geometry_config.length,
+			problem.left_pressure,
+			cv,
+			0.000001,
+			200,
+			str(results_base_name),
+			"liquid_pressure",
+		)
+		l2_errors, _times_plotted = error_result
+		if l2_errors:
+			# 		post_process.plot_data(
+			# 			l2_errors,
+			# 			times_plotted,
+			# 			("L2 Error Norm (Pa) ; P_0 = 100 Pa", "Time (t)"),
+			# 			str(images_folder / "L2_error_vs_time.png"),
+			# 		)
+			# print(f"Success. Plot saved to {images_folder / str('L2_error_vs_time.png')}")
+
+			msg = (
+				f"L2 error in pressure: min: {numpy.min(l2_errors):.4e}, mean: {numpy.mean(l2_errors):.4e},"
+				f"max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
+			)
+			print(msg)
+		else:
+			print("Warning: L2 error computation returned None. Check if result files exist.")
+
+	end_t = time.time()
+	elapsed = end_t - begin_t_post_proc
+	t_hours, rem = divmod(elapsed, 3600)
+	tmin, tsec = divmod(rem, 60)
+	if rank == 0:
+		logging.getLogger(__name__).info(f"Post processing operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
+
+	end_t = time.time()
+	elapsed = end_t - begin_t_post_proc
+	t_hours, rem = divmod(elapsed, 3600)
+	tmin, tsec = divmod(rem, 60)
+	if rank == 0:
+		logging.getLogger(__name__).info(f"Post processing operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
+
+
+# ----------------------------------- #
+#            Main Script              #
+# ----------------------------------- #
+if __name__ == "__main__":
+	io.configure_logging(rank)
+
+	# FE Solving & Post-Proc
+	sim_success = main()

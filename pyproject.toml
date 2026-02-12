@@ -4,7 +4,6 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "rosaly_hydrogels"
-# version = "2019.2.0"
 dynamic = ["version"]
 description = "Modeling collagen hydrogels populated with smooth muscle cells using FEniCSx."
 readme = "README.md"
@@ -19,24 +18,19 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
     "Intended Audience :: Science/Research",
 ]
-dependencies = [
-    # "numpy~=1.26.4",
-    # "meshio~=5.3.0",
-]
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
     "pytest",
-    "black",
-    "isort",
-    "flake8"
+    "ruff",
+    "pre-commit" 
 ]
 
 [project.urls]
 "Homepage" = "https://github.com/yourusername/rosaly_hydrogel"
 "Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
 
-# Configure setuptools_scm
 [tool.setuptools_scm]
 version_scheme = "post-release"
 local_scheme = "node-and-date"
@@ -48,13 +42,25 @@ where = ["src"]
 [tool.pytest.ini_options]
 minversion = "6.0"
 addopts = "-ra -q"
-testpaths = [
-    "test",
-]
+testpaths = ["tests"]
 
+# --- CONFIGURATION RUFF ---
 [tool.ruff]
 line-length = 120
+target-version = "py310"
+src = ["src"]
+exclude = [
+    "tests/integration/analytical_consolidation_1D/debug_ressources",
+]
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint]
+# E/W: pycodestyle, F: Pyflakes, I: isort, N: pep8-naming, D: ensure your Google docstrings are linted properly
+select = ["E", "W", "F", "I", "N", "D"]
+ignore = ["W191", "E101", "E111", "N817", "D203", "D206", "D213", "D206", "D300",]
 
 [tool.ruff.format]
+quote-style = "double"
 indent-style = "tab"
 docstring-code-format = true

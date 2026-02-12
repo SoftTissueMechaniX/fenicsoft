@@ -156,3 +156,15 @@ python3 demos/consolidation_terzaghi.py
 ---
 
 *Date: 14/01/2026*
+
+*Note*: use of pipx for pre-commit with ruff added with the config.yaml:
+```
+sudo apt update
+sudo apt install pipx
+pipx ensurepath
+pipx install pre-commit
+pipx ensurepath
+source ~/.bashrc
+sudo chown -R $USER:$USER .
+pre-commit install
+```

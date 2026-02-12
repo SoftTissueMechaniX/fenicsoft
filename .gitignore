@@ -102,7 +102,6 @@ slurm-*.out
 *.tsv
 *.xlsx
 *.xls
-*.json
 *.txt
 
 # Images
@@ -117,6 +116,14 @@ slurm-*.out
 *.pdf
 *.eps
 
+!**/resources/
+!**/resources/**/*.png
+!**/resources/**/*.PNG
+!**/resources/**/*.JPG
+!**/resources/**/*.jpg
+!**/resources/**/*.JPEG
+!**/resources/**/*.jpeg
+!**/resources/**/*.pdf
 
 # --------------------------------------------------------------------
 # 7. IDE & System
@@ -128,3 +135,6 @@ slurm-*.out
 .vscode/
 .idea/
 *.swp
+
+# ruff
+.ruff_cache/

@@ -1,14 +1,16 @@
 # coding=utf8
 
-################################################################################
-###                                                                          ###
-### Created by Thomas Lavigne, 2026                                          ###
-###                                                                          ###
-### École Polytechnique, Palaiseau, France                                   ###
-###                                                                          ###
-################################################################################
+"""Darcy flux operator for porous media flow in ROSALY.
 
-# from .Operator import Operator
+This module provides the DarcyGradient class, implementing the spatial
+diffusion term for fluid pressure in a Lagrangian description.
+
+Author:
+    Thomas Lavigne (École Polytechnique, Palaiseau, France)
+Date:
+    2026
+"""
+
 from typing import Any, Optional
 
 import dolfin
@@ -18,39 +20,42 @@ from dolfin_mech import Operator
 
 
 class DarcyGradient(Operator):
-	"""
-	Implements the Darcy flux term for fluid flow in a porous medium.
+	r"""Implement the Darcy flux term for fluid flow in a porous medium.
 
-	This operator contributes the spatial gradient term of Darcy's Law (diffusion) to the residual, formulated in the reference configuration (Lagrangian description).
+	This operator contributes the spatial gradient term of Darcy's Law
+	(diffusion) to the residual, formulated in the reference configuration.
 
 	**Weak Formulation:**
 
-	The residual form contribution :math:`R(p, q)` is defined as:
+	The residual form contribution $R(p, q)$ is defined as:
 
-	$$
-	R(p, q) = \int_{\Omega_0} \\nabla q \cdot \mathbf{K}_l \cdot \\nabla p \, dX
-	$$
+	.. math::
+	    R(p, q) = \int_{\Omega_0} \nabla q \cdot \mathbf{K}_l \cdot \nabla p \, dX
 
-	Where:
-		* :math:`p` is the fluid pressure (argument ``function``).
-		* :math:`q` is the test function (argument ``test``).
-		* :math:`\mathbf{K}_l` is the hydraulic conductivity tensor in the reference configuration.
-		* :math:`\\nabla` denotes the gradient with respect to reference coordinates :math:`X`.
+	Args:
+	----
+	    function (Union[dolfin.Function, dolfin.Argument]): The trial function
+	        for fluid pressure $p$.
+	    test (dolfin.TestFunction): The test function for fluid pressure $q$.
+	    conductivity (dolfin.as_tensor): The hydraulic conductivity tensor in
+	        the reference configuration ($\mathbf{K}_l$).
+	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
 
-	:param function: The trial function for fluid pressure :math:`p`.
-	:type function: dolfin.Function or dolfin.Argument
-	:param test: The test function for fluid pressure :math:`q`.
-	:type test: dolfin.TestFunction
-	:param K_l: The hydraulic conductivity tensor in the reference configuration.
-				Commonly defined as :math:`\mathbf{K}_l = J \mathbf{F}^{-1} \mathbf{k} \mathbf{F}^{-T}`.
-	:type K_l: dolfin.as_tensor
-	:param dx: The integration measure (e.g., dolfin.dx). Must not be None.
-	:type dx: Optional[dolfin.Measure]
+	Attributes:
+	----------
+	    measure (dolfin.Measure): The integration measure used for the form.
+	    res_form (dolfin.Form): The UFL form representing the Darcy flux residual.
 
-	:ivar res_form: The UFL form representing the Darcy flux residual.
 	"""
 
-	def __init__(self, function, test, conductivity: dolfin.as_tensor, dx: Optional[dolfin.Measure] = None):
+	def __init__(
+		self,
+		function: Any,
+		test: Any,  # type: ignore
+		conductivity: dolfin.as_tensor,  # type: ignore
+		dx: Optional[dolfin.Measure] = None,
+	) -> None:
+		"""Initialize the Darcy gradient operator with conductivity and measure."""
 		assert dx is not None, "You must provide a global measure dx."
 
 		self.measure = dx  # typically dx(0) or full domain
