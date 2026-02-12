@@ -20,11 +20,42 @@ classifiers = [
 ]
 dependencies = []
 
+
+#Install with:
+#`pip install -e .[dev]`
+#`pip install -e .[docs]`
 [project.optional-dependencies]
 dev = [
     "pytest",
     "ruff",
     "pre-commit" 
+]
+docs = [
+    "sphinx",
+    "sphinx-autoapi>=3.6.1",
+    "myst-parser",
+    "sphinx-autodoc-typehints",
+    "sphinx-design>=0.7.0",
+    "sphinx-rtd-theme",
+    "sphinx-copybutton",
+]
+
+#Required for `uv` install:
+#uv sync --group dev --group docs
+[dependency-groups]
+dev = [
+    "pytest",
+    "ruff",
+    "pre-commit" 
+]
+docs = [
+    "sphinx",
+    "sphinx-autoapi>=3.6.1",
+    "myst-parser",
+    "sphinx-autodoc-typehints",
+    "sphinx-design>=0.7.0",
+    "sphinx-rtd-theme",
+    "sphinx-copybutton",
 ]
 
 [project.urls]
