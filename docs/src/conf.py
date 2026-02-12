@@ -29,6 +29,7 @@ extensions = [
 	"sphinx_design",  # Fancy UI elements
 	"autoapi.extension",  # AutoAPI for automatic API docs
 	"sphinx.ext.viewcode", # add source button
+	"sphinx.ext.mathjax", # render latex
 ]
 
 # MyST (Markdown) configuration
@@ -44,6 +45,8 @@ myst_enable_extensions = [
 	"fieldlist",
 ]
 myst_heading_anchors = 3
+myst_dmath_allow_labels = True
+myst_dmath_double_inline = True  # Allows $$ inline
 
 # -----------------------------------------------------------------------------
 # Autodoc Configuration
@@ -92,6 +95,7 @@ autoapi_member_order = "bysource"
 autoapi_python_use_implicit_namespaces = True
 autoapi_template_dir = None
 autoapi_own_page_level = "module"
+autoapi_prepare_getattr = True
 
 autoapi_options = [
 	"members",
