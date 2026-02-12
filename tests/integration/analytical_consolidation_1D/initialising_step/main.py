@@ -14,7 +14,7 @@ It is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
 compression test (Terzaghi's problem) in a 2D domain $\Omega$ of boundary $\partial \Omega$.
 
-.. image:: ./resources/geometry_bcs.png
+.. image:: /_static/resources/geometry_bcs.png
    :align: center
    :alt: Geometry and Boundary Conditions
    :width: 600px
@@ -441,7 +441,7 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	applied to the poromechanical system, which is initially balanced by
 	pore pressure and gradually transferred to the solid skeleton.
 
-	.. image:: ./resources/geometry_bcs.png
+	.. image:: /_static/resources/geometry_bcs.png
 	   :align: center
 	   :width: 400px
 
