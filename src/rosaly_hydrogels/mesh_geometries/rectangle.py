@@ -30,7 +30,6 @@ class RectangleMarker(Marker):
 	"""Represent boundary and domain markers for a rectangle geometry.
 
 	Attributes:
-	----------
 	    LEFT: Edge facing -x (1D).
 	    RIGHT: Edge facing +x (1D).
 	    FRONT: Edge facing -y (1D).
@@ -52,7 +51,6 @@ class RectangleGeometry(Geometry):
 	"""Define the dimensions and markers for a 2D rectangle.
 
 	Args:
-	----
 	    length (float): Dimension along the x-axis.
 	    width (float): Dimension along the y-axis.
 
@@ -68,7 +66,6 @@ class RectangleGeometry(Geometry):
 		"""Return the mapping of markers to geometric bounding boxes.
 
 		Returns:
-		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: List containing the marker,
 		        the topological dimension (1 for edges, 2 for surface), and the
 		        BoundingBox.
@@ -89,7 +86,6 @@ class RectangleGeometry(Geometry):
 		"""Return the reference lengths for the geometry.
 
 		Returns:
-		-------
 		    Tuple[float, float, float]: (length, width, characteristic_thickness).
 
 		"""
@@ -100,7 +96,6 @@ class RectangleMeshGenerator(MeshGenerator):
 	"""Generate a mesh for a rectangle geometry.
 
 	Attributes:
-	----------
 	    geometry (RectangleGeometry): The rectangle dimensions used for generation.
 
 	"""

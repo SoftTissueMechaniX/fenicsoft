@@ -131,7 +131,7 @@ class UserInputs:
 	    quadrature_degree (int): Integration degree for the weak form assembly.
 	    sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
 	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
-		foi_degree (int): Field of interest FE degree
+	    foi_degree (int): Field of interest FE degree
 	    steps (Sequence[dict[str, float]]): Temporal phases defining duration and
 	        time-step constraints.
 	    hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
@@ -452,12 +452,10 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	      constant total stress across both the impulse and consolidation steps.
 
 	Args:
-	----
 	    problem (dolfin_mech.Problem): The problem container holding the
 	        kinematics and displacement test functions.
 
 	Returns:
-	-------
 	    dolfin_mech.Problem: The problem with the Neumann surface loading
 	        operators registered for all simulation steps.
 
@@ -745,7 +743,6 @@ def post_processing(
 	    ranks to facilitate parallel error computation where applicable.
 
 	Args:
-	----
 	    problem (dolfin_mech.Problem): The solved problem containing
 	        material parameters.
 	    results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.

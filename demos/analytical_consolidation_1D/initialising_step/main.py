@@ -34,22 +34,23 @@ The problem is formulated in the reference configuration using a monolithic appr
 where the displacement and pressure fields are solved simultaneously.
 
 **Unknowns:**
-    * Solid displacement: $\mathbf{u} \in [H^1(\Omega)]^{dim}$
-    * Fluid pressure: $p \in L^2(\Omega)$
+
+* Solid displacement: $\mathbf{u} \in [H^1(\Omega)]^{dim}$
+* Fluid pressure: $p \in L^2(\Omega)$
 
 **Mass Balance (Continuity Equation):**
-    The rate of change in fluid content is balanced by the flux (Darcy's Law):
+The rate of change in fluid content is balanced by the flux (Darcy's Law):
 
-    $$\mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-    + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0$$
+$$\mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
++ \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0$$
 
 **Momentum Balance (Equilibrium Equation):**
-    The total stress is decomposed into effective solid stress and fluid pressure
-    (Biot's theory):
+The total stress is decomposed into effective solid stress and fluid pressure
+(Biot's theory):
 
-    $$\mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
-    - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
-    - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0$$
+$$\mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
+- J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
+- \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0$$
 
 Boundary Conditions
 -------------------
@@ -132,7 +133,7 @@ class UserInputs:
 	    quadrature_degree (int): Integration degree for the weak form assembly.
 	    sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
 	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
-		foi_degree (int): Field of interest FE degree
+	    foi_degree (int): Field of interest FE degree
 	    steps (Sequence[dict[str, float]]): Temporal phases defining duration and
 	        time-step constraints.
 	    hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
@@ -305,6 +306,7 @@ def initialise_problem(
 
 
 	**Time Stepping Strategy:**
+
 	    1. **Initial Impulse:** A near-instantaneous step to establish the
 	       initial undrained pressurized state.
 	    2. **Consolidation:** A long-term phase to observe the dissipation
@@ -368,12 +370,14 @@ def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.M
 	initially pressurized undrained state to a drained condition.
 
 	**Pressure Boundary Conditions:**
+
 	    * **Inlet (LEFT):** In the first step (impulse), pressure ramps from
 	      the external load $\mathcal{P}_{ext}$ down to $0.0$. In subsequent
 	      steps (consolidation), it is fixed at $0.0$ (drained).
 	    * **Others:** Implicitly zero-flux (Neumann) unless specified.
 
 	**Displacement Boundary Conditions:**
+
 	    * **Confined Walls (BACK/FRONT):** $u_y = 0$ (roller BCs) to ensure
 	      strictly 1D strain in the x-direction.
 	    * **Rigid Base (RIGHT):** $u_x = 0$ to simulate an impermeable
@@ -447,18 +451,17 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	   :width: 400px
 
 	**Operator Details:**
+
 	    * **Type:** ``SurfacePressureLoadingOperator`` acting on the solid phase.
 	    * **Target:** The LEFT facet marker (defined in ``RectangleMarker``).
 	    * **Magnitude:** Set to ``problem.left_pressure``, maintaining a
 	      constant total stress across both the impulse and consolidation steps.
 
 	Args:
-	----
 	    problem (dolfin_mech.Problem): The problem container holding the
 	        kinematics and displacement test functions.
 
 	Returns:
-	-------
 	    dolfin_mech.Problem: The problem with the Neumann surface loading
 	        operators registered for all simulation steps.
 
@@ -484,6 +487,7 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 	deformation to fluid content changes.
 
 	**Constitutive Models:**
+
 	    * **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
 	      modeling the effective stress of the porous skeleton.
 	    * **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
@@ -492,6 +496,7 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 
 
 	**Operators Overview:**
+
 	    * ``DarcyGradient``: Models pore pressure diffusion
 	      ($-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p$).
 	    * ``ChangeRate``: Couples kinematics to mass balance via the rate of
@@ -567,6 +572,7 @@ def set_qois_fois(
 	and scalar "probes" (QOIs) at critical geometric locations.
 
 	**Hydraulic Conductivity Mapping:**
+
 	    The permeability tensor is mapped from the reference configuration to
 	    the current configuration using the Piola transformation:
 	    $$\mathbf{k}_{curr} = \frac{1}{J} \mathbf{F} \cdot \mathbf{K}_{ref} \cdot \mathbf{F}^T$$
@@ -575,6 +581,7 @@ def set_qois_fois(
 
 
 	**Quantities of Interest (Monitoring Probes):**
+
 	    * **Pressure Right:** Pore pressure monitored at the impermeable wall ($x=L$).
 	    * **Displacement:** Horizontal settlement monitored at the loading inlet ($x=0$).
 	    * **Permeability Flux:** Average $x$-component of the current conductivity
@@ -659,6 +666,7 @@ def solve_problem(
 	spatial fields (XDMF) and scalar quantities of interest (DAT).
 
 	**Solver Configuration:**
+
 	    * **Newton-Raphson:** Uses a constant relaxation approach with a strict
 	      tolerance across all sub-solutions (displacement and
 	      pressure).
@@ -670,6 +678,7 @@ def solve_problem(
 
 
 	**Output Management:**
+
 	    * ``results_base_name``: Primary path for spatial solution fields
 	      and field-of-interest (FOI) data.
 	    * ``outputs_base_name``: Destination for solver statistics (``.sta``)
@@ -736,6 +745,7 @@ def post_processing(
 	4. Computing temporal $L^2$ error norms to quantify solver accuracy.
 
 	**Consolidation Theory:**
+
 	    The rate of pressure dissipation is governed by:
 	    $$c_v = k \cdot M = k \cdot \frac{E(1-\nu)}{(1+\nu)(1-2\nu)}$$
 	    where $k$ is the hydraulic conductivity.
@@ -746,7 +756,6 @@ def post_processing(
 	    ranks to facilitate parallel error computation where applicable.
 
 	Args:
-	----
 	    problem (dolfin_mech.Problem): The solved problem containing
 	        material parameters.
 	    results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.

@@ -52,22 +52,18 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 		- Boundaries: Lines.
 
 	Args:
-	----
 		msh_path (Path): The file path to the source .msh file.
 		prune_z (bool, optional): If True, removes the z-coordinate from points.
 			Defaults to False. Automatically disabled if 3D cells are detected.
 
 	Returns:
-	-------
 		None: The function writes .xdmf and .h5 files to disk but returns nothing.
 
 	Raises:
-	------
 		FileNotFoundError: If the source msh_path does not exist.
 		ValueError: If the mesh contains no recognizable cell types.
 
 	Example:
-	-------
 		>>> from pathlib import Path
 		>>> path = Path("meshes/cylinder.msh")
 		>>> convert_msh_to_xdmf(path, prune_z=True)
@@ -161,17 +157,14 @@ def load_mesh_data(
 	"""Load mesh geometry and physical tags (domains/boundaries) from XDMF files.
 
 	Args:
-	----
 		xdmf_base_path (str): msh_filename. match msh_filename.stem
 		markers (list): Dictionary of expected physical tags.
 		data_label (str): The label used for the data array in the XDMF file.
 
 	Returns:
-	-------
 		tuple: (mesh, domains_mf, boundaries_mf, points_mf)
 
 	Raises:
-	------
 		FileNotFoundError: If the domain XDMF file is not found.
 
 	"""

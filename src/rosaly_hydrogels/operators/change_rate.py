@@ -43,7 +43,6 @@ class ChangeRate(Operator):
 	    R(f, q) = \int_{\Omega} q \frac{f - f_{n}}{\Delta t} \, dX
 
 	Args:
-	----
 	    function (Union[dolfin.Function, dolfin.Expression]): The current
 	        scalar function (e.g., Jacobian $J$).
 	    function_old (Union[dolfin.Function, dolfin.Expression]): The scalar
@@ -54,7 +53,6 @@ class ChangeRate(Operator):
 	        Must be provided.
 
 	Attributes:
-	----------
 	    measure (dolfin.Measure): The integration measure used for the form.
 	    tv_dt (TimeVaryingConstant): Wrapper for the time step constant.
 	    res_form (dolfin.Form): The UFL form representing the residual
@@ -85,7 +83,6 @@ class ChangeRate(Operator):
 		"""Update the time step value in the weak form without recompilation.
 
 		Args:
-		----
 		    dt (float): The new time step size.
 
 		"""

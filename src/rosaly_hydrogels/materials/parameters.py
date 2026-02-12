@@ -21,16 +21,13 @@ def get_longitudinal_modulus_young_poisson(young: float, nu: float) -> float:
 	    M = \frac{E(1 - \nu)}{(1 + \nu)(1 - 2\nu)}
 
 	Args:
-	----
 	    young (float): Young's modulus ($E$) of the material.
 	    nu (float): Poisson's ratio ($\nu$) of the material.
 
 	Returns:
-	-------
 	    float: The calculated longitudinal modulus.
 
 	Note:
-	----
 	    This modulus, also known as the P-wave modulus, is used in
 	    linear elasticity for constrained compression.
 

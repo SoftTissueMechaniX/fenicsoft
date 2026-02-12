@@ -25,7 +25,6 @@ class CylinderMarker(Marker):
 	"""Represent boundary and domain markers for a cylinder geometry.
 
 	Attributes:
-	----------
 	    BOTTOM: Face facing -z (2D surface).
 	    TOP: Face facing +z (2D surface).
 	    WALL: The curved lateral surface (2D surface).
@@ -45,7 +44,6 @@ class CylinderGeometry(Geometry):
 	"""Define the dimensions and markers for a cylinder.
 
 	Args:
-	----
 	    radius (float): Radius of the cylinder in the xy-plane.
 	    height (float): Height of the cylinder along the z-axis.
 
@@ -61,7 +59,6 @@ class CylinderGeometry(Geometry):
 		"""Return the mapping of markers to geometric identifiers.
 
 		Returns:
-		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: List of tuples containing
 		        the marker, the topological dimension, and the Identifier.
 
@@ -80,7 +77,6 @@ class CylinderGeometry(Geometry):
 		"""Return the reference lengths for the geometry.
 
 		Returns:
-		-------
 		    Tuple[float, float, float]: (radius, radius, height).
 
 		"""
@@ -91,7 +87,6 @@ class CylinderMeshGenerator(MeshGenerator):
 	"""Generate a mesh for a cylinder geometry.
 
 	Attributes:
-	----------
 	    geometry (CylinderGeometry): The cylinder dimensions used for generation.
 
 	"""
