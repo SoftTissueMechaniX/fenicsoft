@@ -41,3 +41,4 @@ clean:
 	rm -rf .pytest_cache .ruff_cache .venv build/ dist/
 	rm -rf $(DOC_OUT)
 	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . -type d -name "outputs" -exec rm -rf {} +

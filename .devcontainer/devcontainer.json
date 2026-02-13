@@ -11,6 +11,7 @@
       "settings": {
         "autoDocstring.docstringFormat": "google",
         // Pylance Inlay Hints
+        "python.analysis.exclude": ["docs"],
         "python.analysis.inlayHints.functionReturnTypes": true,
         "python.analysis.inlayHints.variableTypes": true,
         "python.analysis.inlayHints.pytestParameters": true,
