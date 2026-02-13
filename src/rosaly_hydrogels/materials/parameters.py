@@ -15,14 +15,14 @@ Date:
 def get_longitudinal_modulus_young_poisson(young: float, nu: float) -> float:
 	r"""Calculate the longitudinal modulus from Young's modulus and Poisson's ratio.
 
-	The longitudinal modulus ($M$) is determined using the following formula:
+	The longitudinal modulus (:math:`M`) is determined using the following formula:
 
 	.. math::
 	    M = \frac{E(1 - \nu)}{(1 + \nu)(1 - 2\nu)}
 
 	Args:
-	    young (float): Young's modulus ($E$) of the material.
-	    nu (float): Poisson's ratio ($\nu$) of the material.
+	    young (float): Young's modulus (:math:`E`) of the material.
+	    nu (float): Poisson's ratio (:math:`\nu`) of the material.
 
 	Returns:
 	    float: The calculated longitudinal modulus.

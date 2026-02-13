@@ -39,25 +39,25 @@ class FluidStress(Operator):
 	The residual contribution depends on the chosen stress measure:
 
 	1. **PK1 Formulation (First Piola-Kirchhoff):**
-	    The stress is $\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}$.
+	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}`.
 
 	    .. math::
 	        R = \int_{\Omega_0} -p J \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
 
 	2. **PK2 Formulation (Second Piola-Kirchhoff):**
-	    The stress is $\mathbf{S}_f = \mathbf{F}^{-1} \mathbf{P}_f = -p J \mathbf{C}^{-1}$.
+	    The stress is :math:`\mathbf{S}_f = \mathbf{F}^{-1} \mathbf{P}_f = -p J \mathbf{C}^{-1}`.
 
 	    .. math::
 	        R = \int_{\Omega_0} -p J \mathbf{C}^{-1} : \delta \mathbf{E} \, dX
 
 	Args:
-	    kinematics (dolfin_mech.Kinematics): Kinematics object containing $F, J, C^{-1}$, etc.
+	    kinematics (dolfin_mech.Kinematics): Kinematics object containing :math:`F, J, C^{-1}`, etc.
 	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
-	        function $p$.
+	        function :math:`p`.
 	    displacement (dolfin.Function): The displacement function used for
 	        differentiation.
-	    test (dolfin.TestFunction): The test function for displacement ($\delta U$).
-	    measure (dolfin.Measure): The integration measure ($dx$).
+	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
+	    measure (dolfin.Measure): The integration measure (:math:`dx`).
 	    formulation (str): The stress formulation to use ("PK1" or "PK2").
 	        Defaults to "PK1".
 

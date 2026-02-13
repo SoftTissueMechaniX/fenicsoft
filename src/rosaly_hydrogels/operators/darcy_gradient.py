@@ -27,17 +27,17 @@ class DarcyGradient(Operator):
 
 	**Weak Formulation:**
 
-	The residual form contribution $R(p, q)$ is defined as:
+	The residual form contribution :math:`R(p, q)` is defined as:
 
 	.. math::
 	    R(p, q) = \int_{\Omega_0} \nabla q :(\mathbf{K}_l \cdot \nabla p) \, dX
 
 	Args:
 	    function (Union[dolfin.Function, dolfin.Argument]): The trial function
-	        for fluid pressure $p$.
-	    test (dolfin.TestFunction): The test function for fluid pressure $q$.
+	        for fluid pressure :math:`p`.
+	    test (dolfin.TestFunction): The test function for fluid pressure :math:`q`.
 	    conductivity (dolfin.as_tensor): The hydraulic conductivity tensor in
-	        the reference configuration ($\mathbf{K}_l$).
+	        the reference configuration (:math:`\mathbf{K}_l`).
 	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
 
 	Attributes:

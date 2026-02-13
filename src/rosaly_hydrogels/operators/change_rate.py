@@ -44,11 +44,11 @@ class ChangeRate(Operator):
 
 	Args:
 	    function (Union[dolfin.Function, dolfin.Expression]): The current
-	        scalar function (e.g., Jacobian $J$).
+	        scalar function (e.g., Jacobian :math:`J`).
 	    function_old (Union[dolfin.Function, dolfin.Expression]): The scalar
-	        function at the previous time step (e.g., $f_n$).
+	        function at the previous time step (e.g., :math:`f_n`).
 	    test (dolfin.TestFunction): The scalar test function (e.g., pressure
-	        test function $q$).
+	        test function :math:`q`).
 	    dx (Optional[dolfin.Measure]): The integration measure.
 	        Must be provided.
 

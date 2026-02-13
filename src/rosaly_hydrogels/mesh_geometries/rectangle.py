@@ -3,6 +3,11 @@
 This module defines the 2D rectangle primitives, boundary markers, and the
 corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
 
+.. image:: /_static/resources/rectangle_geometry.png
+   :align: center
+   :alt: Rectangle Geometry
+   :width: 600px
+
 Author:
     Thomas Lavigne & Gaspard Deremble (LMS, Polytechnique)
 Date:
