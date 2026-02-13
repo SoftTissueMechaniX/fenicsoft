@@ -1,14 +1,11 @@
-"""
-Collection of helper functions to load and parse files.
-"""
+"""Collection of helper functions to load and parse files."""
 
 from pathlib import Path
-from typing import Dict, List
 
 import pandas
 
 
-def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
+def load_experimental_data(filepath: Path) -> pandas.DataFrame:
 	"""Helper function to load (and prepare) the experimental data.
 
 	The experimental pressure values are given in mmHg, and are shifted by some delta value.
@@ -17,7 +14,7 @@ def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
 	Args:
 		filepath (Path): Path to the csv file that contains the data.
 
-	Returns: Dictionary-like object containing the data (keys: {"internal_pressure", apex_displacement"})
+	Returns: Dictionary-like pd.DataFrame object containing the data (keys: {"internal_pressure", apex_displacement"})
 	"""
 	experimental_data = pandas.read_csv(filepath)
 
@@ -29,17 +26,18 @@ def load_experimental_data(filepath: Path) -> Dict[str, List[float]]:
 	return experimental_data
 
 
-def load_simulation_data(filepath: Path) -> Dict[str, List[float]]:
+def load_simulation_data(filepath: Path) -> pandas.DataFrame:
 	"""Helper function to load (and prepare) the simulation data.
 
 	Args:
 		filepath (Path): Path to the csv file that contains the data.
 
-		Returns: Dictionary-like object containing the data (keys: {"internal_pressure", apex_displacement", "t"})
+		Returns: Dictionary-like pd.DataFrame object containing the data
+			(keys: {"internal_pressure", apex_displacement", "t"})
 	"""
 	return pandas.read_csv(
 		filepath,
-		sep="\s+",
+		sep=r"\s+",
 		skiprows=1,
 		names=["t", "apex_displacement", "internal_pressure"],
 	)
