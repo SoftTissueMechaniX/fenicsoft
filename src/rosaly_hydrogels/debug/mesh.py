@@ -88,21 +88,21 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 
 	The volume-weighted mean is defined as:
 
-	..math::
-	\bar{h}_v = \frac{\sum h_i V_i}{\sum V_i}
+	.. math::
+		\bar{h}_v = \frac{\sum h_i V_i}{\sum V_i}
 
 	The volume-weighted standard deviation is defined as:
 
-	..math::
-	\sigma_v = \sqrt{\frac{\sum (h_i - \bar{h}_v)^2 V_i}{\sum V_i}}
+	.. math::
+		\sigma_v = \sqrt{\frac{\sum (h_i - \bar{h}_v)^2 V_i}{\sum V_i}}
 
 	Args:
 	    mesh_obj: The FEniCS/DOLFIN Mesh object.
 
 	Returns:
 	    A tuple containing:
-	        - 'mean_h': The volume-weighted average cell diameter.
-	        - 'std_h': The volume-weighted standard deviation.
+	        - `mean_h`: The volume-weighted average cell diameter.
+	        - `std_h`: The volume-weighted standard deviation.
 
 	Note:
 	    Both values are 0.0 if the total mesh volume is zero.
