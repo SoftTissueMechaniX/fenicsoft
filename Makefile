@@ -15,7 +15,7 @@ help:
 	@echo "  test      Run tests using pytest"
 	@echo "  cov       Run tests and generate coverage reports (terminal + HTML)"
 	@echo "  docs      Build documentation using Sphinx"
-	@echo "  clean     Remove temporary files and build artifacts"
+	@echo "  clean     Remove temporary files and build artifacts and all outputs."
 install:
 	# pip install dolfin_mech
 	pip install "git+https://github.com/mgenet/dolfin_mech.git@devel"
@@ -36,13 +36,13 @@ cov:
 	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html
 
 docs:
-	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT)*; fi # folder cannot be removed if bind
-	@if [ -f "docs/src/api_toc.md" ]; then rm docs/src/api_toc.md; fi
 	mkdir -p $(DOC_OUT)
 	sphinx-build -b html $(DOC_SRC) $(DOC_OUT)
 
 clean:
-	rm -rf .pytest_cache .ruff_cache .venv build/ dist/ htmlcov/ 
-	rm -rf $(DOC_OUT) $(DOC_SRC)/api/ 
+	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT)*; fi # folder cannot be removed if bind
+	@if [ -f "docs/src/api_toc.md" ]; then rm docs/src/api_toc.md; fi
+	@if [ -d "$(DOC_SRC)/api/" ]; then rm -rf $(DOC_SRC)/api/; fi
+	rm -rf .pytest_cache .ruff_cache .coverage .venv build/ dist/ htmlcov/ 
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type d -name "outputs" -exec rm -rf {} +
