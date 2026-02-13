@@ -3,9 +3,8 @@ workflow:
     auto_cancel:
         on_new_commit: interruptible
 
-#Default image is `dolfin_mech`
 default:
-    image: $CI_REGISTRY_IMAGE/dolfin_mech:latest
+    image: bin.koda.cnrs.fr/docker-ci/python:3.10
     interruptible: true
 
 #Define initial stages
@@ -25,38 +24,33 @@ docker:dolfin_mech:
         - kodalabo
     interruptible: false
 
-    image: bin.koda.cnrs.fr/docker-ci/ubuntu:22.04
+    image: bin.koda.cnrs.fr/docker-ci/python:3.10
 
     #The job name has a canonical form from which we can parse
     before_script:
-        - echo "${CI_JOB_TOKEN}" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+        - |
+           export CONDA_VERSION=py313_25.11.1-1
+           export CONDA_DIR=/opt/conda
 
     script:
+        #Install conda
         - |
-          export IMAGE_FILE=$( echo -n "$CI_REGISTRY_IMAGE/dolfin_mech}" )
-          export IMAGE_TAG="$(date +%y%m%d)"
-        - docker build --no-cache=true 
-                       --iidfile "image.id" 
-                       --build-arg REPO_URL=$CI_PROJECT_URL
-                       -f "docker/dolfin_mech/Dockerfile"
-                       .
-        - |
-          if [[ "$CI_COMMIT_BRANCH" == "master" ]] ;
-          then
-              docker tag $(cat "image.id") $IMAGE_FILE:$IMAGE_TAG ;
-              docker tag $(cat "image.id") $IMAGE_FILE:latest ;
-              docker push $IMAGE_FILE:$IMAGE_TAG ;
-              docker push $IMAGE_FILE:latest ;
-          fi 
+           wget https://repo.anaconda.com/miniconda/Miniconda3-${CONDA_VERSION}-Linux-x86_64.sh -O /tmp/miniconda.sh
+          chmod +x /tmp/miniconda.sh
+          /tmp/miniconda.sh -b -p ${CONDA_DIR}
+          rm /tmp/miniconda.sh
+          conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main \
+          conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r \
+          conda update -n base -c defaults conda -y
+          conda clean -afy
+       #Install dolfin_mech dependencies
+       - |
+         conda create -y -c conda-forge -n dolfin_mech fenics=2019.1.0 matplotlib=3.5 meshio=5.3 mpi4py=3.1.3 numpy=1.23 pandas=1.3 pip python=3.10 vtk=9.2
+         conda activate dolfin_mech
+       - |
+          pip install dolfin_mech 
+          pip install .[dev,docs]
 
-    after_script:
-        - docker logout $CI_REGISTRY
-        - |
-          if [[ -f "image.id" ]] ;
-          then
-              docker image rm -f $(cat "image.id") ;
-              rm "image.id" ;
-          fi
 
     rules:
         #Only re-generate docker image when there were changes to the gitlab-ci.yml or docker file or on schedule.
