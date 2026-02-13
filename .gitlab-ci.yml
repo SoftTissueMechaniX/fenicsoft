@@ -1,0 +1,124 @@
+#Cancel pipeline when there is new commit
+workflow:
+    auto_cancel:
+        on_new_commit: interruptible
+
+#Default image is `dolfin_mech`
+default:
+    image: $CI_REGISTRY_IMAGE/dolfin_mech:latest
+    interruptible: true
+
+#Define initial stages
+# - Preparation: Build docker image with FeniCS and dolfin_mech installed.
+# - Documentation: Build documentation
+
+stages:
+    - preparation
+    - documentation
+    - release
+
+#-----------------------------------------------------------------------
+# Docker image with FeniCS and dolfin_mech installed -- on change and schedule
+docker:dolfin_mech:
+    stage: preparation
+    tags:
+        - kodalabo
+    interruptible: false
+
+    image: docker:stable
+
+    #The job name has a canonical form from which we can parse
+    before_script:
+        - echo "${CI_JOB_TOKEN}" | docker login $CI_REGISTRY -u $CI_REGISTRY_USER --password-stdin
+
+    script:
+        - |
+          export IMAGE_FILE=$( echo -n "$CI_REGISTRY_IMAGE/dolfin_mech}" )
+          export IMAGE_TAG="$(date +%y%m%d)"
+        - docker build --no-cache=true 
+                       --iidfile "image.id" 
+                       --build-arg REPO_URL=$CI_PROJECT_URL
+                       -f "docker/dolfin_mech/Dockerfile"
+                       .
+        - |
+          if [[ "$CI_COMMIT_BRANCH" == "master" ]] ;
+          then
+              docker tag $(cat "image.id") $IMAGE_FILE:$IMAGE_TAG ;
+              docker tag $(cat "image.id") $IMAGE_FILE:latest ;
+              docker push $IMAGE_FILE:$IMAGE_TAG ;
+              docker push $IMAGE_FILE:latest ;
+          fi 
+
+    after_script:
+        - docker logout $CI_REGISTRY
+        - |
+          if [[ -f "image.id" ]] ;
+          then
+              docker image rm -f $(cat "image.id") ;
+              rm "image.id" ;
+          fi
+
+    rules:
+        #Only re-generate docker image when there were changes to the gitlab-ci.yml or docker file or on schedule.
+        - if: $CI_PIPELINE_SOURCE == "schedule"
+        - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+          when: never
+        - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
+          changes:
+            - .gitlab-ci.yml
+            - docker/dolfin_mech/Dockerfile
+
+#-----------------------------------------------------------------------
+# Build documentation
+documentation:
+    stage: documentation
+    tags:
+        - kodalabo
+
+    needs:
+        - job: docker:dolfin_mech
+          artifacts: false
+          optional: true
+
+    interruptible: true
+
+    script:
+        - sphinx-build -b html docs/src build/documentation/
+
+    artifacts:
+        expire_in: 1 week
+        paths:
+            - build/Documentation
+
+    rules:
+        - if: $CI_COMMIT_BRANCH == "master"
+        - if: $CI_PIPELINE_SOURCE == "schedule"
+          when: never
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+#-----------------------------------------------------------------------
+# Create GitLab pages
+pages:
+    stage: release
+    tags:
+        - kodalabo
+
+    needs:
+        - job: documentation
+          artifacts: true
+
+    interruptible: true
+
+    script:
+        - mv build/documentation/html public/
+
+    artifacts:
+        expire_in: 1 week
+        paths:
+            - public
+
+    rules:
+        - if: $CI_PIPELINE_SOURCE == "schedule"
+          when: never
+        - if: $CI_COMMIT_BRANCH == "master"
+
