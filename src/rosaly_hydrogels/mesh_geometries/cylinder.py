@@ -3,6 +3,11 @@
 This module defines the 3D cylinder primitives, boundary markers, and the
 corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
 
+.. image:: /_static/resources/cylinder_geometry.png
+   :align: center
+   :alt: Cylinder Geometry
+   :width: 600px
+
 Author:
     Gaspard Deremble (LMS, Polytechnique)
 """

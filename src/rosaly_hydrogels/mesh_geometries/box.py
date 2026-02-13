@@ -1,5 +1,10 @@
 """Module defining the 3D box primitives, boundary markers, and the corresponding GMSH mesh generation logic.
 
+.. image:: /_static/resources/box_geometry.png
+   :align: center
+   :alt: Box Geometry
+   :width: 600px
+
 Author:
     Gaspard Deremble (LMS, Polytechnique)
 """

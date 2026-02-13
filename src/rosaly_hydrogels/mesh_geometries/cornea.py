@@ -4,6 +4,11 @@ This module defines biconic surface primitives, cornea-specific geometric
 parameters, and the mesh generation logic required to model elliptical
 frustums with biconic surface deformations.
 
+.. image:: /_static/resources/cornea_geometry.png
+   :align: center
+   :alt: Cornea Geometry
+   :width: 600px
+
 Author:
     Gaspard Deremble (LMS, Polytechnique)
 """
