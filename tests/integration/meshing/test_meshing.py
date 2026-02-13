@@ -52,7 +52,7 @@ def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> N
 	"""
 	convert_msh_to_xdmf(msh_file)
 
-	mesh, domains, boundaries, _points = load_mesh_data(str(msh_file.parent / f"{msh_file.stem}"))
+	mesh, domains, boundaries, _points = load_mesh_data(msh_file.parent / f"{msh_file.stem}")
 
 	tagging_sanity_check(domains, boundaries, geometry.markers)
 
@@ -91,7 +91,7 @@ def test_meshing_pipeline_rectangle() -> None:
 	)
 
 	with RectangleMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(filename=Path("rectangle_mesh"))
+		msh_file = generator.generate(mesh_stem_name="rectangle_mesh")
 
 	check_meshing(msh_file, geometry, options)
 
@@ -123,7 +123,7 @@ def test_meshing_pipeline_box() -> None:
 	)
 
 	with BoxMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(filename=Path("box_mesh"))
+		msh_file = generator.generate(mesh_stem_name="box_mesh")
 
 	check_meshing(msh_file, geometry, options)
 
@@ -154,7 +154,7 @@ def test_meshing_pipeline_cylinder() -> None:
 	)
 
 	with CylinderMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(filename=Path("cylinder_mesh"))
+		msh_file = generator.generate(mesh_stem_name="cylinder_mesh")
 
 	check_meshing(msh_file, geometry, options)
 
@@ -196,7 +196,7 @@ def test_meshing_pipeline_cornea() -> None:
 	)
 
 	with CorneaMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(filename=Path("cornea_mesh"))
+		msh_file = generator.generate(mesh_stem_name="cornea_mesh")
 
 	check_meshing(msh_file, geometry, options)
 
