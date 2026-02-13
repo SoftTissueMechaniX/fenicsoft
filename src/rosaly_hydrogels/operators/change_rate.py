@@ -5,10 +5,6 @@
 This module provides the ChangeRate class, which implements a discrete
 time-derivative term for scalar fields in a weak formulation.
 
-Author:
-    Thomas Lavigne (École Polytechnique, Palaiseau, France)
-Date:
-    2026
 """
 
 ################################################################################

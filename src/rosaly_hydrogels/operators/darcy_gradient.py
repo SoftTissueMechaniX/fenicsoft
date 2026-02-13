@@ -5,10 +5,6 @@
 This module provides the DarcyGradient class, implementing the spatial
 diffusion term for fluid pressure in a Lagrangian description.
 
-Author:
-    Thomas Lavigne (École Polytechnique, Palaiseau, France)
-Date:
-    2026
 """
 
 from typing import Any, Optional

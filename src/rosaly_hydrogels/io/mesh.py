@@ -3,12 +3,6 @@
 This module provides tools for converting GMSH files to FEniCS-compatible
 XDMF formats and loading those meshes directly into DOLFIN structures.
 
-Author:
-    Thomas Lavigne (LMS, Polytechnique)
-Fund:
-    ANR ROSALY
-Date:
-    18-12-2025
 """
 # ----------------------------------- #
 #             Libraries               #

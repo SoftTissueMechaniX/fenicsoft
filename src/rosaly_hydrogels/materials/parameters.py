@@ -2,13 +2,6 @@
 
 This module provides functions to derive various mechanical properties and
 elastic moduli required for finite element simulations.
-
-Author:
-    Thomas Lavigne (LMS, Polytechnique)
-Fund:
-    ANR ROSALY
-Date:
-    18-12-2025
 """
 
 

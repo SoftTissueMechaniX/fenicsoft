@@ -4,9 +4,6 @@
    :align: center
    :alt: Box Geometry
    :width: 600px
-
-Author:
-    Gaspard Deremble (LMS, Polytechnique)
 """
 
 from dataclasses import dataclass

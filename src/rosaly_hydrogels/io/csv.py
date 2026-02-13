@@ -3,13 +3,6 @@
 This module provides tools for manipulating CSV files, specifically for
 transposing data structures and exporting datasets for LaTeX-ready
 documentation.
-
-Author:
-    Thomas Lavigne (LMS, Polytechnique)
-Fund:
-    ANR ROSALY
-Date:
-    18-12-2025
 """
 
 import csv

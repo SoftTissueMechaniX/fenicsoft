@@ -6,10 +6,6 @@ This module provides the FluidStress class, which implements the mechanical
 interaction between pore fluid pressure and the solid skeleton using either
 First or Second Piola-Kirchhoff stress formulations.
 
-Author:
-    Thomas Lavigne (École Polytechnique, Palaiseau, France)
-Date:
-    2026
 """
 
 from typing import Any

@@ -7,11 +7,6 @@ corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
    :align: center
    :alt: Rectangle Geometry
    :width: 600px
-
-Author:
-    Thomas Lavigne & Gaspard Deremble (LMS, Polytechnique)
-Date:
-    18-12-2025
 """
 # ----------------------------------- #
 #             Libraries               #

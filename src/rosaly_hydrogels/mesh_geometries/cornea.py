@@ -8,9 +8,6 @@ frustums with biconic surface deformations.
    :align: center
    :alt: Cornea Geometry
    :width: 600px
-
-Author:
-    Gaspard Deremble (LMS, Polytechnique)
 """
 
 from dataclasses import dataclass

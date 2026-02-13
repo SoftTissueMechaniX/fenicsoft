@@ -7,9 +7,6 @@ corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
    :align: center
    :alt: Cylinder Geometry
    :width: 600px
-
-Author:
-    Gaspard Deremble (LMS, Polytechnique)
 """
 
 from dataclasses import dataclass
