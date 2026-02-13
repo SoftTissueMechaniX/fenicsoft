@@ -5,7 +5,7 @@
 # Date:            18-12-2025           #
 # ----------------------------------- #
 
-r"""Transient thermal diffusion simulation on a 2D rectangular domain.
+r"""Transient thermal diffusion simulation on a 2D rectangular domain (:math:`\Omega`).
 
 This module provides a structured implementation of a heat equation solver
 using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
@@ -16,19 +16,26 @@ Mathematical Formulation
 ------------------------
 The transient heat equation is solved using an Implicit Euler scheme:
 
-$$\rho C_p \frac{T - T_n}{\Delta t} - \nabla \cdot (k \nabla T) = 0$$
+.. math::
+   \rho C_p \frac{T - T_n}{\Delta t} - \nabla \cdot (k \nabla T) = 0
 
 **Unknowns:**
-    * Temperature: $T \in H^1(\Omega)$
+
+	* Temperature: :math:`T \in H^1(\Omega)`
+
 
 Boundary Conditions
 -------------------
-* **At $x = 0$ (Inlet):** $T = 0.0$ (Fixed cold temperature). The initial solution is ensured to respect this BC.
-* **Other boundaries:** Adiabatic (natural $\nabla T \cdot \mathbf{n} = 0$).
+
+* **At** :math:`x = 0` **(Inlet)**: Fixed cold temperature :math:`T = 0.0 °C`. An initial step is introduced to move
+   on the boundary from :math:`T_{initial}` to 0.0 °C.
+* **Other boundaries:** Adiabatic (natural :math:`\nabla T \cdot \mathbf{n} = 0`).
+
 
 Initial Conditions
 ------------------
-* **Temperature:** $T(x, y, t=0) = 100.0$ throughout the domain $\Omega$.
+
+* **Temperature:** :math:`T(x, y, t=0) = 100.0` throughout the domain :math:`\Omega`.
 """
 
 import logging
@@ -137,13 +144,13 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 			)
 
 			with RectangleMeshGenerator(geometry_config, mesh_options, simulation_paths.mesh_folder) as generator:
-				msh_file = generator.generate(filename=Path(user_inputs.stem_mesh_name))
+				msh_file = generator.generate(mesh_stem_name=user_inputs.stem_mesh_name)
 
 			io.convert_msh_to_xdmf(msh_file, prune_z=True)
 		comm.Barrier()
 		msh_file = comm.bcast(msh_file, root=0)
 
-	xdmf_base_path = str(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
+	xdmf_base_path = Path(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
 	mesh, domains_mf, boundaries_mf, points_mf = io.mesh.load_mesh_data(xdmf_base_path)
 
 	get_mesh_object_size_stats(mesh)
@@ -233,16 +240,17 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 	rate of internal energy change (storage) with heat conduction (Fourier's Law).
 
 	**Mathematical Formulation:**
-	The residual form $\mathcal{R}_T$ is defined as:
+	The residual form :math:`\mathcal{R}_T` is defined as:
 
-	$$\mathcal{R}_T = \int_{\Omega} \left( \rho C_p \frac{T - T_n}{\Delta t} v
-	+ k \nabla T \cdot \nabla v \right) d\Omega = 0$$
+	.. math::
+	   \mathcal{R}_T = \int_{\Omega} \left( \rho C_p \frac{T - T_n}{\Delta t} v
+	   + k \nabla T \cdot \nabla v \right) d\Omega = 0
 
 	where:
-	    * $T$ is the temperature at the current time step.
-	    * $T_n$ is the temperature at the previous time step.
-	    * $v$ is the scalar test function.
-	    * $\Delta t$ is the time increment.
+	    * :math:`T` is the temperature at the current time step.
+	    * :math:`T_n` is the temperature at the previous time step.
+	    * :math:`v` is the scalar test function.
+	    * :math:`\Delta t` is the time increment.
 	"""
 
 	def __init__(self, problem: dolfin_mech.Problem, k: float, rho_cp: float):
@@ -251,8 +259,8 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 		Args:
 		    problem (dolfin_mech.Problem): The mechanics problem container holding
 		        the temperature sub-solution and measures.
-		    k (float): Thermal conductivity of the medium ($W \cdot m^{-1} \cdot K^{-1}$).
-		    rho_cp (float): Volumetric heat capacity ($\rho \cdot C_p$, in $J \cdot m^{-3} \cdot K^{-1}$).
+		    k (float): Thermal conductivity of the medium (:math:`W \cdot m^{-1} \cdot K^{-1}`).
+		    rho_cp (float): Volumetric heat capacity (:math:`\rho \cdot C_p`, in :math:`J \cdot m^{-3} \cdot K^{-1}`).
 
 		"""
 		super().__init__()
@@ -275,7 +283,7 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 		to ensure the temporal term remains accurate during adaptive stepping.
 
 		Args:
-		    dt (float): The current time increment $\Delta t$.
+		    dt (float): The current time increment :math:`\Delta t`.
 
 		"""
 		self.tv_dt.set_value(dt)

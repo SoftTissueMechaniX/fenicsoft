@@ -124,6 +124,24 @@ pip install dolfin_mech
 pip install -e .
 ```
 
+To install the development dependencies (`pytest`, `ruff`) run:
+```bash
+pip install -e .[dev]
+```
+
+To install the documentation dependencies (`sphinx`) run:
+```bash
+pip install -e .[docs]
+```
+
+To install all:
+```bash
+pip install -e .[dev,docs]
+```
+
+### Developping
+For developping consider using the `Makefile` for the install.
+
 ### Running a Simulation
 
 To run the Terzaghi consolidation benchmark:
@@ -132,6 +150,13 @@ To run the Terzaghi consolidation benchmark:
 # Inside the container or environment
 python3 demos/consolidation_terzaghi.py
 
+```
+
+# Documentation
+
+Documentation is generated using `sphinx` (TODO add link). You can build it locally by running (from root folder):
+```bash
+sphinx-build -d html docs/src/ ../build_docs/
 ```
 
 ## Features 

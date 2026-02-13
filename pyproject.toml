@@ -20,11 +20,45 @@ classifiers = [
 ]
 dependencies = []
 
+
+#Install with:
+#`pip install -e .[dev]`
+#`pip install -e .[docs]`
+#`pip install -e .[dev,docs]`
 [project.optional-dependencies]
 dev = [
-    "pytest",
-    "ruff",
-    "pre-commit" 
+    "pytest>=8.2.1",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.0",
+    "pre-commit>=4.5.1" 
+]
+docs = [
+    "sphinx>=8.1.3",
+    "sphinx-autoapi>=3.6.1",
+    "myst-parser>=4.0.1",
+    "sphinx-autodoc-typehints>=3.0.1",
+    "sphinx-design>=0.6.1",
+    "sphinx-rtd-theme>=3.1.0",
+    "sphinx-copybutton>=0.5.2",
+]
+
+#Required for `uv` install:
+#uv sync --group dev --group docs
+[dependency-groups]
+dev = [
+    "pytest>=8.2.1",
+    "pytest-cov>=7.0.0",
+    "ruff>=0.15.0",
+    "pre-commit>=4.5.1" 
+]
+docs = [
+    "sphinx>=8.1.3",
+    "sphinx-autoapi>=3.6.1",
+    "myst-parser>=4.0.1",
+    "sphinx-autodoc-typehints>=3.0.1",
+    "sphinx-design>=0.6.1",
+    "sphinx-rtd-theme>=3.1.0",
+    "sphinx-copybutton>=0.5.2",
 ]
 
 [project.urls]
@@ -41,8 +75,12 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 minversion = "6.0"
-addopts = "-ra -q"
+addopts = "-ra"
 testpaths = ["tests"]
+filterwarnings = [
+    "ignore::DeprecationWarning:ufl_legacy.*",
+    "ignore::DeprecationWarning:pkg_resources.*",
+]
 
 # --- CONFIGURATION RUFF ---
 [tool.ruff]
@@ -51,6 +89,7 @@ target-version = "py310"
 src = ["src"]
 exclude = [
     "tests/integration/analytical_consolidation_1D/debug_ressources",
+    "docs/"
 ]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -64,3 +103,19 @@ ignore = ["W191", "E101", "E111", "N817", "D203", "D206", "D213", "D206", "D300"
 quote-style = "double"
 indent-style = "tab"
 docstring-code-format = true
+
+[tool.coverage.run]
+source = ["src"]
+omit = [
+    "tests/*",
+    "**/__init__.py",
+    "tests/integration/analytical_consolidation_1D/debug_ressources/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "def __repr__",
+    "if __name__ == .__main__.:",
+]

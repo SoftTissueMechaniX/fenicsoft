@@ -18,16 +18,13 @@ def configure_logging(rank: int) -> logging.Logger:
 	    restricting ``INFO`` and ``WARNING`` messages to Rank 0.
 
 	Args:
-	----
 	    rank (int): The MPI rank of the current process (typically from
 	        ``comm.Get_rank()``).
 
 	Returns:
-	-------
 	    logging.Logger: A configured logger instance for the current module.
 
 	Example:
-	-------
 	    >>> logger = configure_logging(comm.Get_rank())
 	    >>> logger.info("Assembling stiffness matrix...")
 	    # Only prints once, even if running on 64 cores.
