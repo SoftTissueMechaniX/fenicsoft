@@ -99,7 +99,7 @@ autoapi_prepare_getattr = True
 
 autoapi_options = [
 	"members",
-	"undoc-members",
+	# "undoc-members",
 	"show-inheritance",
 	"imported-members",  
 ]
