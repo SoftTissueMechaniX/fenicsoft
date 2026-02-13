@@ -24,9 +24,9 @@ class TerzaghiExpression(dolfin.UserExpression):
 	using a Fourier series summation based on Terzaghi's theory corresponding to the following:
 
 	.. image:: /_static/resources/geometry_bcs.png
-		:align: center
-		:alt: Geometry and Boundary Conditions
-		:width: 600px
+	   :align: center
+	   :alt: Geometry and Boundary Conditions
+	   :width: 600px
 
 	Attributes:
 		p0 (float): Initial excess pore pressure :math:`p_0`.

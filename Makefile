@@ -38,7 +38,7 @@ docs:
 	sphinx-build -b html $(DOC_SRC) $(DOC_OUT)
 
 clean:
-	rm -rf .pytest_cache .ruff_cache .venv build/ dist/ htmlcov/
-	rm -rf $(DOC_OUT)
+	rm -rf .pytest_cache .ruff_cache .venv build/ dist/ htmlcov/ 
+	rm -rf $(DOC_OUT) $(DOC_SRC)/api/ 
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type d -name "outputs" -exec rm -rf {} +
