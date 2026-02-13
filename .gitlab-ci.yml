@@ -25,7 +25,7 @@ docker:dolfin_mech:
         - kodalabo
     interruptible: false
 
-    image: docker:stable
+    image: bin.koda.cnrs.fr/docker-ci/ubuntu:22.04
 
     #The job name has a canonical form from which we can parse
     before_script:
