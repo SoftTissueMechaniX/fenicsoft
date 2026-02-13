@@ -1,9 +1,9 @@
 # --- Variables ---
 DOC_SRC = docs/src/
-DOC_OUT = docs/build_docs/
+DOC_OUT = ../docs/build_docs/
 SRC_DIR = src/
 
-.PHONY: install test cov clean docs help linter
+.PHONY: install test cov clean docs help linter format
 
 help:
 	@echo "Usage: make [target]"
@@ -11,6 +11,7 @@ help:
 	@echo "Targets:"
 	@echo "  install   Install dependencies and configure the environment"
 	@echo "  linter     Execute ruff check"
+	@echo "  format     Execute ruff format"
 	@echo "  test      Run tests using pytest"
 	@echo "  cov       Run tests and generate coverage reports (terminal + HTML)"
 	@echo "  docs      Build documentation using Sphinx"
@@ -22,9 +23,11 @@ install:
 	pre-commit install
 	git config core.editor "nano"
 
-
 linter:
 	ruff check
+
+format:
+	ruff format
 
 test:
 	pytest -v --tb=short
@@ -33,7 +36,8 @@ cov:
 	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html
 
 docs:
-	rm -rf docs/src/api/ docs/src/api_toc.md docs/build_docs/
+	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT)*; fi # folder cannot be removed if bind
+	@if [ -f "docs/src/api_toc.md" ]; then rm docs/src/api_toc.md; fi
 	mkdir -p $(DOC_OUT)
 	sphinx-build -b html $(DOC_SRC) $(DOC_OUT)
 

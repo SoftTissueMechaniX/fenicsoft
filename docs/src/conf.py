@@ -89,7 +89,7 @@ autoapi_ignore = [
 ]
 autoapi_root = "api"
 autoapi_add_toctree_entry = False
-autoapi_keep_files = True
+autoapi_keep_files = False # set True if debugging required remember to delete docs/src/api/
 autoapi_generate_api_docs = True
 autoapi_member_order = "bysource"
 autoapi_python_use_implicit_namespaces = True

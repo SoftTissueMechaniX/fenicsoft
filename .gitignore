@@ -143,6 +143,5 @@ slurm-*.out
 .coverage
 
 # documentation build
-docs/build_docs/
 *api_toc.md
 docs/src/api/
