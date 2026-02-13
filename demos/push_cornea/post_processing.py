@@ -1,23 +1,21 @@
-"""
-Collection of post-processing functions for the demo.
-"""
+"""Collection of post-processing functions for the demo."""
 
 from pathlib import Path
-from typing import Dict, List
 
+import pandas
 from matplotlib import pyplot as plt
 
 
 def plot_results(
-	simulation_data: Dict[str, List[float]],
-	experimental_data: Dict[str, List[float]],
+	simulation_data: pandas.DataFrame,
+	experimental_data: pandas.DataFrame,
 	filepath: Path,
 ) -> None:
 	"""Helper function to plot both experimental data and simulation results using matplotlib.
 
 	Args:
-		simulation_data (Dict[str, List[float]]): Simulation data
-		experimental_data (Dict[str, List[float]]): Experimental data
+		simulation_data (pandas.DataFrame): Simulation data
+		experimental_data (pandas.DataFrame): Experimental data
 		filepath (Path): Path to save output figure
 
 	Returns: Nothing.

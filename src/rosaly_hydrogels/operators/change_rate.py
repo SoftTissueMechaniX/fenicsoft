@@ -5,10 +5,6 @@
 This module provides the ChangeRate class, which implements a discrete
 time-derivative term for scalar fields in a weak formulation.
 
-Author:
-    Thomas Lavigne (École Polytechnique, Palaiseau, France)
-Date:
-    2026
 """
 
 ################################################################################
@@ -43,18 +39,16 @@ class ChangeRate(Operator):
 	    R(f, q) = \int_{\Omega} q \frac{f - f_{n}}{\Delta t} \, dX
 
 	Args:
-	----
 	    function (Union[dolfin.Function, dolfin.Expression]): The current
-	        scalar function (e.g., Jacobian $J$).
+	        scalar function (e.g., Jacobian :math:`J`).
 	    function_old (Union[dolfin.Function, dolfin.Expression]): The scalar
-	        function at the previous time step (e.g., $f_n$).
+	        function at the previous time step (e.g., :math:`f_n`).
 	    test (dolfin.TestFunction): The scalar test function (e.g., pressure
-	        test function $q$).
+	        test function :math:`q`).
 	    dx (Optional[dolfin.Measure]): The integration measure.
 	        Must be provided.
 
 	Attributes:
-	----------
 	    measure (dolfin.Measure): The integration measure used for the form.
 	    tv_dt (TimeVaryingConstant): Wrapper for the time step constant.
 	    res_form (dolfin.Form): The UFL form representing the residual
@@ -85,7 +79,6 @@ class ChangeRate(Operator):
 		"""Update the time step value in the weak form without recompilation.
 
 		Args:
-		----
 		    dt (float): The new time step size.
 
 		"""

@@ -7,10 +7,11 @@
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import dolfin_mech
 import numpy
+import pandas
 import scipy
 
 # File modules
@@ -248,15 +249,15 @@ def run_problem(
 			parameters=user_inputs.solver_parameters,
 		),
 		parameters=user_inputs.integrator_parameters,
-		print_sta=str(output_base_file_path),
-		write_qois=str(results_base_file_path),
-		write_sol=str(results_base_file_path),
+		print_sta=str(output_base_file_path),  # type:ignore
+		write_qois=str(results_base_file_path),  # type:ignore
+		write_sol=str(results_base_file_path),  # type:ignore
 	)
 
 	return integrator.integrate()
 
 
-def compute_error_from_interpolated_data(test: Dict[str, List[float]], ref: Dict[str, List[float]]) -> float:
+def compute_error_from_interpolated_data(test: pandas.DataFrame, ref: pandas.DataFrame) -> float:
 	r"""Helper function to compute the error between two data sets.
 
 	Linearly interpolates when the two points are not on the same pressure.
@@ -317,7 +318,7 @@ def run_test_push_cornea(
 	user_inputs: UserInputs,
 	simulation_paths: SimulationPaths,
 	xdmf_base_file_path: Path,
-	experimental_data: Dict[str, List[float]],
+	experimental_data: pandas.DataFrame,
 ) -> float:
 	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
 
@@ -325,14 +326,19 @@ def run_test_push_cornea(
 
 
 	Args:
-		data_args (Tuple[float, float]): The material parameters (E, nu).
-		filepath (Path): Path to the mesh files.
-		spacing (float): z-coordinate of the initial position of the apex point of the cornea (in order to track its displacement).
-		out_str: (Path): General path for the output files.
-		experimental_data (Dict[str, List[float]]): Experimental data to compare the simulation results to.
-		plot (bool): whether to plot the curves using matplotlib.
+		data_args (Tuple[float, float]): The material parameters (E, nu) being optimized.
+		user_inputs (UserInputs): Configuration dataclass containing geometric,
+			material, and solver parameters.
+		simulation_paths (SimulationPaths): Container for output directories and
+			filename prefixes.
+		xdmf_base_file_path (Path): Path to the XDMF mesh files used for the
+			finite element analysis.
+		experimental_data (Dict[str, List[float]]): Experimental data to compare
+			the simulation results against for error minimization.
 
-	Returns: the error between the experimental data and the simulation result.
+	Returns:
+		float: The computed error norm (L2) between the experimental data
+			and the simulation result.
 	"""
 	e = data_args[0]
 	nu = data_args[1]

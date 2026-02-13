@@ -1,7 +1,9 @@
 """Module defining the 3D box primitives, boundary markers, and the corresponding GMSH mesh generation logic.
 
-Author:
-    Gaspard Deremble (LMS, Polytechnique)
+.. image:: /_static/resources/box_geometry.png
+   :align: center
+   :alt: Box Geometry
+   :width: 600px
 """
 
 from dataclasses import dataclass
@@ -22,7 +24,6 @@ class BoxMarker(Marker):
 	"""Represent boundary and domain markers for a box geometry.
 
 	Attributes:
-	----------
 	    LEFT: Face facing -x.
 	    RIGHT: Face facing +x.
 	    FRONT: Face facing -y.
@@ -48,7 +49,6 @@ class BoxGeometry(Geometry):
 	"""Define the dimensions and identifiers for a rectangular box.
 
 	Args:
-	----
 	    length (float): Dimension along the x-axis.
 	    width (float): Dimension along the y-axis.
 	    height (float): Dimension along the z-axis.
@@ -66,7 +66,6 @@ class BoxGeometry(Geometry):
 		"""Return the mapping of markers to geometric bounding boxes.
 
 		Returns:
-		-------
 		    Sequence[Tuple[Marker, int, Identifier]]: List of tuples containing
 		        the marker, the topological dimension, and the BoundingBox.
 
@@ -88,7 +87,6 @@ class BoxGeometry(Geometry):
 		"""Return the reference lengths of the geometry.
 
 		Returns:
-		-------
 		    Tuple[float, float, float]: (length, width, height).
 
 		"""
@@ -99,7 +97,6 @@ class BoxMeshGenerator(MeshGenerator):
 	"""Generate a tetrahedral or hexahedral mesh for a box geometry.
 
 	Attributes:
-	----------
 	    geometry (BoxGeometry): The box dimensions used for mesh generation.
 
 	"""

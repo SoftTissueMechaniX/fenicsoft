@@ -3,13 +3,6 @@
 This module provides tools for manipulating CSV files, specifically for
 transposing data structures and exporting datasets for LaTeX-ready
 documentation.
-
-Author:
-    Thomas Lavigne (LMS, Polytechnique)
-Fund:
-    ANR ROSALY
-Date:
-    18-12-2025
 """
 
 import csv
@@ -23,12 +16,10 @@ def transpose_csv(input_file: str, output_file: str) -> None:
 	rotates the subsequent data rows (turning columns into rows).
 
 	Args:
-	----
 	    input_file (str): Path to the source CSV file.
 	    output_file (str): Path where the transposed CSV will be saved.
 
 	Note:
-	----
 	    This is particularly useful for preparing datasets where LaTeX
 	    table packages require a specific orientation.
 
@@ -56,7 +47,6 @@ def export_to_csv(data: List[List[Any]], filename: str, header: Optional[List[st
 	"""Export data to a CSV file with an optional header.
 
 	Args:
-	----
 	    data (list of list): The data to be written to the CSV file.
 	        Each inner list represents a row.
 	    filename (str): The name/path of the CSV file to be created.
@@ -64,11 +54,9 @@ def export_to_csv(data: List[List[Any]], filename: str, header: Optional[List[st
 	        Defaults to None.
 
 	Raises:
-	------
 	    IOError: If the file cannot be opened or written to.
 
 	Note:
-	----
 	    The file is opened in 'w' mode, which overwrites existing files.
 
 	"""

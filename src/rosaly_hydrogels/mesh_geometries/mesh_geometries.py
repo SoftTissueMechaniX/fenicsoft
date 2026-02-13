@@ -3,11 +3,6 @@
 This module provides the abstract base classes and configuration containers
 for geometric modeling and Gmsh-based mesh generation, including robust
 physical group tagging via geometric identifiers.
-
-Author:
-    Thomas Lavigne and Gaspard Deremble (LMS, Polytechnique)
-Date:
-    18-12-2025
 """
 
 from __future__ import annotations
@@ -48,7 +43,6 @@ class MeshOptions:
 	"""Configuration container for Gmsh generation parameters.
 
 	Attributes:
-	----------
 		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
 		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).
 		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
@@ -56,32 +50,32 @@ class MeshOptions:
 					try forcing a "Transfinite"	(structured grid) algorithm in Gmsh but triangles are recommended
 		extra_opts (Dict[str, float]): A dictionary of additional Gmsh option keys and values.
 
-			Common 'extra_opts' keys:
-			-------------------------
-			General Settings:
+			**Common 'extra_opts' keys:**
+
+			* General Settings:
 				- "General.Terminal": 1 to show output in console, 0 to hide.
 				- "General.NumThreads": Number of threads for parallel meshing (e.g., 4).
 
-			Mesh Generation Algorithms (2D):
+			* Mesh Generation Algorithms (2D):
 				- "Mesh.Algorithm":
 					1: MeshAdapt, 2: Automatic, 5: Delaunay, 6: Frontal-Delaunay,
 					8: Frontal-Delaunay for Quads.
 
-			Mesh Generation Algorithms (3D):
+			* Mesh Generation Algorithms (3D):
 				- "Mesh.Algorithm3D":
 					1: Delaunay, 4: Frontal, 10: HXT (Parallel Delaunay).
 
-			Refinement & Sizing:
+			* Refinement & Sizing:
 				- "Mesh.MeshSizeFactor": Global scaling factor (default 1.0).
 				- "Mesh.MeshSizeFromCurvature": 0 (off) or >0 (number of elements per 2*pi).
 				- "Mesh.MeshSizeExtendFromBoundary": 0 (off) or 1 (on).
 
-			Optimization (Smoothing):
+			* Optimization (Smoothing):
 				- "Mesh.Optimize": 1 to enable specific tetrahedral optimizer.
 				- "Mesh.OptimizeNetgen": 1 to enable Netgen optimizer (high quality).
 				- "Mesh.Smoothing": Number of smoothing steps (int, e.g., 10).
 
-			File Output:
+			* File Output:
 				- "Mesh.MshFileVersion": File format version (e.g., 2.2 for legacy, 4.1 for modern).
 				- "Mesh.Binary": 1 to write binary .msh files (smaller), 0 for ASCII.
 
@@ -126,7 +120,6 @@ class BoundingBox:
 	"""Define a 3D axial bounding box for element identification.
 
 	Args:
-	----
 	    x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
 	    x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
 
@@ -154,7 +147,6 @@ class CenterOfMass:
 	"""Represent the center of mass of a geometric entity.
 
 	Args:
-	----
 	    x (float): X coordinate.
 	    y (float): Y coordinate.
 	    z (float): Z coordinate.
@@ -186,7 +178,6 @@ class NumberOfEdges:
 	"""Identify a surface by its number of boundary edges.
 
 	Args:
-	----
 	    n (int): Expected number of edges.
 
 	"""
@@ -237,7 +228,6 @@ class Geometry(ABC):
 		"""Return the list of markers associated with the geometry.
 
 		Note:
-		----
 		    This property serves as a compatibility layer and may be
 		    refactored in future versions.
 
@@ -250,7 +240,6 @@ class MeshGenerator(ABC):
 	"""Handle the generation and deformation of meshes using Gmsh.
 
 	Args:
-	----
 	    geometry (Geometry): Geometric primitive to mesh.
 	    options (MeshOptions): Gmsh configuration parameters.
 	    output_dir (Path): Directory where the .msh file will be saved.
@@ -290,9 +279,9 @@ class MeshGenerator(ABC):
 
 		Uses Bounding Box logic which is robust for rectangles.
 
-		NOTE: Unttill now the elements are tagged *before* the base shape is deformed!
-
-		NOTE: Maybe for the future modify this to be able to apply tags to different sections of same element/surface
+		Note:
+			Unttill now the elements are tagged *before* the base shape is deformed!
+			Maybe for the future modify this to be able to apply tags to different sections of same element/surface
 		"""
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
@@ -340,11 +329,9 @@ class MeshGenerator(ABC):
 		"""Generate the .msh file.
 
 		Args:
-		----
 		    mesh_stem_name (str): The name of the output file (without extension).
 
 		Returns:
-		-------
 		    Path: The path to the generated .msh file.
 
 		"""
