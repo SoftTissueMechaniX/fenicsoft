@@ -12,8 +12,9 @@ Date:
 
 from .box import BoxGeometry, BoxMarker, BoxMeshGenerator
 from .cornea import Bicone, CorneaGeometry, CorneaMarker, CorneaMeshGenerator
+from .cube_minus_cylinder import CubeMinusCylinderGeometry, CubeMinusCylinderMarker, CubeMinusCylinderMeshGenerator
 from .cylinder import CylinderGeometry, CylinderMarker, CylinderMeshGenerator
-from .mesh_geometries import Geometry, GmshKeys, Marker, MeshOptions
+from .mesh_geometries import Geometry, GmshKeys, Marker, MeshOptions, RefinementZone
 from .rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
 
 __all__ = [
@@ -22,6 +23,7 @@ __all__ = [
 	"MeshOptions",
 	"Geometry",
 	"Marker",
+	"RefinementZone",
 	# Rectangle
 	"RectangleGeometry",
 	"RectangleMarker",
@@ -39,4 +41,8 @@ __all__ = [
 	"CorneaGeometry",
 	"CorneaMarker",
 	"CorneaMeshGenerator",
+	# CubeMinusCylinder
+	"CubeMinusCylinderMeshGenerator",
+	"CubeMinusCylinderGeometry",
+	"CubeMinusCylinderMarker",
 ]
