@@ -68,9 +68,12 @@ docs = [
 "Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
 
 [tool.setuptools_scm]
-version_scheme = "post-release"
+# version_scheme = "post-release"
+# local_scheme = "node-and-date"
+# fallback_version = "0.0.0"
+version_scheme = "calver-by-date"
 local_scheme = "node-and-date"
-fallback_version = "0.0.0"
+fallback_version = "2026.02.16"
 
 [tool.setuptools.packages.find]
 where = ["src"]
