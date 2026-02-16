@@ -145,7 +145,9 @@ def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: P
 # ----------------------------------- #
 
 
-def initialize_problem(e: float, nu: float, xdmf_base_filepath: Path, user_inputs: UserInputs) -> dolfin_mech.Problem:
+def initialize_problem(
+	e: float, nu: float, xdmf_base_filepath: Path, user_inputs: UserInputs
+) -> dolfin_mech.problems.Problem:
 	"""Helper function to initialize the problem.
 
 	Handles:
@@ -167,7 +169,7 @@ def initialize_problem(e: float, nu: float, xdmf_base_filepath: Path, user_input
 	"""
 	mesh, domains, boundaries, points = load_mesh_data(xdmf_base_filepath)
 
-	problem = dolfin_mech.HyperelasticityProblem(
+	problem = dolfin_mech.problems.Hyperelasticity(
 		w_incompressibility=False,
 		mesh=mesh,
 		domains_mf=domains,
@@ -228,7 +230,10 @@ def initialize_problem(e: float, nu: float, xdmf_base_filepath: Path, user_input
 
 
 def run_problem(
-	problem: dolfin_mech.Problem, user_inputs: UserInputs, results_base_file_path: Path, output_base_file_path: Path
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	results_base_file_path: Path,
+	output_base_file_path: Path,
 ) -> bool:
 	"""Helper function to run the given problem.
 
@@ -242,9 +247,9 @@ def run_problem(
 
 	Returns: Whether the integrator succeeded or not.
 	"""
-	integrator = dolfin_mech.TimeIntegrator(
+	integrator = dolfin_mech.core.TimeIntegrator(
 		problem=problem,
-		solver=dolfin_mech.NonlinearSolver(
+		solver=dolfin_mech.core.NonlinearSolver(
 			problem=problem,
 			parameters=user_inputs.solver_parameters,
 		),

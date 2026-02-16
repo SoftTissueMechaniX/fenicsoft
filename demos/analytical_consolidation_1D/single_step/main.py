@@ -7,9 +7,7 @@
 
 r"""Baseline implementation of Poromechanics.
 
-This module provides a reference implementation of a coupled poromechanical system
-using the FEniCS wrapper `dolfin_mech <https://github.com/mgenet/dolfin_mech>`_
-(`docs <https://th0maslavigne.github.io/dolfin_mech_doc/|cite: 1>`).
+This module provides a reference implementation of a coupled poromechanical system.
 It is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
 compression test (Terzaghi's problem) in a 2D domain :math:`\Omega` of boundary :math:`\partial \Omega`.

@@ -221,8 +221,8 @@ The project includes a `Makefile` to streamline common tasks (accessible using `
 To run for example the Terzaghi consolidation benchmark:
 
 ```bash
-cd demos/
-python3 consolidation_terzaghi.py
+cd demos/analytical_consolidation_1D/single_step/
+python3 main.py
 
 ```
 
