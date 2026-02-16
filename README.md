@@ -19,6 +19,11 @@ The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mec
     This code requires a working installation of <code>dolfin_mech</code> and <a href="https://fenicsproject.org/"><code>fenics</code></a>.
 </div>
 
+<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
+    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
+    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
+</div>
+
 ---
 
 ## The Core Idea: Compositional Mechanics
@@ -90,6 +95,12 @@ The project follows a standard Python package structure:
     <strong style="color: #e65100;">⚠️ WARNING:</strong> 
     In recent python environment (python3) <code>pip</code> might not run, you should use <code>pip3</code>. <code>pip</code> has been kept in the following for its general referring.
 </div>
+
+<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
+    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
+    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
+</div>
+
 
 ### Option 1: Docker (Recommended)
 
