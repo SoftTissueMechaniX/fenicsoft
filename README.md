@@ -165,7 +165,6 @@ pip install -e .[dev,docs]
 If you have a working `FEniCS + dolfin_mech` installation (via Conda or Spack or locally), you can install the package for use only from the `root` of the project:
 ```bash
 pip install .
-
 ```
 
 You can install this package in editable mode:
