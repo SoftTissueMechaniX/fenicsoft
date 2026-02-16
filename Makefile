@@ -37,7 +37,7 @@ cov:
 
 docs:
 	mkdir -p $(DOC_OUT)
-	sphinx-build -b html $(DOC_SRC) $(DOC_OUT)
+	sphinx-build -W -v -P -E -a -b html $(DOC_SRC) $(DOC_OUT)
 
 clean:
 	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT)*; fi # folder cannot be removed if bind
