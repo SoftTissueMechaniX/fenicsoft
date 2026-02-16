@@ -7,9 +7,7 @@
 
 r"""Transient thermal diffusion simulation on a 2D rectangular domain (:math:`\Omega`).
 
-This module provides a structured implementation of a heat equation solver
-using FEniCS wrapper [dolfin_mech](https://github.com/mgenet/dolfin_mech)
-([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)).
+This module provides a structured implementation of a heat equation solver.
 It simulates temperature evolution in a solid medium with a Dirichlet boundary condition at the left inlet.
 
 Mathematical Formulation
@@ -188,9 +186,9 @@ def initialise_problem(
 	boundaries_mf: dolfin.MeshFunction,
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
-) -> dolfin_mech.Problem:
+) -> dolfin_mech.problems.Problem:
 	"""Construct the thermal problem object and temporal sequence."""
-	problem = dolfin_mech.Problem()
+	problem = dolfin_mech.problems.Problem()
 	problem.set_mesh(mesh, define_facet_normals=True)
 	problem.set_measures(domains=domains_mf, boundaries=boundaries_mf, points=points_mf)
 	problem.set_quadrature_degree(quadrature_degree=user_inputs.quadrature_degree)
@@ -213,8 +211,8 @@ def initialise_problem(
 
 
 def set_boundary_dirichlet(
-	problem: dolfin_mech.Problem, boundaries_mf: dolfin.MeshFunction, user_inputs: UserInputs
-) -> dolfin_mech.Problem:
+	problem: dolfin_mech.problems.Problem, boundaries_mf: dolfin.MeshFunction, user_inputs: UserInputs
+) -> dolfin_mech.problems.Problem:
 	"""Apply two-phase Dirichlet BCs: instantaneous drop followed by fixed value."""
 	problem.add_constraint(
 		V=problem.temp_subsol.fs,
@@ -232,7 +230,7 @@ def set_boundary_dirichlet(
 	return problem
 
 
-class OperatorThermalDiffusion(dolfin_mech.Operator):
+class OperatorThermalDiffusion(dolfin_mech.operators.Operator):
 	r"""Define the governing variational statement for transient thermal diffusion.
 
 	This operator implements the weak form of the heat equation using a
@@ -253,11 +251,11 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 	    * :math:`\Delta t` is the time increment.
 	"""
 
-	def __init__(self, problem: dolfin_mech.Problem, k: float, rho_cp: float):
+	def __init__(self, problem: dolfin_mech.problems.Problem, k: float, rho_cp: float):
 		r"""Initialize the thermal diffusion operator.
 
 		Args:
-		    problem (dolfin_mech.Problem): The mechanics problem container holding
+		    problem (dolfin_mech.problems.Problem): The mechanics problem container holding
 		        the temperature sub-solution and measures.
 		    k (float): Thermal conductivity of the medium (:math:`W \cdot m^{-1} \cdot K^{-1}`).
 		    rho_cp (float): Volumetric heat capacity (:math:`\rho \cdot C_p`, in :math:`J \cdot m^{-3} \cdot K^{-1}`).
@@ -268,7 +266,7 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 		temp_n = problem.temp_subsol.func_old
 		v = problem.temp_subsol.dsubtest
 		self.measure = problem.dV
-		self.tv_dt = dolfin_mech.TimeVaryingConstant(1.0)
+		self.tv_dt = dolfin_mech.core.TimeVaryingConstant(1.0)
 		dt = self.tv_dt.val
 
 		self.res_form = (
@@ -289,7 +287,7 @@ class OperatorThermalDiffusion(dolfin_mech.Operator):
 		self.tv_dt.set_value(dt)
 
 
-def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolfin_mech.Problem:
+def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
 	"""Define and register the thermal operator for all simulation steps."""
 	op_therm = OperatorThermalDiffusion(
 		problem, user_inputs.thermal_params["k_therm"], user_inputs.thermal_params["rho_cp"]
@@ -300,7 +298,7 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 	return problem
 
 
-def set_qois(problem: dolfin_mech.Problem, geometry_config: RectangleGeometry) -> dolfin_mech.Problem:
+def set_qois(problem: dolfin_mech.problems.Problem, geometry_config: RectangleGeometry) -> dolfin_mech.problems.Problem:
 	"""Define monitoring probes at key domain locations."""
 	pts = {
 		"temp_right": [geometry_config.length, geometry_config.width / 2],
@@ -319,10 +317,10 @@ def set_qois(problem: dolfin_mech.Problem, geometry_config: RectangleGeometry) -
 
 
 def solve_problem(
-	problem: dolfin_mech.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
+	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
 ) -> bool:
 	"""Execute the temporal integration with adaptive time-stepping."""
-	solver = dolfin_mech.NonlinearSolver(
+	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
 		parameters={
 			"sol_tol": user_inputs.sol_tol,
@@ -331,7 +329,7 @@ def solve_problem(
 		relax_type="constant",
 	)
 
-	integrator = dolfin_mech.TimeIntegrator(
+	integrator = dolfin_mech.core.TimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=user_inputs.time_integrator_param,

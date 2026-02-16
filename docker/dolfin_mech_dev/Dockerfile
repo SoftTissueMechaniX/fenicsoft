@@ -22,7 +22,7 @@ RUN apt-get update && \
 #
 # Dolfin_mech 
 # And Other standard Python packages used by common demos/post-processing
-RUN pip3 install "git+https://github.com/mgenet/dolfin_mech.git@devel" && \   
+RUN pip3 install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" && \   
     pip3 install pandas imageio pyvista meshio h5py && \
     rm -rf /var/lib/apt/lists/*
 
