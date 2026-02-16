@@ -9,7 +9,7 @@ from typing import Sequence, Tuple
 import dolfin
 import numpy
 
-from rosaly_hydrogels.mesh_geometries import Marker
+from ..mesh_geometries import Marker
 
 
 def tagging_sanity_check(
