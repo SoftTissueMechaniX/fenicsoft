@@ -17,11 +17,11 @@ help:
 	@echo "  docs      Build documentation using Sphinx"
 	@echo "  clean     Remove temporary files and build artifacts and all outputs."
 install:
-	# pip install dolfin_mech
-	pip install "git+https://github.com/mgenet/dolfin_mech.git@devel"
 	pip install -e '.[dev,docs]'
 	pre-commit install
 	git config core.editor "nano"
+	# reinstall dolfin_mech since not on pypi (dependency)
+	pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"
 
 linter:
 	ruff check
