@@ -321,9 +321,6 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
 	# Post-process results
-	if success:
-		post_processing(problem, simulation_paths.results_base_name, simulation_paths.images_folder, geometry_config)
-
 	results = {}
 	if success:
 		results = post_processing(
