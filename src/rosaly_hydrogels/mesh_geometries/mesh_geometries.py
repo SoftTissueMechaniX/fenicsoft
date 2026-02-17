@@ -25,6 +25,7 @@ class GmshKeys:
 	"""Namespace for valid Gmsh option keys to avoid typo errors."""
 
 	TERMINAL = "General.Terminal"
+	GEOMETRY_TOLERANCE = "Geometry.Tolerance"
 	THREADS = "General.NumThreads"
 	ALGORITHM_2D = "Mesh.Algorithm"
 	ALGORITHM_3D = "Mesh.Algorithm3D"
