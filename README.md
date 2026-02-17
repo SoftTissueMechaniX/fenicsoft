@@ -12,7 +12,23 @@
 
 This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
 
-The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). this library provides specialized operators for porous media, automated mesh generation for complex biological geometries, and rigorous benchmark verification. It aims in solving **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues (and collagen fibres hydrogels) as well as **Material** identification for **cornea** description.
+The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). this library provides specialized operators for porous media, automated mesh generation for complex biological geometries, and rigorous benchmark verification. It aims in solving **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues (and collagen fibres hydrogels) as well as **Material** identification for **cornea** description. 
+
+> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `rosaly_hydrogels` operators.
+
+> Name | Module | Version | Source / Documentation |
+>| --- | --- | --- | --- |
+>| **Dolfin Mech** | `dolfin_mech` | `>=2026.2.17` (restructured) | [![Docs_restructure_lavigne](https://img.shields.io/badge/docs_restructure-orange)](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne) |
+>| **FEniCS** | `dolfin` | `2019.2.0.dev0` | [![`FEniCS 2019`](https://img.shields.io/badge/FEniCS-orange)](https://fenicsproject.org/) |
+>| **NLopt** | `nlopt` | `2.7.1` | [![`nlopt v2.7.1`](https://img.shields.io/badge/nlopt_v2.7.1-green)](https://github.com/stevengj/nlopt/releases/tag/v2.7.1) |
+>| **Trimesh** | `trimesh` | `4.11.2` | [![`trimesh`](https://img.shields.io/badge/trimesh-green)](https://trimesh.org/) |
+>| **Scikit-Optimize** | `skopt` | `0.10.2` | [![`skopt`](https://img.shields.io/badge/skopt-green)](http://scikit-optimize.github.io/stable/) |
+>| **Statsmodels** | `statsmodels` | `0.14.6` | [![`statsmodels`](https://img.shields.io/badge/statsmodels-green)](https://www.statsmodels.org/stable/index.html) |
+>| **Rtree** | `rtree` | `1.4.1` | [![`rtree`](https://img.shields.io/badge/rtree-green)](https://pypi.org/project/rtree/) |
+>| **Scipy** | `scipy` | `1.8.0` | [![`scipy`](https://img.shields.io/badge/scipy-orange)](https://scipy.org/) |
+>| **Numpy** | `numpy` | `1.24.4` | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
+>| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
+>| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
 
 <div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
     <strong style="color: #e65100;">⚠️ MANDATORY DEPENDENCIES:</strong> 
@@ -102,7 +118,7 @@ The project follows a standard Python package structure:
 </div>
 
 
-### Option 1: Docker (Recommended)
+### Docker
 
 FEniCS dependencies are complex. The easiest way to run the code is using the provided Docker image.
 
@@ -157,14 +173,15 @@ pip install -e .[dev,docs]
 > [!NOTE]
 > If you use `vscode`, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment (see `.devcontainer/devcontainer.json`). 
 
-
---- 
+<!--
 
 ### Option 2: Local Installation
 
 If you have a working `FEniCS + dolfin_mech` installation (via Conda or Spack or locally), you can install the package for use only from the `root` of the project:
+
 ```bash
 pip install .
+
 ```
 
 You can install this package in editable mode:
@@ -174,34 +191,45 @@ pip install -e .[dev,docs]
 
 ```
 
---- 
+---
 
 ### Option 3: Conda installation
- In order to install both `dolfin_mech` and `hydrogels` libraries using `conda`, run:
+
+In order to install both `dolfin_mech` and `hydrogels` libraries using `conda`, run:
+
 ```bash
 conda create -y -c conda-forge -n hydrogels fenics=2019.1.0 matplotlib=3.5 meshio=5.3 mpi4py=3.1.3 numpy=1.23 pandas=1.3 pip python=3.10 vtk=9.2
 conda activate hydrogels
 pip install dolfin_mech
 pip install .
+
 ```
 
 > [!WARNING]
 > Currently, we use an unpushed version of `dolfin_mech`. Replace `pip install dolfin_mech` with `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"`
 
 To install the development dependencies (`pytest`, `ruff`) run:
+
 ```bash
 pip install -e .[dev]
+
 ```
 
 To install the documentation dependencies (`sphinx`) run:
+
 ```bash
 pip install -e .[docs]
+
 ```
 
 To install all:
+
 ```bash
 pip install -e .[dev,docs]
+
 ```
+
+-->
 
 --- 
 

@@ -18,11 +18,25 @@ ENV LC_ALL=C.UTF-8
 #
 # Install system dependencies (for plotting/GUI/utility)
 RUN apt-get update && \
-    apt-get install -y nano xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils && \
-    python3 -m pip install --upgrade pip
+    apt-get install -y \
+    nano xvfb libgl1-mesa-dri libglx-mesa0 libglu1-mesa mesa-utils \
+    libspatialindex-dev libnlopt-dev && \
+    python3 -m pip install --upgrade pip && \
+    rm -rf /var/lib/apt/lists/*
 #
 # Other standard Python packages used by common demos/post-processing
-RUN pip3 install pandas imageio pyvista meshio h5py && \
-    rm -rf /var/lib/apt/lists/*
+RUN pip3 install --no-cache-dir \
+    "numpy>=1.21.0,<1.23.0" \
+    pandas \
+    imageio \
+    pyvista \
+    meshio \
+    h5py \
+    statsmodels \
+    trimesh \
+    rtree \
+    "nlopt<2.10" \
+    pytz \
+    scikit-optimize
 
 WORKDIR /home/fenics
