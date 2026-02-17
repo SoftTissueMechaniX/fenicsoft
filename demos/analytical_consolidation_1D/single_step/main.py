@@ -83,8 +83,7 @@ The total stress is decomposed into effective solid stress and fluid pressure
 
 Boundary Conditions
 -------------------
-* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied;
-   drained condition :math:`p^f = 0`.
+* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied; drained cond :math:`p^f = 0`.
 * **At** :math:`x = L` **(Outlet):** Fixed solid displacement :math:`\mathbf{u} = \mathbf{0}`; no normal fluid flow.
 * **Top/Bottom Walls:** No normal solid displacement :math:`u_y = 0`; no normal fluid flow.
 
