@@ -11,8 +11,12 @@ Date:
     18-12-2025
 """
 
+from .holzapfel_gasser_ogden import HolzapfelGasserOgden
+from .materials import material_factory
 from .parameters import get_longitudinal_modulus_young_poisson
 
 __all__ = [
 	"get_longitudinal_modulus_young_poisson",
+	"HolzapfelGasserOgden",
+	"material_factory",
 ]
