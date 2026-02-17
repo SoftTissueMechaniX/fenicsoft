@@ -10,7 +10,7 @@ r"""Baseline implementation of Poromechanics.
 This module provides a reference implementation of a coupled poromechanical system.
 It is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
-compression test (Terzaghi's problem) in a 2D domain :math:`\Omega` of boundary :math:`\partial \Omega`.
+compression test (Terzaghi's problem) in a 2D domain :math:`\Omega_0` of boundary :math:`\partial \Omega_0`.
 
 .. image:: /_static/resources/geometry_bcs.png
    :align: center
@@ -24,7 +24,38 @@ The simulation considers a rectangular domain of length :math:`L`. An external p
 allowed to drain (:math:`p^f = 0`). The right, top, and bottom boundaries are
 constrained to prevent normal fluid flow and specific solid displacements.
 
-Mathematical Formulation
+Strong Form
+-----------
+The governing equations are derived under the assumption of **incompressibility of both the solid grains and the fluid
+phase** (:math:`\rho^{s_0} = {\rho}^s` and :math:`\rho^f = {\rho}^{f_0}`).
+
+**1. Momentum Balance (Total Mixture):**
+
+Summing the momentum conservation of both phases and neglecting inertial terms (quasi-static):
+
+
+.. math::
+
+   \nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
+   \quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
+
+**2. Mass Conservation (Global Continuity):**
+
+The global continuity equation is obtained by summing the mass conservation equations for the solid and fluid phases
+(:math:`\frac{D\bullet}{D t}` being the material derivative):
+
+* **Solid phase:** :math:`-\frac{D\phi^f}{Dt} + (1-\phi^f) \nabla \cdot \mathbf{v}^s = 0`
+* **Fluid phase:** :math:`\frac{D\phi^f}{Dt} + \phi^f \nabla \cdot \mathbf{v}^s + \nabla \cdot \mathbf{q} = 0`
+* **Darcy flux:** :math:`\mathbf{q} = \phi^f(\mathbf{v}^f - \mathbf{v}^s) = -\mathbf{k} \nabla p^f`
+
+Summing these eliminates the porosity rate :math:`\dot{\phi}^f`, yielding the
+final continuity equation used in the solver:
+
+.. math::
+   \nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
+
+
+Weak Form
 ------------------------
 The problem is formulated in the reference configuration using a monolithic approach
 where the displacement and pressure fields are solved simultaneously.
@@ -39,7 +70,7 @@ The rate of change in fluid content is balanced by the flux (Darcy's Law):
 
 .. math::
    \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0
+   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
 
 **Momentum Balance (Equilibrium Equation):**
 The total stress is decomposed into effective solid stress and fluid pressure
@@ -47,8 +78,8 @@ The total stress is decomposed into effective solid stress and fluid pressure
 
 .. math::
    \mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
-   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
-   - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0
+   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, d\Omega_0
+   - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, d\partial \Omega_0 = 0
 
 Boundary Conditions
 -------------------
@@ -62,7 +93,7 @@ Initial Conditions
 To simulate the instantaneous loading of a saturated medium, the fluid pressure
 field is initialized to be in equilibrium with the applied external load:
 
-* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega`.
+* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega_0`.
 * **Displacement:** :math:`\mathbf{u}(x, y, t=0) = \mathbf{0}`.
 
 This setup ensures that at the first increment, the fluid carries the entire
@@ -85,7 +116,7 @@ where the time factor :math:`T_v` is:
 The error norm (:math:`L^2`) is computed in the whole domain using FEniCS:
 
 .. math::
-   Error_{L2} = \int_{\Omega} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega
+   Error_{L2} = \int_{\Omega_0} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega_0
 """
 
 import logging

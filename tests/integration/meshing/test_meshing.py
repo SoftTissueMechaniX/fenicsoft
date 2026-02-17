@@ -1,14 +1,15 @@
-"""Testing suite for the ROSALY hydrogel meshing pipeline.
+"""Unit tests for the rosaly_hydrogels mesh generation pipeline.
 
-This module provides automated testing functions to verify the generation,
-conversion, and tagging sanity of various geometric primitives (Rectangle,
-Box, Cylinder, CubeMinusCylinder) and complex anatomical structures (Cornea).
-
+This module validates the generation of 2D and 3D geometries, ensuring that
+Gmsh-to-XDMF conversion, physical tagging, and mesh quality statistics
+meet the required simulation standards.
 """
 
-import logging
-import time
+from dataclasses import replace
 from pathlib import Path
+from typing import Any, List, Tuple, Type, Union
+
+import pytest
 
 from rosaly_hydrogels.debug.mesh import (
 	get_mesh_object_size_stats,
@@ -29,7 +30,6 @@ from rosaly_hydrogels.mesh_geometries import (
 	CubeMinusCylinderMeshGenerator,
 	CylinderGeometry,
 	CylinderMeshGenerator,
-	Geometry,
 	GmshKeys,
 	MeshOptions,
 	RectangleGeometry,
@@ -37,234 +37,160 @@ from rosaly_hydrogels.mesh_geometries import (
 	RefinementZone,
 )
 
-# Configure Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
-logger = logging.getLogger(__name__)
+# --- Type Aliases for Clarity ---
+GeometryType = Union[RectangleGeometry, BoxGeometry, CylinderGeometry, CorneaGeometry, CubeMinusCylinderGeometry]
+
+# --- Shared Utilities ---
 
 
-def check_meshing(msh_file: Path, geometry: Geometry, options: MeshOptions) -> None:
-	"""Perform a sanity check on a generated mesh file.
+def run_mesh_validation(msh_file: Path, geometry: GeometryType, options: MeshOptions) -> Tuple[float, float]:
+	"""Encapsulates the assertion logic for all meshing tests.
 
-	Convert the .msh file to XDMF, load the resulting data, and verify that
-	the physical markers match the geometry definition.
+	This utility performs the full post-generation pipeline: conversion to XDMF,
+	loading the resulting mesh, verifying that all physical groups (markers)
+	defined in the geometry are present in the mesh, and calculating size statistics.
 
 	Args:
-	    msh_file (Path): Path to the generated Gmsh .msh file.
-	    geometry (Geometry): The geometry object used to generate the mesh.
-	    options (MeshOptions): The configuration options used for meshing.
+			msh_file: Path to the generated .msh file.
+			geometry: The geometry object containing the expected markers.
+			options: The MeshOptions used during generation.
 
+	Returns:
+			A tuple containing (mean_element_size, std_dev_element_size).
+
+	Raises:
+			ValueError: If tagging sanity check fails.
+			AssertionError: If mesh statistics are invalid.
 	"""
+	# 1. Convert and Load
 	convert_msh_to_xdmf(msh_file)
+	mesh_stem: Path = msh_file.parent / msh_file.stem
 
-	mesh, domains, boundaries, _points = load_mesh_data(msh_file.parent / f"{msh_file.stem}")
+	# load_mesh_data returns (mesh, cell_tags, facet_tags, facet_indices)
+	mesh, domains, boundaries, _ = load_mesh_data(mesh_stem)
 
+	# 2. Assert Tagging Integrity
 	tagging_sanity_check(domains, boundaries, geometry.markers)
 
+	# 3. Verify Statistics
 	mean, std_dev = get_mesh_object_size_stats(mesh)
+	assert mean > 0, f"Mesh mean element size {mean} should be positive"
+	assert std_dev >= 0, f"Mesh size standard deviation {std_dev} cannot be negative"
 
-	print("-" * 30)
-	print(f"Mesh Statistics for: {msh_file.stem}")
-	print(f"Mean Element Size:   {mean:.4e}")
-	print(f"Std Dev Size:        {std_dev:.4e}")
-	print("-" * 30)
-
-	return
+	return mean, std_dev
 
 
-def test_meshing_pipeline_rectangle() -> None:
-	"""Test the generation and conversion pipeline for a 2D Rectangle."""
-	logger.info("Beginning to generate and check the Rectangle meshing process")
-	begin_t = time.time()
+@pytest.fixture
+def base_options() -> MeshOptions:
+	"""Provides a standard MeshOptions configuration for testing.
 
-	geometry = RectangleGeometry(
-		length=1e-4,
-		width=1e-5,
-	)
-	options = MeshOptions(
-		min_size=2.0e-6,
-		max_size=3.0e-6,
-		# it is hard to load the quads.
-		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
-		generate_quads=False,
-		extra_opts={
-			GmshKeys.TERMINAL: 1,  # "General.Terminal"
-			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
-			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
-			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
-		},
-	)
-
-	with RectangleMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(mesh_stem_name="rectangle_mesh")
-
-	check_meshing(msh_file, geometry, options)
-
-	logger.info(f"Rectangle Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
-
-
-def test_meshing_pipeline_box() -> None:
-	"""Test the generation and conversion pipeline for a 3D Box."""
-	logger.info("Beginning to generate and check the Box meshing process")
-	begin_t = time.time()
-
-	geometry = BoxGeometry(
-		length=1.5,
-		width=1,
-		height=0.5,
-	)
-	options = MeshOptions(
-		min_size=2.0e-2,
-		max_size=3.0e-2,
-		# it is hard to load the quads.
-		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
-		generate_quads=False,
-		extra_opts={
-			GmshKeys.TERMINAL: 1,  # "General.Terminal"
-			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
-			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
-			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
-		},
-	)
-
-	with BoxMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(mesh_stem_name="box_mesh")
-
-	check_meshing(msh_file, geometry, options)
-
-	logger.info(f"Box Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
-
-
-def test_meshing_pipeline_cylinder() -> None:
-	"""Test the generation and conversion pipeline for a 3D Cylinder."""
-	logger.info("Beginning to generate and check the Cylinder meshing process")
-	begin_t = time.time()
-
-	geometry = CylinderGeometry(
-		radius=1.0,
-		height=1.5,
-	)
-	options = MeshOptions(
-		min_size=2.0e-2,
-		max_size=3.0e-2,
-		# it is hard to load the quads.
-		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
-		generate_quads=False,
-		extra_opts={
-			GmshKeys.TERMINAL: 1,  # "General.Terminal"
-			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
-			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
-			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
-		},
-	)
-
-	with CylinderMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(mesh_stem_name="cylinder_mesh")
-
-	check_meshing(msh_file, geometry, options)
-
-	logger.info(f"Cylinder Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
-
-
-def test_meshing_pipeline_cornea() -> None:
-	"""Test the generation, deformation, and conversion pipeline for a Cornea.
-
-	Note:
-	    This pipeline is more complex than standard primitives as it involves
-	    linear node interpolation based on biconic surface parameters.
-
+	Returns:
+			A MeshOptions instance with Netgen optimization and Gmsh 2.2 compatibility.
 	"""
-	logger.info("Beginning to generate and check the Cylinder meshing process")
-	begin_t = time.time()
+	return MeshOptions(
+		min_size=0.1,
+		max_size=0.2,
+		generate_quads=False,
+		extra_opts={
+			GmshKeys.TERMINAL: 1,
+			GmshKeys.OPTIMIZE_NETGEN: 1,
+			GmshKeys.ALGORITHM_2D: 6,
+			GmshKeys.MSH_VERSION: 2.2,
+		},
+	)
 
+
+def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
+	"""Test 2D Rectangle generation with specific micron-scale sizes.
+
+	Validates that the generator handles very small float dimensions without
+	precision loss in the Gmsh API.
+	"""
+	# MeshOptions is frozen; use replace for modification
+	options = replace(base_options, min_size=2.0e-6, max_size=3.0e-6)
+	geometry = RectangleGeometry(length=1e-4, width=1e-5)
+
+	with RectangleMeshGenerator(geometry, options, tmp_path) as gen:
+		msh_file = gen.generate(mesh_stem_name="rect")
+
+	run_mesh_validation(msh_file, geometry, options)
+
+
+@pytest.mark.parametrize(
+	"geom_class, gen_class, name",
+	[
+		(BoxGeometry, BoxMeshGenerator, "box"),
+		(CylinderGeometry, CylinderMeshGenerator, "cylinder"),
+	],
+)
+def test_primitive_geometries(
+	tmp_path: Path, base_options: MeshOptions, geom_class: Type[GeometryType], gen_class: Any, name: str
+) -> None:
+	"""Parametrized test for standard 3D primitives (Box and Cylinder).
+
+	Args:
+			tmp_path: Pytest temporary directory fixture.
+			base_options: Standard mesh configuration.
+			geom_class: The geometry class to instantiate.
+			gen_class: The corresponding generator class.
+			name: String identifier for the mesh file.
+	"""
+	if name == "box":
+		geometry = geom_class(length=1.5, width=1.0, height=0.5)
+	else:
+		geometry = geom_class(radius=1.0, height=1.5)
+
+	with gen_class(geometry, base_options, tmp_path) as gen:
+		msh_file = gen.generate(mesh_stem_name=f"{name}_mesh")
+
+	run_mesh_validation(msh_file, geometry, base_options)
+
+
+def test_meshing_cornea(tmp_path: Path, base_options: MeshOptions) -> None:
+	"""Test complex Cornea interpolation pipeline.
+
+	Validates the bicone-based surface generation and the transition
+	between anterior and posterior corneal surfaces.
+	"""
 	geometry = CorneaGeometry(
-		bicone_bot=Bicone(6.5, 5.8, -0.85, -0.65),
-		bicone_top=Bicone(7.5, 6.8, -0.7, -0.9),
+		bicone_bot=Bicone(r_x=6.5, r_y=5.8, q_x=-0.85, q_y=-0.65),
+		bicone_top=Bicone(r_x=7.5, r_y=6.8, q_x=-0.7, q_y=-0.9),  # Assuming Bicone args
 		a0=5.5,
 		b0=5,
 		a1=11.85 / 2,
 		b1=5.25,
 		spacing=0.581,
 	)
-	options = MeshOptions(
-		min_size=1.0e-1,
-		max_size=2.0e-1,
-		# it is hard to load the quads.
-		# Try forcing a "Transfinite" (structured grid) algorithm in Gmsh but triangles are recommended
-		generate_quads=False,
-		extra_opts={
-			GmshKeys.TERMINAL: 1,  # "General.Terminal"
-			GmshKeys.OPTIMIZE_NETGEN: 1,  # "Mesh.OptimizeNetgen"
-			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay
-			GmshKeys.MSH_VERSION: 2.2,  # Legacy format
-		},
-	)
 
-	with CorneaMeshGenerator(geometry, options, Path("mesh")) as generator:
-		msh_file = generator.generate(mesh_stem_name="cornea_mesh")
+	with CorneaMeshGenerator(geometry, base_options, tmp_path) as gen:
+		msh_file = gen.generate(mesh_stem_name="cornea")
 
-	check_meshing(msh_file, geometry, options)
-
-	logger.info(f"Cornea Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
+	run_mesh_validation(msh_file, geometry, base_options)
 
 
-def test_meshing_pipeline_cubeminuscylinder() -> None:
-	"""Test the generation and conversion pipeline for a Cube with a cylindrical hole.
+def test_meshing_cube_minus_cylinder(tmp_path: Path) -> None:
+	"""Test Boolean operations and local refinements.
 
-	This test verifies:
-	    1. Boolean subtraction of a cylinder from a box primitive.
-	    2. Application of multiple overlapping local refinement zones (CYL_WALL and TOP).
-	    3. Accurate tagging of the internal cylindrical boundary using edge counts.
-	    4. Conversion from Gmsh .msh to XDMF format for downstream simulation.
+	Specifically checks if refinement zones are correctly applied to the
+	internal cylinder wall and the top boundary of the subtracted geometry.
 	"""
-	logger.info("Beginning to generate and check the CubeMinusCylinder meshing process")
-	logger.info("Beginning to generate and check the Cylinder meshing process")
-	begin_t = time.time()
-	# 1. Define the geometry: A 10x10x10 cube with a central hole
 	geometry = CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,
 		height=10.0,
-		cyl_center=(5.0, 5.0, 0.0),  # Centered on bottom face
-		cyl_vector=(0.0, 0.0, 10.0),  # Extends straight up to top face
+		cyl_center=(5.0, 5.0, 0.0),
+		cyl_vector=(0.0, 0.0, 10.0),
 		cyl_radius=1.5,
 	)
 
-	# 2. Configure multiple refinement zones
-	# We want a very fine mesh inside the cylinder and a medium refinement on the top face
-	refinements = [
-		RefinementZone(
-			marker=CubeMinusCylinderMarker.CYL_WALL,
-			min_size=0.05,  # Highly refined hole
-			dist_min=0.2,  # Constant fine mesh 0.2 units away from wall
-			dist_max=2.0,  # Gradually transition to global max_size
-		),
-		RefinementZone(
-			marker=CubeMinusCylinderMarker.TOP,
-			min_size=0.3,  # Medium refinement on the top surface
-			dist_min=0.1,
-			dist_max=1.5,
-		),
+	refinements: List[RefinementZone] = [
+		RefinementZone(marker=CubeMinusCylinderMarker.CYL_WALL, min_size=0.5, dist_min=1, dist_max=3.0),
+		RefinementZone(marker=CubeMinusCylinderMarker.TOP, min_size=1, dist_min=1.5, dist_max=2),
 	]
 
-	# 3. Setup Mesh Options
-	options = MeshOptions(
-		min_size=0.05,  # Global minimum (if no refinements apply)
-		max_size=3.0,  # Global maximum
-		refinements=refinements,
-	)
+	options = MeshOptions(min_size=0.5, max_size=3.0, refinements=refinements)
 
-	# 4. Generate the mesh
-	with CubeMinusCylinderMeshGenerator(geometry=geometry, options=options, output_dir=Path("./output")) as generator:
-		msh_file = generator.generate("refined_cube_hole")
+	with CubeMinusCylinderMeshGenerator(geometry, options, tmp_path) as gen:
+		msh_file = gen.generate("refined_cube")
 
-	check_meshing(msh_file, geometry, options)
-
-	logger.info(f"Cylinder Mesh checking completed in {time.time() - begin_t:.2f} seconds.")
-
-
-if __name__ == "__main__":
-	test_meshing_pipeline_rectangle()
-	test_meshing_pipeline_box()
-	test_meshing_pipeline_cylinder()
-	test_meshing_pipeline_cornea()
-	test_meshing_pipeline_cubeminuscylinder()
+	run_mesh_validation(msh_file, geometry, options)

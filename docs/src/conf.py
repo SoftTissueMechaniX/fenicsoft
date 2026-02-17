@@ -86,6 +86,7 @@ autoapi_ignore = [
 	"*tests/integration/analytical_consolidation_1D/debug_ressources/*",
 	"*conf.py*", "*setup.py*", "*/docs/*", "*/.pytest_cache/*",
 	"*/__pycache__/*", "*/.ruff_cache/*",
+	"tests/test_env.py",
 ]
 autoapi_root = "api"
 autoapi_add_toctree_entry = False
@@ -153,6 +154,7 @@ def generate_simple_toc(app):
 		("demos", "Simulation Demos"),
 		("tests/integration", "Integration Tests"),
 		("tests/unit", "Unit Tests"),
+		("tests/environment", "Environment Tests"),
 	]
 
 	def ensure_index_exists(folder_path, title):
