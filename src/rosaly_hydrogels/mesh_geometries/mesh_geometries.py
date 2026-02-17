@@ -39,6 +39,41 @@ class GmshKeys:
 
 
 @dataclass(slots=True, frozen=True)
+class RefinementZone:
+	"""Configuration for local mesh refinement near a specific marker.
+
+	This class defines a spatial refinement zone based on a distance gradient.
+	The element size will be ``min_size`` for any distance up to ``dist_min``
+	from the target marker, then linearly interpolate up to the global
+	maximum size at ``dist_max``.
+
+	.. code-block:: text
+
+				Size
+				^
+		global  |           __________
+		max_size|          /
+				|         /
+		min_size|________/
+				|
+				+--------+--------+---> Distance
+					dist_min  dist_max
+
+	Args:
+	    marker (Marker): The physical group marker to refine around.
+	    min_size (float): The target element size within the immediate vicinity.
+	    dist_min (float): Distance from the marker where ``min_size`` is constant.
+	    dist_max (float): Distance from the marker where refinement ends.
+
+	"""
+
+	marker: Marker
+	min_size: float
+	dist_min: float
+	dist_max: float
+
+
+@dataclass(slots=True, frozen=True)
 class MeshOptions:
 	"""Configuration container for Gmsh generation parameters.
 
@@ -48,6 +83,9 @@ class MeshOptions:
 		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
 					or prisms/hexahedra (3D). Defaults to False. it is hard to load the quads.
 					try forcing a "Transfinite"	(structured grid) algorithm in Gmsh but triangles are recommended
+		refinements (List[RefinementZone]): A list of local refinement rules applied
+					to specific geometric markers. These are combined using a Min field to
+					ensure the smallest requested size is always respected.
 		extra_opts (Dict[str, float]): A dictionary of additional Gmsh option keys and values.
 
 			**Common 'extra_opts' keys:**
@@ -84,6 +122,7 @@ class MeshOptions:
 	min_size: float
 	max_size: float
 	generate_quads: bool = False
+	refinements: List[RefinementZone] = field(default_factory=list)
 	extra_opts: Dict[str, Union[float, int]] = field(default_factory=dict)
 
 	def __post_init__(self):
@@ -325,6 +364,50 @@ class MeshGenerator(ABC):
 
 		return
 
+	def _configure_mesh_fields(self) -> None:
+		"""Applies all refinement zones and combines them using a Min field."""
+		if not self.options.refinements:
+			return
+
+		field_ids = []
+		for zone in self.options.refinements:
+			entities = []
+			# dim 1 = Curves (Edges), dim 2 = Surfaces
+			for dim in [1, 2]:
+				# FIX: Check if this marker was actually assigned to this dimension
+				# to avoid "Physical Group does not exist" errors.
+				physical_groups = gmsh.model.getPhysicalGroups(dim)
+				available_tags = [tag for _, tag in physical_groups]
+
+				if zone.marker.value in available_tags:
+					tags = gmsh.model.getEntitiesForPhysicalGroup(dim, zone.marker.value)
+					entities.extend(tags)
+
+			if not entities:
+				logger.warning(f"No entities found for refinement marker: {zone.marker.name}")
+				continue
+
+			# Create Distance field
+			d_field = gmsh.model.mesh.field.add("Distance")
+			# Ensure we pass the list of surface/curve tags
+			gmsh.model.mesh.field.setNumbers(d_field, "SurfacesList", [t for t in entities])
+
+			# Create Threshold field (Size Gradient)
+			t_field = gmsh.model.mesh.field.add("Threshold")
+			gmsh.model.mesh.field.setNumber(t_field, "InField", d_field)
+			gmsh.model.mesh.field.setNumber(t_field, "SizeMin", zone.min_size)
+			gmsh.model.mesh.field.setNumber(t_field, "SizeMax", self.options.max_size)
+			gmsh.model.mesh.field.setNumber(t_field, "DistMin", zone.dist_min)
+			gmsh.model.mesh.field.setNumber(t_field, "DistMax", zone.dist_max)
+
+			field_ids.append(t_field)
+
+		if field_ids:
+			# Combine all fields and keep the minimum size
+			min_field = gmsh.model.mesh.field.add("Min")
+			gmsh.model.mesh.field.setNumbers(min_field, "FieldsList", field_ids)
+			gmsh.model.mesh.field.setAsBackgroundMesh(min_field)
+
 	def generate(self, mesh_stem_name: str) -> Path:
 		"""Generate the .msh file.
 
@@ -345,6 +428,9 @@ class MeshGenerator(ABC):
 
 		# Tagging
 		self._apply_physical_groups()
+
+		# Fields for local refinement
+		self._configure_mesh_fields()
 
 		# Generate
 		gmsh.model.mesh.generate(self.geometry.dimension)
