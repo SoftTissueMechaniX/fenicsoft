@@ -5,12 +5,12 @@ This part of the code is meant to be merged into the `dolfin_mech` library.
 
 from typing import Dict
 
-from dolfin_mech import Kinematics
+from dolfin_mech import kinematics
 
 from .holzapfel_gasser_ogden import HolzapfelGasserOgden
 
 
-def material_factory(kinematics: Kinematics, model: str, parameters: Dict):
+def material_factory(kinematics: kinematics.Kinematics, model: str, parameters: Dict):
 	"""Factory function to instantiate the appropriate material model class.
 
 	List of currently implemented laws:
