@@ -120,7 +120,7 @@ The project follows a standard Python package structure:
 
 ### Docker
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided Docker image.
+FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) image.
 
 1. **Build the image:**
 
