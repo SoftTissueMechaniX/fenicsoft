@@ -12,11 +12,11 @@ from typing import Any, Dict, Optional, Tuple
 import dolfin_mech
 import numpy
 import pandas
-import scipy
 
 # File modules
 from parse import load_experimental_data, load_simulation_data
 from post_processing import plot_results, plot_status, write_status
+from scipy.optimize import minimize
 
 import rosaly_hydrogels
 from rosaly_hydrogels.io import SimulationPaths, convert_msh_to_xdmf, load_mesh_data
@@ -433,7 +433,7 @@ def main(user_inputs: UserInputs):
 	k_2_history = []
 	error_history = []
 
-	res = scipy.optimize.minimize(
+	res = minimize(
 		run_test_push_cornea,
 		[user_inputs.initial_guess_k1, user_inputs.initial_guess_k2],
 		args=(
