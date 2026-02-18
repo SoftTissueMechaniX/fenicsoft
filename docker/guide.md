@@ -1,5 +1,3 @@
-Voici une note Markdown structurée pour t'aider à gérer tes images et conteneurs Docker, incluant les commandes de nettoyage et la notion cruciale de **Binding**.
-
 # 🐳 Guide de Survie Docker : Images, Conteneurs & Montage
 
 ## 1. Gestion du Cycle de Vie
@@ -62,6 +60,11 @@ docker build -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
 # Build version spécifique (ex: pour dolfin_mech)
 docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
 
+# rosaly hydrogels: if you have git clone repo in Git, then:
+docker build  -t rosaly_hydrogels:latest   -f ~/Documents/Git/hydrogels/docker/rosaly_hydrogels/Dockerfile   ~/Documents/Git/hydrogels
+
 ```
+
+
 
 > **Astuce :** Si tu es à l'intérieur d'un conteneur en mode interactif (`-it`) et que tu veux en sortir sans le stopper, utilise la combinaison de touches `Ctrl + P` puis `Ctrl + Q`.

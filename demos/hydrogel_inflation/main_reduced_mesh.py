@@ -5,12 +5,12 @@
 # Date:			18-12-2025		   #
 # ----------------------------------- #
 
-r"""Baseline implementation of Poromechanics.
+r"""Inflation of a Poromechanical domain.
 
 This module provides a reference implementation of a coupled poromechanical system.
 It is designed to model the interaction between fluid pressure and
-solid deformation in a porous medium, specifically simulating a hydrogel inflation from an internal channel
-in a 3D domain :math:`\Omega_0` of boundary :math:`\partial \Omega_0`.
+solid deformation in a porous medium, specifically simulating the inflation of a
+hydrogel block from an internal microchannel (cylindrical inclusion).
 
 .. image:: /_static/resources/bcs_hydrogel.png
    :align: center
@@ -19,109 +19,67 @@ in a 3D domain :math:`\Omega_0` of boundary :math:`\partial \Omega_0`.
 
 Problem Description
 -------------------
-The simulation considers a Cube domain of length :math:`Lx,\,L_y,\,L_z`. A gradient pressure
-:math:`\mathcal{P}_{ext} = P_0 + \Delta P (\mathbf{x} - \mathbf{X}_0) \cdot \mathbf{N}_0` is applied at the
-vessel boundary, while the fluid is
-allowed to drain (:math:`p^f = 0`) on the top surface. The bottom is glued and lateral faces have prevented
-normal displacements.
+The simulation considers a 3D domain :math:`\Omega_0` (Box) containing a cylindrical
+void representing a vessel. A gradient pressure
+:math:`\mathcal{P}_{ext} = P_0 + \Delta P (\mathbf{X} - \mathbf{X}_0) \cdot \mathbf{N}_0`
+is applied at the internal vessel boundary.
 
-	- :math:`P_0` is the reference pressure at point :math:`\mathbf{X}_0`.
-	- :math:`\Delta P` is the pressure gradient magnitude.
-	- :math:`\mathbf{N}_0` is the direction of the gradient.
-	- :math:`\mathbf{x}` is the current position (:math:`\mathbf{X} + \mathbf{u}`).
+**Physics & Diagnostics:**
+
+    * **Finite Strain:** Formulated in the reference configuration using a monolithic u-p coupling.
+
+    * **Constitutive Modeling:** Uses a Neo-Hookean hyperelastic matrix for the solid phase and Darcy's law for fluid.
+
+    * **State Variables:** Exports Green-Lagrange strain (:math:`\mathbf{E}_{gl}`)
+		and Cauchy stress tensors (Total and Solid-only) to monitor structural integrity.
+
+    * **Deformation Tracking:** Probes the internal channel wall at cardinal positions
+		(top, bottom, front, back) to reconstruct 3D deformation profiles.
 
 Strong Form
 -----------
-The governing equations are derived under the assumption of **incompressibility of both the solid grains and the fluid
-phase** (:math:`\rho^{s_0} = {\rho}^s` and :math:`\rho^f = {\rho}^{f_0}`).
+Equations are derived assuming incompressibility of both solid grains and fluid phases.
 
 **1. Momentum Balance (Total Mixture):**
 
-Summing the momentum conservation of both phases and neglecting inertial terms (quasi-static):
-
-
 .. math::
-
-   \nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
-   \quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
+	\nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
+	\quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
 
 **2. Mass Conservation (Global Continuity):**
 
-The global continuity equation is obtained by summing the mass conservation equations for the solid and fluid phases
-(:math:`\frac{D\bullet}{D t}` being the material derivative):
-
-* **Solid phase:** :math:`-\frac{D\phi^f}{Dt} + (1-\phi^f) \nabla \cdot \mathbf{v}^s = 0`
-* **Fluid phase:** :math:`\frac{D\phi^f}{Dt} + \phi^f \nabla \cdot \mathbf{v}^s + \nabla \cdot \mathbf{q} = 0`
-* **Darcy flux:** :math:`\mathbf{q} = \phi^f(\mathbf{v}^f - \mathbf{v}^s) = -\mathbf{k} \nabla p^f`
-
-Summing these eliminates the porosity rate :math:`\dot{\phi}^f`, yielding the
-final continuity equation used in the solver:
-
 .. math::
-   \nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
-
+	\nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
 
 Weak Form
-------------------------
-The problem is formulated in the reference configuration using a monolithic approach
-where the displacement and pressure fields are solved simultaneously.
+---------
+The problem is solved using a Taylor-Hood-like element pair (:math:`P_k / P_{k-1}`)
+to satisfy the LBB stability condition.
 
-**Unknowns:**
-
-* Solid displacement: :math:`\mathbf{u} \in [H^1(\Omega)]^{dim}`
-* Fluid pressure: :math:`p \in L^2(\Omega)`
-
-**Mass Balance (Continuity Equation):**
-The rate of change in fluid content is balanced by the flux (Darcy's Law):
-
-.. math::
-   \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
-
-**Momentum Balance (Equilibrium Equation):**
-The total stress is decomposed into effective solid stress and fluid pressure
-(Biot's theory):
+**Momentum Balance:**
 
 .. math::
    \mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
    - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, d\Omega_0
    - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, d\partial \Omega_0 = 0
 
+**Mass Balance:**
+
+.. math::
+   \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
+   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
+
 Boundary Conditions
 -------------------
-* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied; drained cond :math:`p^f = 0`.
-* **At** :math:`x = L` **(Outlet):** Fixed solid displacement :math:`\mathbf{u} = \mathbf{0}`; no normal fluid flow.
-* **Top/Bottom Walls:** No normal solid displacement :math:`u_y = 0`; no normal fluid flow.
+* **Inlet/Internal:** Surface pressure gradient applied to the cylinder wall.
+* **Top Face:** Drained condition (:math:`p^f = 0`).
+* **Bottom Face:** Fully clamped (:math:`\mathbf{u} = \mathbf{0}`).
+* **Lateral Faces:** Normal displacement restricted (:math:`u_n = 0`).
 
 Initial Conditions
 ------------------
-To simulate the instantaneous loading of a saturated medium, the fluid pressure
-field is initialized to be in equilibrium with the applied external load:
-
-* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega_0`.
+* **Fluid Pressure:** :math:`p(x, y, t=0) = 0` (Initially unpressurized).
 * **Displacement:** :math:`\mathbf{u}(x, y, t=0) = \mathbf{0}`.
-
-This setup ensures that at the first increment, the fluid carries the entire
-applied load, which then dissipates over time as drainage occurs at :math:`x = 0`.
-
-Analytical Solution
--------------------
-The evaluation follows the standard 1D consolidation solution:
-
-.. math::
-   p_{terzaghi}(z, t) = \frac{4 p_0}{\pi}\sum_{k=1}^{\infty} \frac{(-1)^{k-1}}{2k-1}
-   \cos\left(\frac{(2k-1)\pi}{2} \frac{L-x}{L}\right)
-   \exp\left(-\left[\frac{(2k-1)\pi}{2}\right]^2 T_v\right)
-
-where the time factor :math:`T_v` is:
-
-.. math::
-   T_v = \frac{c_v (t - t_{start})}{L^2}
-
-The error norm (:math:`L^2`) is computed in the whole domain using FEniCS:
-
-.. math::
-   Error_{L2} = \int_{\Omega_0} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega_0
 """
 
 import logging
@@ -133,6 +91,9 @@ from typing import Any, List, Sequence, Tuple
 
 import dolfin
 import dolfin_mech
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 
 from rosaly_hydrogels import io, operators
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
@@ -211,7 +172,7 @@ class UserInputs:
 	project_prefix: Path = Path("./outputs")
 	stem_name: str = "hydrogel_inflation"
 	stem_mesh_name: str = "cubeminuscylinder_mesh"
-	regenerate_mesh: bool = True
+	regenerate_mesh: bool = False
 	# length_box: float = 15e-3
 	# width_box: float = 2e-3
 	# height_box: float = 3e-3
@@ -227,9 +188,9 @@ class UserInputs:
 	vessel_center: Tuple[float, float, float] = (0, 0.5e-3, 3e-4)
 	vessel_vector: Tuple[float, float, float] = (4e-3, 0, 0)
 	vessel_radius: float = 120e-6 / 2
-	min_char_length: float = 1e-4 / 10
-	max_char_length: float = 5e-4
-	refinement_cylinder: Tuple[float, float, float] = (3e-5, 1.5e-4, 6e-4)
+	min_char_length: float = 2e-5
+	max_char_length: float = 1e-3
+	refinement_cylinder: Tuple[float, float, float] = (3e-5, 5e-5, 2e-4)
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
@@ -252,7 +213,7 @@ class UserInputs:
 
 	steps: Sequence[Any] = field(
 		default_factory=lambda: [
-			{"duration": 15, "dt_ini": 15 / 150, "dt_min": 15 / 150},
+			{"duration": 15, "dt_ini": 15 / 3, "dt_min": 15 / 3},
 		]
 	)
 
@@ -383,9 +344,17 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if rank == 0:
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
-	# Post-process results
-	# if success:
-	# post_processing(problem, simulation_paths.results_base_name, simulation_paths.images_folder, geometry_config)
+	if success and rank == 0:
+		# Note: TimeIntegrator appends "-qois.dat" to the write_qois path
+		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
+		plot_3d_channel(
+			dat_file=qoi_path,
+			length=geometry_config.length,
+			radius=geometry_config.cyl_radius,
+			y_c=geometry_config.cyl_center[1],
+			z_c=geometry_config.cyl_center[2],
+			output_path=simulation_paths.images_folder / "channel_3d_deformation.png",
+		)
 
 	return success
 
@@ -576,6 +545,7 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 	    * **Gradient (DP):** The rate of change of pressure along the axis defined by :math:`N_0`.
 
 	The resulting total stress on the boundary is expressed as:
+
 	.. math::
 	    P(x) = P_0 + \nabla P \cdot (X - X_0)
 
@@ -595,7 +565,7 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 		# possibility to get TimeVaryingConstant variables see the doc
-		X0_val=0.0,
+		X0_val=[0.0, 0.0, 0.0],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_val=problem.inlet_pressure,
 		DP_val=problem.delta_gradient_pressure,
@@ -691,99 +661,74 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 def set_qois_fois(
 	problem: dolfin_mech.problems.Problem, geometry_config: CubeMinusCylinderGeometry, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
-
-	This function establishes the diagnostic variables required to evaluate the
-	simulation's physical validity. It defines spatial tensor fields (FOIs)
-	and scalar "probes" (QOIs) at critical geometric locations.
-
-	**Hydraulic Conductivity Mapping:**
-
-		The permeability tensor is mapped from the reference configuration to
-		the current configuration using the Piola transformation:
-
-		.. math::
-		   \mathbf{k}_{curr} = \frac{1}{J} \mathbf{F} \cdot \mathbf{K}_{ref} \cdot \mathbf{F}^T
-
-		This accounts for geometric changes in pore structure during deformation.
-
-
-
-	**Quantities of Interest (Monitoring Probes):**
-
-		* **Pressure Right:** Pore pressure monitored at the impermeable wall (:math:`x=L`).
-		* **Displacement:** Horizontal settlement monitored at the loading inlet (:math:`x=0`).
-		* **Permeability Flux:** Average :math:`x`-component of the current conductivity
-		  integrated across the right boundary.
-
-	Args:
-		problem (dolfin_mech.problems.Problem): The problem container to update.
-		geometry_config (CubeMinusCylinderGeometry): Geometric parameters used to
-			locate probe points (e.g., :math:`L`, :math:`W`).
-		user_inputs (UserInputs): Configuration dataclass containing the
-			reference hydraulic conductivity and foi_degree.
-
-	Returns:
-		dolfin_mech.problems.Problem: The problem object with registered FOIs for
-			XDMF export and QOIs for time-series logging.
-	"""
+	r"""Defines FOIs for Strain, Total/Solid Stress, and Cylinder wall probes."""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
-	k_l_cur_expr = (1.0 / problem.kinematics.J) * dolfin.dot(
-		problem.kinematics.F,
-		dolfin.dot(user_inputs.hydraulic_conductivity_matrix, problem.kinematics.F.T),
-	)
-	e1 = dolfin.Constant((1.0, 0.0, 0.0))
+	# --- 1. Green-Lagrange Strain ---
+	# problem.kinematics.E is the Green-Lagrange strain tensor
+	e_gl = problem.kinematics.E
+	problem.add_foi(expr=e_gl, fs=problem.mfoi_fs, name="e_gl", update_type="project")
 
-	problem.add_foi(expr=k_l_cur_expr, fs=problem.mfoi_fs, name="K_l_curr", update_type="project")
+	# Von Mises Strain (Scalar invariant of the strain tensor)
+	identity = dolfin.Identity(problem.mesh.geometry().dim())
+	e_dev = e_gl - (1 / 3) * dolfin.tr(e_gl) * identity
+	von_mises_strain = dolfin.sqrt(3 / 2 * dolfin.inner(e_dev, e_dev))
+	problem.add_foi(expr=von_mises_strain, fs=problem.sfoi_fs, name="von_mises_strain", update_type="project")
 
-	k_l_curr_xx_foi = problem.add_foi(
-		expr=dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1)),
-		fs=problem.sfoi_fs,
-		name="K_l_curr_xx",
-		update_type="project",
-	)
-	problem.add_foi(
-		expr=user_inputs.hydraulic_conductivity_matrix,
-		fs=problem.mfoi_fs,
-		name="K_l_ref",
-		update_type="project",
-	)
+	# --- 2. Material & Cauchy Stress (Solid and Total) ---
+	# Instantiate the material law directly from dolfin_mech
+	young = problem.mat_params["parameters"]["E"]
+	nu = problem.mat_params["parameters"]["nu"]
 
-	# ------------------------- Qois ------------------------- #
-	problem.add_qoi(
-		name="pressure_right",
-		expr=problem.pl_subsol.subfunc,
-		point=[geometry_config.length, geometry_config.width / 2],
-		update_type="direct",
-	)
+	# Calculate C1 (shear-related parameter)
+	c1_val = young / (4 * (1 + nu))
 
-	problem.add_qoi(
-		name="Displacement",
-		expr=problem.displacement_subsol.subfunc[0],
-		point=[0, geometry_config.width / 2],
-		update_type="direct",
-	)
+	# Correct instantiation: pass a dict containing 'C1'
+	material = dolfin_mech.materials.elastic.NeoHookean(kinematics=problem.kinematics, parameters={"C1": c1_val})
 
-	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.RIGHT)))
-	computed = 1.0
-	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local) / dolfin.MPI.sum(dolfin.MPI.comm_world, computed)
+	# S is the Second Piola-Kirchhoff (PK2) effective stress of the solid phase
+	s_eff = material.Sigma
+	ftranso = problem.kinematics.F
+	detftransfo = problem.kinematics.J
 
-	problem.add_qoi(
-		name="klxxds",
-		expr=1
-		/ surf_global
-		* dolfin.inner(e1, dolfin.dot(k_l_cur_expr, e1))
-		* problem.dS(int(CubeMinusCylinderMarker.RIGHT)),
-	)
+	# Solid Cauchy Stress: sigma_s = (1/J) * F * S_eff * F.T
+	sigma_s = (1.0 / detftransfo) * dolfin.dot(ftranso, dolfin.dot(s_eff, ftranso.T))
+	problem.add_foi(expr=sigma_s, fs=problem.mfoi_fs, name="sigma_solid", update_type="project")
 
-	problem.add_qoi(
-		name="k_l_curr_bottom_xx",
-		expr=k_l_curr_xx_foi.func,
-		point=[geometry_config.length, geometry_config.width / 2],
-		update_type="direct",
-	)
+	# Total Cauchy Stress: sigma_tot = sigma_s - p*I
+	sigma_tot = sigma_s - problem.pl_subsol.subfunc * identity
+	problem.add_foi(expr=sigma_tot, fs=problem.mfoi_fs, name="sigma_total", update_type="project")
+
+	# Von Mises Stress (Solid phase)
+	s_dev_s = sigma_s - (1 / 3) * dolfin.tr(sigma_s) * identity
+	von_mises_sigma_s = dolfin.sqrt(3 / 2 * dolfin.inner(s_dev_s, s_dev_s))
+	problem.add_foi(expr=von_mises_sigma_s, fs=problem.sfoi_fs, name="von_mises_sigma_s", update_type="project")
+
+	# --- 3. Cylinder Wall Probes (QOIs for line plotting) ---
+	n_points = 20
+	x_coords = [i * geometry_config.length / (n_points - 1) for i in range(n_points)]
+	y_c, z_c = geometry_config.cyl_center[1], geometry_config.cyl_center[2]
+	radius = geometry_config.cyl_radius
+
+	line_configs = {
+		"top": [y_c, z_c + radius],
+		"bottom": [y_c, z_c - radius],
+		"front": [y_c + radius, z_c],
+		"back": [y_c - radius, z_c],
+	}
+
+	for label, (py, pz) in line_configs.items():
+		for i, px in enumerate(x_coords):
+			# We add one QOI per component (0, 1, 2)
+			for j in range(3):
+				problem.add_qoi(
+					name=f"disp_cyl_{label}_{i}_{j}",  # Added {j} to the name
+					expr=problem.displacement_subsol.subfunc[j],  # Single scalar component
+					point=[px, py, pz],
+					update_type="direct",
+				)
+
 	return problem
 
 
@@ -860,153 +805,71 @@ def solve_problem(
 	return success
 
 
-# def post_processing(
-# 	problem: dolfin_mech.problems.Problem,
-# 	results_base_name: Path,
-# 	images_folder: Path,
-# 	geometry_config: CubeMinusCylinderGeometry,
-# ) -> None:
-# 	r"""Perform automated data analysis, V&V comparison, and visualization.
+def plot_3d_channel(
+	dat_file: str | Path,
+	length: float,
+	radius: float,
+	y_c: float,
+	z_c: float,
+	n_pts: int = 20,
+	output_path: Path | None = None,
+) -> None:
+	"""Generates 3D profiles of the deformed microchannel using probed QOI data.
 
-# 	This function processes the raw simulation output by:
+	Args:
+	    dat_file: Path to the .dat file containing displacement QOIs.
+	    length: Longitudinal length of the domain.
+	    radius: Reference radius of the cylinder.
+	    y_c: Y-coordinate of the cylinder center.
+	    z_c: Z-coordinate of the cylinder center.
+	    n_pts: Number of probe points along the length.
+	    output_path: Optional path to save the generated figure.
+	"""
+	# Read the QOI file
+	df = pd.read_csv(dat_file, sep=r"\s+", skiprows=1)
 
-# 	1. Calculating the **Longitudinal Modulus** (:math:`M`) and **Consolidation
-# 	   Coefficient** (:math:`c_v`) from material parameters.
-# 	2. Extracting Quantities of Interest (QOIs) from generated data files.
-# 	3. Generating comparison plots between numerical results and the
-# 	   **Terzaghi analytical solution**.
-# 	4. Computing temporal :math:`Error{L_2}` error norms to quantify solver accuracy.
+	fig = plt.figure(figsize=(12, 8))
+	ax = fig.add_subplot(111, projection="3d")
 
-# 	**Consolidation Theory:**
+	colors = {"top": "r", "bottom": "b", "front": "g", "back": "y"}
+	refs = {
+		"top": [y_c, z_c + radius],
+		"bottom": [y_c, z_c - radius],
+		"front": [y_c + radius, z_c],
+		"back": [y_c - radius, z_c],
+	}
 
-# 		The rate of pressure dissipation is governed by:
+	x_ref = np.linspace(0, length, n_pts)
 
-# 		.. math::
-# 		   c_v = k \cdot M = k \cdot \frac{E(1-\nu)}{(1+\nu)(1-2\nu)}
+	for label in ["top", "bottom", "front", "back"]:
+		# Extract displacement vectors for the final time increment
+		# The indices _0, _1, _2 correspond to ux, uy, uz
+		ux = [df[f"disp_cyl_{label}_{i}_0"].iloc[-1] for i in range(n_pts)]
+		uy = [df[f"disp_cyl_{label}_{i}_1"].iloc[-1] for i in range(n_pts)]
+		uz = [df[f"disp_cyl_{label}_{i}_2"].iloc[-1] for i in range(n_pts)]
 
-# 		where :math:`k` is the hydraulic conductivity.
+		# Apply displacement to reference coordinates
+		curr_x = x_ref + ux
+		curr_y = refs[label][0] + uy
+		curr_z = refs[label][1] + uz
 
-# 	.. note::
-# 		**MPI Handling:** Plotting and file reading are restricted to Rank 0 to
-# 		prevent filesystem conflicts. The time-step list is broadcast to all
-# 		ranks to facilitate parallel error computation where applicable.
+		# Plot deformed profile
+		ax.plot(curr_x, curr_y, curr_z, color=colors[label], label=f"Deformed {label}", lw=3)
+		# Plot reference (undeformed) dashed line for visual comparison
+		ax.plot(x_ref, [refs[label][0]] * n_pts, [refs[label][1]] * n_pts, "k--", alpha=0.3)
 
-# 	Args:
-# 		problem (dolfin_mech.problems.Problem): The solved problem containing
-# 			material parameters.
-# 		results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.
-# 		images_folder (Path): Destination directory for PNG plots.
-# 		geometry_config (CubeMinusCylinderGeometry): Geometric metadata for
-# 			analytical scaling.
-# 		mesh (dolfin.Mesh): The computational mesh used for error projections.
+	ax.set_xlabel("X - Length [m]")
+	ax.set_ylabel("Y - Width [m]")
+	ax.set_zlabel("Z - Height [m]")
+	ax.set_title("3D Microchannel Deformation Profiles")
+	ax.legend()
 
-# 	"""
-# 	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
-# 		problem.mat_params["parameters"]["E"], problem.mat_params["parameters"]["nu"]
-# 	)
-# 	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
-# 		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")
+	if output_path:
+		plt.savefig(output_path)
+		logging.getLogger(__name__).info(f"3D Plot saved to {output_path}")
 
-# 	cv = problem.hydraulic_conductivity_scalar * longitudinal_modulus
-# 	begin_t_post_proc = time.time()
-# 	t_list = None
-# 	dat_file = str(results_base_name) + "-qois.dat"
-
-# 	comm.Barrier()
-# 	if rank == 0:
-# 		if Path(dat_file).exists():
-# 			df_dat = pandas.read_csv(
-# 				dat_file,
-# 				sep=r"\s+",
-# 				skiprows=1,
-# 				names=["t", "pressure_right", "Displacement", "klxxds", "k_l_curr_bottom_xx"],
-# 			)
-# 			t_list = df_dat["t"].values
-# 			pl_list = df_dat["pressure_right"].values
-# 			u_list = df_dat["Displacement"].values
-# 			k_l_curr_bottom_xx = df_dat["k_l_curr_bottom_xx"].values
-# 			klxxds = df_dat["klxxds"].values
-
-# 			post_process.plot_p_vs_p_analytics(
-# 				pl_list,
-# 				t_list,
-# 				str(images_folder) + "/" + "pressure_vs_time.png",
-# 				geometry_config.length,
-# 				[geometry_config.length, geometry_config.width / 2],
-# 				problem.left_pressure,
-# 				cv,
-# 				0.0,
-# 				200,
-# 			)
-
-# 			post_process.plot_data(
-# 				u_list,
-# 				t_list,
-# 				("Axial displacement (m)", "time (s)"),
-# 				str(images_folder) + "/" + "displacement_vs_time.png",
-# 			)
-
-# 			post_process.plot_data(
-# 				k_l_curr_bottom_xx[1:],
-# 				t_list[1:],
-# 				("k_l_curr_bottom_xx", "time (s)"),
-# 				str(images_folder) + "/" + "k_l_curr_bottom_xx.png",
-# 			)
-
-# 			post_process.plot_data(
-# 				klxxds[1:],
-# 				t_list[1:],
-# 				("klxxds", "time (s)"),
-# 				str(images_folder) + "/" + "klxxds.png",
-# 			)
-# 		else:
-# 			logging.getLogger(__name__).error(f"QoI file not found: {dat_file}")
-
-# 	comm.Barrier()
-# 	t_list = comm.bcast(t_list, root=0)
-
-# 	# Error computation (only single rank for now)
-# 	nb_ranks = dolfin.MPI.sum(dolfin.MPI.comm_world, 1.0)
-
-# 	if nb_ranks <= 1 and t_list is not None:
-# 		function_space = problem.pl_subsol.fs.collapse()
-
-# 		# Capture the result in a single variable to avoid unpacking errors
-# 		error_result = post_process.compute_l2_error(
-# 			function_space,
-# 			t_list,
-# 			geometry_config.length,
-# 			problem.left_pressure,
-# 			cv,
-# 			0.000001,
-# 			200,
-# 			str(results_base_name),
-# 			"liquid_pressure",
-# 		)
-# 		l2_errors, times_plotted = error_result
-# 		if l2_errors:
-# 			post_process.plot_data(
-# 				l2_errors,
-# 				times_plotted,
-# 				("L2 Error Norm (Pa) ; P_0 = 100 Pa", "Time (t)"),
-# 				str(images_folder / "L2_error_vs_time.png"),
-# 			)
-# 			print(f"Success. Plot saved to {images_folder / str('L2_error_vs_time.png')}")
-
-# 			msg = (
-# 				f"L2 error in pressure: min: {numpy.min(l2_errors):.4e}, mean: {numpy.mean(l2_errors):.4e},"
-# 				f"max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
-# 			)
-# 			print(msg)
-# 		else:
-# 			print("Warning: L2 error computation returned None. Check if result files exist.")
-
-# 	end_t = time.time()
-# 	elapsed = end_t - begin_t_post_proc
-# 	t_hours, rem = divmod(elapsed, 3600)
-# 	tmin, tsec = divmod(rem, 60)
-# 	if rank == 0:
-# 		logging.getLogger(__name__).info(f"Post processing operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
+	# Use plt.show() only if in an interactive environment
+	# plt.show()
 
 
 # ----------------------------------- #

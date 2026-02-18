@@ -31,6 +31,9 @@ docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
 # Optional: Build without cache (to force package updates)
 docker build --no-cache -t dolfin:latest -f docker/dolfin/Dockerfile .
 
+# rosaly hydrogels: if you have git clone repo in Git, then:
+docker build  -t rosaly_hydrogels:latest   -f ~/Documents/Git/hydrogels/docker/rosaly_hydrogels/Dockerfile   ~/Documents/Git/hydrogels
+
 ```
 
 ### B. Run Simulation (Execution)
