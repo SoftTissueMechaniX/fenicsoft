@@ -56,7 +56,7 @@ class UserInputs:
 	outputs_prefix: Path = Path("./outputs")
 	stem_name: str = "push_cornea"
 	stem_mesh_name: str = "cornea_mesh"
-	experimental_data_path: Path = Path("data/apex_pressure_JMA.csv")
+	experimental_data_path: Path = Path("resources/apex_pressure_JMA.csv")
 
 	geometry: CorneaGeometry = field(
 		default_factory=lambda: CorneaGeometry(
