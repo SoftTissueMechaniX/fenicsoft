@@ -29,7 +29,7 @@ Before running a job, build the image from the `Dockerfile`. Use the `-t` flag t
 git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/hydrogels.git
 cd hydrogels
 # Syntax: docker build -t <image_name>:<version> -f <dockerfile_path> <context>
-docker build  -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
+docker build   --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
 # test the install
 mkdir logs
 docker run -d --rm --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest"  sh -c "make test > /app/logs/stdout.log 2> /app/logs/stderr.log"

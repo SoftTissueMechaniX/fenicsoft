@@ -18,6 +18,10 @@ ENV LC_ALL=C.UTF-8
 # Force OpenBLAS à utiliser un noyau stable (Haswell est le meilleur compromis)
 ENV OPENBLAS_CORETYPE=Haswell
 
+# Redirect for non root environment
+ENV MPLCONFIGDIR=/tmp/matplotlib_cache
+ENV DIJITSO_CACHE_DIR=/tmp/dolfin_cache
+
 #
 # Install system dependencies (for plotting/GUI/utility)
 RUN apt-get update && \
@@ -46,4 +50,12 @@ RUN pip3 install --no-cache-dir \
 # And Other standard Python packages used by common demos/post-processing
 RUN pip3 install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" 
 
+# Création d'un utilisateur non-root
+ARG USER_ID=1000
+ARG GROUP_ID=1000
+
+RUN groupadd -g ${GROUP_ID} dolfin_mech && \
+    useradd -l -u ${USER_ID} -g dolfin_mech -m dolfin_mech_user
+
 WORKDIR /home/dolfin_mech
+RUN chown -R dolfin_mech_user:dolfin_mech /home/dolfin_mech

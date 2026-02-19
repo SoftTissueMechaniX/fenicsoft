@@ -126,18 +126,18 @@ FEniCS dependencies are complex. The easiest way to run the code is using the pr
 
 DockerFiles including a working installation of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/) from pypi and [`dolfin_mech@devel`](https://pypi.org/project/dolfin-mech/) from the github devel branch are provided:
 ```bash
-docker build -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
 
 ```
 or 
 ```bash
-docker build -t dolfin_mech:latest.dev0 -f docker/dolfin_mech_dev/Dockerfile .
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest.dev0 -f docker/dolfin_mech_dev/Dockerfile .
 
 ```
 
 If you aim in modifying or targetting a specific version of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/):
 ```bash
-docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
 
 ```
 

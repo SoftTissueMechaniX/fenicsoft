@@ -18,6 +18,10 @@ ENV LC_ALL=C.UTF-8
 # Force OpenBLAS à utiliser un noyau stable (Haswell est le meilleur compromis)
 ENV OPENBLAS_CORETYPE=Haswell
 
+# Redirect for non root environment
+ENV MPLCONFIGDIR=/tmp/matplotlib_cache
+ENV DIJITSO_CACHE_DIR=/tmp/dolfin_cache
+
 #
 # Install system dependencies (for plotting/GUI/utility)
 RUN apt-get update && \
@@ -42,13 +46,25 @@ RUN pip3 install --no-cache-dir \
     pytz \
     scikit-optimize
 #
+# Création d'un utilisateur non-root
+ARG USER_ID=1000
+ARG GROUP_ID=1000
+
+RUN groupadd -g ${GROUP_ID} rosaly && \
+    useradd -l -u ${USER_ID} -g rosaly -m rosaly_user
+
 # Rosaly package needs to build from root of git repo
 WORKDIR /app
 COPY . /app
+
+# On s'assure que l'utilisateur possède le dossier /app
+RUN chown -R rosaly_user:rosaly /app
 
 RUN pip3 install .[dev,docs] 
 # Dolfin_mech corrected : TO BE REMOVED ONCE UPDATE STRUCTURE 
 # And Other standard Python packages used by common demos/post-processing
 RUN pip3 install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" 
 
+USER rosaly_user
 WORKDIR /home/rosaly_hydrogels
+RUN chown -R rosaly_user:rosaly /home/rosaly_hydrogels
