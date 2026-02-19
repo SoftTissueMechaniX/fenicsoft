@@ -120,18 +120,20 @@ The project follows a standard Python package structure:
 
 ### Docker
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) image.
+FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (aither `dolfin`, `dolfin_mech` or `rosaly_hydrogels` depending on your need for a specific `dolfin_mech`, or `rosaly_hydrogels` version and installing pipeline.).
 
 1. **Build the image:**
+
+A rosaly_hydrogels project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
+```bash
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest -f docker/rosaly_hydrogels/Dockerfile .
+
+```
+
 
 DockerFiles including a working installation of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/) from pypi and [`dolfin_mech@devel`](https://pypi.org/project/dolfin-mech/) from the github devel branch are provided:
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
-
-```
-or 
-```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest.dev0 -f docker/dolfin_mech_dev/Dockerfile .
 
 ```
 
@@ -143,6 +145,7 @@ docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolf
 
 Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech` for user-only usage or `git clone https://github.com/mgenet/dolfin_mech && cd dolfin_mech && pip install -e .[dev,docs]` for dolfin_mech developers.
 
+
 2. **Run the container:**
 Assuming the following folder organization:
 ```bash
@@ -152,7 +155,7 @@ project
 ```
 You can run the project image by mounting the `source` and the `outputs` as
 ```bash
-docker run -ti --rm --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
+docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
 
 ```
 
