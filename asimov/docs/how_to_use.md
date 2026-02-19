@@ -32,7 +32,7 @@ cd hydrogels
 docker build   --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
 # test the install
 mkdir logs
-docker run -d --rm --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest"  sh -c "make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
+docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest"  sh -c "mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
 
@@ -62,6 +62,7 @@ REQ_MEM_GB=8
 JOB_NAME=simulation_rosaly
 
 docker run -d --rm \
+    -u $(id -u):$(id -g) \
     --name "${JOB_NAME}" \
     --cpus="$REQ_CPUS" \
     --memory="${REQ_MEM_GB}g" \
