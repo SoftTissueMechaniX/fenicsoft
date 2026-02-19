@@ -345,29 +345,32 @@ def run_test_push_cornea(
 	xdmf_base_file_path: Path,
 	experimental_data: pandas.DataFrame,
 	plot_res: bool,
-	k_1_history,
-	k_2_history,
-	error_history,
+	k_1_history: Any,
+	k_2_history: Any,
+	error_history: Any,
 ) -> float:
 	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
 
 	Handles everything from initialising the problem, solver, integrator, and error computation.
 
-
 	Args:
-		data_args (Tuple[float, float]): The material parameters (E, nu) being optimized.
-		user_inputs (UserInputs): Configuration dataclass containing geometric,
-			material, and solver parameters.
-		simulation_paths (SimulationPaths): Container for output directories and
-			filename prefixes.
-		xdmf_base_file_path (Path): Path to the XDMF mesh files used for the
-			finite element analysis.
-		experimental_data (Dict[str, List[float]]): Experimental data to compare
-			the simulation results against for error minimization.
+	    data_args (Tuple[float, float]): The material parameters (E, nu) being optimized.
+	    user_inputs (UserInputs): Configuration dataclass containing geometric,
+	        material, and solver parameters.
+	    simulation_paths (SimulationPaths): Container for output directories and
+	        filename prefixes.
+	    xdmf_base_file_path (Path): Path to the XDMF mesh files used for the
+	        finite element analysis.
+	    experimental_data (pandas.DataFrame): Experimental data to compare
+	        the simulation results against for error minimization.
+	    plot_res (bool): Whether to generate and save plots of the results.
+	    k_1_history (list): List to store the history of k1 parameter values.
+	    k_2_history (list): List to store the history of k2 parameter values.
+	    error_history (list): List to store the computed error at each iteration.
 
 	Returns:
-		float: The computed error norm (L2) between the experimental data
-			and the simulation result.
+	    float: The computed error norm (L2) between the experimental data
+	        and the simulation result.
 	"""
 	k_1, k_2 = data_args[0], data_args[1]
 
