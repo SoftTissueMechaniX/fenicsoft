@@ -1,11 +1,13 @@
 # --- Variables ---
+USER = $(shell whoami)
 DOC_SRC = docs/src/
-DOC_OUT = ../docs/build_docs/
+DOC_OUT = /home/$(USER)/docs_output
 SRC_DIR = src/
 
 # User-agnostic cache directory (internal to the container to avoid bind-mount issues)
 # Using /tmp ensures write access regardless of who owns the project folder.
 PYTEST_CACHE = /tmp/pytest_$(USER)
+DOCTREE_CACHE = /tmp/sphinx_cache
 
 .PHONY: install test cov clean docs help linter format
 
@@ -41,8 +43,9 @@ cov:
 
 docs:
 	@mkdir -p $(DOC_OUT)
+	@mkdir -p $(DOCTREE_CACHE)
 	export PATH="/home/$(USER)/.local/bin:$(PATH)" && \
-	sphinx-build -W -v -P -E -a -b html $(DOC_SRC) $(DOC_OUT)
+	sphinx-build -W -v -P -E -a -d $(DOCTREE_CACHE) -b html $(DOC_SRC) $(DOC_OUT)
 
 clean:
 	@echo "Cleaning up..."

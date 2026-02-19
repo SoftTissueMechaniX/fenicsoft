@@ -68,8 +68,12 @@
 	},
 
 	"mounts": [
-		"source=${localWorkspaceFolder}/../../sphinx_autodocs/build_docs_rosaly,target=/home/fenics_user/docs/build_docs,type=bind"
-	],
+				{
+					"source": "${localWorkspaceFolder}/../../sphinx_autodocs/build_docs_rosaly",
+					"target": "/home/fenics_user/docs_output",
+					"type": "bind"
+				}
+			],
 
 	"postCreateCommand": "make install && pre-commit install" 
 }
