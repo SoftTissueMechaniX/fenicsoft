@@ -15,6 +15,10 @@ ENV PIP_ROOT_USER_ACTION=ignore
 # to build doc
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8
+# --- FIX POUR LA STABILITÉ NUMÉRIQUE SUR XEON & COMPATIBILITÉ MPI Notamment sur ASIMOV---
+# Force OpenBLAS à utiliser un noyau stable (Haswell est le meilleur compromis)
+ENV OPENBLAS_CORETYPE=Haswell
+
 #
 # Install system dependencies (for plotting/GUI/utility)
 RUN apt-get update && \

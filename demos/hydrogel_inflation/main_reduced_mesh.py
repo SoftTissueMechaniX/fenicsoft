@@ -91,9 +91,8 @@ from typing import Any, List, Sequence, Tuple
 
 import dolfin
 import dolfin_mech
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
+import matplotlib
+from post_process import plot_3d_xz_angled_evolution
 
 from rosaly_hydrogels import io, operators
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
@@ -106,6 +105,7 @@ from rosaly_hydrogels.mesh_geometries import (
 	RefinementZone,
 )
 
+matplotlib.use("Agg")
 # MPI Setup
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -203,7 +203,7 @@ class UserInputs:
 	)
 
 	initial_pressure: float = 0.0
-	inlet_pressure: float = 100
+	inlet_pressure: float = 250
 	delta_gradient_pressure: float = 70
 	quadrature_degree: int = 4
 
@@ -213,16 +213,16 @@ class UserInputs:
 
 	steps: Sequence[Any] = field(
 		default_factory=lambda: [
-			{"duration": 15, "dt_ini": 15 / 3, "dt_min": 15 / 3},
+			{"duration": 1, "dt_ini": 1 / 3, "dt_min": 1 / 3},
 		]
 	)
 
-	hydraulic_conductivity_scalar: float = 1.8e-15 / 1e-2
+	hydraulic_conductivity_scalar: float = 4e-14 / 1e-3
 	hydraulic_conductivity_matrix: Any = dolfin.as_tensor(
 		[
-			[1.8e-15 / 1e-2, 0, 0],
-			[0, 1.8e-15 / 1e-2, 0],
-			[0, 0, 1.8e-15 / 1e-2],
+			[4e-14 / 1e-3, 0, 0],
+			[0, 4e-14 / 1e-3, 0],
+			[0, 0, 4e-14 / 1e-3],
 		]
 	)
 
@@ -326,7 +326,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
 	problem = set_boundary_dirichlet(problem, boundaries_mf)
-	problem = set_boundary_neumann(problem)
+	problem = set_boundary_neumann(problem, user_inputs)
 	problem = set_weak_form(problem, user_inputs)
 	problem = set_qois_fois(problem, geometry_config, user_inputs)
 
@@ -345,15 +345,23 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
 	if success and rank == 0:
-		# Note: TimeIntegrator appends "-qois.dat" to the write_qois path
+		# Le TimeIntegrator ajoute "-qois.dat" au préfixe
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
-		plot_3d_channel(
+
+		# Appel de la nouvelle fonction de visualisation couplée
+		# plot_3d_coupled_evolution
+		# plot_3d_final_evolution
+		plot_3d_xz_angled_evolution(
 			dat_file=qoi_path,
 			length=geometry_config.length,
 			radius=geometry_config.cyl_radius,
 			y_c=geometry_config.cyl_center[1],
 			z_c=geometry_config.cyl_center[2],
-			output_path=simulation_paths.images_folder / "channel_3d_deformation.png",
+			n_pts=20,  # Doit correspondre au n_points utilisé dans set_qois_fois
+			n_ellipses=15,
+			frame_step=1,
+			magnify_factor="auto",  # Calcule automatiquement l'échelle pour que ce soit visible
+			output_folder=simulation_paths.images_folder,
 		)
 
 	return success
@@ -529,7 +537,9 @@ def set_boundary_dirichlet(
 	return problem
 
 
-def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.problems.Problem:
+def set_boundary_neumann(
+	problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
+) -> dolfin_mech.problems.Problem:
 	r"""Applies a pressure gradient load to the internal microchannel surface.
 
 	This function implements a Neumann boundary condition on the inner wall of the
@@ -552,6 +562,7 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 	Args:
 	    problem (dolfin_mech.problems.Problem): The poromechanical problem container
 	        containing kinematics, mesh data, and loading parameters.
+	    user_inputs (UserInputs): to get length_box for gradient value
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with the Neumann gradient
@@ -565,10 +576,10 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 		# possibility to get TimeVaryingConstant variables see the doc
-		X0_val=[0.0, 0.0, 0.0],
+		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_val=problem.inlet_pressure,
-		DP_val=problem.delta_gradient_pressure,
+		DP_val=-problem.delta_gradient_pressure / user_inputs.length_box,
 	)
 	problem.add_operator(operator=operator_neumann, k_step=0)
 	return problem
@@ -803,73 +814,6 @@ def solve_problem(
 	comm.Barrier()
 
 	return success
-
-
-def plot_3d_channel(
-	dat_file: str | Path,
-	length: float,
-	radius: float,
-	y_c: float,
-	z_c: float,
-	n_pts: int = 20,
-	output_path: Path | None = None,
-) -> None:
-	"""Generates 3D profiles of the deformed microchannel using probed QOI data.
-
-	Args:
-	    dat_file: Path to the .dat file containing displacement QOIs.
-	    length: Longitudinal length of the domain.
-	    radius: Reference radius of the cylinder.
-	    y_c: Y-coordinate of the cylinder center.
-	    z_c: Z-coordinate of the cylinder center.
-	    n_pts: Number of probe points along the length.
-	    output_path: Optional path to save the generated figure.
-	"""
-	# Read the QOI file
-	df = pd.read_csv(dat_file, sep=r"\s+", skiprows=1)
-
-	fig = plt.figure(figsize=(12, 8))
-	ax = fig.add_subplot(111, projection="3d")
-
-	colors = {"top": "r", "bottom": "b", "front": "g", "back": "y"}
-	refs = {
-		"top": [y_c, z_c + radius],
-		"bottom": [y_c, z_c - radius],
-		"front": [y_c + radius, z_c],
-		"back": [y_c - radius, z_c],
-	}
-
-	x_ref = np.linspace(0, length, n_pts)
-
-	for label in ["top", "bottom", "front", "back"]:
-		# Extract displacement vectors for the final time increment
-		# The indices _0, _1, _2 correspond to ux, uy, uz
-		ux = [df[f"disp_cyl_{label}_{i}_0"].iloc[-1] for i in range(n_pts)]
-		uy = [df[f"disp_cyl_{label}_{i}_1"].iloc[-1] for i in range(n_pts)]
-		uz = [df[f"disp_cyl_{label}_{i}_2"].iloc[-1] for i in range(n_pts)]
-
-		# Apply displacement to reference coordinates
-		curr_x = x_ref + ux
-		curr_y = refs[label][0] + uy
-		curr_z = refs[label][1] + uz
-
-		# Plot deformed profile
-		ax.plot(curr_x, curr_y, curr_z, color=colors[label], label=f"Deformed {label}", lw=3)
-		# Plot reference (undeformed) dashed line for visual comparison
-		ax.plot(x_ref, [refs[label][0]] * n_pts, [refs[label][1]] * n_pts, "k--", alpha=0.3)
-
-	ax.set_xlabel("X - Length [m]")
-	ax.set_ylabel("Y - Width [m]")
-	ax.set_zlabel("Z - Height [m]")
-	ax.set_title("3D Microchannel Deformation Profiles")
-	ax.legend()
-
-	if output_path:
-		plt.savefig(output_path)
-		logging.getLogger(__name__).info(f"3D Plot saved to {output_path}")
-
-	# Use plt.show() only if in an interactive environment
-	# plt.show()
 
 
 # ----------------------------------- #

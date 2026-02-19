@@ -1,6 +1,7 @@
 """Logging configuration utilities for parallel FEM simulations."""
 
 import logging
+import sys
 
 import dolfin
 
@@ -30,10 +31,16 @@ def configure_logging(rank: int) -> logging.Logger:
 	    # Only prints once, even if running on 64 cores.
 
 	"""
-	logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
+	logging.basicConfig(
+		level=logging.INFO,
+		format="%(asctime)s - %(levelname)s - %(message)s",
+		handlers=[
+			logging.StreamHandler(sys.stdout)  # This forces stdout
+		],
+	)
 	logger = logging.getLogger(__name__)
 
-	for component in ["ffc", "FFC", "ufl", "dolfin"]:
+	for component in ["ffc", "FFC", "ufl", "dolfin", "meshio", "pyvista", "h5py", "matplotlib"]:
 		logging.getLogger(component).setLevel(logging.WARNING)
 
 	if rank != 0:

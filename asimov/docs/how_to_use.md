@@ -25,14 +25,14 @@ timeout 12h abaqus job=myfile cpus=16
 Before running a job, build the image from the `Dockerfile`. Use the `-t` flag to tag the image for easy identification.
 
 ```bash
-# Syntax: docker build -t <image_name>:<version> -f <dockerfile_path> <context>
-docker build -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
-
-# Optional: Build without cache (to force package updates)
-docker build --no-cache -t dolfin:latest -f docker/dolfin/Dockerfile .
-
 # rosaly hydrogels: if you have git clone repo in Git, then:
-docker build  -t rosaly_hydrogels:latest   -f ~/Documents/Git/hydrogels/docker/rosaly_hydrogels/Dockerfile   ~/Documents/Git/hydrogels
+git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/hydrogels.git
+cd hydrogels
+# Syntax: docker build -t <image_name>:<version> -f <dockerfile_path> <context>
+docker build  -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
+# test the install
+mkdir logs
+docker run -d --rm --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest"  sh -c "make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
 
@@ -40,29 +40,40 @@ docker build  -t rosaly_hydrogels:latest   -f ~/Documents/Git/hydrogels/docker/r
 
 On a backup server, we prioritize **detached mode (`-d`)**, **automatic cleanup (`--rm`)**, and **I/O redirection** to keep logs organized and persistent.
 
+**In your local terminal:**
 ```bash
-# 1. Create structure to avoid execution failure
-mkdir -p source outputs/logs
-
-# 2. Send local scripts to the server
+# Send local scripts to the server
 # Option A: standard copy
-scp -r ./my_local_code/* user@server:/path/to/source/
+scp -r ./my_local_code/* user@server:/path/to/project/
 # Option B: sync only modified files (faster)
-rsync -avz ./my_local_code/ user@server:/path/to/source/
+rsync -avz ./my_local_code/ user@server:/path/to/project/
+```
 
-# 3. Launch the container once files are in place
+**In Asimov terminal:**
+```bash
+cd /path/to/project/
+# create the logs to avoid issues
+mkdir -p logs
+
+
+# Launch the container once files are in place
+REQ_CPUS=4
+REQ_MEM_GB=8
+JOB_NAME=simulation_rosaly
+
 docker run -d --rm \
-    --name "sim_$(date +%Y%m%d_%H%M)" \
+    --name "${JOB_NAME}" \
     --cpus="$REQ_CPUS" \
     --memory="${REQ_MEM_GB}g" \
     --shm-size=8g \
-    --mount type=bind,src=$(pwd)/source,dst=/app/source \
-    --mount type=bind,src=$(pwd)/outputs,dst=/app/outputs \
-    -w /app/source \
-    "dolfin:v2019.2.0.dev0" \
-    sh -c "timeout 24h mpirun --allow-run-as-root -np $REQ_CPUS python3 my_script.py > /app/outputs/logs/stdout.log 2> /app/outputs/logs/stderr.log"
+    --mount type=bind,src=$(pwd),dst=/app \
+    -w /app \
+    "rosaly_hydrogels:latest" \
+    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 main.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
+
+> if you have conflicts to remove due to rights because a folder has been created in the docker env, you can trick it using ` docker run --rm -v $(pwd):/app -w /app rosaly_hydrogels sh -c "rm -rf logs/"`
 
 #### Parameter Details:
 
@@ -82,9 +93,9 @@ Since jobs run in the background, use these tools to monitor progress and server
 
 Follow simulation progress in real-time from your SSH terminal:
 
-* **Errors only:** `tail -f outputs/logs/stderr.log`
-* **Standard output:** `tail -f outputs/logs/stdout.log`
-* **Native Docker logs:** `docker logs -f <NAME_OR_ID>`
+* **Errors and logging.() only:** `tail -f outputs/logs/stderr.log` or `cat logs/stderr.log`
+* **Standard output:** `tail -f outputs/logs/stdout.log` or `cat logs/stdout.log`
+* **Native Docker logs while container is running:** `docker logs -f "${JOB_NAME}"`
 
 ### System Health & Termination
 
