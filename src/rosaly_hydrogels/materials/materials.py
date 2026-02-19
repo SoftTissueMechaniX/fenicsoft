@@ -5,7 +5,7 @@ This part of the code is meant to be merged into the `dolfin_mech` library.
 
 from typing import Dict
 
-from dolfin_mech import kinematics
+from dolfin_mech.kinematics import Kinematics
 
 from .holzapfel_gasser_ogden import HolzapfelGasserOgden
 
