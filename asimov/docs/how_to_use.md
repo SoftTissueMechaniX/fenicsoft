@@ -49,7 +49,10 @@ scp -r ./my_local_code/* user@server:/path/to/project/
 rsync -avz ./my_local_code/ user@server:/path/to/project/
 ```
 
-**In Asimov terminal:**
+Assumin your `/path/to/project/` contains a `main.py` file and a post processing file `post_processing.py`, **in Asimov terminal:**
+
+> Best practice is to put this in a shell file that you'd use as a launcher.
+
 ```bash
 cd /path/to/project/
 # create the logs to avoid issues
@@ -72,13 +75,28 @@ docker run -d --rm \
     "rosaly_hydrogels:latest" \
     sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 main.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
+REQ_CPUS=1
+REQ_MEM_GB=8
+JOB_NAME=simulation_rosaly_post_processing
+
+docker run -d --rm \
+    -u $(id -u):$(id -g) \
+    --name "${JOB_NAME}" \
+    --cpus="$REQ_CPUS" \
+    --memory="${REQ_MEM_GB}g" \
+    --shm-size=8g \
+    --mount type=bind,src=$(pwd),dst=/app \
+    -w /app \
+    "rosaly_hydrogels:latest" \
+    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 post_processing.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
+
 ```
 
 > if you have conflicts to remove due to rights because a folder has been created in the docker env, you can trick it using ` docker run --rm -v $(pwd):/app -w /app rosaly_hydrogels sh -c "rm -rf logs/"`
 
 #### Parameter Details:
 
-* **`-d` / `--rm**`: Runs the job in the background and automatically deletes the container upon completion to save disk space.
+* **`-d` / `--rm`**: Runs the job in the background and automatically deletes the container upon completion to save disk space.
 * **`-w /app/source`**: Sets the **Working Directory**. Docker enters this folder before executing the command, ensuring `my_script.py` is found.
 * **`--shm-size=8g`**: Increases **Shared Memory**. Essential for MPI communication between CPU cores; the default (64MB) is too low for scientific computing.
 * **`--mount type=bind`**: Links host directories to the container. This ensures data written to `/app/outputs` is saved to the physical drive before the container is deleted.
@@ -94,7 +112,7 @@ Since jobs run in the background, use these tools to monitor progress and server
 
 Follow simulation progress in real-time from your SSH terminal:
 
-* **Errors and logging.() only:** `tail -f outputs/logs/stderr.log` or `cat logs/stderr.log`
+* **Errors and logging only:** `tail -f outputs/logs/stderr.log` or `cat logs/stderr.log`
 * **Standard output:** `tail -f outputs/logs/stdout.log` or `cat logs/stdout.log`
 * **Native Docker logs while container is running:** `docker logs -f "${JOB_NAME}"`
 
@@ -124,7 +142,7 @@ Disk space is critical on backup servers. Docker does not delete unused data aut
 | --- | --- | --- |
 | **Stop a job** | `docker stop <ID>` | Sends a graceful stop signal to the process. |
 | **Remove Image** | `docker rmi <NAME>` | Frees disk space (only if no container is using it). |
-| **Quick Cleanup** | `docker image prune` | Deletes unnamed ("dangling") images. |
+| **Quick Cleanup** | `docker image prune` | Deletes unnamed ("dangling") images, i.e. images for which there are no existing container. |
 | **Total Purge** | `docker system prune -a` | **Caution:** Deletes ALL unused images, volumes, and networks. |
 
 ### `timeout` Time Formats

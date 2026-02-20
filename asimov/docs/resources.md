@@ -1,4 +1,9 @@
-# Software & Python Resources
+# Software Resources for asimov-lms (System)
+
+## Engineering & Simulation Apps (Auto-Detected)
+| Application | Installation Info |
+| :--- | :--- |
+| **MATLAB** | Found in /usr/local |
 
 ## System Software
 | Tool | Version |
@@ -7,8 +12,8 @@
 | **Docker** | Docker version 29.2.1, build a5c7197 |
 | **Python** | Python 3.12.3 |
 
-## 🐍 Python Packages (Full List)
-*Generated on: mer. 18 févr. 2026 11:20:40 CET*
+## 🐍 Python Packages
+*Generated on: 26/02/20*
 
 | Package | Version |
 | :--- | :--- |
@@ -105,11 +110,3 @@
 | **xdg** | 5 |
 | **xkit** | 0.0.0 |
 | **zipp** | 1.0.0 |
-
----
-
-## Resource Management Command
-To check the version of any installed resource manually, use:
-```bash
-pip list | grep <package_name>
-```

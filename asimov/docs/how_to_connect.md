@@ -22,7 +22,6 @@ Once configured, simply run:
 
 ```bash
 ssh asimov
-
 ```
 
 ## 3. Security
@@ -31,14 +30,13 @@ Upon your first login, change your default password:
 
 ```bash
 passwd
-
 ```
 
 ## 4. File Transfer
 
+The following table displays command to copy a local file (in current directory) to a destination folder in the remote (`Asimov` machine) and the other way around.
+
 | Direction | Command |
 | --- | --- |
-| **Local → Asimov** | `scp local_file.txt asimov:~/destination/` |
-| **Asimov → Local** | `scp asimov:~/remote_file.txt .` |
-
-```
+| **Local → Asimov** | `scp local_file.txt asimov:/path/to/destination/` |
+| **Asimov → Local** | `scp asimov:/path/to/remote_file.txt .` |

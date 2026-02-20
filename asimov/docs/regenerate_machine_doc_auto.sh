@@ -1,44 +1,105 @@
 #!/bin/bash
 
-# --- 1. Generate Machine_Description.md ---
-echo "Generating Machine_Description.md..."
+# --- 0. Setup & Help ---
+usage() {
+    echo "Usage: $0 [category] [identifier]"
+    echo "Example: $0 'Workstation' 'Simulation-Rig-01'"
+    echo "If no arguments are provided, it defaults to 'System' and your Hostname."
+    exit 1
+}
 
-# Robust CPU Detection
+if [[ "$1" == "-h" || "$1" == "--help" ]]; then
+    usage
+fi
+
+# --- 1. Smart Variable Assignment ---
+my_arg=${1:-"System"}
+my_value=${2:-$(hostname)}
+
+echo "Running diagnostics for $my_arg: $my_value..."
+
+# --- 2. Auto-Extract Installed Engineering Software ---
+# We define common parent directories for CAE/CAD software
+SEARCH_PATHS=("/opt" "/usr/local" "/var/lib")
+EXTRACTED_APPS=""
+
+echo "Searching for specialized software..."
+
+for path in "${SEARCH_PATHS[@]}"; do
+    if [ -d "$path" ]; then
+        # We look for common keywords: Abaqus, Ansys, Matlab, Simulia, Dassault
+        FIND_APPS=$(ls "$path" | grep -Ei "abaqus|ansys|matlab|simulia|dassault|comsol" 2>/dev/null)
+        for app in $FIND_APPS; do
+            EXTRACTED_APPS+="$(printf "| **%s** | Found in %s |\n" "$app" "$path")"
+        done
+    fi
+done
+
+# Fallback if nothing is found
+if [ -z "$EXTRACTED_APPS" ]; then
+    EXTRACTED_APPS="| **No CAE Software** | None detected in standard paths |"
+fi
+
+# --- 3. Generate Machine_Description.md ---
 CPU_MODEL=$(grep -m 1 'model name' /proc/cpuinfo | cut -d: -f2 | xargs)
 CPU_CORES=$(grep -c 'processor' /proc/cpuinfo)
 RAM_TOTAL=$(free -h | grep "Mem:" | awk '{print $2}')
 DISK_SPACE=$(df -h / | tail -1 | awk '{print $2}')
 
-# Robust GPU Detection
-GPU_INFO=$(nvidia-smi -L 2>/dev/null || echo "⚠️ GPU Driver Error: Driver/Library mismatch detected.")
+# This filter removes the hex codes and gets the specific model names
+GPU_HW_LIST=$(lspci | grep -Ei 'vga|3d|display' | sed 's/.*: //; s/ (rev.*//' | sed 's/^/* /')
+
+if [ -z "$GPU_HW_LIST" ]; then
+    GPU_HW_LIST="* No discrete GPU detected"
+fi
+
+if ! nvidia-smi &>/dev/null; then
+    # If the driver is broken/mismatched, report the error once
+    GPU_DRV_LIST="* ⚠️ **Driver Error:** $(nvidia-smi 2>&1 | head -n 1)"
+else
+    # If working, list every GPU with its specific VRAM
+    GPU_DRV_LIST=$(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader,nounits | \
+    awk -F', ' '{printf "* **%s** (Driver: %s, %s MB)\n", $1, $2, $3}') # $1, $2, $3 inside awk point to the comma-separated columns from nvidia-smi
+fi
+
+# Reboot Check
+if [ -f /var/run/reboot-required ]; then
+    REBOOT_MSG="❗ YES (System update detected)"
+else
+    REBOOT_MSG="No"
+fi
 
 cat <<EOF > machine_description.md
-# Machine Description
+# Machine Description: $my_value ($my_arg)
 
 ### Hardware Specifications
 * **CPU Model:** $CPU_MODEL
 * **Total Cores:** $CPU_CORES (logical threads)
 * **Memory (RAM):** $RAM_TOTAL
-* **Storage:** $DISK_SPACE (NVMe SSD)
-* **OS:** $(lsb_release -ds)
+* **Storage:** $DISK_SPACE
+* **OS:** $(lsb_release -ds 2>/dev/null || echo "Linux System")
 
 ### Graphics (GPU)
-* $GPU_INFO
-
-### Storage Status (Live)
-\`\`\`bash
-$(df -h /home)
-\`\`\`
+**PCIe Devices Detected:**
+$GPU_HW_LIST
+**Active Driver Status:**
+$GPU_DRV_LIST
+* **Reboot Required:** $REBOOT_MSG
 EOF
 
-# --- 2. Generate Resources.md ---
+# --- 4. Generate Resources.md ---
 echo "Generating Resources.md..."
 GCC_V=$(gcc --version | head -n 1)
-DOCKER_V=$(docker --version)
+DOCKER_V=$(docker --version 2>/dev/null || echo "Not Installed")
 PYTHON_V=$(python3 --version)
 
 cat <<EOF > resources.md
-# Software & Python Resources
+# Software Resources for $my_value ($my_arg)
+
+## Engineering & Simulation Apps (Auto-Detected)
+| Application | Installation Info |
+| :--- | :--- |
+$EXTRACTED_APPS
 
 ## System Software
 | Tool | Version |
@@ -47,20 +108,12 @@ cat <<EOF > resources.md
 | **Docker** | $DOCKER_V |
 | **Python** | $PYTHON_V |
 
-## 🐍 Python Packages (Full List)
-*Generated on: $(date)*
+## 🐍 Python Packages
+*Generated on: $(date +%y/%m/%d)*
 
 | Package | Version |
 | :--- | :--- |
-$(pip list | tail -n +3 | awk '{printf "| **%s** | %s |\n", $1, $2}')
-
----
-
-## Resource Management Command
-To check the version of any installed resource manually, use:
-\`\`\`bash
-pip list | grep <package_name>
-\`\`\`
+$(pip list 2>/dev/null | tail -n +3 | awk '{printf "| **%s** | %s |\n", $1, $2}')
 EOF
 
-echo "Wiki files updated!"
+echo "✅ Done! Files generated for $my_value."
