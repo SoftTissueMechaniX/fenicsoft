@@ -5,12 +5,18 @@
 # Date:			18-12-2025		   #
 # ----------------------------------- #
 
-r"""Inflation of a Poromechanical domain.
+r"""Inflation of a Poromechanical domain with Endothelial Barrier Effects.
 
-This module provides a reference implementation of a coupled poromechanical system.
-It is designed to model the interaction between fluid pressure and
-solid deformation in a porous medium, specifically simulating the inflation of a
-hydrogel block from an internal microchannel (cylindrical inclusion).
+This module provides a reference implementation of a monolithic, finite-strain
+coupled poromechanical system. It simulates the inflation of a collagen hydrogel
+block containing a cylindrical microchannel, replicating the experimental setup
+by Dessalles et al. (2022).
+
+The physics couples large-deformation solid mechanics with Darcy fluid flow,
+incorporating a semi-permeable interface (Robin boundary condition) to model
+the hydraulic resistance of an endothelial cell (EC) monolayer.
+
+[Dessalles et al 2022](https://doi.org/10.1088/1758-5090/ac2baa)
 
 .. image:: /_static/resources/bcs_hydrogel.png
    :align: center
@@ -36,6 +42,12 @@ is applied at the internal vessel boundary.
     * **Deformation Tracking:** Probes the internal channel wall at cardinal positions
 		(top, bottom, front, back) to reconstruct 3D deformation profiles.
 
+"Rigorous characterization of the system reveals the crucial role played by the
+    poroelastic behavior of the hydrogel in determining the magnitudes of the wall shear
+    stress and strain."
+"The presence of the EC monolayer decreases fluid seepage into the gel which leads
+    to a lower gel pressure... allowing increased gel deformation and higher strains."
+
 Strong Form
 -----------
 Equations are derived assuming incompressibility of both solid grains and fluid phases.
@@ -49,7 +61,7 @@ Equations are derived assuming incompressibility of both solid grains and fluid 
 **2. Mass Conservation (Global Continuity):**
 
 .. math::
-	\nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
+	\nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f )= 0
 
 Weak Form
 ---------
@@ -67,19 +79,48 @@ to satisfy the LBB stability condition.
 
 .. math::
    \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
+   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0
+   + \int_{\partial \Omega_{int}} \frac{p - P_{ext}}{R_{cell}} \delta p \, dS= 0
 
-Boundary Conditions
--------------------
-* **Inlet/Internal:** Surface pressure gradient applied to the cylinder wall.
-* **Top Face:** Drained condition (:math:`p^f = 0`).
-* **Bottom Face:** Fully clamped (:math:`\mathbf{u} = \mathbf{0}`).
-* **Lateral Faces:** Normal displacement restricted (:math:`u_n = 0`).
+Stepping & Numerical Strategy
+-----------------------------
 
-Initial Conditions
-------------------
-* **Fluid Pressure:** :math:`p(x, y, t=0) = 0` (Initially unpressurized).
-* **Displacement:** :math:`\mathbf{u}(x, y, t=0) = \mathbf{0}`.
+* **Time Integration:** Adaptive backward Euler scheme.
+* **Adaptivity:** Time steps :math:`\Delta t` are doubled if Newton convergence occurs
+  within :math:`N_{accel}` iterations and halved if it exceeds :math:`N_{decel}`.
+* **Phases:**
+
+    1. **Loading:** Ramp-up of internal pressure :math:`P_0` and gradient :math:`\Delta P`.
+    2. **Sustain:** Constant pressure to observe poroelastic relaxation (consolidation).
+    3. **Relaxation:** Ramp-down to zero to observe elastic recovery and suction.
+
+Boundary & Initial Conditions
+-----------------------------
+* **Dirichlet (Solid):**
+    * Bottom: :math:`\mathbf{u} = \mathbf{0}` (clamped to coverslip).
+    * Sides: :math:`u_n = 0` (symmetry/roller for housing confinement).
+* **Dirichlet (Fluid):**
+    * Top: :math:`p = 0` (drained atmospheric boundary).
+* **Neumann/Robin (Interface):**
+    * Cylinder Wall: Pressure gradient traction :math:`\mathbf{t}_0` and
+      hydraulic resistance :math:`R_{cell}` flow barrier.
+* **Initial Conditions:**
+    * :math:`\mathbf{u}(t=0) = \mathbf{0}`, :math:`p(t=0) = 0`.
+
+Boundary Resistance Modeling
+----------------------------
+The endothelial monolayer is modeled as a semi-permeable barrier.
+As specified in Dessalles et al. (2022):
+"The cell monolayer acts as a flow barrier... reducing fluid leakage into the porous gel".
+"The presence of the EC monolayer decreases fluid seepage into the gel which leads to
+a lower gel pressure... allowing increased gel deformation and higher strains".
+
+The hydraulic resistance :math:`R_{cell}` is added in series with the gel resistance
+:math:`R_{gel}` to correctly capture the pressure drop and the coupled shear-strain response.
+
+Attributes:
+    comm: MPI communicator for parallel execution.
+    rank: Rank of the current process.
 """
 
 import logging
@@ -92,7 +133,7 @@ from typing import Any, List, Sequence, Tuple
 import dolfin
 import dolfin_mech
 import matplotlib
-from post_process import plot_3d_xz_angled_evolution
+from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution
 
 from rosaly_hydrogels import io, operators
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
@@ -117,71 +158,63 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class UserInputs:
-	"""Configuration parameters for the 3D hydrogel inflation simulation.
+	r"""Configuration parameters for the 3D hydrogel inflation simulation.
 
 	This class centralizes geometric, material, and numerical settings for
 	simulating a microchannel (cylinder) embedded within a hydrogel block (box).
-	It is based on the experimental setup described in Dessalles et al. (2022),
-	using a reduced domain for computational efficiency.
+	It is based on the experimental setup described in Dessalles et al. (2022).
 
-	"The hydrogel block formed inside the housing chamber was 15×2×3 mm (L×W×H)...
-	The microchannel was positioned far from all walls... ~400μm from the bottom
-	coverslip, 1 mm from the side walls..."
-	[Dessalles et al 2022](https://doi.org/10.1088/1758-5090/ac2baa)
+	The parameters define a poromechanical system where:
+	- The solid phase is a hyperelastic matrix.
+	- The fluid phase follows Darcy's law.
+	- A semi-permeable boundary represents the endothelial cell (EC) monolayer.
+
+	Reference:
+	    Dessalles et al. (2022). "In vitro microvessel-on-chip..."
+	    DOI: 10.1088/1758-5090/ac2baa
 
 	Attributes:
-		project_prefix (Path): Root directory for simulation outputs.
-		stem_name (str): Base filename for results and logs.
-		stem_mesh_name (str): Filename for the generated Gmsh mesh.
-		regenerate_mesh (bool): If True, forces mesh regeneration even if files exist.
-
-		length_box (float): Longitudinal dimension of the hydrogel block (m).
-		width_box (float): Transverse dimension (width) of the hydrogel block (m).
-		height_box (float): Vertical dimension (height) of the hydrogel block (m).
-		vessel_center (Tuple): (x, y, z) coordinates for the start of the microchannel.
-		vessel_vector (Tuple): Vector (dx, dy, dz) defining the channel orientation/length.
-		vessel_radius (float): Radius of the microchannel (m).
-
-		min_char_length (float): Minimum element size for the mesh (m).
-		max_char_length (float): Maximum element size for the mesh (m).
-		refinement_cylinder (Tuple): Mesh refinement parameters specifically for the
-			cylinder interface (e.g., thickness, inner size, outer size).
-		gmsh_extra_opts (dict): Dictionary of Gmsh-specific configuration keys
-			(e.g., meshing algorithms, tolerances).
-
-		initial_pressure (float): Magnitude of the initial internal pressure load (Pa).
-		inlet_pressure (float): Magnitude of the inlet gradient pressure load (Pa).
-		delta_gradient_pressure (float): Magnitude of the DP gradient pressure load (Pa).
-		quadrature_degree (int): Integration degree for the weak form assembly.
-		sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
-		function_degree (int): FE degree for displacement (Pressure is degree - 1).
-		foi_degree (int): Field of Interest (FOI) finite element degree.
-
-		steps (Sequence[dict[str, float]]): Temporal phases defining duration,
-			initial time-step, and minimum time-step.
-		hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
-		hydraulic_conductivity_matrix (Any): Dolfin tensor representation of
-			anisotropic permeability.
-		mat_params (dict[str, Any]): Constitutive model type (e.g., 'Kirchhoff')
-			and associated elastic parameters (E, nu).
-		time_integrator_param (dict[str, int]): Parameters for adaptive time-stepping
-			(acceleration/deceleration thresholds and coefficients).
-		n_iter_max (int): Maximum allowed Newton-Raphson iterations per time step.
+	    project_prefix (Path): Root directory for simulation outputs.
+	    stem_name (str): Base filename for results and logs.
+	    stem_mesh_name (str): Filename for the generated Gmsh mesh.
+	    regenerate_mesh (bool): If True, forces mesh regeneration even if files exist.
+	    length_box (float): Longitudinal dimension (:math:`L`) of the hydrogel block in meters.
+	    width_box (float): Transverse dimension (:math:`W`) of the hydrogel block in meters.
+	    height_box (float): Vertical dimension (:math:`H`) of the hydrogel block in meters.
+	    vessel_center (Tuple[float, float, float]): :math:`(X, Y, Z)` origin of the microchannel.
+	    vessel_radius (float): Radius (:math:`R_0`) of the microchannel in meters.
+	    min_char_length (float): Minimum element size for the mesh.
+	    max_char_length (float): Maximum element size for the mesh.
+	    refinement_cylinder (Tuple[float, float, float]): Mesh refinement parameters
+	        for the cylinder interface: (thickness, inner_size, outer_size).
+	    gmsh_extra_opts (dict): Advanced Gmsh configuration (algorithms, tolerances).
+	    initial_pressure (float): Initial fluid pore pressure :math:`p(t=0)` in Pascals.
+	    inlet_pressure (float): Peak inlet pressure (:math:`P_0`) applied at the
+	        channel boundary.
+	    delta_cyl_pressure (float): Total pressure drop (:math:`\Delta P`) along
+	        the channel length.
+	    quadrature_degree (int): Integration order for weak form assembly.
+	    sol_tol (List[float]): Convergence tolerances for [displacement, pressure].
+	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
+	    foi_degree (int): Finite element degree for Fields of Interest (FOI).
+	    steps (Sequence[dict]): List of temporal phases, each containing `duration`,
+	        `dt_ini`, and `dt_min`.
+	    hydraulic_resistance_cell (float): Hydraulic resistance :math:`R_{cell}` of the
+	        endothelial monolayer (:math:`Pa \cdot s / m`).
+	    hydraulic_conductivity_scalar (float): Isotropic hydraulic conductivity :math:`k/\mu`.
+	    hydraulic_conductivity_matrix (Any): Dolfin tensor representation of
+	        the conductivity :math:`\mathbf{K}`.
+	    mat_params (dict): Material model definition (e.g., 'NH' for Neo-Hookean)
+	        and parameters (:math:`E, \nu`).
+	    time_integrator_param (dict): Adaptive stepping thresholds
+	        (:math:`N_{accel}, N_{decel}`) and scaling coefficients.
+	    n_iter_max (int): Maximum Newton-Raphson iterations before step bisection.
 	"""
 
 	project_prefix: Path = Path("./outputs")
 	stem_name: str = "hydrogel_inflation"
 	stem_mesh_name: str = "cubeminuscylinder_mesh"
 	regenerate_mesh: bool = False
-	# length_box: float = 15e-3
-	# width_box: float = 2e-3
-	# height_box: float = 3e-3
-	# vessel_center: Tuple = (0, 1e-3, 4e-4)
-	# vessel_vector: Tuple = (15e-3, 0, 0)
-	# vessel_radius: float = 120e-6 / 2
-	# min_char_length: float = 1e-4 / 10
-	# max_char_length: float = 5e-4
-	# refinement_cylinder: Tuple = (3e-5, 1.5e-4, 6e-4)
 	length_box: float = 4e-3
 	width_box: float = 1e-3
 	height_box: float = 2e-3
@@ -204,7 +237,7 @@ class UserInputs:
 
 	initial_pressure: float = 0.0
 	inlet_pressure: float = 250
-	delta_gradient_pressure: float = 70
+	delta_cyl_pressure: float = -250
 	quadrature_degree: int = 4
 
 	sol_tol: Any = field(default_factory=lambda: [1e-10, 1e-10])
@@ -213,16 +246,18 @@ class UserInputs:
 
 	steps: Sequence[Any] = field(
 		default_factory=lambda: [
-			{"duration": 1, "dt_ini": 1 / 3, "dt_min": 1 / 3},
+			{"duration": 0.5, "dt_ini": 0.05, "dt_min": 0.01},  # Loading Step (t=0 à 0.5s)
+			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Sustaining phase (t=0.5 à 2.5s)
+			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Relaxation (t=2.5 à 3.5s)
 		]
 	)
-
+	hydraulic_resistance_cell: float = 1e12
 	hydraulic_conductivity_scalar: float = 4e-14 / 1e-3
 	hydraulic_conductivity_matrix: Any = dolfin.as_tensor(
 		[
-			[4e-14 / 1e-3, 0, 0],
-			[0, 4e-14 / 1e-3, 0],
-			[0, 0, 4e-14 / 1e-3],
+			[hydraulic_conductivity_scalar, 0, 0],
+			[0, hydraulic_conductivity_scalar, 0],
+			[0, 0, hydraulic_conductivity_scalar],
 		]
 	)
 
@@ -345,24 +380,52 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
 	if success and rank == 0:
-		# Le TimeIntegrator ajoute "-qois.dat" au préfixe
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
 
-		# Appel de la nouvelle fonction de visualisation couplée
-		# plot_3d_coupled_evolution
-		# plot_3d_final_evolution
-		plot_3d_xz_angled_evolution(
-			dat_file=qoi_path,
-			length=geometry_config.length,
-			radius=geometry_config.cyl_radius,
-			y_c=geometry_config.cyl_center[1],
-			z_c=geometry_config.cyl_center[2],
-			n_pts=20,  # Doit correspondre au n_points utilisé dans set_qois_fois
-			n_ellipses=15,
-			frame_step=1,
-			magnify_factor="auto",  # Calcule automatiquement l'échelle pour que ce soit visible
-			output_folder=simulation_paths.images_folder,
-		)
+		# Lightweight plot is always safe
+		plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
+
+		if comm.Get_size() > 1:
+			# 1. Log the warning
+			logging.getLogger(__name__).warning(
+				"MPI detected (>1 rank). Skipping 3D GIF generation to prevent resource locking."
+			)
+
+			# 2. Prepare the command string for serial execution
+			# We use f-strings to inject the exact paths and parameters
+			cmd = (
+				f"python3 -c 'from post_process import plot_3d_xz_angled_evolution; "
+				f"from pathlib import Path; "
+				f"plot_3d_xz_angled_evolution("
+				f'dat_file="{qoi_path}", '
+				f"length={geometry_config.length}, "
+				f"radius={geometry_config.cyl_radius}, "
+				f"y_c={geometry_config.cyl_center[1]}, "
+				f"z_c={geometry_config.cyl_center[2]}, "
+				f'output_folder=Path("{simulation_paths.images_folder}")'
+				f")'"
+			)
+
+			# 3. Print the ready-to-use command
+			print("\n" + "!" * 60)
+			print("TO GENERATE GIFS IN SERIAL, RUN:")
+			print(cmd)
+			print("!" * 60 + "\n")
+
+		else:
+			# Serial mode: run automatically
+			logging.getLogger(__name__).info("Serial mode detected. Generating 3D GIFs...")
+			plot_3d_xz_angled_evolution(
+				dat_file=qoi_path,
+				length=geometry_config.length,
+				radius=geometry_config.cyl_radius,
+				y_c=geometry_config.cyl_center[1],
+				z_c=geometry_config.cyl_center[2],
+				n_pts=20,
+				frame_step=1,
+				magnify_factor="auto",
+				output_folder=simulation_paths.images_folder,
+			)
 
 	return success
 
@@ -412,7 +475,7 @@ def initialise_problem(
 	"""
 	problem = dolfin_mech.problems.Problem()
 	problem.inlet_pressure = user_inputs.inlet_pressure
-	problem.delta_gradient_pressure = user_inputs.delta_gradient_pressure
+	problem.delta_cyl_pressure = user_inputs.delta_cyl_pressure
 
 	problem.set_mesh(mesh, define_facet_normals=True)
 	problem.set_measures(
@@ -540,35 +603,65 @@ def set_boundary_dirichlet(
 def set_boundary_neumann(
 	problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Applies a pressure gradient load to the internal microchannel surface.
+	r"""Applies a time-varying longitudinal pressure gradient to the microchannel.
 
 	This function implements a Neumann boundary condition on the inner wall of the
-	cylinder (microchannel). Unlike a uniform surface pressure, this operator
-	allows for a pressure that varies spatially, simulating the hydraulic gradient
-	experienced by the hydrogel during perfusion.
+	cylindrical vessel. It simulates the hydraulic perfusion profile by defining
+	a spatially varying pressure that evolves through three simulation phases:
+	loading, sustaining, and relaxation.
 
-	**Loading Details:**
+	**Mathematical Formulation:**
 
-	    * **Type:** ``SurfacePressureGradient`` acting on the displacement field.
-	    * **Target:** The ``CYL_WALL`` facet marker (internal microchannel surface).
-	    * **Reference Point (X0):** The longitudinal position where the base pressure :math:`P_0` is defined.
-	    * **Gradient (DP):** The rate of change of pressure along the axis defined by :math:`N_0`.
-
-	The resulting total stress on the boundary is expressed as:
+	The pressure :math:`P(\mathbf{X}, t)` at a point :math:`\mathbf{X}` on the
+	boundary is defined as:
 
 	.. math::
-	    P(x) = P_0 + \nabla P \cdot (X - X_0)
+	   P(\mathbf{X}, t) = P_0(t) + \nabla P(t) \cdot (\mathbf{X} - \mathbf{X}_0)
+
+	where:
+	* :math:`P_0(t)` is the base pressure at reference point :math:`\mathbf{X}_0`.
+	* :math:`\nabla P(t)` is the pressure gradient vector (aligned with the vessel axis).
+	* :math:`\mathbf{X}_0` is the inlet coordinate `vessel_center`.
+
+
+
+	**Temporal Strategy:**
+
+	* **Step 0 (Loading):** Linear ramp of :math:`P_0` and :math:`\nabla P` from
+	  zero to peak values.
+	* **Step 1 (Sustain):** Constant application of peak perfusion loads to
+	  reach poromechanical quasi-equilibrium.
+	* **Step 2 (Relaxation):** Linear ramp-down back to the reference
+	  unpressurized state.
+
+
 
 	Args:
-	    problem (dolfin_mech.problems.Problem): The poromechanical problem container
-	        containing kinematics, mesh data, and loading parameters.
-	    user_inputs (UserInputs): to get length_box for gradient value
+	    problem (dolfin_mech.problems.Problem): The poromechanical problem
+	        container with registered kinematics and sub-solutions.
+	    user_inputs (UserInputs): Configuration object containing
+	        `inlet_pressure`, `delta_cyl_pressure`, and vessel geometry.
 
 	Returns:
-	    dolfin_mech.problems.Problem: The problem object with the Neumann gradient
-	        loading operator registered for the first simulation step.
+	    dolfin_mech.problems.Problem: The problem object with step-specific
+	        Neumann operators registered.
 	"""
-	operator_neumann = dolfin_mech.operators.loading.SurfacePressureGradient(
+	operator_neumann_load = dolfin_mech.operators.loading.SurfacePressureGradient(
+		X=dolfin.SpatialCoordinate(problem.mesh),
+		U=problem.displacement_subsol.subfunc,
+		U_test=problem.displacement_subsol.dsubtest,
+		kinematics=problem.kinematics,
+		N=problem.mesh_normals,
+		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
+		# possibility to get TimeVaryingConstant variables see the doc
+		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
+		N0_val=[1.0, 0.0, 0.0],
+		P0_ini=0.0,
+		P0_fin=problem.inlet_pressure,
+		DP_ini=0.0,
+		DP_fin=problem.delta_cyl_pressure / user_inputs.length_box,
+	)
+	operator_neumann_sustain = dolfin_mech.operators.loading.SurfacePressureGradient(
 		X=dolfin.SpatialCoordinate(problem.mesh),
 		U=problem.displacement_subsol.subfunc,
 		U_test=problem.displacement_subsol.dsubtest,
@@ -579,49 +672,79 @@ def set_boundary_neumann(
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_val=problem.inlet_pressure,
-		DP_val=-problem.delta_gradient_pressure / user_inputs.length_box,
+		DP_val=problem.delta_cyl_pressure / user_inputs.length_box,
 	)
-	problem.add_operator(operator=operator_neumann, k_step=0)
+	operator_neumann_relax = dolfin_mech.operators.loading.SurfacePressureGradient(
+		X=dolfin.SpatialCoordinate(problem.mesh),
+		U=problem.displacement_subsol.subfunc,
+		U_test=problem.displacement_subsol.dsubtest,
+		kinematics=problem.kinematics,
+		N=problem.mesh_normals,
+		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
+		# possibility to get TimeVaryingConstant variables see the doc
+		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
+		N0_val=[1.0, 0.0, 0.0],
+		P0_ini=problem.inlet_pressure,
+		P0_fin=0.0,
+		DP_ini=problem.delta_cyl_pressure / user_inputs.length_box,
+		DP_fin=0.0,
+	)
+	problem.add_operator(operator=operator_neumann_load, k_step=0)
+	problem.add_operator(operator=operator_neumann_sustain, k_step=1)
+	problem.add_operator(operator=operator_neumann_relax, k_step=2)
 	return problem
 
 
 def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
-	This function assembles the weak form by registering operators for solid
-	phase equilibrium and fluid mass conservation. It implements a monolithic
+	This function assembles the monolithic weak form by registering operators
+	for solid phase equilibrium and fluid mass conservation. It implements a
 	finite strain formulation where the Jacobian :math:`J` links volumetric
 	deformation to fluid content changes.
 
-	**Constitutive Models:**
+	**1. Momentum Balance (Solid Phase):**
+	The internal virtual work for the solid matrix, considering the effective
+	stress :math:`\mathbf{P}_{\text{eff}}` and the pore pressure coupling:
 
-		* **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
-		  modeling the effective stress of the porous skeleton.
-		* **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
-		  conductivity :math:`\mathbf{K}_l`.
+	.. math::
+	   \mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
+	   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, d\Omega_0
+
+	**2. Mass Conservation (Fluid Phase):**
+	The continuity equation accounts for the rate of change of the volume
+	ratio :math:`\dot{J}`, Darcy flux, and the endothelial barrier:
+
+	.. math::
+	   \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
+	   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0
+	   + \int_{\partial \Omega_{int}} \frac{p - P_{lum}}{R_{cell}} \delta p \, d\partial \Omega_0 = 0
 
 
 
-	**Operators Overview:**
+	**Stepping & Coupling Strategy:**
 
-		* ``DarcyGradient``: Models pore pressure diffusion
-		  (:math:`-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p`).
-		* ``ChangeRate``: Couples kinematics to mass balance via the rate of
-		  change of the determinant of the deformation gradient (:math:`\dot{J}`).
-		* ``HyperElasticityOperator``: Computes the internal virtual work
-		  of the solid matrix (effective stress).
-		* ``FluidStress``: Accounts for the fluid pressure contribution to
-		  the total stress (:math:`J p \mathbf{F}^{-T}`).
+	* **Monolithic Coupling:** Both :math:`\mathbf{u}` and :math:`p` are solved
+	  simultaneously in a single residual vector to ensure stability,
+	  especially in low-permeability regimes.
+
+	* **Finite Strain:** The formulation is fully non-linear, formulated in the
+	  reference configuration :math:`\Omega_0` using a Second Piola-Kirchhoff
+	  (PK2) approach.
+
+	* **Barrier Resistance:** The `InterfaceResistance` operator (Robin-type BC)
+	  is applied at the cylinder wall to simulate the hydraulic resistance
+	  offered by the endothelial cell (EC) monolayer.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem container to populate
-			with weak form operators.
-		user_inputs (UserInputs): Configuration dataclass containing material
-			properties and conductivity tensors.
+	    problem (dolfin_mech.problems.Problem): The problem container to
+	        populate with weak form operators.
+	    user_inputs (UserInputs): Configuration dataclass containing material
+	        properties, hydraulic conductivity, and cell resistance.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with governing equations
-			assigned to all simulation steps.
+	    dolfin_mech.problems.Problem: The problem object with governing
+	        equations assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
 
@@ -659,12 +782,20 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		measure=problem.dV,
 		formulation="PK2",
 	)
+	operator_cell_barrier = operators.InterfaceResistance(
+		p_pore=problem.pl_subsol.subfunc,
+		p_test=problem.pl_subsol.dsubtest,
+		p_lumen=problem.inlet_pressure,  # Ou votre fonction de pression de charge
+		resistance=user_inputs.hydraulic_resistance_cell,
+		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
+	)
 
 	for index_step in range(len(problem.steps)):
 		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
 		problem.add_operator(operator=operator_change_rate, k_step=index_step)
 		problem.add_operator(operator=operator_solid_stress, k_step=index_step)
 		problem.add_operator(operator=operator_liquid_stress, k_step=index_step)
+		problem.add_operator(operator=operator_cell_barrier, k_step=index_step)
 
 	return problem
 
@@ -672,7 +803,55 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 def set_qois_fois(
 	problem: dolfin_mech.problems.Problem, geometry_config: CubeMinusCylinderGeometry, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Defines FOIs for Strain, Total/Solid Stress, and Cylinder wall probes."""
+	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
+
+	This function configures the diagnostic outputs for the simulation, handling
+	the projection of mechanical tensors (stress/strain) onto DG spaces and
+	the definition of localized probes along the microchannel wall.
+
+	**Fields of Interest (Spatial):**
+
+	* **Kinematics:** Projects the Green-Lagrange strain tensor :math:`\mathbf{E}_{gl}`
+	    and computes its Von Mises equivalent for scalar visualization.
+
+	* **Solid Stress:** Computes the Cauchy stress of the solid phase :math:`\boldsymbol{\sigma}_s`
+	    using a Neo-Hookean material law:
+
+	  .. math::
+	     \boldsymbol{\sigma}_s = \frac{1}{J} \mathbf{F} \cdot \mathbf{S}_{eff} \cdot \mathbf{F}^T
+
+	* **Total Stress:** Accounts for the Terzaghi effective stress principle by
+	  coupling solid stress with fluid pore pressure :math:`p`:
+
+	  .. math::
+	     \boldsymbol{\sigma}_{tot} = \boldsymbol{\sigma}_s - p \mathbf{I}
+
+	**Quantities of Interest (Scalar/Probes):**
+
+	* **Mean Circumferential Strain:** Computes the average radial expansion
+	    :math:`\epsilon_\theta` of the microchannel wall:
+
+	  .. math::
+	     \epsilon_\theta = \frac{1}{A R_0} \int_{\partial \Omega_{int}} (\mathbf{u} \cdot \mathbf{n}_{in}) \, dS
+
+	* **Boundary Probes:** Strategically places :math:`N` points at cardinal
+	  positions (top, bottom, front, back) along the vessel length to track
+	  3D displacement profiles.
+
+
+
+	Args:
+	    problem (dolfin_mech.problems.Problem): The problem container to
+	        populate with FOIs and QOIs.
+	    geometry_config (CubeMinusCylinderGeometry): Geometric metadata
+	        for vessel positioning and radius.
+	    user_inputs (UserInputs): Configuration for FE degrees and
+	        longitudinal probe density.
+
+	Returns:
+	    dolfin_mech.problems.Problem: The problem object with all diagnostic
+	        metrics registered for export.
+	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
@@ -715,6 +894,27 @@ def set_qois_fois(
 	s_dev_s = sigma_s - (1 / 3) * dolfin.tr(sigma_s) * identity
 	von_mises_sigma_s = dolfin.sqrt(3 / 2 * dolfin.inner(s_dev_s, s_dev_s))
 	problem.add_foi(expr=von_mises_sigma_s, fs=problem.sfoi_fs, name="von_mises_sigma_s", update_type="project")
+
+	# --- 1. Surface and Radius Setup ---
+	# Calculate the wall surface area once (MPI-safe)
+	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)))
+	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local)
+
+	# Reference Radius R0 from geometry
+	r0 = user_inputs.vessel_radius
+
+	# --- 2. Mean Circumferential Strain (epsilon) ---
+	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
+	# u is accessed via problem.displacement_subsol.subfunc
+	u = problem.displacement_subsol.subfunc
+	n = problem.mesh_normals
+	# inward normals
+	u_radial = -dolfin.dot(u, n)
+
+	problem.add_qoi(
+		name="mean_circumferential_strain",
+		expr=(1.0 / surf_global) * (u_radial / r0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
+	)
 
 	# --- 3. Cylinder Wall Probes (QOIs for line plotting) ---
 	n_points = 20

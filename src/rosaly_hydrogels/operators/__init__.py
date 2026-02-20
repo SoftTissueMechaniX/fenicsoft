@@ -14,10 +14,6 @@ from .change_rate import ChangeRate
 from .darcy_gradient import DarcyGradient
 from .fluid_stress import FluidStress
 from .hyper_elasticity import HyperElasticity
+from .interface_resistance import InterfaceResistance
 
-__all__ = [
-	"ChangeRate",
-	"DarcyGradient",
-	"FluidStress",
-	"HyperElasticity",
-]
+__all__ = ["ChangeRate", "DarcyGradient", "FluidStress", "HyperElasticity", "InterfaceResistance"]
