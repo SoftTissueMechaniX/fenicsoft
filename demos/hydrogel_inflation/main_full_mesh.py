@@ -223,7 +223,7 @@ class UserInputs:
 	vessel_radius: float = 120e-6 / 2
 	min_char_length: float = 1e-4 / 10
 	max_char_length: float = 5e-4
-	refinement_cylinder: Tuple[float, float, float] = (3e-5, 1.5e-4, 6e-4)
+	refinement_cylinder: Tuple[float, float, float] = (3e-5, 2e-4, 1e-3)
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
