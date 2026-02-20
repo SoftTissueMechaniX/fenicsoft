@@ -51,7 +51,7 @@ rsync -avz ./my_local_code/ user@server:/path/to/project/
 
 Assumin your `/path/to/project/` contains a `main.py` file and a post processing file `post_processing.py`, **in Asimov terminal:**
 
-> Best practice is to put this in a shell file that you'd use as a launcher.
+> Best practice is to put this in a shell file that you'd use as a launcher. A working example is provided in `demos/hydrogel_inflation`.
 
 ```bash
 cd /path/to/project/
@@ -59,7 +59,7 @@ cd /path/to/project/
 mkdir -p logs
 
 
-# Launch the container once files are in place
+# Launch the container once files are in place, exec allows to get errors
 REQ_CPUS=4
 REQ_MEM_GB=8
 JOB_NAME=simulation_rosaly
@@ -73,7 +73,7 @@ docker run -d --rm \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
     "rosaly_hydrogels:latest" \
-    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 main.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
+    sh -c "mkdir -p /app/logs && exec timeout 24h mpirun -np $REQ_CPUS python3 main.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 REQ_CPUS=1
 REQ_MEM_GB=8
@@ -88,7 +88,7 @@ docker run -d --rm \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
     "rosaly_hydrogels:latest" \
-    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 post_processing.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
+    sh -c "mkdir -p /app/logs && exec timeout 2h mpirun -np $REQ_CPUS python3 post_processing.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
 

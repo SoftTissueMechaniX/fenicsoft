@@ -21,7 +21,7 @@ SIM_ID=$(docker run -d --rm \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
     "rosaly_hydrogels:latest" \
-    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 main_reduced_mesh.py > /app/logs/stdout.log 2> /app/logs/stderr.log")
+    sh -c "mkdir -p /app/logs && exec timeout 24h mpirun -np $REQ_CPUS python3 main_reduced_mesh.py > /app/logs/stdout.log 2> /app/logs/stderr.log")
 
 echo "Simulation running in background (ID: ${SIM_ID:0:12})..."
 

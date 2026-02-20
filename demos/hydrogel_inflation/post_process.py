@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 from matplotlib import cm
 from matplotlib.colors import Normalize
+from matplotlib.ticker import ScalarFormatter
 
 # headless
 matplotlib.use("Agg")
@@ -206,6 +207,11 @@ def plot_3d_xz_angled_evolution(
 			ax.set_xlim(0, length)
 			ax.set_ylim(y_c - 3 * radius, y_c + 3 * radius)
 			ax.set_zlim(z_c - 3 * radius, z_c + 3 * radius)
+			for axis in [ax.xaxis, ax.yaxis, ax.zaxis]:
+				formatter = ScalarFormatter(useMathText=True)
+				formatter.set_scientific(True)
+				formatter.set_powerlimits((-2, 2))  # Triggered if numbers are < 10^-3 or > 10^3
+				axis.set_major_formatter(formatter)
 
 			mappable = cm.ScalarMappable(norm=curr_norm, cmap=curr_cmap)
 			plt.colorbar(mappable, ax=ax, shrink=0.5, pad=0.1).set_label(
@@ -277,8 +283,6 @@ def plot_3aiii_dynamics(
 	output_folder: Path = Path("./plots"),
 ) -> None:
 	"""Robustly reproduces Fig 3aiii with phase markers."""
-	import numpy as np
-
 	try:
 		df = pd.read_csv(dat_file, sep=r"\s+", skiprows=1, header=None)
 	except Exception as e:
