@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# to run
+# nohup ./batch_full.sh > script_full_shell_output.log 2>&1 &
+
 # Resources
 REQ_CPUS=20
 REQ_MEM_GB=64

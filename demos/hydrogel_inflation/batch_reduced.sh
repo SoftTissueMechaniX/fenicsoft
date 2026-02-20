@@ -1,5 +1,8 @@
 #!/bin/bash
 
+# to run
+# nohup ./batch_reduced.sh > script_reduced_shell_output.log 2>&1 &
+
 # Resources
 REQ_CPUS=4 
 REQ_MEM_GB=8 
