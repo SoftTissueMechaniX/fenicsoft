@@ -4,7 +4,7 @@
 	"remoteUser": "fenics_user",
 	"containerUser": "fenics_user",
 	
-	// Set to false because your Dockerfile already handles the UID/GID (1000:1000).
+	// Set to false because your Dockerfile already handles the UID/GID (1000:1000). if not same id, change it to match
 	// Changing this dynamically can break the DIJITSO and MPL caches you created.
 	"updateRemoteUserUID": false,
 	"customizations": {

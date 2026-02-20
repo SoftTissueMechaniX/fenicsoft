@@ -41,6 +41,11 @@ ARG GROUP_ID=1000
 RUN groupadd -g ${GROUP_ID} rosaly && \
     useradd -l -u ${USER_ID} -g rosaly -m -d /home/rosaly_user rosaly_user
 
+# --- Add user to sudo ---
+RUN apt-get update && apt-get install -y sudo \
+    && echo rosaly_user ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/rosaly_user \
+    && chmod 0440 /etc/sudoers.d/rosaly_user
+
 COPY . /tmp/rosaly_install
 RUN pip3 install /tmp/rosaly_install[dev,docs] && \
     rm -rf /tmp/rosaly_install
@@ -64,8 +69,3 @@ USER rosaly_user
 
 # Default command
 CMD ["/bin/bash"]
-
-# Install and check
-# docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g)  -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
-# docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest" sh -c "mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
-

@@ -38,6 +38,11 @@ ARG GROUP_ID=1000
 RUN groupadd -g ${GROUP_ID} fenics && \
     useradd -l -u ${USER_ID} -g fenics -m -d /home/fenics_user fenics_user
 
+# --- Add user to sudo ---
+RUN apt-get update && apt-get install -y sudo \
+    && echo fenics_user ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/fenics_user \
+    && chmod 0440 /etc/sudoers.d/fenics_user
+
 # Set the working directory to the user's home
 WORKDIR /home/fenics_user
 
@@ -57,8 +62,3 @@ USER fenics_user
 
 # Default command
 CMD ["/bin/bash"]
-
-
-# Install and check
-# docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g)  -t dolfin:latest   -f docker/dolfin/Dockerfile  .
-# docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "dolfin:latest" sh -c "make install && mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"

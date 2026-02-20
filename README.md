@@ -120,7 +120,7 @@ The project follows a standard Python package structure:
 
 ### Docker
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (aither `dolfin`, `dolfin_mech` or `rosaly_hydrogels` depending on your need for a specific `dolfin_mech`, or `rosaly_hydrogels` version and installing pipeline.).
+FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `rosaly_hydrogels` depending on your need for a specific `dolfin_mech`, or `rosaly_hydrogels` version and installing pipeline.).
 
 1. **Build the image:**
 

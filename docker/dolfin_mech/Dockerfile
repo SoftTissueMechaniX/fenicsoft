@@ -42,6 +42,11 @@ ARG GROUP_ID=1000
 RUN groupadd -g ${GROUP_ID} dolfin_mech && \
     useradd -l -u ${USER_ID} -g dolfin_mech -m -d /home/dolfin_mech_user dolfin_mech_user
 
+# --- Add user to sudo ---
+RUN apt-get update && apt-get install -y sudo \
+    && echo dolfin_mech_user ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/dolfin_mech_user \
+    && chmod 0440 /etc/sudoers.d/dolfin_mech_user
+
 # Set the working directory to the user's home
 WORKDIR /home/dolfin_mech_user
 
@@ -61,7 +66,3 @@ USER dolfin_mech_user
 
 # Default command
 CMD ["/bin/bash"]
-
-# Install and check
-# docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g)  -t dolfin_mech:latest   -f docker/dolfin_mech/Dockerfile  .
-# docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "dolfin_mech:latest" sh -c "make install && mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
