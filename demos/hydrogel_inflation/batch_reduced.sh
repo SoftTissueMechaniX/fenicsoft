@@ -1,5 +1,7 @@
 #!/bin/bash
 
+# to make as executable
+# chmod +x batch_reduced.sh
 # to run
 # nohup ./batch_reduced.sh > script_reduced_shell_output.log 2>&1 &
 

@@ -1,5 +1,7 @@
 #!/bin/bash
 
+# to make as executable
+# chmod +x batch_full.sh
 # to run
 # nohup ./batch_full.sh > script_full_shell_output.log 2>&1 &
 
