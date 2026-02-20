@@ -214,7 +214,7 @@ class UserInputs:
 	project_prefix: Path = Path("./outputs")
 	stem_name: str = "hydrogel_inflation"
 	stem_mesh_name: str = "cubeminuscylinder_mesh"
-	regenerate_mesh: bool = False
+	regenerate_mesh: bool = True
 	length_box: float = 4e-3
 	width_box: float = 1e-3
 	height_box: float = 2e-3

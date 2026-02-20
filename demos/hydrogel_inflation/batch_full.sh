@@ -1,0 +1,33 @@
+#!/bin/bash
+
+# Resources
+REQ_CPUS=20
+REQ_MEM_GB=64
+JOB_NAME=hydrogel_inflation_fine
+JOB_NAME_PP=hydrogel_inflation_fine
+
+echo "Starting Simulation Container..."
+SIM_ID=$(docker run -d --rm \
+    -u $(id -u):$(id -g) \
+    --name "${JOB_NAME}" \
+    --cpus="$REQ_CPUS" \
+    --memory="${REQ_MEM_GB}g" \
+    --shm-size=16g \
+    --mount type=bind,src=$(pwd),dst=/app \
+    -w /app \
+    "rosaly_hydrogels:latest" \
+    sh -c "mkdir -p /app/logs && timeout 24h mpirun -np $REQ_CPUS python3 main_full_mesh.py > /app/logs/stdout.log 2> /app/logs/stderr.log")
+
+echo "Simulation running in background (ID: ${SIM_ID:0:12})..."
+
+echo "Waiting for simulation to complete before post-processing..."
+docker wait "${JOB_NAME}"
+
+echo "Simulation finished. Starting Post-Processing..."
+docker run -d --rm \
+    -u $(id -u):$(id -g) \
+    --name "${JOB_NAME_PP}" \
+    --mount type=bind,src=$(pwd),dst=/app \
+    -w /app \
+    "rosaly_hydrogels:latest" \
+    sh -c "mkdir -p /app/logs && timeout 24h python3 -c \"from post_process import plot_3d_xz_angled_evolution; from pathlib import Path; plot_3d_xz_angled_evolution(dat_file='outputs/results/hydrogel_inflation-qois.dat', length=0.004, radius=6e-05, y_c=0.0005, z_c=0.0003, output_folder=Path('outputs/images'))\" > /app/logs/stdout_pp.log 2> /app/logs/stderr_pp.log"
