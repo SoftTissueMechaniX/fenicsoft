@@ -240,7 +240,7 @@ class UserInputs:
 	n_iter_max: int = 10
 
 
-def main(user_inputs: UserInputs = UserInputs()) -> bool:
+def main(user_inputs: UserInputs = UserInputs()) -> tuple[bool, Any | None]:
 	"""Orchestrates the poromechanical FEM simulation and post-processing.
 
 	This function coordinates the full simulation lifecycle: environment setup,
@@ -778,7 +778,7 @@ def post_processing(
 	results_base_name: Path,
 	images_folder: Path,
 	geometry_config: RectangleGeometry,
-) -> None:
+) -> Any:
 	r"""Perform automated data analysis, V&V comparison, and visualization.
 
 	This function processes the raw simulation output by:

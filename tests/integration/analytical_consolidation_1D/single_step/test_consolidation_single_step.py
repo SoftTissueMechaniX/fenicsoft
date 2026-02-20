@@ -69,7 +69,7 @@ def test_mpi_vs_serial_consistency(tmp_path: Path) -> None:
 	# Path to main.py relative to this test
 	main_path = Path(__file__).parent / "main.py"
 
-	def run_cmd(mpiranks):
+	def run_cmd(mpiranks: Any):
 		print(f"\n--- Launching simulation with {mpiranks} rank(s) ---")
 		# 1. Create a clean, absolute path for output
 		run_dir = tmp_path / f"mpirank_{mpiranks}"
