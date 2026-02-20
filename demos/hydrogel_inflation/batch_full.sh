@@ -9,7 +9,7 @@
 REQ_CPUS=20
 REQ_MEM_GB=64
 JOB_NAME=hydrogel_inflation_fine
-JOB_NAME_PP=hydrogel_inflation_fine
+JOB_NAME_PP=hydrogel_inflation_fine_pp
 
 echo "Starting Simulation Container..."
 SIM_ID=$(docker run -d --rm \

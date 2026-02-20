@@ -8,8 +8,8 @@
 # Resources
 REQ_CPUS=4 
 REQ_MEM_GB=8 
-JOB_NAME=hydrogel_inflation_fine
-JOB_NAME_PP=hydrogel_inflation_fine
+JOB_NAME=hydrogel_inflation_reduced
+JOB_NAME_PP=hydrogel_inflation_reduced_pp
 
 echo "Starting Simulation Container..."
 SIM_ID=$(docker run -d --rm \
