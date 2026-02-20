@@ -828,7 +828,7 @@ def set_qois_fois(
 
 	**Quantities of Interest (Scalar/Probes):**
 
-	* **Mean Circumferential Strain:** Computes the average radial expansion
+	* **Mean Radial Strain:** Computes the average radial expansion
 	    :math:`\epsilon_\theta` of the microchannel wall:
 
 	  .. math::
@@ -903,7 +903,7 @@ def set_qois_fois(
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius
 
-	# --- 2. Mean Circumferential Strain (epsilon) ---
+	# --- 2. Mean Radial Strain (epsilon) ---
 	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
 	# u is accessed via problem.displacement_subsol.subfunc
 	u = problem.displacement_subsol.subfunc
@@ -912,7 +912,7 @@ def set_qois_fois(
 	u_radial = -dolfin.dot(u, n)
 
 	problem.add_qoi(
-		name="mean_circumferential_strain",
+		name="mean_radial_strain",
 		expr=(1.0 / surf_global) * (u_radial / r0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 	)
 

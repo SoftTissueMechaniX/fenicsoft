@@ -32,11 +32,11 @@ def plot_3d_xz_angled_evolution(
 	r"""Generates dual 3D evolution GIFs for displacement and local strain.
 
 	This function reconstructs the microchannel deformation and calculates the
-	local circumferential strain :math:`\epsilon_\theta(x)` along the channel.
+	local radial strain :math:`\epsilon_\theta(x)` along the channel.
 	It produces two GIFs and two folders of PNG frames, including the
 	un-deformed reference state and transversal ellipses.
 
-	**Local Circumferential Strain Calculation:**
+	**Local Radial Strain Calculation:**
 
 	.. math::
 
@@ -57,7 +57,7 @@ def plot_3d_xz_angled_evolution(
 	plt.switch_backend("Agg")
 	plt.rcParams["figure.max_open_warning"] = 0
 	# --- 1. PARSING & PRE-PROCESSING ---
-	my_column_names = ["t", "mean_circumferential_strain"]
+	my_column_names = ["t", "mean_radial_strain"]
 	labels = ["top", "bottom", "front", "back"]
 	for label in labels:
 		for i in range(n_pts):
@@ -309,7 +309,7 @@ def plot_3aiii_dynamics(
 	ax1.text(1.25, ax1.get_ylim()[1] * 0.05, "Relax", horizontalalignment="center", alpha=0.6)
 
 	ax1.set_xlabel("Time [s]", fontsize=12)
-	ax1.set_ylabel(r"Circumferential Strain $\epsilon$ [%]", color=color_strain, fontsize=12, fontweight="bold")
+	ax1.set_ylabel(r"Radial Strain $\epsilon$ [%]", color=color_strain, fontsize=12, fontweight="bold")
 
 	ax1.set_ylim(0, min(10, np.max(strain_percent) * 1.2))
 	ax1.grid(True, linestyle=":", alpha=0.4)
