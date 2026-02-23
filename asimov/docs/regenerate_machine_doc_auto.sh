@@ -13,10 +13,10 @@ if [[ "$1" == "-h" || "$1" == "--help" ]]; then
 fi
 
 # --- 1. Smart Variable Assignment ---
-my_arg=${1:-"System"}
-my_value=${2:-$(hostname)}
+system_name=${1:-"System"}
+local_name=${2:-$(hostname)}
 
-echo "Running diagnostics for $my_arg: $my_value..."
+echo "Running diagnostics for $local_name: $system_name..."
 
 # --- 2. Auto-Extract Installed Engineering Software ---
 # We define common parent directories for CAE/CAD software
