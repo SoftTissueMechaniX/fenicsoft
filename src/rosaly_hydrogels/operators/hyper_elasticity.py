@@ -30,7 +30,7 @@ class HyperElasticity(Operator):
 	    strain energy density :math:`\Psi` with respect to the displacement :math:`\mathbf{u}`.
 
 	    .. math::
-	        \delta \Pi_{int} = \int_{\Omega_0} \\frac{\partial \Psi}{\partial \mathbf{u}} \cdot \delta \mathbf{u} \, d\Omega_0
+	        \delta \Pi_{int} = \int_{\Omega_0} \frac{\partial \Psi}{\partial \mathbf{u}} \cdot \delta \mathbf{u} \, d\Omega_0
 
 	- **Second Piola-Kirchhoff (PK2):**
 	    The work is defined using the Second Piola-Kirchhoff stress :math:`\mathbf{\Sigma}`

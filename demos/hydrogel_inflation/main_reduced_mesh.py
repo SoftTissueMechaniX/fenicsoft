@@ -37,16 +37,16 @@ is applied at the internal vessel boundary.
     * **Constitutive Modeling:** Uses a Neo-Hookean hyperelastic matrix for the solid phase and Darcy's law for fluid.
 
     * **State Variables:** Exports Green-Lagrange strain (:math:`\mathbf{E}_{gl}`)
-		and Cauchy stress tensors (Total and Solid-only) to monitor structural integrity.
+      and Cauchy stress tensors (Total and Solid-only) to monitor structural integrity.
 
     * **Deformation Tracking:** Probes the internal channel wall at cardinal positions
-		(top, bottom, front, back) to reconstruct 3D deformation profiles.
+      (top, bottom, front, back) to reconstruct 3D deformation profiles.
 
 "Rigorous characterization of the system reveals the crucial role played by the
-    poroelastic behavior of the hydrogel in determining the magnitudes of the wall shear
-    stress and strain."
+poroelastic behavior of the hydrogel in determining the magnitudes of the wall shear
+stress and strain."
 "The presence of the EC monolayer decreases fluid seepage into the gel which leads
-    to a lower gel pressure... allowing increased gel deformation and higher strains."
+to a lower gel pressure... allowing increased gel deformation and higher strains."
 
 Strong Form
 -----------
@@ -117,10 +117,6 @@ a lower gel pressure... allowing increased gel deformation and higher strains".
 
 The hydraulic resistance :math:`R_{cell}` is added in series with the gel resistance
 :math:`R_{gel}` to correctly capture the pressure drop and the coupled shear-strain response.
-
-Attributes:
-    comm: MPI communicator for parallel execution.
-    rank: Rank of the current process.
 """
 
 import logging
@@ -165,6 +161,7 @@ class UserInputs:
 	It is based on the experimental setup described in Dessalles et al. (2022).
 
 	The parameters define a poromechanical system where:
+
 	- The solid phase is a hyperelastic matrix.
 	- The fluid phase follows Darcy's law.
 	- A semi-permeable boundary represents the endothelial cell (EC) monolayer.
@@ -295,7 +292,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	Returns:
 		bool: True if the simulation and temporal integration reached completion
-			successfully; False otherwise.
+		successfully; False otherwise.
 	"""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
@@ -330,13 +327,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				min_size=user_inputs.min_char_length,
 				max_size=user_inputs.max_char_length,
 				generate_quads=False,
-				extra_opts={
-					GmshKeys.TERMINAL: 1,  # Keep this 1 to monitor the cylinder surface progress
-					GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay: Excellent for high-quality triangles
-					GmshKeys.ALGORITHM_3D: 10,  # HXT: Fast 3D tetrahedral meshing
-					GmshKeys.OPTIMIZE_NETGEN: 1,  # High-quality tet optimization
-					GmshKeys.GEOMETRY_TOLERANCE: 1e-8,
-				},
+				extra_opts=user_inputs.gmsh_extra_opts,
 				refinements=refinements,
 			)
 
@@ -471,7 +462,7 @@ def initialise_problem(
 
 	Returns:
 		dolfin_mech.problems.Problem: An initialized problem container with sub-solutions,
-			kinematics, and the configured time sequence.
+		kinematics, and the configured time sequence.
 	"""
 	problem = dolfin_mech.problems.Problem()
 	problem.inlet_pressure = user_inputs.inlet_pressure
@@ -544,7 +535,7 @@ def set_boundary_dirichlet(
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with step-specific
-	        Dirichlet constraints registered.
+	    Dirichlet constraints registered.
 	"""
 	for index_step in range(len(problem.steps)):
 		problem.add_constraint(
@@ -619,6 +610,7 @@ def set_boundary_neumann(
 	   P(\mathbf{X}, t) = P_0(t) + \nabla P(t) \cdot (\mathbf{X} - \mathbf{X}_0)
 
 	where:
+
 	* :math:`P_0(t)` is the base pressure at reference point :math:`\mathbf{X}_0`.
 	* :math:`\nabla P(t)` is the pressure gradient vector (aligned with the vessel axis).
 	* :math:`\mathbf{X}_0` is the inlet coordinate `vessel_center`.
@@ -644,7 +636,7 @@ def set_boundary_neumann(
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with step-specific
-	        Neumann operators registered.
+	    Neumann operators registered.
 	"""
 	operator_neumann_load = dolfin_mech.operators.loading.SurfacePressureGradient(
 		X=dolfin.SpatialCoordinate(problem.mesh),
@@ -744,7 +736,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with governing
-	        equations assigned to all simulation steps.
+	    equations assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
 
@@ -853,7 +845,7 @@ def set_qois_fois(
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with all diagnostic
-			metrics registered for export.
+		metrics registered for export.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()

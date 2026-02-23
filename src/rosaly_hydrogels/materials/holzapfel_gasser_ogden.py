@@ -13,12 +13,12 @@ class HolzapfelGasserOgden(ElasticMaterial):
 	This law is characterised by its strain density defined as
 
 	.. math::
-		\\Psi = \\frac{k_1}{k_2} \left( \\exp(k_2 (I_1 - 3)) - 1 \right)
+		\Psi = \frac{k_1}{k_2} \left( \exp(k_2 (I_1 - 3)) - 1 \right)
 
 	The second Piola-Kirchhoff stress tensor becomes
 
 	.. math::
-		\\mathbb{S} = \\frac{d \\Psi}{d \\mathbb{E}} = 2 k_1 \\exp(k_2 (I_1 - 3)) \\mathbb{I}
+		\mathbb{S} = \frac{d \Psi}{d \mathbb{E}} = 2 k_1 \exp(k_2 (I_1 - 3)) \mathbb{I}
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: Dict[str, float]):
