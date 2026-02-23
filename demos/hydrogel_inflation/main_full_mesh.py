@@ -211,7 +211,7 @@ class UserInputs:
 	project_prefix: Path = Path("./outputs")
 	stem_name: str = "hydrogel_inflation"
 	stem_mesh_name: str = "cubeminuscylinder_mesh"
-	regenerate_mesh: bool = True
+	regenerate_mesh: bool = False
 	length_box: float = 15e-3
 	width_box: float = 2e-3
 	height_box: float = 3e-3
@@ -915,7 +915,7 @@ def set_qois_fois(
 
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius
-
+	print(f"DEBUG: surf_global={surf_global}, r0={r0}")
 	# --- 2. Mean radial Strain (epsilon) ---
 	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
 	# u is accessed via problem.displacement_subsol.subfunc
