@@ -219,8 +219,12 @@ class UserInputs:
 	vessel_vector: Tuple[float, float, float] = (15e-3, 0, 0)
 	vessel_radius: float = 120e-6 / 2
 	min_char_length: float = 2e-5
-	max_char_length: float = 4e-4
-	refinement_cylinder: Tuple[float, float, float] = (2e-5, 3e-4, 1e-3)
+	max_char_length: float = 8e-4
+	refinement_cylinder: Tuple[float, float, float] = (
+		2e-5,
+		1.5e-4,
+		1.7e-3,
+	)  # (2e-5, 3e-4, 1e-3) # min size, dist min dist max
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
@@ -228,9 +232,9 @@ class UserInputs:
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay: Excellent for high-quality triangles
 			GmshKeys.ALGORITHM_3D: 1,  # 10 (HXT) to 1 (Delaunay) slower but much more regular for boundary layers
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # High-quality tet optimization
-			GmshKeys.GEOMETRY_TOLERANCE: 1e-8,
-			GmshKeys.SMOOTHING: 10,  # Improves element quality (Slivers)
-			GmshKeys.SIZE_CURVATURE: 32,  # Refines based on the cylinder's curve
+			GmshKeys.GEOMETRY_TOLERANCE: 1e-7,
+			GmshKeys.SMOOTHING: 4,  # Improves element quality (Slivers)
+			GmshKeys.SIZE_CURVATURE: 24,  # Refines based on the cylinder's curve
 			GmshKeys.SIZE_BOUNDARY: 0,  # Forces Gmsh to respect your RefinementZone
 		}
 	)
