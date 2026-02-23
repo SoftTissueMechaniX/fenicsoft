@@ -812,45 +812,50 @@ def set_qois_fois(
 	**Fields of Interest (Spatial):**
 
 	* **Kinematics:** Projects the Green-Lagrange strain tensor :math:`\mathbf{E}_{gl}`
-	    and computes its Von Mises equivalent for scalar visualization.
+		and computes its Von Mises equivalent for scalar visualization.
 
 	* **Solid Stress:** Computes the Cauchy stress of the solid phase :math:`\boldsymbol{\sigma}_s`
-	    using a Neo-Hookean material law:
+		using a Neo-Hookean material law:
 
-	  .. math::
-	     \boldsymbol{\sigma}_s = \frac{1}{J} \mathbf{F} \cdot \mathbf{S}_{eff} \cdot \mathbf{F}^T
+	.. math::
+	  \boldsymbol{\sigma}_s = \frac{1}{J} \mathbf{F} \cdot \mathbf{S}_{eff} \cdot \mathbf{F}^T
 
 	* **Total Stress:** Accounts for the Terzaghi effective stress principle by
-	  coupling solid stress with fluid pore pressure :math:`p`:
+		coupling solid stress with fluid pore pressure :math:`p`:
 
-	  .. math::
-	     \boldsymbol{\sigma}_{tot} = \boldsymbol{\sigma}_s - p \mathbf{I}
+	.. math::
+	  \boldsymbol{\sigma}_{tot} = \boldsymbol{\sigma}_s - p \mathbf{I}
 
-	**Quantities of Interest (Scalar/Probes):**
+	* **Darcy Velocity:** Computes the Eulerian fluid flux relative to the solid
+		scaffold, accounting for finite strain deformation of the permeability tensor:
 
-	* **Mean Radial Strain:** Computes the average radial expansion
-	    :math:`\epsilon_\theta` of the microchannel wall:
+	.. math::
+	  \mathbf{w} = -\frac{1}{J} \mathbf{F} \mathbf{K}_0 \mathbf{F}^T \nabla_{\mathbf{X}} p
 
-	  .. math::
-	     \epsilon_\theta = \frac{1}{A R_0} \int_{\partial \Omega_{int}} (\mathbf{u} \cdot \mathbf{n}_{in}) \, dS
+		**Quantities of Interest (Scalar/Probes):**
+
+		* **Mean Radial Strain:** Computes the average radial expansion :math:`\epsilon_\theta` of the microchannel wall
+
+	.. math::
+	  \epsilon_\theta = \frac{1}{A R_0} \int_{\partial \Omega_{int}} (\mathbf{u} \cdot \mathbf{n}_{in}) \, dS
 
 	* **Boundary Probes:** Strategically places :math:`N` points at cardinal
-	  positions (top, bottom, front, back) along the vessel length to track
-	  3D displacement profiles.
+		positions (top, bottom, front, back) along the vessel length to track
+		3D displacement profiles.
 
 
 
 	Args:
-	    problem (dolfin_mech.problems.Problem): The problem container to
-	        populate with FOIs and QOIs.
-	    geometry_config (CubeMinusCylinderGeometry): Geometric metadata
-	        for vessel positioning and radius.
-	    user_inputs (UserInputs): Configuration for FE degrees and
-	        longitudinal probe density.
+	 problem (dolfin_mech.problems.Problem): The problem container to
+		 populate with FOIs and QOIs.
+	 geometry_config (CubeMinusCylinderGeometry): Geometric metadata
+		 for vessel positioning and radius.
+	 user_inputs (UserInputs): Configuration for FE degrees and
+		 longitudinal probe density.
 
 	Returns:
-	    dolfin_mech.problems.Problem: The problem object with all diagnostic
-	        metrics registered for export.
+	 dolfin_mech.problems.Problem: The problem object with all diagnostic
+		 metrics registered for export.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
@@ -894,6 +899,14 @@ def set_qois_fois(
 	s_dev_s = sigma_s - (1 / 3) * dolfin.tr(sigma_s) * identity
 	von_mises_sigma_s = dolfin.sqrt(3 / 2 * dolfin.inner(s_dev_s, s_dev_s))
 	problem.add_foi(expr=von_mises_sigma_s, fs=problem.sfoi_fs, name="von_mises_sigma_s", update_type="project")
+
+	# Darcy velocity: w= phi_l(vl-vs) = - 1/J F K_l F.T grad(p)
+	k_l_cur_expr = (1.0 / problem.kinematics.J) * dolfin.dot(
+		problem.kinematics.F,
+		dolfin.dot(user_inputs.hydraulic_conductivity_matrix, problem.kinematics.F.T),
+	)
+	darcy_vel_expr = -k_l_cur_expr * dolfin.grad(problem.pl_subsol.subfunc)
+	problem.add_foi(expr=darcy_vel_expr, fs=problem.vfoi_fs, name="darcy_velocity", update_type="project")
 
 	# --- 1. Surface and Radius Setup ---
 	# Calculate the wall surface area once (MPI-safe)
