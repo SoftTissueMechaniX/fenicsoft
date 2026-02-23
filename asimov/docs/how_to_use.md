@@ -54,6 +54,7 @@ Assumin your `/path/to/project/` contains a `main.py` file and a post processing
 > Best practice is to put this in a shell file that you'd use as a launcher. A working example is provided in `demos/hydrogel_inflation`.
 
 ```bash
+# Go to the location of your main file.
 cd /path/to/project/
 # create the logs to avoid issues
 mkdir -p logs
