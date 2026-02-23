@@ -1,7 +1,13 @@
 # --- Variables ---
+USER = $(shell whoami)
 DOC_SRC = docs/src/
-DOC_OUT = ../docs/build_docs/
+DOC_OUT = /home/$(USER)/docs_output
 SRC_DIR = src/
+
+# User-agnostic cache directory (internal to the container to avoid bind-mount issues)
+# Using /tmp ensures write access regardless of who owns the project folder.
+PYTEST_CACHE = /tmp/pytest_$(USER)
+DOCTREE_CACHE = /tmp/sphinx_cache
 
 .PHONY: install test cov clean docs help linter format
 
@@ -30,19 +36,31 @@ format:
 	ruff format
 
 test:
-	pytest -v --tb=short
+	pytest -v --tb=short -o "cache_dir=$(PYTEST_CACHE)"
 
 cov:
-	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html
+	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html -o "cache_dir=$(PYTEST_CACHE)"
 
 docs:
-	mkdir -p $(DOC_OUT)
-	sphinx-build -W -v -P -E -a -b html $(DOC_SRC) $(DOC_OUT)
+	@mkdir -p $(DOC_OUT)
+	@mkdir -p $(DOCTREE_CACHE)
+	export PATH="/home/$(USER)/.local/bin:$(PATH)" && \
+	sphinx-build -W -v -P -E -a -d $(DOCTREE_CACHE) -b html $(DOC_SRC) $(DOC_OUT)
 
 clean:
-	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT)*; fi # folder cannot be removed if bind
+	@echo "Cleaning up..."
+	# Remove documentation build artifacts
+	@if [ -d "$(DOC_OUT)" ]; then rm -rf $(DOC_OUT); fi
 	@if [ -f "docs/src/api_toc.md" ]; then rm docs/src/api_toc.md; fi
 	@if [ -d "$(DOC_SRC)/api/" ]; then rm -rf $(DOC_SRC)/api/; fi
+	
+	# Remove python/test/linter artifacts
 	rm -rf .pytest_cache .ruff_cache .coverage .venv build/ dist/ htmlcov/ 
+	
+	# Remove internal container caches if they exist
+	rm -rf $(PYTEST_CACHE)
+	
+	# Deep clean: remove __pycache__ and output folders
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type d -name "outputs" -exec rm -rf {} +
+	@echo "Done."

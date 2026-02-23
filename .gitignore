@@ -124,6 +124,7 @@ slurm-*.out
 !**/resources/**/*.JPEG
 !**/resources/**/*.jpeg
 !**/resources/**/*.pdf
+!**/resources/**/*.csv
 
 # --------------------------------------------------------------------
 # 7. IDE & System
