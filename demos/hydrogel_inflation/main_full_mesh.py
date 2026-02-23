@@ -351,7 +351,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	xdmf_base_path = Path(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
 	mesh, domains_mf, boundaries_mf, points_mf = io.mesh.load_mesh_data(xdmf_base_path)
-	exit()
+
 	get_mesh_object_size_stats(mesh)
 
 	begin_t_fem = time.time()
