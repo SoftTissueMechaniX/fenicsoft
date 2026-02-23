@@ -218,6 +218,7 @@ class UserInputs:
 	vessel_center: Tuple[float, float, float] = (0, 0.5e-3, 3e-4)
 	vessel_vector: Tuple[float, float, float] = (4e-3, 0, 0)
 	vessel_radius: float = 120e-6 / 2
+	sleeve_radius: float = 2 * vessel_radius
 	min_char_length: float = 2e-5
 	max_char_length: float = 1e-3
 	refinement_cylinder: Tuple[float, float, float] = (3e-5, 5e-5, 2e-4)
@@ -304,6 +305,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		cyl_center=user_inputs.vessel_center,
 		cyl_vector=user_inputs.vessel_vector,
 		cyl_radius=user_inputs.vessel_radius,
+		sleeve_radius=user_inputs.sleeve_radius,
 	)
 
 	refinements: List[RefinementZone] = [

@@ -218,12 +218,13 @@ class UserInputs:
 	vessel_center: Tuple[float, float, float] = (0, 1e-3, 4e-4)
 	vessel_vector: Tuple[float, float, float] = (15e-3, 0, 0)
 	vessel_radius: float = 120e-6 / 2
+	sleeve_radius: float = 2 * vessel_radius
 	min_char_length: float = 2e-5
 	max_char_length: float = 6e-4
 	refinement_cylinder: Tuple[float, float, float] = (
 		2e-5,
-		1.5e-4,
-		2e-3,
+		1e-4,
+		1e-3,
 	)  # (2e-5, 3e-4, 1e-3) # min size, dist min dist max
 
 	gmsh_extra_opts: Any = field(
@@ -233,12 +234,13 @@ class UserInputs:
 			GmshKeys.ALGORITHM_3D: 1,  # 10 (HXT) to 1 (Delaunay) slower but much more regular for boundary layers
 			GmshKeys.OPTIMIZE: 1,  # High-quality tet optimization
 			GmshKeys.OPTIMIZE_NETGEN: 0,  # High-quality tet optimization
-			GmshKeys.GEOMETRY_TOLERANCE: 1e-7,
-			GmshKeys.SMOOTHING: 1,  # Improves element quality (Slivers)
+			GmshKeys.GEOMETRY_TOLERANCE: 1e-8,
+			# GmshKeys.SMOOTHING: 1,  # Improves element quality (Slivers)
 			GmshKeys.SIZE_CURVATURE: 24,  # 24,  # Refines based on the cylinder's curve
 			GmshKeys.SIZE_BOUNDARY: 0,
 		}
 	)
+	meshgen_rel_tol: float = 1e-1
 
 	initial_pressure: float = 0.0
 	inlet_pressure: float = 250
@@ -312,11 +314,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		cyl_center=user_inputs.vessel_center,
 		cyl_vector=user_inputs.vessel_vector,
 		cyl_radius=user_inputs.vessel_radius,
+		sleeve_radius=user_inputs.sleeve_radius,
 	)
 
 	refinements: List[RefinementZone] = [
 		RefinementZone(
-			marker=CubeMinusCylinderMarker.CYL_WALL,
+			marker=CubeMinusCylinderMarker.SLEEVE_WALL,
 			min_size=user_inputs.refinement_cylinder[0],
 			dist_min=user_inputs.refinement_cylinder[1],
 			dist_max=user_inputs.refinement_cylinder[2],
@@ -340,7 +343,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 			)
 
 			with CubeMinusCylinderMeshGenerator(
-				geometry_config, mesh_options, simulation_paths.mesh_folder
+				geometry_config, mesh_options, simulation_paths.mesh_folder, rel_tol=user_inputs.meshgen_rel_tol
 			) as generator:
 				msh_file = generator.generate(mesh_stem_name=user_inputs.stem_mesh_name)
 
