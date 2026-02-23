@@ -22,7 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 class GmshKeys:
-	"""Namespace for valid Gmsh option keys to avoid typo errors."""
+	"""Namespace for valid Gmsh option keys to avoid typo errors.
+
+	see https://gmsh.info/doc/texinfo/gmsh.html#Mesh-options.
+	"""
 
 	TERMINAL = "General.Terminal"
 	GEOMETRY_TOLERANCE = "Geometry.Tolerance"
@@ -32,7 +35,7 @@ class GmshKeys:
 	SCALING_FACTOR = "Mesh.MeshSizeFactor"
 	SIZE_CURVATURE = "Mesh.MeshSizeFromCurvature"
 	SIZE_BOUNDARY = "Mesh.MeshSizeExtendFromBoundary"
-	OPTIMIZE = "Mesh.OptimizeNetgen"
+	OPTIMIZE = "Mesh.Optimize"
 	OPTIMIZE_NETGEN = "Mesh.OptimizeNetgen"
 	SMOOTHING = "Mesh.Smoothing"
 	MSH_VERSION = "Mesh.MshFileVersion"
