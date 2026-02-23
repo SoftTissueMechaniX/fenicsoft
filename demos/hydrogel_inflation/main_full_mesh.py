@@ -233,9 +233,8 @@ class UserInputs:
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay: Excellent for high-quality triangles
 			GmshKeys.ALGORITHM_3D: 1,  # 10 (HXT) to 1 (Delaunay) slower but much more regular for boundary layers
 			GmshKeys.OPTIMIZE: 1,  # High-quality tet optimization
-			GmshKeys.OPTIMIZE_NETGEN: 0,  # High-quality tet optimization
+			GmshKeys.OPTIMIZE_NETGEN: 1,  # High-quality tet optimization
 			GmshKeys.GEOMETRY_TOLERANCE: 1e-8,
-			# GmshKeys.SMOOTHING: 1,  # Improves element quality (Slivers)
 			GmshKeys.SIZE_CURVATURE: 24,  # 24,  # Refines based on the cylinder's curve
 			GmshKeys.SIZE_BOUNDARY: 0,
 		}
@@ -319,7 +318,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	refinements: List[RefinementZone] = [
 		RefinementZone(
-			marker=CubeMinusCylinderMarker.SLEEVE_WALL,
+			marker=CubeMinusCylinderMarker.CYL_WALL,
 			min_size=user_inputs.refinement_cylinder[0],
 			dist_min=user_inputs.refinement_cylinder[1],
 			dist_max=user_inputs.refinement_cylinder[2],

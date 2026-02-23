@@ -17,7 +17,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, CenterOfMass, Geometry, Identifier, Marker, MeshGenerator, NumberOfEdges
+from .mesh_geometries import BoundingBox, CenterOfMass, Geometry, Identifier, Marker, MeshGenerator
 
 
 @unique
@@ -32,7 +32,6 @@ class CubeMinusCylinderMarker(Marker):
 	    BOTTOM: Face facing -z.
 	    TOP: Face facing +z.
 	    CYL_WALL: The internal curved surface created by the cylindrical cut.
-	    SlEEVE_WALL: The intermediate curved surface created by the sleeve fragment.
 	    DOMAIN: The remaining 3D volume of the cube.
 	"""
 
@@ -43,7 +42,6 @@ class CubeMinusCylinderMarker(Marker):
 	BOTTOM = auto()  # -z
 	TOP = auto()  # +z
 	CYL_WALL = auto()  # Internal hole
-	SLEEVE_WALL = auto()
 	DOMAIN = auto()
 
 
@@ -80,6 +78,9 @@ class CubeMinusCylinderGeometry(Geometry):
 		"""
 		# Utiliser une petite marge pour les plans
 		y_c, z_c = self.cyl_center[1], self.cyl_center[2]
+		r_in = self.cyl_radius
+		r_out = self.sleeve_radius
+		eps = (r_out - r_in) * 0.2
 		mid_y, mid_z = self.width / 2, self.height / 2
 		return [
 			# Faces 2D - Using exact coordinates
@@ -91,14 +92,12 @@ class CubeMinusCylinderGeometry(Geometry):
 			(CubeMinusCylinderMarker.BACK, 2, CenterOfMass(self.length / 2, self.width, self.height / 2)),
 			(CubeMinusCylinderMarker.BOTTOM, 2, CenterOfMass(self.length / 2, mid_y, 0.0)),
 			(CubeMinusCylinderMarker.TOP, 2, CenterOfMass(self.length / 2, mid_y, self.height)),
-			(CubeMinusCylinderMarker.CYL_WALL, 2, NumberOfEdges(2)),
-			# Sleeve interface - Using exact radius
 			(
-				CubeMinusCylinderMarker.SLEEVE_WALL,
+				CubeMinusCylinderMarker.CYL_WALL,
 				2,
 				BoundingBox(
-					(0, self.cyl_center[1] - self.sleeve_radius, self.cyl_center[2] - self.sleeve_radius),
-					(self.length, self.cyl_center[1] + self.sleeve_radius, self.cyl_center[2] + self.sleeve_radius),
+					(0, y_c - r_in - eps / 2, z_c - r_in - eps / 2),
+					(self.length, y_c + r_in + eps / 2, z_c + r_in + eps / 2),
 				),
 			),
 			# Domain 3D
@@ -125,18 +124,15 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 	def initialize(self) -> None:
 		"""Create the geometry."""
 		geom = self.geometry
+		# 1. Create Primitives
 		box = gmsh.model.occ.addBox(0, 0, 0, geom.length, geom.width, geom.height)
+		sleeve = gmsh.model.occ.addCylinder(*geom.cyl_center, *geom.cyl_vector, geom.sleeve_radius)
 		vessel = gmsh.model.occ.addCylinder(*geom.cyl_center, *geom.cyl_vector, geom.cyl_radius)
-		sleeve_prim = gmsh.model.occ.addCylinder(*geom.cyl_center, *geom.cyl_vector, geom.sleeve_radius)
 
-		# On fragmente : cela retourne les nouveaux volumes créés
-		# out[0] contient les entités fusionnées/découpées
-		_, _ = gmsh.model.occ.fragment([(3, box)], [(3, sleeve_prim)], removeObject=True, removeTool=True)
-		gmsh.model.occ.synchronize()
+		# 2. Subtract the inner hole from both the sleeve and the box first
+		# This ensures the internal boundary (CYL_WALL) is clearly defined
+		remaining, _ = gmsh.model.occ.cut([(3, box), (3, sleeve)], [(3, vessel)], removeTool=True)
 
-		# On récupère tous les volumes présents (le manchon interne ET le reste du cube)
-		all_volumes = gmsh.model.occ.getEntities(dim=3)
-
-		# On coupe le vaisseau dans TOUS les volumes
-		gmsh.model.occ.cut(all_volumes, [(3, vessel)])
-		gmsh.model.occ.synchronize()
+		# 3. Fragment the result to create the "Sleeve" zone inside the "Box" zone
+		# 'remaining' now contains the box-with-hole and sleeve-with-hole
+		gmsh.model.occ.fragment([remaining[0]], [remaining[1]], removeObject=True, removeTool=True)

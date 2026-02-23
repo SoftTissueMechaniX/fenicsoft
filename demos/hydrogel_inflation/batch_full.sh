@@ -7,7 +7,7 @@
 
 # Resources
 REQ_CPUS=40
-REQ_MEM_GB=120
+REQ_MEM_GB=88
 JOB_NAME=hydrogel_inflation_fine
 JOB_NAME_PP=hydrogel_inflation_fine_pp
 
