@@ -88,10 +88,7 @@ def test_check_mesh_quality_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> 
 
 
 def test_tagging_sanity_check_fails_unexpected(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify ValueError is raised when an unlisted/unexpected tag is found.
-
-	This targets Line 73 and 78 of debug/mesh.py.
-	"""
+	"""Verify ValueError is raised when an unlisted/unexpected tag is found."""
 	dim = simple_mesh.topology().dim()
 	# Tag with 99, but only tell the checker to expect [1, 2]
 	domains_mf = dolfin.MeshFunction("size_t", simple_mesh, dim, 99)

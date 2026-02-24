@@ -59,10 +59,7 @@ def test_configure_environment_creates_directories(tmp_path: Path) -> None:
 
 
 def test_configure_environment_logging_branch(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger the logging info line when a project directory already exists.
-
-	This targets Line 77 of io/environment.py.
-	"""
+	"""Trigger the logging info line when a project directory already exists."""
 	project_root = tmp_path / "existing_project"
 	project_root.mkdir()
 
@@ -76,11 +73,7 @@ def test_configure_environment_logging_branch(tmp_path: Path, caplog) -> None:  
 
 
 def test_configure_environment_unlink_safety(tmp_path: Path) -> None:
-	"""Trigger the FileNotFoundError exception during log file cleanup.
-
-	This targets Lines 86-87 of io/environment.py by mocking unlink
-	to raise the specific error.
-	"""
+	"""Trigger the FileNotFoundError exception during log file cleanup."""
 	project_root = tmp_path / "race_condition_test"
 	project_root.mkdir()
 	(project_root / "fake.sta").touch()

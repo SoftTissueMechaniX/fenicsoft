@@ -69,7 +69,7 @@ def test_interface_initialization_expression(setup_basics: tuple) -> None:  # ty
 
 
 def test_interface_initialization_with_val_attribute(setup_basics: tuple) -> None:  # type: ignore
-	"""Trigger the 'p_lum_const = p_lumen.val' branch (Line 66)."""
+	"""Trigger the 'p_lum_const = p_lumen.val' branch."""
 	p, q, ds = setup_basics
 
 	# 1. Create a mock object that mimics a TimeVaryingConstant

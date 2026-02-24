@@ -88,7 +88,7 @@ def test_mesh_options_configure_gmsh_integration() -> None:
 
 
 def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
-	"""Trigger ValueError when an identifier matches nothing (Line 403)."""
+	"""Trigger ValueError when an identifier matches nothing."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 
 	class BrokenGeometry(MockGeometry):
@@ -103,7 +103,7 @@ def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
 
 
 def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning for unused refinement zones (Lines 436-437)."""
+	"""Trigger warning for unused refinement zones."""
 	import logging
 
 	# Marker 99 does not exist in the MockGeometry
@@ -118,7 +118,7 @@ def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> Non
 
 
 def test_mesh_generator_default_deform(tmp_path: Path) -> None:
-	"""Exercise the default empty deform method (Line 336)."""
+	"""Exercise the default empty deform method."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 	generator = MockGenerator(MockGeometry(), options, tmp_path)
 	# This should execute without error and do nothing

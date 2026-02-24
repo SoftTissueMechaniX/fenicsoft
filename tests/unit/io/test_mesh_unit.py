@@ -52,7 +52,7 @@ def test_convert_msh_to_xdmf_missing_file() -> None:
 
 
 def test_convert_msh_to_xdmf_3d_with_pruning_warning(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning when prune_z is attempted on a 3D mesh (Lines 90-91)."""
+	"""Trigger warning when prune_z is attempted on a 3D mesh."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
 	cells = [("tetra", np.array([[0, 1, 2, 3]]))]
 	msh = meshio.Mesh(points, cells)  # type: ignore
@@ -64,7 +64,7 @@ def test_convert_msh_to_xdmf_3d_with_pruning_warning(tmp_path: Path, caplog) -> 
 
 
 def test_convert_msh_to_xdmf_mixed_elements_naming(tmp_path: Path) -> None:
-	"""Trigger mixed-element naming logic (Lines 123-124)."""
+	"""Trigger mixed-element naming logic."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 1.5, 0]])
 	# Triangle + Quad in the same domain
 	cells = [("triangle", np.array([[2, 3, 4]])), ("quad", np.array([[0, 1, 2, 3]]))]
@@ -78,7 +78,7 @@ def test_convert_msh_to_xdmf_mixed_elements_naming(tmp_path: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning for missing physical tags (Lines 114-115)."""
+	"""Trigger warning for missing physical tags."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
 	# Intentionally omitted cell_data (no gmsh:physical)
@@ -92,7 +92,7 @@ def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> No
 
 
 def test_convert_msh_to_xdmf_cell_extraction_error(dummy_msh_2d: Path) -> None:
-	"""Trigger the 'except ValueError: continue' block (Lines 107-108)."""
+	"""Trigger the 'except ValueError: continue' block."""
 	# Mock get_cells_type to raise ValueError
 	with patch("meshio.Mesh.get_cells_type", side_effect=ValueError("Mock Error")):
 		# This should now hit 'continue' and finish without raising an error
@@ -100,7 +100,7 @@ def test_convert_msh_to_xdmf_cell_extraction_error(dummy_msh_2d: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_physical_tag_error(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger the 'Could not extract physical tags' warning (Lines 114-115)."""
+	"""Trigger the 'Could not extract physical tags' warning."""
 	msh_path = tmp_path / "tag_error.msh"
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
@@ -116,7 +116,7 @@ def test_convert_msh_to_xdmf_physical_tag_error(tmp_path: Path, caplog) -> None:
 
 
 def test_load_mesh_data_missing_domain_exact(tmp_path: Path) -> None:
-	"""Trigger the FileNotFoundError for missing domain file (Line 172)."""
+	"""Trigger the FileNotFoundError for missing domain file."""
 	# Use a path that definitely does not have a '_domain.xdmf' suffix
 	base_path = tmp_path / "completely_missing"
 	with pytest.raises(FileNotFoundError, match="Domain mesh not found"):

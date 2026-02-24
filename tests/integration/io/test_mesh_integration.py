@@ -57,7 +57,7 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 
 
 def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
-	"""Trigger dolfin.warning when boundary file is missing (Line 190)."""
+	"""Trigger dolfin.warning when boundary file is missing."""
 	# 1. Create a valid .msh file first
 	msh_path = tmp_path / "test_missing_b.msh"
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
