@@ -257,7 +257,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	Returns:
 		bool: True if the simulation and temporal integration reached completion
-			successfully; False otherwise.
+		successfully; False otherwise.
 	"""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
@@ -369,7 +369,7 @@ def initialise_problem(
 
 	Returns:
 		dolfin_mech.problems.Problem: An initialized problem container with sub-solutions,
-			kinematics, and the configured time sequence.
+		kinematics, and the configured time sequence.
 	"""
 	problem = dolfin_mech.problems.Problem()
 	problem.left_pressure = user_inputs.load_magnitude
@@ -439,7 +439,7 @@ def set_boundary_dirichlet(
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with step-specific Dirichlet
-			constraints registered.
+		constraints registered.
 	"""
 	# Pressure BCs
 	problem.add_constraint(
@@ -510,7 +510,7 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem with the Neumann surface loading
-			operators registered for all simulation steps.
+		operators registered for all simulation steps.
 
 	"""
 	operator_neumann = dolfin_mech.operators.loading.SurfacePressure(
@@ -559,7 +559,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with governing equations
-			assigned to all simulation steps.
+		assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
 
@@ -642,7 +642,7 @@ def set_qois_fois(
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with registered FOIs for
-			XDMF export and QOIs for time-series logging.
+		XDMF export and QOIs for time-series logging.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
@@ -738,7 +738,7 @@ def solve_problem(
 
 	Returns:
 		bool: True if the entire temporal sequence reached completion
-			successfully.
+		successfully.
 
 	Raises:
 		AssertionError: If the integrator fails to converge within the

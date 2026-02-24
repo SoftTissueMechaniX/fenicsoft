@@ -22,7 +22,10 @@ logger = logging.getLogger(__name__)
 
 
 class GmshKeys:
-	"""Namespace for valid Gmsh option keys to avoid typo errors."""
+	"""Namespace for valid Gmsh option keys to avoid typo errors.
+
+	see https://gmsh.info/doc/texinfo/gmsh.html#Mesh-options.
+	"""
 
 	TERMINAL = "General.Terminal"
 	GEOMETRY_TOLERANCE = "Geometry.Tolerance"
@@ -32,7 +35,7 @@ class GmshKeys:
 	SCALING_FACTOR = "Mesh.MeshSizeFactor"
 	SIZE_CURVATURE = "Mesh.MeshSizeFromCurvature"
 	SIZE_BOUNDARY = "Mesh.MeshSizeExtendFromBoundary"
-	OPTIMIZE = "Mesh.OptimizeNetgen"
+	OPTIMIZE = "Mesh.Optimize"
 	OPTIMIZE_NETGEN = "Mesh.OptimizeNetgen"
 	SMOOTHING = "Mesh.Smoothing"
 	MSH_VERSION = "Mesh.MshFileVersion"
@@ -183,6 +186,41 @@ class BoundingBox:
 
 
 @dataclass(slots=True, frozen=True)
+class InBoundingBox:
+	"""Identify all entities within a specific 3D axial bounding box.
+
+	This identifier is essential for geometries involving Boolean operations (e.g., fragment,
+	cut) where a single logical boundary face is split into multiple geometric surfaces.
+	It performs a spatial search using ``gmsh.model.getEntitiesInBoundingBox``.
+
+	Args:
+	    x_min, y_min, z_min (float): Lower-bound coordinates of the search volume.
+	    x_max, y_max, z_max (float): Upper-bound coordinates of the search volume.
+	"""
+
+	x_min: float
+	y_min: float
+	z_min: float
+	x_max: float
+	y_max: float
+	z_max: float
+
+	@classmethod
+	def from_center_and_dims(
+		cls, center: Tuple[float, float, float], dims: Tuple[float, float, float], eps: float = 1e-6
+	):
+		"""Helper to create a box around a plane or point with a small tolerance."""
+		return cls(
+			center[0] - dims[0] / 2 - eps,
+			center[1] - dims[1] / 2 - eps,
+			center[2] - dims[2] / 2 - eps,
+			center[0] + dims[0] / 2 + eps,
+			center[1] + dims[1] / 2 + eps,
+			center[2] + dims[2] / 2 + eps,
+		)
+
+
+@dataclass(slots=True, frozen=True)
 class CenterOfMass:
 	"""Represent the center of mass of a geometric entity.
 
@@ -232,7 +270,7 @@ class Everything:
 	pass
 
 
-Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything]
+Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox]
 
 
 class Marker(IntEnum):
@@ -327,38 +365,48 @@ class MeshGenerator(ABC):
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
 			identifiers = [(marker, ref) for marker, edim, ref in self.geometry.identifiers if edim == dim]
 			group_map: Dict[Marker, List[int]] = {marker: [] for marker, _ in identifiers}
+
 			entities = gmsh.model.getEntities(dim)
 
 			for marker, ref in identifiers:
-				for _, tag in entities:
-					match ref:
-						case BoundingBox():
-							bbox = BoundingBox.from_tuple(gmsh.model.occ.getBoundingBox(dim, tag))
-							matched = bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol)
-						case CenterOfMass():
-							com = CenterOfMass.from_tuple(gmsh.model.occ.getCenterOfMass(dim, tag))
-							matched = com.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol)
-						case NumberOfEdges():
-							edges = gmsh.model.getBoundary([(dim, tag)])
-							matched = NumberOfEdges(len(edges)) == ref
-						case Everything():
-							matched = True
-						case _:
-							raise ValueError(
-								f'The reference (here of type "{type(ref)}") should be a valid Identifier: {Identifier}'
-							)
+				match ref:
+					case InBoundingBox():
+						# Direct lookup of all entities in the spatial range
+						tags_in_box = gmsh.model.occ.getEntitiesInBoundingBox(
+							ref.x_min, ref.y_min, ref.z_min, ref.x_max, ref.y_max, ref.z_max, dim
+						)
+						group_map[marker].extend([t[1] for t in tags_in_box])
 
-					if matched:
-						group_map[marker].append(tag)
-						break
-				else:
+					case BoundingBox():
+						for _, tag in entities:
+							bbox = BoundingBox.from_tuple(gmsh.model.occ.getBoundingBox(dim, tag))
+							if bbox.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol):
+								group_map[marker].append(tag)
+
+					case CenterOfMass():
+						for _, tag in entities:
+							com = CenterOfMass.from_tuple(gmsh.model.occ.getCenterOfMass(dim, tag))
+							if com.is_close_to(ref, self.geometry.ref_lengths, self.rel_tol):
+								group_map[marker].append(tag)
+
+					case NumberOfEdges():
+						for _, tag in entities:
+							edges = gmsh.model.getBoundary([(dim, tag)])
+							if NumberOfEdges(len(edges)) == ref:
+								group_map[marker].append(tag)
+
+					case Everything():
+						group_map[marker].extend([t[1] for t in entities])
+
+				# Validation: Ensure we found something
+				if not group_map[marker]:
 					raise ValueError(f"Couldn't match the identifier: {marker.name} - {ref} ({dim})")
 
 			return group_map
 
 		def tag_elements(group_map: Dict[Marker, List[int]], dim: int) -> None:
 			for marker, tags in [(marker, tags) for marker, tags in group_map.items() if len(tags) != 0]:
-				gmsh.model.addPhysicalGroup(dim, tags, marker, name=marker.name)
+				gmsh.model.addPhysicalGroup(dim, list(set(tags)), marker, name=marker.name)  # set avoids duplicates
 
 		for dim in range(self.geometry.dimension + 1):
 			tag_elements(identify_elements(dim), dim)

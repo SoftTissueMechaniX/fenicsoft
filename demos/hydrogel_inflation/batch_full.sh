@@ -7,7 +7,7 @@
 
 # Resources
 REQ_CPUS=20
-REQ_MEM_GB=64
+REQ_MEM_GB=170
 JOB_NAME=hydrogel_inflation_fine
 JOB_NAME_PP=hydrogel_inflation_fine_pp
 
@@ -17,7 +17,7 @@ SIM_ID=$(docker run -d --rm \
     --name "${JOB_NAME}" \
     --cpus="$REQ_CPUS" \
     --memory="${REQ_MEM_GB}g" \
-    --shm-size=16g \
+    --shm-size=32g \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
     "rosaly_hydrogels:latest" \

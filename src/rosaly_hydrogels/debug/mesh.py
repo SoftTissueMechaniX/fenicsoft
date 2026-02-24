@@ -4,10 +4,13 @@ This module includes tools to verify the consistency of FEniCS MeshFunctions
 across MPI ranks and calculate volume-weighted cell size statistics.
 """
 
-from typing import Sequence, Tuple
+from pathlib import Path
+from typing import Sequence, Tuple, Union
 
 import dolfin
 import numpy
+import numpy as np
+from dolfin import File, MeshFunction, MeshQuality
 
 from ..mesh_geometries import Marker
 
@@ -140,3 +143,68 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	dolfin.info("-" * 30)
 
 	return mean_h, numpy.sqrt(variance_h)
+
+
+def check_mesh_quality(
+	mesh: dolfin.Mesh,
+	threshold: float = 1e-4,
+	output_dir: Union[str, Path] = "outputs/mesh",
+) -> float:
+	"""Check the geometric quality of the mesh and export bad elements.
+
+	This function calculates the radius ratio (inscribed radius / circumscribed radius)
+	for all cells. A ratio of 1.0 represents a perfect tetrahedron,
+	while a ratio near 0.0 indicates a degenerate "sliver" element.
+	Low quality elements often cause the assembly matrix to explode or the
+	Newton solver to fail.
+
+	Args:
+	    mesh (Mesh): The FEniCS mesh object to analyze.
+	    threshold (float): The quality limit below which a warning is
+	        triggered. Defaults to 1e-4.
+	    output_dir (Union[str, Path]): Directory where the 'bad_elements.pvd'
+	        file will be saved. Defaults to "outputs/mesh".
+
+	Returns:
+	    float: The minimum radius ratio found in the mesh.
+
+	Example:
+	    >>> min_q = check_mesh_quality(mesh)
+	    >>> if min_q < 1e-7:
+	    >>>     raise ValueError("Matrix assembly will fail due to slivers.")
+	"""
+	# Compute the radius ratio: R_in / R_out (normalized by dimension)
+	# FEniCS provides this directly via MeshQuality
+	quality_mf = MeshQuality.radius_ratios(mesh)
+	q_array: np.ndarray = quality_mf.array()  # type: ignore
+
+	min_q: float = float(q_array.min())
+	max_q: float = float(q_array.max())
+	mean_q: float = float(q_array.mean())
+
+	print("-" * 30)
+	print("Mesh Quality (Radius Ratio):")
+	print(f"  Min:  {min_q:.2e}")
+	print(f"  Max:  {max_q:.4f}")
+	print(f"  Mean: {mean_q:.4f}")
+	print("-" * 30)
+
+	if min_q < threshold:
+		print(f"WARNING: Poor mesh quality detected (min < {threshold:.1e}).")
+		print("The matrix assembly is likely to explode due to near-zero volumes.")
+
+		# Tag elements below the threshold for visualization in Paraview
+		bad_elements = MeshFunction("size_t", mesh, mesh.topology().dim(), 0)
+
+		# Use a slightly more generous threshold for visualization (1e-3)
+		# to see the distribution of elements near the fragment interface
+		bad_elements.array()[q_array < 1e-3] = 1
+
+		out_path = Path(output_dir)
+		out_path.mkdir(parents=True, exist_ok=True)
+
+		pvd_file = File(str(out_path / "bad_elements.pvd"))
+		pvd_file << bad_elements  # type: ignore
+		print(f"Bad elements exported to {out_path / 'bad_elements.pvd'}")
+
+	return min_q
