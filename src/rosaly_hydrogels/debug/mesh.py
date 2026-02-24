@@ -176,7 +176,7 @@ def check_mesh_quality(
 	# Compute the radius ratio: R_in / R_out (normalized by dimension)
 	# FEniCS provides this directly via MeshQuality
 	quality_mf = MeshQuality.radius_ratios(mesh)
-	q_array: np.ndarray = quality_mf.array()
+	q_array: np.ndarray = quality_mf.array()  # type: ignore
 
 	min_q: float = float(q_array.min())
 	max_q: float = float(q_array.max())
@@ -204,7 +204,7 @@ def check_mesh_quality(
 		out_path.mkdir(parents=True, exist_ok=True)
 
 		pvd_file = File(str(out_path / "bad_elements.pvd"))
-		pvd_file << bad_elements
+		pvd_file << bad_elements  # type: ignore
 		print(f"Bad elements exported to {out_path / 'bad_elements.pvd'}")
 
 	return min_q
