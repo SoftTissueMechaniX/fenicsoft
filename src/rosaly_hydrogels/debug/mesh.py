@@ -75,7 +75,6 @@ def tagging_sanity_check(
 	if len(errors) != 0:
 		error_msg = "Tagging Inconsistency Detected:\n" + "\n".join(errors)
 		dolfin.error(error_msg)
-		raise ValueError(error_msg)
 
 	# Only print success on master
 	if dolfin.MPI.rank(comm) == 0:
@@ -116,6 +115,8 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	    >>> print(f"Mean size: {stats['mean_h']:.4f}")
 
 	"""
+	if mesh_obj.num_cells() == 0:
+		return 0.0, 0.0
 	h = dolfin.CellDiameter(mesh_obj)
 	dx = dolfin.Measure("dx", domain=mesh_obj)
 

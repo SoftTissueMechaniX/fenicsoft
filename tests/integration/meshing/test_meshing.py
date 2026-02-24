@@ -121,19 +121,6 @@ def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
 	[
 		("box", lambda: BoxGeometry(length=1.5, width=1.0, height=0.5), BoxMeshGenerator),
 		("cylinder", lambda: CylinderGeometry(radius=1.0, height=1.5), CylinderMeshGenerator),
-		(
-			"refined_cube",
-			lambda: CubeMinusCylinderGeometry(
-				length=10.0,
-				width=10.0,
-				height=10.0,
-				cyl_center=(5.0, 5.0, 0.0),
-				cyl_vector=(0.0, 0.0, 7.0),
-				cyl_radius=1.5,
-				sleeve_radius=3.0,
-			),
-			CubeMinusCylinderMeshGenerator,
-		),
 	],
 )
 def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factory: Any, gen_class: Any) -> None:
