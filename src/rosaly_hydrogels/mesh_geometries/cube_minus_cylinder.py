@@ -58,6 +58,7 @@ class CubeMinusCylinderGeometry(Geometry):
 	    cyl_vector (Tuple[float, float, float]): The direction and length vector (dx, dy, dz) of the cylinder.
 	    cyl_radius (float): The radius of the cylindrical hole.
 	    sleeve_radius (float): The radius of the cylindrical shell for local refinement.
+	    epsilon: Small tolerance for the bounding box "thickness"
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -68,6 +69,7 @@ class CubeMinusCylinderGeometry(Geometry):
 	cyl_vector: Tuple[float, float, float]
 	cyl_radius: float
 	sleeve_radius: float
+	epsilon: float = 1e-4
 
 	@property
 	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
@@ -77,7 +79,7 @@ class CubeMinusCylinderGeometry(Geometry):
 		    Sequence[Tuple[Marker, int, Identifier]]: List containing markers,
 		        dimensions (2 for surfaces, 3 for volumes), and their Identifiers.
 		"""
-		eps = 1e-4  # Small tolerance for the bounding box "thickness"
+		eps = self.epsilon  # Small tolerance for the bounding box "thickness"
 		length, width, height = self.length, self.width, self.height
 
 		ids: list[Tuple[Marker, int, Identifier]] = [
