@@ -6,8 +6,8 @@
 # nohup ./batch_full.sh > script_full_shell_output.log 2>&1 &
 
 # Resources
-REQ_CPUS=40
-REQ_MEM_GB=88
+REQ_CPUS=20
+REQ_MEM_GB=100
 JOB_NAME=hydrogel_inflation_fine
 JOB_NAME_PP=hydrogel_inflation_fine_pp
 
