@@ -7,7 +7,7 @@ meet the required simulation standards.
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, List, Tuple, Type, Union
+from typing import Any, List, Tuple, Union
 
 import pytest
 
@@ -117,28 +117,29 @@ def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
 
 
 @pytest.mark.parametrize(
-	"geom_class, gen_class, name",
+	"name, factory, gen_class",
 	[
-		(BoxGeometry, BoxMeshGenerator, "box"),
-		(CylinderGeometry, CylinderMeshGenerator, "cylinder"),
+		("box", lambda: BoxGeometry(length=1.5, width=1.0, height=0.5), BoxMeshGenerator),
+		("cylinder", lambda: CylinderGeometry(radius=1.0, height=1.5), CylinderMeshGenerator),
+		(
+			"refined_cube",
+			lambda: CubeMinusCylinderGeometry(
+				length=10.0,
+				width=10.0,
+				height=10.0,
+				cyl_center=(5.0, 5.0, 0.0),
+				cyl_vector=(0.0, 0.0, 7.0),
+				cyl_radius=1.5,
+				sleeve_radius=3.0,
+			),
+			CubeMinusCylinderMeshGenerator,
+		),
 	],
 )
-def test_primitive_geometries(
-	tmp_path: Path, base_options: MeshOptions, geom_class: Type[GeometryType], gen_class: Any, name: str
-) -> None:
-	"""Parametrized test for standard 3D primitives (Box and Cylinder).
-
-	Args:
-			tmp_path: Pytest temporary directory fixture.
-			base_options: Standard mesh configuration.
-			geom_class: The geometry class to instantiate.
-			gen_class: The corresponding generator class.
-			name: String identifier for the mesh file.
-	"""
-	if name == "box":
-		geometry = geom_class(length=1.5, width=1.0, height=0.5)
-	else:
-		geometry = geom_class(radius=1.0, height=1.5)
+def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factory: Any, gen_class: Any) -> None:
+	"""Parametrized test for 3D geometries using factories to satisfy type checkers."""
+	# Factory handles the specific arguments, so Pylance stays happy
+	geometry = factory()
 
 	with gen_class(geometry, base_options, tmp_path) as gen:
 		msh_file = gen.generate(mesh_stem_name=f"{name}_mesh")
@@ -168,29 +169,73 @@ def test_meshing_cornea(tmp_path: Path, base_options: MeshOptions) -> None:
 	run_mesh_validation(msh_file, geometry, base_options)
 
 
-def test_meshing_cube_minus_cylinder(tmp_path: Path) -> None:
-	"""Test Boolean operations and local refinements.
+def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
+	"""Test suite for CubeMinusCylinderGeometry with complex configurations."""
+	# 1. Off-center, diagonal orientation (Piercing 2 faces at once: BOTTOM and BACK)
+	# Start at (2,0,0), move toward +y and +z diagonally.
+	diag_geom = CubeMinusCylinderGeometry(
+		length=10.0,
+		width=10.0,
+		height=10.0,
+		cyl_center=(2.0, 2.0, 0.0),  # Starts on BOTTOM face, off-center
+		cyl_vector=(0.0, 8.0, 10.0),  # Pierces the BACK face (y=10) and TOP face (z=10)
+		cyl_radius=1.0,
+		sleeve_radius=2.0,
+	)
 
-	Specifically checks if refinement zones are correctly applied to the
-	internal cylinder wall and the top boundary of the subtracted geometry.
-	"""
-	geometry = CubeMinusCylinderGeometry(
+	# 2. Non-piercing "Blind Hole" (Pierces BOTTOM only, ends mid-domain)
+	blind_geom = CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,
 		height=10.0,
 		cyl_center=(5.0, 5.0, 0.0),
-		cyl_vector=(0.0, 0.0, 10.0),
+		cyl_vector=(0.0, 0.0, 4.0),  # Only 4 units high, does not reach TOP (z=10)
 		cyl_radius=1.5,
+		sleeve_radius=2.5,
 	)
 
-	refinements: List[RefinementZone] = [
-		RefinementZone(marker=CubeMinusCylinderMarker.CYL_WALL, min_size=0.5, dist_min=1, dist_max=3.0),
-		RefinementZone(marker=CubeMinusCylinderMarker.TOP, min_size=1, dist_min=1.5, dist_max=2),
+	# 3. Completely internal (No faces pierced)
+	internal_geom = CubeMinusCylinderGeometry(
+		length=10.0,
+		width=10.0,
+		height=10.0,
+		cyl_center=(5.0, 5.0, 2.0),
+		cyl_vector=(0.0, 0.0, 3.0),  # Suspended in the middle of the box
+		cyl_radius=1.0,
+		sleeve_radius=2.0,
+	)
+
+	# 3. Completely piercing (No faces pierced)
+	full_pierce = CubeMinusCylinderGeometry(
+		length=10.0,
+		width=10.0,
+		height=10.0,
+		cyl_center=(5.0, 5.0, 0.0),
+		cyl_vector=(0.0, 0.0, 10.0),  # Suspended in the middle of the box
+		cyl_radius=1.0,
+		sleeve_radius=2.0,
+	)
+
+	test_cases = [
+		("diagonal_pierce", diag_geom),
+		("blind_hole", blind_geom),
+		("internal_vessel", internal_geom),
+		("full_pierce", full_pierce),
 	]
 
-	options = MeshOptions(min_size=0.5, max_size=3.0, refinements=refinements)
+	for name, geometry in test_cases:
+		refinements: List[RefinementZone] = [
+			RefinementZone(marker=CubeMinusCylinderMarker.CYL_WALL, min_size=0.3, dist_min=0.5, dist_max=1.5),
+			RefinementZone(marker=CubeMinusCylinderMarker.BOTTOM, min_size=0.5, dist_min=1.0, dist_max=2.0),
+		]
 
-	with CubeMinusCylinderMeshGenerator(geometry, options, tmp_path) as gen:
-		msh_file = gen.generate("refined_cube")
+		options = MeshOptions(min_size=0.5, max_size=2.0, refinements=refinements)
 
-	run_mesh_validation(msh_file, geometry, options)
+		# Using tmp_path for automated tests, or keep your debug_mesh for manual inspection
+		with CubeMinusCylinderMeshGenerator(geometry, options, tmp_path) as gen:
+			msh_file = gen.generate(f"test_{name}")
+
+			# This should now pass because InBoundingBox captures all fragmented
+			# surface pieces on the boundaries, even if the cylinder pierces
+			# them at an angle.
+			run_mesh_validation(msh_file, geometry, options)
