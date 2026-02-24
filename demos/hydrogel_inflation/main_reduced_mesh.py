@@ -132,7 +132,7 @@ import matplotlib
 from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution
 
 from rosaly_hydrogels import io, operators
-from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
+from rosaly_hydrogels.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
 from rosaly_hydrogels.mesh_geometries import (
 	CubeMinusCylinderGeometry,
 	CubeMinusCylinderMarker,
@@ -212,30 +212,39 @@ class UserInputs:
 	stem_name: str = "hydrogel_inflation"
 	stem_mesh_name: str = "cubeminuscylinder_mesh"
 	regenerate_mesh: bool = True
-	length_box: float = 4e-3
-	width_box: float = 1e-3
-	height_box: float = 2e-3
-	vessel_center: Tuple[float, float, float] = (0, 0.5e-3, 3e-4)
-	vessel_vector: Tuple[float, float, float] = (4e-3, 0, 0)
+	length_box: float = 15e-3 / 60
+	width_box: float = 2e-3 / 2
+	height_box: float = 3e-3 / 2
+	vessel_center: Tuple[float, float, float] = (0, width_box / 2, 4e-4)
+	vessel_vector: Tuple[float, float, float] = (length_box, 0, 0)
 	vessel_radius: float = 120e-6 / 2
-	sleeve_radius: float = 2 * vessel_radius
+	sleeve_radius: float = 2.3 * vessel_radius
 	min_char_length: float = 2e-5
-	max_char_length: float = 1e-3
-	refinement_cylinder: Tuple[float, float, float] = (3e-5, 5e-5, 2e-4)
+	max_char_length: float = 6e-4
+	refinement_cylinder: Tuple[float, float, float] = (
+		2e-5,
+		1e-4,
+		1e-3,
+	)  # (2e-5, 3e-4, 1e-3) # min size, dist min dist max
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
 			GmshKeys.TERMINAL: 1,  # Keep this 1 to monitor the cylinder surface progress
 			GmshKeys.ALGORITHM_2D: 6,  # Frontal-Delaunay: Excellent for high-quality triangles
-			GmshKeys.ALGORITHM_3D: 10,  # HXT: Fast 3D tetrahedral meshing
+			GmshKeys.ALGORITHM_3D: 4,  # 10 (HXT) to 1 (Delaunay) slower but more regular for boundary layers, 4 Frontal
+			GmshKeys.OPTIMIZE: 1,  # High-quality tet optimization
 			GmshKeys.OPTIMIZE_NETGEN: 1,  # High-quality tet optimization
-			GmshKeys.GEOMETRY_TOLERANCE: 1e-8,
+			GmshKeys.GEOMETRY_TOLERANCE: 1e-6,
+			GmshKeys.SIZE_CURVATURE: 24,  # 24,  # Refines based on the cylinder's curve
+			GmshKeys.SIZE_BOUNDARY: 1,  # Frontal; 1 Delaunay
+			"Mesh.OptimizeThreshold": 0.2,  # Force l'optimiseur à viser une qualité minimale de 0.1
 		}
 	)
+	meshgen_rel_tol: float = 1e-2
 
 	initial_pressure: float = 0.0
 	inlet_pressure: float = 250
-	delta_cyl_pressure: float = -250
+	delta_cyl_pressure: float = -250 / 60
 	quadrature_degree: int = 4
 
 	sol_tol: Any = field(default_factory=lambda: [1e-10, 1e-10])
@@ -334,7 +343,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 			)
 
 			with CubeMinusCylinderMeshGenerator(
-				geometry_config, mesh_options, simulation_paths.mesh_folder
+				geometry_config, mesh_options, simulation_paths.mesh_folder, rel_tol=user_inputs.meshgen_rel_tol
 			) as generator:
 				msh_file = generator.generate(mesh_stem_name=user_inputs.stem_mesh_name)
 
@@ -348,6 +357,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	mesh, domains_mf, boundaries_mf, points_mf = io.mesh.load_mesh_data(xdmf_base_path)
 
 	get_mesh_object_size_stats(mesh)
+	check_mesh_quality(mesh, 1e-4, simulation_paths.mesh_folder)
 
 	begin_t_fem = time.time()
 
