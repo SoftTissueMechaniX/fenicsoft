@@ -144,6 +144,7 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 	"""
 
 	geometry: CubeMinusCylinderGeometry
+	fraction_offset: float = 0.2
 
 	def initialize(self) -> None:
 		"""Create the geometry by intersecting over-extended cylinders with the box.
@@ -156,8 +157,8 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 		# 1. Define vectors for over-extension to ensure clean pierces
 		p0 = numpy.array(geom.cyl_center)
 		v = numpy.array(geom.cyl_vector)
-		p_receded = p0 - (v * 0.1)  # Recede start point to ensure it starts outside the box
-		v_ext = v * 1.2  # Extend length to ensure it ends outside the box
+		p_receded = p0 - (v * self.fraction_offset)  # Recede start point to ensure it starts outside the box
+		v_ext = v * (1.0 + self.fraction_offset)  # Extend length to ensure it ends outside the box
 
 		# 2. Create the main box
 		box = gmsh.model.occ.addBox(0, 0, 0, geom.length, geom.width, geom.height)
