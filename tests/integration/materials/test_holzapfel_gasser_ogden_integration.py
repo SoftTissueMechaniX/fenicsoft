@@ -34,7 +34,7 @@ def test_hgo_identity_deformation_stress() -> None:
 	sigma_proj = dolfin.project(material.sigma, stress_space)
 
 	val = sigma_proj(0.5, 0.5, 0.5)[0]  # type: ignore
-	assert pytest.approx(val) == 2.0
+	assert val == pytest.approx(2.0, rel=1e-10)
 
 
 def test_hgo_energy_density_at_rest() -> None:
@@ -48,4 +48,4 @@ def test_hgo_energy_density_at_rest() -> None:
 
 	# Psi = (k1/k2) * (exp(k2 * (3-3)) - 1) = (k1/k2) * (1 - 1) = 0
 	energy = dolfin.assemble(material.Psi * dolfin.dx)
-	assert pytest.approx(energy) == 0.0
+	assert energy == pytest.approx(0.0, abs=1e-12)

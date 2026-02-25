@@ -5,6 +5,7 @@ using real kinematics and verifying the resulting UFL expressions.
 """
 
 import dolfin
+import pytest
 from dolfin_mech.kinematics import Kinematics
 
 from rosaly_hydrogels.materials.materials import material_factory
@@ -27,7 +28,7 @@ def test_factory_to_ufl_integration() -> None:
 	energy = dolfin.assemble(material.Psi * dolfin.dx)
 
 	assert isinstance(energy, float)
-	assert energy >= 0.0
+	assert energy == pytest.approx(0.0, abs=1e-12)
 
 
 def test_factory_parameter_propagation() -> None:
