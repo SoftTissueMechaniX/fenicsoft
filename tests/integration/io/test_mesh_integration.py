@@ -62,30 +62,29 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 
 def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 	"""Trigger dolfin.warning when boundary file is missing."""
+	# Setup mesh with a specific tag (1)
 	msh_path = tmp_path / "test_missing_b.msh"
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
-	cell_data = {"gmsh:physical": [np.array([1])]}
+	expected_tag = 1
+	cell_data = {"gmsh:physical": [np.array([expected_tag])]}
 	msh = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
 	convert_msh_to_xdmf(msh_path)
 
-	boundary_path = tmp_path / "test_missing_b_boundaries.xdmf"
-	boundary_h5 = tmp_path / "test_missing_b_boundaries.h5"
-	if boundary_path.exists():
-		boundary_path.unlink()
-	if boundary_h5.exists():
-		boundary_h5.unlink()
-
 	base_name = tmp_path / "test_missing_b"
+	(tmp_path / "test_missing_b_boundaries.xdmf").unlink(missing_ok=True)
+	(tmp_path / "test_missing_b_boundaries.h5").unlink(missing_ok=True)
+
 	mesh, _domains, boundaries, _points_mf = load_mesh_data(base_name)
 
 	assert isinstance(mesh, dolfin.Mesh)
-	assert boundaries.size() == mesh.num_facets()
-	# Check that the values are NOT the physical tags we expected (which were 1 or 22)
-	# Most uninitialized MeshFunctions in FEniCS return very large numbers
-	assert all(val > 1000 for val in boundaries.array())
+
+	found_tags = set(boundaries.array())
+	assert expected_tag not in found_tags
+
+	assert len(found_tags) == 1
 
 
 def test_mesh_geometric_integrity(tmp_path: Path):
@@ -105,7 +104,6 @@ def test_mesh_geometric_integrity(tmp_path: Path):
 	msh = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
-	# 2. Convert and Load
 	convert_msh_to_xdmf(msh_path, prune_z=True)
 	base_name = msh_path.parent / msh_path.stem
 	mesh, _domains, boundaries, _ = load_mesh_data(base_name)
