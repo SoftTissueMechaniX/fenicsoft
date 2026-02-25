@@ -61,7 +61,7 @@ def tagging_sanity_check(
 	unexpected_tags = real_found_tags - expected_tags
 
 	# Log info only on Rank 0 to avoid clutter
-	if dolfin.MPI.rank(comm) == 0:
+	if dolfin.MPI.rank(comm) == 0:  # pragma: no cover
 		dolfin.info(f"Tags found in mesh (Global): {sorted(list(real_found_tags))}")
 		dolfin.info(f"Tags expected from markers:  {sorted(list(expected_tags))}")
 
@@ -77,7 +77,7 @@ def tagging_sanity_check(
 		dolfin.error(error_msg)
 
 	# Only print success on master
-	if dolfin.MPI.rank(comm) == 0:
+	if dolfin.MPI.rank(comm) == 0:  # pragma: no cover
 		dolfin.info("Tagging sanity check passed.")
 
 
@@ -107,7 +107,7 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	        - `std_h`: The volume-weighted standard deviation.
 
 	Note:
-	    Both values are 0.0 if the total mesh volume is zero.
+	    Both values are 0.0 if the total mesh volume is zero. Nan if the mesh is empty.
 
 	Example:
 	    >>> mesh = dolfin.UnitSquareMesh(10, 10)
@@ -116,7 +116,7 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 
 	"""
 	if mesh_obj.num_cells() == 0:
-		return 0.0, 0.0
+		return float("nan"), float("nan")
 	h = dolfin.CellDiameter(mesh_obj)
 	dx = dolfin.Measure("dx", domain=mesh_obj)
 
@@ -194,7 +194,7 @@ def check_mesh_quality(
 
 		# Use a slightly more generous threshold for visualization (1e-3)
 		# to see the distribution of elements near the fragment interface
-		bad_elements.array()[q_array < 1e-3] = 1
+		bad_elements.array()[q_array < 10 * threshold] = 1
 
 		out_path = Path(output_dir)
 		out_path.mkdir(parents=True, exist_ok=True)

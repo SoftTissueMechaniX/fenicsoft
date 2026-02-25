@@ -4,6 +4,7 @@ This module verifies the correctness of mesh statistics and quality checks
 using standard FEniCS geometries.
 """
 
+import math
 from pathlib import Path
 
 import dolfin
@@ -37,12 +38,12 @@ def test_get_mesh_object_size_stats_values(simple_mesh: dolfin.Mesh) -> None:
 
 
 def test_get_mesh_object_size_stats_zero_vol() -> None:
-	"""Verify statistics handle empty or zero-volume meshes gracefully."""
+	"""Verify statistics handle empty meshes gracefully."""
 	mesh = dolfin.Mesh()
 	mean_h, std_h = get_mesh_object_size_stats(mesh)
 
-	assert mean_h == 0.0
-	assert std_h == 0.0
+	assert math.isnan(mean_h)
+	assert math.isnan(std_h)
 
 
 def test_tagging_sanity_check_success(simple_mesh: dolfin.Mesh) -> None:
@@ -109,3 +110,34 @@ def test_get_mesh_object_size_stats_tiny_volume() -> None:
 
 	assert mean_h == 0.0
 	assert std_h == 0.0
+
+
+def test_check_mesh_quality_trigger_warning_branch(simple_mesh, tmp_path):  # type: ignore
+	"""Force the execution of the 'bad elements' export branch.
+
+	By setting threshold to 1.1, we ensure min_q < threshold is True.
+	"""
+	output_dir = tmp_path / "mesh_quality_report"
+
+	min_q = check_mesh_quality(simple_mesh, threshold=1.1, output_dir=output_dir)
+
+	pvd_file = output_dir / "bad_elements.pvd"
+	assert pvd_file.exists()
+
+	assert 0.0 <= min_q <= 1.0
+
+
+def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> None:
+	"""Verify that high-quality meshes do not trigger the export logic.
+
+	By setting the threshold to a very small value (e.g., 1e-9), the
+	if-branch (Line 188) will be skipped, covering the jump to Line 206.
+	"""
+	output_dir = tmp_path / "high_quality_test"
+
+	# Execution with a very low threshold
+	min_q = check_mesh_quality(simple_mesh, threshold=1e-9, output_dir=output_dir)
+
+	# Verification: The directory and file should NOT be created
+	assert not (output_dir / "bad_elements.pvd").exists()
+	assert min_q > 1e-9
