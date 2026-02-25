@@ -52,3 +52,9 @@ def test_logger_instance_return() -> None:
 	"""Ensure the function returns a valid Logger instance."""
 	logger = configure_logging(rank=0)
 	assert isinstance(logger, logging.Logger)
+
+
+def test_logger_identity() -> None:
+	"""Ensure it's returning the specific module logger, not the root."""
+	logger = configure_logging(rank=0)
+	assert logger.name == "rosaly_hydrogels.io.logging"
