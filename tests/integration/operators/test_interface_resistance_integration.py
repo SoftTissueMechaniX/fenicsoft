@@ -35,7 +35,6 @@ def test_interface_flux_assembly_value() -> None:
 
 def test_zero_pressure_difference() -> None:
 	"""Verify that flux is zero when pore and lumen pressures are equal."""
-	# 1. Setup
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	ds = dolfin.Measure("ds", domain=mesh)
@@ -46,10 +45,10 @@ def test_zero_pressure_difference() -> None:
 	q = dolfin.TestFunction(fs)
 	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
 
-	# 2. Instantiate Operator
+	# Instantiate Operator
 	op = InterfaceResistance(p, q, p_lumen=pressure_val, resistance=1.0, measure=ds)
 
-	# 3. Assemble the action of the form on weight w
+	# Assemble the action of the form on weight w
 	# R = Integral( q * (7.0 - 7.0)/1.0 * ds ) -> should be 0.0
 	val = dolfin.assemble(dolfin.action(op.res_form, w))
 

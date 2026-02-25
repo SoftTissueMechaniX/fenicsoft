@@ -16,18 +16,14 @@ def test_factory_to_ufl_integration() -> None:
 	This test checks if the material produced by the factory can be used
 	in a standard FEniCS assembly, ensuring all internal constants are set.
 	"""
-	# 1. Setup real FEniCS environment
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	u = dolfin.Function(vec)
 	kin = Kinematics(u)
 
-	# 2. Use factory to create material
 	params = {"k_1": 2.0, "k_2": 0.5}
 	material = material_factory(kin, "HGO", params)
 
-	# 3. Test viability by assembling the total energy
-	# If the factory failed to pass kinematics or params, this will fail.
 	energy = dolfin.assemble(material.Psi * dolfin.dx)
 
 	assert isinstance(energy, float)

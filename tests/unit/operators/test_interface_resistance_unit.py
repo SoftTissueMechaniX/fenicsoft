@@ -72,14 +72,13 @@ def test_interface_initialization_with_val_attribute(setup_basics: tuple) -> Non
 	"""Trigger the 'p_lum_const = p_lumen.val' branch."""
 	p, q, ds = setup_basics
 
-	# 1. Create a mock object that mimics a TimeVaryingConstant
+	# Create a mock object that mimics a TimeVaryingConstant
 	mock_lumen_pressure = MagicMock()
 	# Assign a real dolfin Constant to the .val attribute so the UFL form is valid
 	mock_lumen_pressure.val = dolfin.Constant(5.0)
 
-	# 2. Instantiate the operator
+	# Instantiate the operator
 	# This will trigger: elif hasattr(p_lumen, "val"): p_lum_const = p_lumen.val
 	op = InterfaceResistance(p, q, mock_lumen_pressure, resistance=1.0, measure=ds)
 
-	# 3. Verify the form was created
 	assert hasattr(op.res_form, "integrals")

@@ -21,7 +21,6 @@ def mock_kinematics() -> MagicMock:
 	"""
 	kin = MagicMock()
 	kin.dim = 3
-	# I_C = trace(C), for unit cube Identity it is 3.0
 	kin.IC = dolfin.Constant(3.0)
 	kin.J = dolfin.Constant(1.0)
 	kin.F = dolfin.Identity(3)

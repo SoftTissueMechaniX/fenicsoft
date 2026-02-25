@@ -19,7 +19,7 @@ def test_cornea_generation_and_deformation(tmp_path: Path) -> None:
 	Checks that nodes are moved from their initial frustum positions
 	during the deformation phase.
 	"""
-	# 1. Setup minimal cornea geometry
+	# Setup minimal cornea geometry
 	b_bot = Bicone(r_x=8.0, r_y=8.0, q_x=0.0, q_y=0.0)
 	b_top = Bicone(r_x=7.0, r_y=7.0, q_x=0.0, q_y=0.0)
 	geom = CorneaGeometry(bicone_bot=b_bot, bicone_top=b_top, a0=4.0, b0=4.0, a1=4.0, b1=4.0, spacing=1.0)

@@ -17,7 +17,6 @@ def test_fluid_stress_assembly_equivalence() -> None:
 	Under zero displacement (F=I, J=1, C_inv=I), both formulations
 	should produce an identical internal force vector for a given pressure.
 	"""
-	# 1. Setup
 	mesh = dolfin.UnitCubeMesh(2, 2, 2)
 	v_space = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	p_space = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -29,15 +28,15 @@ def test_fluid_stress_assembly_equivalence() -> None:
 
 	kin = Kinematics(u)
 
-	# 2. Compute PK1 Residual
+	# Compute PK1 Residual
 	op_pk1 = FluidStress(kin, p, u, v, dx, formulation="PK1")
 	res_pk1 = dolfin.assemble(op_pk1.res_form)
 
-	# 3. Compute PK2 Residual
+	# Compute PK2 Residual
 	op_pk2 = FluidStress(kin, p, u, v, dx, formulation="PK2")
 	res_pk2 = dolfin.assemble(op_pk2.res_form)
 
-	# 4. Compare norms of the resulting force vectors
+	# Compare norms of the resulting force vectors
 	assert pytest.approx(res_pk1.norm("l2")) == res_pk2.norm("l2")
 
 	# The pressure is uniform and the domain is symmetric;

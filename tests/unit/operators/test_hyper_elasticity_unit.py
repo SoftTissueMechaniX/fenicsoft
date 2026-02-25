@@ -21,10 +21,7 @@ def dummy_setup() -> tuple:  # type:ignore
 	v = dolfin.TestFunction(vec)
 	dx = dolfin.Measure("dx", domain=mesh)
 
-	# Mock kinematics but provide REAL FEniCS constants for math operations
 	kin = MagicMock()
-	# We use dolfin.Constant(3.0) so that (kin.IC - 3)
-	# results in a valid UFL object that dolfin.exp() can handle.
 	kin.IC = dolfin.Constant(3.0)
 	kin.F = dolfin.Identity(3)
 	kin.E = dolfin.Identity(3)

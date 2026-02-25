@@ -20,16 +20,13 @@ def test_export_and_transpose_workflow(tmp_path: Path) -> None:
 	raw_file = tmp_path / "simulation_results.csv"
 	final_file = tmp_path / "latex_table.csv"
 
-	# 1. Simulate exporting results from a solver
 	header = ["Iteration", "Error"]
 	results = [[1, 0.5], [2, 0.25], [3, 0.125]]
 
 	export_to_csv(results, str(raw_file), header=header)
 
-	# 2. Transpose for LaTeX formatting
 	transpose_csv(str(raw_file), str(final_file))
 
-	# 3. Final Verification
 	assert final_file.exists()
 	with open(final_file, "r") as f:
 		reader = csv.reader(f)
@@ -37,7 +34,7 @@ def test_export_and_transpose_workflow(tmp_path: Path) -> None:
 
 		# Header remains
 		assert content[0] == ["Iteration", "Error"]
-		# Data is transposed (columns are now iterations and errors respectively)
+		# Data is transposed
 		assert content[1] == ["1", "2", "3"]
 		assert content[2] == ["0.5", "0.25", "0.125"]
 
@@ -48,7 +45,6 @@ def test_csv_io_error_handling(capsys: Any) -> None:
 	Args:
 	    capsys: Pytest fixture to capture stdout/stderr.
 	"""
-	# Attempting to write to a protected or non-existent directory
 	invalid_path = "/this_path_does_not_exist/file.csv"
 	export_to_csv([[1]], invalid_path)
 

@@ -17,7 +17,6 @@ def test_formulation_equivalence_integration() -> None:
 	We apply a non-zero displacement to a unit cube and compare the l2-norm
 	of the assembled residual vectors for each formulation.
 	"""
-	# 1. Setup
 	mesh = dolfin.UnitCubeMesh(2, 2, 2)
 	vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	u = dolfin.Function(vec)
@@ -31,7 +30,7 @@ def test_formulation_equivalence_integration() -> None:
 	params = {"k_1": 1.0, "k_2": 2.0}
 	model = "HGO"
 
-	# 2. Assemble the three formulations
+	# Assemble the three formulations
 	op_ener = HyperElasticity(u, v, kin, model, params, dx, formulation="ener")
 	op_pk1 = HyperElasticity(u, v, kin, model, params, dx, formulation="PK1")
 	op_pk2 = HyperElasticity(u, v, kin, model, params, dx, formulation="PK2")
@@ -40,7 +39,7 @@ def test_formulation_equivalence_integration() -> None:
 	res_pk1 = dolfin.assemble(op_pk1.res_form).norm("l2")
 	res_pk2 = dolfin.assemble(op_pk2.res_form).norm("l2")
 
-	# 3. Assertions (with float tolerance for JIT/numerical noise)
+	# Assertions (with float tolerance for JIT/numerical noise)
 	assert pytest.approx(res_ener) == res_pk1
 	assert pytest.approx(res_pk1) == res_pk2
 	assert res_ener > 0.0  # Ensure we actually have internal work

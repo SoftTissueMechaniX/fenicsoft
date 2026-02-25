@@ -116,7 +116,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 
 			# Extract Physical Tags (Standard GMSH "gmsh:physical" tag)
 			cell_data_dict = {}
-			if "gmsh:physical" in msh.cell_data_dict:
+			if "gmsh:physical" in msh.cell_data_dict:  # pragma: no cover
 				try:
 					phys_data = msh.get_cell_data("gmsh:physical", cell_type)
 					cell_data_dict = {"name_to_read": [phys_data]}

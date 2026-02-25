@@ -5,6 +5,7 @@ logic for geometric identifiers (BoundingBox, CenterOfMass).
 """
 
 from pathlib import Path
+from typing import Sequence, Tuple
 
 import gmsh
 import pytest
@@ -12,8 +13,10 @@ import pytest
 from rosaly_hydrogels.mesh_geometries.mesh_geometries import (
 	BoundingBox,
 	CenterOfMass,
+	Everything,
 	Geometry,
 	InBoundingBox,
+	Marker,
 	MeshGenerator,
 	MeshOptions,
 )
@@ -71,15 +74,11 @@ def test_in_bounding_box_from_center() -> None:
 
 def test_geometry_markers_property() -> None:
 	"""Verify the markers compatibility property."""
-	from typing import Sequence, Tuple
+	from rosaly_hydrogels.mesh_geometries.mesh_geometries import Geometry
 
-	from rosaly_hydrogels.mesh_geometries.mesh_geometries import Everything, Geometry, Marker
-
-	# 1. Define a local Marker Enum for this test
 	class LocalMarker(Marker):
 		TEST_DOMAIN = 1
 
-	# 2. Define a local Geometry class to test the base class property
 	class LocalGeometry(Geometry):
 		dimension = 2
 
@@ -91,9 +90,7 @@ def test_geometry_markers_property() -> None:
 		def ref_lengths(self) -> Tuple[float, float, float]:
 			return (1.0, 1.0, 1.0)
 
-	# 3. Instantiate and verify the 'markers' property logic
 	geom = LocalGeometry()
-	# This triggers Lines 296 and 302 in mesh_geometries.py
 	assert LocalMarker.TEST_DOMAIN in geom.markers
 
 
@@ -116,12 +113,44 @@ def test_abstract_base_class_coverage(tmp_path: Path):
 		def initialize(self):
 			return super().initialize()
 
-	# 2. Trigger Geometry passes
 	geom = CoverageGeometry()
 	_ = geom.identifiers  # Accessing the property hits 'pass'
 	_ = geom.ref_lengths  # Accessing the property hits 'pass'
 
-	# 3. Trigger MeshGenerator pass
 	# Provide a valid tmp_path to satisfy __post_init__ directory creation
 	gen = CoverageGenerator(geom, None, tmp_path)  # type: ignore
 	gen.initialize()  # Hits the 'pass' in the base class initialize()
+
+
+def test_mesh_generator_unmatched_identifier_error(tmp_path: Path) -> None:
+	"""Trigger ValueError when an identifier matches no entities."""
+
+	class FailMarker(Marker):
+		VOID = 99
+
+	class FailGeometry(Geometry):
+		dimension = 2
+
+		@property
+		def identifiers(self):
+			# Define a CenterOfMass far outside the 1x1 rectangle
+			return [(FailMarker.VOID, 2, CenterOfMass(10.0, 10.0, 10.0))]
+
+		@property
+		def ref_lengths(self):
+			return (1.0, 1.0, 1.0)
+
+	class MockGen(MeshGenerator):
+		def initialize(self) -> None:
+			import gmsh
+
+			# Create a 1x1 rectangle at the origin
+			gmsh.model.occ.addRectangle(0, 0, 0, 1, 1)
+
+	options = MeshOptions(min_size=0.1, max_size=0.1)
+
+	# Use context manager to handle gmsh init/finalize
+	with MockGen(FailGeometry(), options, tmp_path) as generator:
+		# This will trigger the 'if not group_map[marker]' branch
+		with pytest.raises(ValueError, match="Couldn't match the identifier: VOID"):
+			generator.generate("fail_test")

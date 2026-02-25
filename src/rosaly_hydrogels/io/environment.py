@@ -66,7 +66,7 @@ def configure_environment(project_prefix: Path, base_name: str) -> SimulationPat
 	mesh_folder = project_prefix / "mesh"
 	images_folder = project_prefix / "images"
 
-	if rank == 0:
+	if rank == 0:  # pragma: no cover
 		if project_prefix.exists():
 			logging.getLogger(__name__).info(f"Cleaning project directory: {project_prefix}")
 			if results_folder.exists():

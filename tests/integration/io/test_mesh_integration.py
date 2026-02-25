@@ -24,7 +24,6 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 	"""
 	msh_path = tmp_path / "integration.msh"
 
-	# 1. Create a 2D mesh with specific physical tags
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2], [1, 3, 2]])), ("line", np.array([[0, 1]]))]
 	# Physical tags: 11 for Triangles, 22 for Lines
@@ -32,14 +31,11 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 	mesh_obj = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
 	meshio.write(str(msh_path), mesh_obj, file_format="gmsh22", binary=False)
 
-	# 2. Convert to XDMF
 	convert_msh_to_xdmf(msh_path, prune_z=False)
 
-	# 3. Load into DOLFIN
 	base_name = msh_path.parent / msh_path.stem
 	mesh, domains, boundaries, points_mf = load_mesh_data(base_name)
 
-	# 4. Assertions
 	assert isinstance(mesh, dolfin.Mesh)
 	assert mesh.num_cells() == 2
 
@@ -58,7 +54,6 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 
 def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 	"""Trigger dolfin.warning when boundary file is missing."""
-	# 1. Create a valid .msh file first
 	msh_path = tmp_path / "test_missing_b.msh"
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
@@ -66,10 +61,8 @@ def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 	msh = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
-	# 2. Use our conversion utility to create valid XDMFs
 	convert_msh_to_xdmf(msh_path)
 
-	# 3. Delete the boundary file to simulate the missing file condition
 	boundary_path = tmp_path / "test_missing_b_boundaries.xdmf"
 	boundary_h5 = tmp_path / "test_missing_b_boundaries.h5"
 	if boundary_path.exists():
@@ -77,11 +70,9 @@ def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 	if boundary_h5.exists():
 		boundary_h5.unlink()
 
-	# 4. Load using the base name
 	base_name = tmp_path / "test_missing_b"
 	mesh, _domains, boundaries, _points_mf = load_mesh_data(base_name)
 
-	# 5. Assertions
 	assert isinstance(mesh, dolfin.Mesh)
 	assert boundaries.size() == mesh.num_facets()
 	# Check that the values are NOT the physical tags we expected (which were 1 or 22)
