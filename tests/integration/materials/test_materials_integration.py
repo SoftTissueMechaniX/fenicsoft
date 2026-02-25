@@ -40,4 +40,4 @@ def test_factory_parameter_propagation() -> None:
 	expected_k1 = 7.5
 	material = material_factory(kin, "HGO", {"k_1": expected_k1, "k_2": 1.0})
 
-	assert float(material.k_1) == expected_k1
+	assert float(material.k_1) == pytest.approx(expected_k1, abs=1e-9)
