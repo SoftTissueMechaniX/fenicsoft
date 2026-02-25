@@ -36,6 +36,14 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 	base_name = msh_path.parent / msh_path.stem
 	mesh, domains, boundaries, points_mf = load_mesh_data(base_name)
 
+	actual_coords = mesh.coordinates()
+	expected_coords = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
+	assert np.allclose(actual_coords, expected_coords)
+
+	# Check the connectivity of the first cell
+	cell_vertices = mesh.cells()[0]
+	assert set(cell_vertices) == {0, 1, 2}
+
 	assert isinstance(mesh, dolfin.Mesh)
 	assert mesh.num_cells() == 2
 
@@ -78,3 +86,43 @@ def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 	# Check that the values are NOT the physical tags we expected (which were 1 or 22)
 	# Most uninitialized MeshFunctions in FEniCS return very large numbers
 	assert all(val > 1000 for val in boundaries.array())
+
+
+def test_mesh_geometric_integrity(tmp_path: Path):
+	"""Verify that vertex coordinates and cell-vertex mapping are preserved.
+
+	This addresses the requirement to verify point positions and vertex
+	indices for both primitives (cells) and boundaries (facets).
+	"""
+	msh_path = tmp_path / "integrity.msh"
+
+	points = np.array([[0.1, 0.2, 0.0], [1.1, 0.2, 0.0], [0.1, 1.2, 0.0]])
+	cells = [
+		("triangle", np.array([[0, 1, 2]])),
+		("line", np.array([[1, 2]])),  # Hypotenuse
+	]
+	cell_data = {"gmsh:physical": [np.array([101]), np.array([202])]}
+	msh = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
+	meshio.write(str(msh_path), msh, file_format="gmsh22")
+
+	# 2. Convert and Load
+	convert_msh_to_xdmf(msh_path, prune_z=True)
+	base_name = msh_path.parent / msh_path.stem
+	mesh, _domains, boundaries, _ = load_mesh_data(base_name)
+
+	actual_coords = mesh.coordinates()
+	expected_coords = points[:, :2]  # Pruned Z
+	for p_exp in expected_coords:
+		assert any(np.allclose(p_exp, p_act, atol=1e-10) for p_act in actual_coords)
+
+	found_cell = mesh.cells()[0]
+	assert set(found_cell) == {0, 1, 2}
+
+	facet_found = False
+	for facet in dolfin.facets(mesh):
+		facet_vertices = set(facet.entities(0))
+		if facet_vertices == {1, 2}:
+			assert boundaries.array()[facet.index()] == 202
+			facet_found = True
+
+	assert facet_found, "The tagged boundary edge [1, 2] was not found in the loaded mesh."
