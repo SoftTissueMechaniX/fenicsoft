@@ -225,7 +225,7 @@ class UserInputs:
 		2e-5,
 		1e-4,
 		1e-3,
-	)  # (2e-5, 3e-4, 1e-3) # min size, dist min dist max
+	)  # min size, dist min dist max
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
@@ -385,17 +385,13 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if success and rank == 0:
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
 
-		# Lightweight plot is always safe
 		plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
 
 		if comm.Get_size() > 1:
-			# 1. Log the warning
 			logging.getLogger(__name__).warning(
 				"MPI detected (>1 rank). Skipping 3D GIF generation to prevent resource locking."
 			)
 
-			# 2. Prepare the command string for serial execution
-			# We use f-strings to inject the exact paths and parameters
 			cmd = (
 				f"python3 -c 'from post_process import plot_3d_xz_angled_evolution; "
 				f"from pathlib import Path; "
@@ -409,14 +405,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				f")'"
 			)
 
-			# 3. Print the ready-to-use command
 			print("\n" + "!" * 60)
 			print("TO GENERATE GIFS IN SERIAL, RUN:")
 			print(cmd)
 			print("!" * 60 + "\n")
 
 		else:
-			# Serial mode: run automatically
 			logging.getLogger(__name__).info("Serial mode detected. Generating 3D GIFs...")
 			plot_3d_xz_angled_evolution(
 				dat_file=qoi_path,
@@ -657,7 +651,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_ini=0.0,
@@ -672,7 +665,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_val=problem.inlet_pressure,
@@ -685,7 +677,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_ini=problem.inlet_pressure,
@@ -789,7 +780,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	operator_cell_barrier = operators.InterfaceResistance(
 		p_pore=problem.pl_subsol.subfunc,
 		p_test=problem.pl_subsol.dsubtest,
-		p_lumen=problem.inlet_pressure,  # Ou votre fonction de pression de charge
+		p_lumen=problem.inlet_pressure,
 		resistance=user_inputs.hydraulic_resistance_cell,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 	)
@@ -862,7 +853,7 @@ def set_qois_fois(
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
-	# --- 1. Green-Lagrange Strain ---
+	# --- Green-Lagrange Strain ---
 	# problem.kinematics.E is the Green-Lagrange strain tensor
 	e_gl = problem.kinematics.E
 	problem.add_foi(expr=e_gl, fs=problem.mfoi_fs, name="e_gl", update_type="project")
@@ -873,7 +864,7 @@ def set_qois_fois(
 	von_mises_strain = dolfin.sqrt(3 / 2 * dolfin.inner(e_dev, e_dev))
 	problem.add_foi(expr=von_mises_strain, fs=problem.sfoi_fs, name="von_mises_strain", update_type="project")
 
-	# --- 2. Material & Cauchy Stress (Solid and Total) ---
+	# --- Material & Cauchy Stress (Solid and Total) ---
 	# Instantiate the material law directly from dolfin_mech
 	young = problem.mat_params["parameters"]["E"]
 	nu = problem.mat_params["parameters"]["nu"]
@@ -910,7 +901,7 @@ def set_qois_fois(
 	darcy_vel_expr = -k_l_cur_expr * dolfin.grad(problem.pl_subsol.subfunc)
 	problem.add_foi(expr=darcy_vel_expr, fs=problem.vfoi_fs, name="darcy_velocity", update_type="project")
 
-	# --- 1. Surface and Radius Setup ---
+	# --- Surface and Radius Setup ---
 	# Calculate the wall surface area once (MPI-safe)
 	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)))
 	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local)
@@ -918,7 +909,7 @@ def set_qois_fois(
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius
 
-	# --- 2. Mean radial Strain (epsilon) ---
+	# --- Mean radial Strain (epsilon) ---
 	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
 	# u is accessed via problem.displacement_subsol.subfunc
 	u = problem.displacement_subsol.subfunc
@@ -931,7 +922,7 @@ def set_qois_fois(
 		expr=(1.0 / surf_global) * (u_radial / r0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 	)
 
-	# --- 3. Cylinder Wall Probes (QOIs for line plotting) ---
+	# --- Cylinder Wall Probes (QOIs for line plotting) ---
 	n_points = 20
 	x_coords = [i * geometry_config.length / (n_points - 1) for i in range(n_points)]
 	y_c, z_c = geometry_config.cyl_center[1], geometry_config.cyl_center[2]
@@ -946,11 +937,10 @@ def set_qois_fois(
 
 	for label, (py, pz) in line_configs.items():
 		for i, px in enumerate(x_coords):
-			# We add one QOI per component (0, 1, 2)
 			for j in range(3):
 				problem.add_qoi(
-					name=f"disp_cyl_{label}_{i}_{j}",  # Added {j} to the name
-					expr=problem.displacement_subsol.subfunc[j],  # Single scalar component
+					name=f"disp_cyl_{label}_{i}_{j}",
+					expr=problem.displacement_subsol.subfunc[j],
 					point=[px, py, pz],
 					update_type="direct",
 				)

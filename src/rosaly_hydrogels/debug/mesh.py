@@ -120,21 +120,16 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	h = dolfin.CellDiameter(mesh_obj)
 	dx = dolfin.Measure("dx", domain=mesh_obj)
 
-	# 1. Total Volume (MPI: assemble performs global reduction automatically)
 	total_vol = dolfin.assemble(dolfin.Constant(1.0) * dx)
 
 	if total_vol < numpy.finfo(float).eps:
 		return 0.0, 0.0
 
-	# 2. Weighted Mean
 	mean_h = dolfin.assemble(h * dx) / total_vol
 
-	# 3. Weighted Variance
-	# Optimization: Wrap mean_h in Constant to prevent JIT recompilation loops
 	mu_c = dolfin.Constant(mean_h)
 	variance_h = dolfin.assemble((h - mu_c) ** 2 * dx) / total_vol
 
-	# Clamp to zero to handle negative floating point noise
 	variance_h = max(0.0, variance_h)
 
 	dolfin.info("-" * 30)

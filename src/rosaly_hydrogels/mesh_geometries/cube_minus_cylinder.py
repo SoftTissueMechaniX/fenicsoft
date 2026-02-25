@@ -79,11 +79,10 @@ class CubeMinusCylinderGeometry(Geometry):
 		    Sequence[Tuple[Marker, int, Identifier]]: List containing markers,
 		        dimensions (2 for surfaces, 3 for volumes), and their Identifiers.
 		"""
-		eps = self.epsilon  # Small tolerance for the bounding box "thickness"
+		eps = self.epsilon
 		length, width, height = self.length, self.width, self.height
 
 		ids: list[Tuple[Marker, int, Identifier]] = [
-			# Exterior Faces: Define a thin box for each boundary plane
 			(CubeMinusCylinderMarker.LEFT, 2, InBoundingBox(-eps, -eps, -eps, eps, width + eps, height + eps)),
 			(
 				CubeMinusCylinderMarker.RIGHT,
@@ -104,14 +103,10 @@ class CubeMinusCylinderGeometry(Geometry):
 			),
 		]
 
-		# Internal Cylinder Wall:
 		p0 = numpy.array(self.cyl_center)
 		v = numpy.array(self.cyl_vector)
 		p1 = p0 + v
 
-		# Create a bounding box slightly larger than the inner cylinder
-		# but strictly smaller than the sleeve radius.
-		# We use the min/max of the start and end points to handle any orientation.
 		pad = self.cyl_radius + (self.sleeve_radius - self.cyl_radius) / 2
 
 		inner_cyl_bbox = InBoundingBox(
@@ -124,7 +119,6 @@ class CubeMinusCylinderGeometry(Geometry):
 		)
 
 		ids.append((CubeMinusCylinderMarker.CYL_WALL, 2, inner_cyl_bbox))
-		# Domain: Tag all volumes (the box and the sleeve)
 		ids.append((CubeMinusCylinderMarker.DOMAIN, 3, Everything()))
 
 		return ids
@@ -154,17 +148,13 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 		"""
 		geom = self.geometry
 
-		# 1. Define vectors for over-extension to ensure clean pierces
 		p0 = numpy.array(geom.cyl_center)
 		v = numpy.array(geom.cyl_vector)
-		p_receded = p0 - (v * self.fraction_offset)  # Recede start point to ensure it starts outside the box
-		v_ext = v * (1.0 + self.fraction_offset)  # Extend length to ensure it ends outside the box
+		p_receded = p0 - (v * self.fraction_offset)
+		v_ext = v * (1.0 + self.fraction_offset)
 
-		# 2. Create the main box
 		box = gmsh.model.occ.addBox(0, 0, 0, geom.length, geom.width, geom.height)
 
-		# 3. Create temporary cylinders (over-extended)
-		# addCylinder expects: x, y, z, dx, dy, dz, r
 		temp_s = gmsh.model.occ.addCylinder(
 			p_receded[0], p_receded[1], p_receded[2], v_ext[0], v_ext[1], v_ext[2], geom.sleeve_radius
 		)
@@ -172,14 +162,9 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 			p_receded[0], p_receded[1], p_receded[2], v_ext[0], v_ext[1], v_ext[2], geom.cyl_radius
 		)
 
-		# 4. Intersect cylinders with a copy of the box to keep only the internal parts
-		# Setting removeObject=False keeps the original 'box' for further subtraction
 		s_vol, _ = gmsh.model.occ.intersect([(3, box)], [(3, temp_s)], removeObject=False)
 		v_vol, _ = gmsh.model.occ.intersect([(3, box)], [(3, temp_v)], removeObject=False)
 
-		# 5. Subtract the clipped vessel from the box and clipped sleeve
-		# Use the tags returned by intersect: s_vol is a list of (dim, tag)
 		remaining, _ = gmsh.model.occ.cut([(3, box), s_vol[0]], [v_vol[0]], removeTool=True)
 
-		# 6. Fragment to ensure a conformal mesh between the zones
 		gmsh.model.occ.fragment([remaining[0]], [remaining[1]], removeObject=True, removeTool=True)

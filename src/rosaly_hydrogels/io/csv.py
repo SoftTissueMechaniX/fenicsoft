@@ -28,18 +28,15 @@ def transpose_csv(input_file: str, output_file: str) -> None:
 		reader = csv.reader(f)
 		rows = list(reader)
 
-	# Séparer le header et les données
-	header = rows[0]  # première ligne
-	data = rows[1:]  # toutes les autres lignes
+	header = rows[0]
+	data = rows[1:]
 
-	# Transposer seulement les données
 	transposed_data = list(map(list, zip(*data)))
 
-	# Réécrire le CSV avec le header inchangé
 	with open(output_file, "w", newline="") as f:
 		writer = csv.writer(f)
-		writer.writerow(header)  # écrire le header original
-		writer.writerows(transposed_data)  # écrire les données transposées
+		writer.writerow(header)
+		writer.writerows(transposed_data)
 	print(f"Transposition terminée pour latex: {output_file}")
 
 
