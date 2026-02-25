@@ -141,3 +141,18 @@ def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp
 	# Verification: The directory and file should NOT be created
 	assert not (output_dir / "bad_elements.pvd").exists()
 	assert min_q > 1e-9
+
+
+def test_exact_quality_value():
+	"""Test mesh quality for a known geometry.
+
+	For a right isosceles triangle:
+
+	- Pure r_in / r_out = sqrt(2) - 1
+	- FEniCS normalized ratio (2D) = 2 * (sqrt(2) - 1) ≈ 0.8284
+	"""
+	mesh = dolfin.UnitSquareMesh(1, 1)
+	min_q = check_mesh_quality(mesh)
+
+	expected = 2 * (math.sqrt(2) - 1)
+	assert min_q == pytest.approx(expected, abs=1e-7)
