@@ -154,6 +154,14 @@ def check_mesh_quality(
 	Low quality elements often cause the assembly matrix to explode or the
 	Newton solver to fail.
 
+	The normalization follows the FEniCS convention:
+
+	- 2D: q = 2 * (inscribed_radius / circumscribed_radius)
+	- 3D: q = 3 * (inscribed_radius / circumscribed_radius)
+
+	If the minimum quality is below `threshold`, the function logs a warning
+	and exports a 'bad_elements.pvd' file to `output_dir` for visual inspection.
+
 	Args:
 	    mesh (Mesh): The FEniCS mesh object to analyze.
 	    threshold (float): The quality limit below which a warning is

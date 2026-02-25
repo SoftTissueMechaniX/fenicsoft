@@ -156,3 +156,40 @@ def test_exact_quality_value():
 
 	expected = 2 * (math.sqrt(2) - 1)
 	assert min_q == pytest.approx(expected, abs=1e-7)
+
+
+def test_pathological_mesh_detection(tmp_path: Path):
+	r"""Verify that a manually constructed sliver is accurately measured and exported.
+
+	For an isosceles triangle with base :math:`b` and height :math:`h`, the
+	inradius :math:`r` and circumradius :math:`R` result in a FEniCS
+	normalized quality :math:`q` defined as:
+
+	.. math::
+	    q = 2 \frac{r}{R} = 2 \frac{h(b + \sqrt{b^2 + 4h^2})}{2b + 2\sqrt{b^2 + 4h^2}} \dots
+
+	In the limit where :math:`h \ll b`, the ratio simplifies to:
+
+	.. math::
+	    q \approx \frac{8h^2}{b^2}
+
+	With :math:`b=1.0` and :math:`h=10^{-6}`, we expect :math:`q \approx 8 \times 10^{-12}`.
+	"""
+	h_geom = 1e-6
+	mesh = dolfin.Mesh()
+	editor = dolfin.MeshEditor()
+	editor.open(mesh, "triangle", 2, 2)
+	editor.init_vertices(3)
+	editor.init_cells(1)
+	editor.add_vertex(0, [0, 0])
+	editor.add_vertex(1, [1, 0])
+	editor.add_vertex(2, [0.5, h_geom])
+	editor.add_cell(0, [0, 1, 2])
+	editor.close()
+
+	output_dir = tmp_path / "pathology_report"
+
+	min_q = check_mesh_quality(mesh, threshold=0.1, output_dir=output_dir)
+	expected_q = 8.0 * (h_geom**2)
+	assert min_q == pytest.approx(expected_q, rel=1e-3)
+	assert (output_dir / "bad_elements.pvd").exists()
