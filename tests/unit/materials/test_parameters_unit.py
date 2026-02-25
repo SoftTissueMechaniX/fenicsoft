@@ -48,3 +48,20 @@ def test_get_longitudinal_modulus_incompressible_limit() -> None:
 	"""
 	with pytest.raises(ZeroDivisionError):
 		get_longitudinal_modulus_young_poisson(100.0, 0.5)
+
+
+def test_longitudinal_modulus_exact_values():
+	"""Unit test for mathematical correctness using known analytical points."""
+	# Case 1: nu = 0.0 -> M should equal E exactly
+	# M = E(1-0) / ((1+0)(1-0)) = E
+	assert get_longitudinal_modulus_young_poisson(1000.0, 0.0) == pytest.approx(1000.0, rel=1e-12)
+
+	# Case 2: nu = 0.25 -> M = 1.2 * E
+	# M = E(0.75) / (1.25 * 0.5) = E * 0.75 / 0.625 = 1.2 * E
+	assert get_longitudinal_modulus_young_poisson(1000.0, 0.25) == pytest.approx(1200.0, rel=1e-12)
+
+	# Case 3: nu = 0.5 (Limit check)
+	# Theoretically M -> infinity. Depending on your implementation, this
+	# should either raise an error or return a very large number.
+	with pytest.raises(ZeroDivisionError):  # Or however you handle incompressibility
+		get_longitudinal_modulus_young_poisson(1000.0, 0.5)
