@@ -5,13 +5,11 @@ preparing it for LaTeX via transposition.
 """
 
 import csv
-from pathlib import Path
-from typing import Any
 
 from rosaly_hydrogels.io.csv import export_to_csv, transpose_csv
 
 
-def test_export_and_transpose_workflow(tmp_path: Path) -> None:
+def test_export_and_transpose_workflow(tmp_path) -> None:  # type: ignore
 	"""Verify the full pipeline from raw data export to transposed output.
 
 	Args:
@@ -39,7 +37,7 @@ def test_export_and_transpose_workflow(tmp_path: Path) -> None:
 		assert content[2] == ["0.5", "0.25", "0.125"]
 
 
-def test_csv_io_error_handling(capsys: Any) -> None:
+def test_csv_io_error_handling(capsys) -> None:  # type: ignore
 	"""Verify that export_to_csv handles invalid paths gracefully via print.
 
 	Args:
