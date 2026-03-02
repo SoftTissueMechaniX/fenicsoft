@@ -124,6 +124,9 @@ def test_check_mesh_quality_trigger_warning_branch(simple_mesh, tmp_path):  # ty
 
 	pvd_file = output_dir / "bad_elements.pvd"
 	assert pvd_file.exists()
+	with open(pvd_file, "r") as f:
+		content = f.read()
+		assert "Collection" in content
 
 	assert 0.0 <= min_q <= 1.0
 
