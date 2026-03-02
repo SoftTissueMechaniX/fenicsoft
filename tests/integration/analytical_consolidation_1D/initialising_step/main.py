@@ -7,12 +7,9 @@
 
 r"""Baseline implementation of Poromechanics.
 
-This module provides a reference implementation of a coupled poromechanical system
-using the FEniCS wrapper `dolfin_mech <https://github.com/mgenet/dolfin_mech>`_
-(`docs <https://th0maslavigne.github.io/dolfin_mech_doc/|cite: 1>`).
-It is designed to model the interaction between fluid pressure and
+This module is designed to model the interaction between fluid pressure and
 solid deformation in a porous medium, specifically simulating a 1D-style
-compression test (Terzaghi's problem) in a 2D domain :math:`\Omega` of boundary :math:`\partial \Omega`.
+compression test (Terzaghi's problem) in a 2D domain :math:`\Omega_0` of boundary :math:`\partial \Omega_0`.
 
 .. image:: /_static/resources/geometry_bcs.png
    :align: center
@@ -28,7 +25,38 @@ constrained to prevent normal fluid flow and specific solid displacements.
 Two steps are considered: first, a quasi-instantaneous step allows the dissipation of
 the left pressure from its initial value to its boundary value.
 
-Mathematical Formulation
+Strong Form
+-----------
+The governing equations are derived under the assumption of **incompressibility of both the solid grains and the fluid
+phase** (:math:`\rho^{s_0} = {\rho}^s` and :math:`\rho^f = {\rho}^{f_0}`).
+
+**1. Momentum Balance (Total Mixture):**
+
+Summing the momentum conservation of both phases and neglecting inertial terms (quasi-static):
+
+
+.. math::
+
+   \nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
+   \quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
+
+**2. Mass Conservation (Global Continuity):**
+
+The global continuity equation is obtained by summing the mass conservation equations for the solid and fluid phases
+(:math:`\frac{D\bullet}{D t}` being the material derivative):
+
+* **Solid phase:** :math:`-\frac{D\phi^f}{Dt} + (1-\phi^f) \nabla \cdot \mathbf{v}^s = 0`
+* **Fluid phase:** :math:`\frac{D\phi^f}{Dt} + \phi^f \nabla \cdot \mathbf{v}^s + \nabla \cdot \mathbf{q} = 0`
+* **Darcy flux:** :math:`\mathbf{q} = \phi^f(\mathbf{v}^f - \mathbf{v}^s) = -\mathbf{k} \nabla p^f`
+
+Summing these eliminates the porosity rate :math:`\dot{\phi}^f`, yielding the
+final continuity equation used in the solver:
+
+.. math::
+   \nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
+
+
+Weak Form
 ------------------------
 The problem is formulated in the reference configuration using a monolithic approach
 where the displacement and pressure fields are solved simultaneously.
@@ -43,7 +71,7 @@ The rate of change in fluid content is balanced by the flux (Darcy's Law):
 
 .. math::
    \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) dV = 0
+   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
 
 **Momentum Balance (Equilibrium Equation):**
 The total stress is decomposed into effective solid stress and fluid pressure
@@ -51,13 +79,12 @@ The total stress is decomposed into effective solid stress and fluid pressure
 
 .. math::
    \mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
-   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, dV
-   - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, dA = 0
+   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, d\Omega_0
+   - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, d\partial\Omega_0 = 0
 
 Boundary Conditions
 -------------------
-* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied;
-   drained condition :math:`p^f = 0`.
+* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied; drained cond :math:`p^f = 0`.
 * **At** :math:`x = L` **(Outlet):** Fixed solid displacement :math:`\mathbf{u} = \mathbf{0}`; no normal fluid flow.
 * **Top/Bottom Walls:** No normal solid displacement :math:`u_y = 0`; no normal fluid flow.
 
@@ -66,7 +93,7 @@ Initial Conditions
 To simulate the instantaneous loading of a saturated medium, the fluid pressure
 field is initialized to be in equilibrium with the applied external load:
 
-* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega`.
+* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega_0`.
 * **Displacement:** :math:`\mathbf{u}(x, y, t=0) = \mathbf{0}`.
 
 This setup ensures that at the first increment, the fluid carries the entire
@@ -89,9 +116,10 @@ where the time factor :math:`T_v` is:
 The error norm (:math:`L^2`) is computed in the whole domain using FEniCS:
 
 .. math::
-   Error_{L2} = \int_{\Omega} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega
+   Error_{L2} = \int_{\Omega_0} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega_0
 """
 
+import argparse
 import logging
 import shutil
 import sys
@@ -212,7 +240,7 @@ class UserInputs:
 	n_iter_max: int = 10
 
 
-def main(user_inputs: UserInputs = UserInputs()) -> bool:
+def main(user_inputs: UserInputs = UserInputs()) -> tuple[bool, Any | None]:
 	"""Orchestrates the poromechanical FEM simulation and post-processing.
 
 	This function coordinates the full simulation lifecycle: environment setup,
@@ -292,10 +320,13 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		logging.getLogger(__name__).info(f"FEM operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
 
 	# Post-process results
+	results = {}
 	if success:
-		post_processing(problem, simulation_paths.results_base_name, simulation_paths.images_folder, geometry_config)
+		results = post_processing(
+			problem, simulation_paths.results_base_name, simulation_paths.images_folder, geometry_config
+		)
 
-	return success
+	return success, results
 
 
 # --------------------------------------------------------- #
@@ -309,7 +340,7 @@ def initialise_problem(
 	boundaries_mf: dolfin.MeshFunction,
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
-) -> dolfin_mech.Problem:
+) -> dolfin_mech.problems.Problem:
 	r"""Initializes the poromechanical problem, function spaces, and time steps.
 
 	This function sets up the mixed finite element formulation (u-p coupling)
@@ -338,10 +369,10 @@ def initialise_problem(
 			of freedom and time-step definitions.
 
 	Returns:
-		dolfin_mech.Problem: An initialized problem container with sub-solutions,
+		dolfin_mech.problems.Problem: An initialized problem container with sub-solutions,
 			kinematics, and the configured time sequence.
 	"""
-	problem = dolfin_mech.Problem()
+	problem = dolfin_mech.problems.Problem()
 	problem.left_pressure = user_inputs.load_magnitude
 
 	problem.set_mesh(mesh, define_facet_normals=True)
@@ -369,7 +400,7 @@ def initialise_problem(
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
 
-	problem.kinematics = dolfin_mech.Kinematics(
+	problem.kinematics = dolfin_mech.kinematics.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
@@ -379,7 +410,9 @@ def initialise_problem(
 	return problem
 
 
-def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.MeshFunction) -> dolfin_mech.Problem:
+def set_boundary_dirichlet(
+	problem: dolfin_mech.problems.Problem, boundaries_mf: dolfin.MeshFunction
+) -> dolfin_mech.problems.Problem:
 	r"""Applies Dirichlet boundary conditions for displacement and pressure.
 
 	This function implements the essential constraints for 1D consolidation.
@@ -401,12 +434,12 @@ def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.M
 	  fixed support.
 
 	Args:
-		problem (dolfin_mech.Problem): The poromechanical problem container.
+		problem (dolfin_mech.problems.Problem): The poromechanical problem container.
 		boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
 			LEFT, RIGHT, FRONT, and BACK boundaries of the rectangle.
 
 	Returns:
-		dolfin_mech.Problem: The problem object with step-specific Dirichlet
+		dolfin_mech.problems.Problem: The problem object with step-specific Dirichlet
 			constraints registered.
 	"""
 	# Pressure BCs
@@ -453,7 +486,7 @@ def set_boundary_dirichlet(problem: dolfin_mech.Problem, boundaries_mf: dolfin.M
 	return problem
 
 
-def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
+def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.problems.Problem:
 	r"""Apply external mechanical traction (Neumann condition) to the inlet boundary.
 
 	This function implements the external pressure loading :math:`\mathcal{P}_{ext}`
@@ -473,15 +506,15 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 		  constant total stress across both the impulse and consolidation steps.
 
 	Args:
-		problem (dolfin_mech.Problem): The problem container holding the
+		problem (dolfin_mech.problems.Problem): The problem container holding the
 			kinematics and displacement test functions.
 
 	Returns:
-		dolfin_mech.Problem: The problem with the Neumann surface loading
+		dolfin_mech.problems.Problem: The problem with the Neumann surface loading
 			operators registered for all simulation steps.
 
 	"""
-	operator_neumann = dolfin_mech.SurfacePressureLoadingOperator(
+	operator_neumann = dolfin_mech.operators.loading.SurfacePressure(
 		U_test=problem.displacement_subsol.dsubtest,
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
@@ -493,7 +526,7 @@ def set_boundary_neumann(problem: dolfin_mech.Problem) -> dolfin_mech.Problem:
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolfin_mech.Problem:
+def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
 	This function assembles the weak form by registering operators for solid
@@ -520,13 +553,13 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 		  the total stress (:math:`J p \mathbf{F}^{-T}`).
 
 	Args:
-		problem (dolfin_mech.Problem): The problem container to populate
+		problem (dolfin_mech.problems.Problem): The problem container to populate
 			with weak form operators.
 		user_inputs (UserInputs): Configuration dataclass containing material
 			properties and conductivity tensors.
 
 	Returns:
-		dolfin_mech.Problem: The problem object with governing equations
+		dolfin_mech.problems.Problem: The problem object with governing equations
 			assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
@@ -547,7 +580,7 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 		dx=problem.dV,
 	)
 
-	operator_solid_stress = dolfin_mech.HyperElasticityOperator(
+	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
 		U=problem.displacement_subsol.subfunc,
 		U_test=problem.displacement_subsol.dsubtest,
 		kinematics=problem.kinematics,
@@ -576,8 +609,8 @@ def set_weak_form(problem: dolfin_mech.Problem, user_inputs: UserInputs) -> dolf
 
 
 def set_qois_fois(
-	problem: dolfin_mech.Problem, geometry_config: RectangleGeometry, user_inputs: UserInputs
-) -> dolfin_mech.Problem:
+	problem: dolfin_mech.problems.Problem, geometry_config: RectangleGeometry, user_inputs: UserInputs
+) -> dolfin_mech.problems.Problem:
 	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
 
 	This function establishes the diagnostic variables required to evaluate the
@@ -602,14 +635,14 @@ def set_qois_fois(
 		  integrated across the right boundary.
 
 	Args:
-		problem (dolfin_mech.Problem): The problem container to update.
+		problem (dolfin_mech.problems.Problem): The problem container to update.
 		geometry_config (RectangleGeometry): Geometric parameters used to
 			locate probe points (e.g., :math:`L`, :math:`W`).
 		user_inputs (UserInputs): Configuration dataclass containing the
 			reference hydraulic conductivity and foi_degree.
 
 	Returns:
-		dolfin_mech.Problem: The problem object with registered FOIs for
+		dolfin_mech.problems.Problem: The problem object with registered FOIs for
 			XDMF export and QOIs for time-series logging.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
@@ -670,7 +703,7 @@ def set_qois_fois(
 
 
 def solve_problem(
-	problem: dolfin_mech.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
+	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
 ) -> bool:
 	r"""Executes the temporal integration of the poromechanical system.
 
@@ -697,7 +730,7 @@ def solve_problem(
 		   and convergence logs (``.out``).
 
 	Args:
-		problem (dolfin_mech.Problem): The fully configured poromechanical
+		problem (dolfin_mech.problems.Problem): The fully configured poromechanical
 			problem with weak forms, BCs, and FOIs.
 		results_base_name (Path): Prefix for XDMF and HDF5 solution data.
 		outputs_base_name (Path): Prefix for solver performance metadata.
@@ -712,7 +745,7 @@ def solve_problem(
 		AssertionError: If the integrator fails to converge within the
 			minimum time-step limits specified in `user_inputs`.
 	"""
-	solver = dolfin_mech.NonlinearSolver(
+	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
 		parameters={
 			"sol_tol": user_inputs.sol_tol,
@@ -722,7 +755,7 @@ def solve_problem(
 		write_iter=False,
 	)
 
-	integrator = dolfin_mech.TimeIntegrator(
+	integrator = dolfin_mech.core.TimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=user_inputs.time_integrator_param,
@@ -741,11 +774,11 @@ def solve_problem(
 
 
 def post_processing(
-	problem: dolfin_mech.Problem,
+	problem: dolfin_mech.problems.Problem,
 	results_base_name: Path,
 	images_folder: Path,
 	geometry_config: RectangleGeometry,
-) -> None:
+) -> Any:
 	r"""Perform automated data analysis, V&V comparison, and visualization.
 
 	This function processes the raw simulation output by:
@@ -772,7 +805,7 @@ def post_processing(
 		ranks to facilitate parallel error computation where applicable.
 
 	Args:
-		problem (dolfin_mech.Problem): The solved problem containing
+		problem (dolfin_mech.problems.Problem): The solved problem containing
 			material parameters.
 		results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.
 		images_folder (Path): Destination directory for PNG plots.
@@ -811,6 +844,7 @@ def post_processing(
 
 	# Error computation (only single rank for now)
 	nb_ranks = dolfin.MPI.sum(dolfin.MPI.comm_world, 1.0)
+	l2_errors = None
 
 	if nb_ranks <= 1 and t_list is not None:
 		function_space = problem.pl_subsol.fs.collapse()
@@ -829,14 +863,6 @@ def post_processing(
 		)
 		l2_errors, _times_plotted = error_result
 		if l2_errors:
-			# 		post_process.plot_data(
-			# 			l2_errors,
-			# 			times_plotted,
-			# 			("L2 Error Norm (Pa) ; P_0 = 100 Pa", "Time (t)"),
-			# 			str(images_folder / "L2_error_vs_time.png"),
-			# 		)
-			# print(f"Success. Plot saved to {images_folder / str('L2_error_vs_time.png')}")
-
 			msg = (
 				f"L2 error in pressure: min: {numpy.min(l2_errors):.4e}, mean: {numpy.mean(l2_errors):.4e},"
 				f"max: {numpy.max(l2_errors):.4e}, std: {numpy.std(l2_errors):.4e}"
@@ -851,13 +877,18 @@ def post_processing(
 	tmin, tsec = divmod(rem, 60)
 	if rank == 0:
 		logging.getLogger(__name__).info(f"Post processing operated in {int(t_hours)}h {int(tmin)}m {tsec:.2f}s.")
+	return {"l2_errors": l2_errors, "cv": cv, "longitudinal_modulus": longitudinal_modulus}
 
 
 # ----------------------------------- #
 #            Main Script              #
 # ----------------------------------- #
 if __name__ == "__main__":
+	parser = argparse.ArgumentParser()
+	parser.add_argument("--output_dir", type=str, default="./outputs")
+	args, unknown = parser.parse_known_args()
 	io.configure_logging(rank)
 
 	# FE Solving & Post-Proc
-	sim_success = main()
+	test_inputs = UserInputs(project_prefix=Path(args.output_dir))
+	sim_success, results = main(test_inputs)

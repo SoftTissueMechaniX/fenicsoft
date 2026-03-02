@@ -11,12 +11,12 @@ First or Second Piola-Kirchhoff stress formulations.
 from typing import Any
 
 import dolfin
-from dolfin_mech import Kinematics, Operator
+from dolfin_mech import kinematics, operators
 
 ################################################################################
 
 
-class FluidStress(Operator):
+class FluidStress(operators.Operator):
 	r"""Implement the mechanical contribution of fluid pressure on the solid skeleton.
 
 	This operator adds the work done by the fluid pressure (pore pressure) to
@@ -65,7 +65,7 @@ class FluidStress(Operator):
 
 	def __init__(
 		self,
-		kinematics: Kinematics,
+		kinematics: kinematics.Kinematics,
 		function: Any,
 		displacement: Any,
 		test: Any,  # type: ignore

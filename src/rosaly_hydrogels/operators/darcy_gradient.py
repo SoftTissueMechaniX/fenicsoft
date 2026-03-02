@@ -10,12 +10,12 @@ diffusion term for fluid pressure in a Lagrangian description.
 from typing import Any, Optional
 
 import dolfin
-from dolfin_mech import Operator
+from dolfin_mech import operators
 
 ################################################################################
 
 
-class DarcyGradient(Operator):
+class DarcyGradient(operators.Operator):
 	r"""Implement the Darcy flux term for fluid flow in a porous medium.
 
 	This operator contributes the spatial gradient term of Darcy's Law

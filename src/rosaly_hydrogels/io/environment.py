@@ -67,23 +67,30 @@ def configure_environment(project_prefix: Path, base_name: str) -> SimulationPat
 	images_folder = project_prefix / "images"
 
 	if rank == 0:
+		# 1. Clean up folders
 		if project_prefix.exists():
 			logging.getLogger(__name__).info(f"Cleaning project directory: {project_prefix}")
-			shutil.rmtree(results_folder)
-			shutil.rmtree(images_folder)
+			# Use ignore_errors=True or check existence to be extra safe
+			if results_folder.exists():
+				shutil.rmtree(results_folder)
+			if images_folder.exists():
+				shutil.rmtree(images_folder)
 
-	extensions = ["*.sta", "*.out"]
-	for ext in extensions:
-		for file_path in project_prefix.glob(ext):
-			file_path.unlink()
+		# 2. PROTECTED: Clean up specific log files
+		# This must stay inside the rank == 0 block!
+		extensions = ["*.sta", "*.out"]
+		for ext in extensions:
+			for file_path in project_prefix.glob(ext):
+				try:
+					file_path.unlink()
+				except FileNotFoundError:
+					pass  # Secondary safety
 
-	# Ensure all ranks wait until Rank 0 has finished deleting the folder
-	comm.Barrier()
-
-	if rank == 0:
+		# 3. Recreate folders
 		for folder in [mesh_folder, results_folder, images_folder]:
 			folder.mkdir(parents=True, exist_ok=True)
 
+	# 4. Critical Sync: All ranks wait here until Rank 0 is finished with the Disk I/O
 	comm.Barrier()
 
 	return SimulationPaths(

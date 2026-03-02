@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "rosaly_hydrogels"
 dynamic = ["version"]
-description = "Modeling collagen hydrogels populated with smooth muscle cells using FEniCSx."
+description = "Modeling collagen hydrogels populated with smooth muscle cells using dolfin_mech wrapper of FEniCS."
 readme = "README.md"
 authors = [
   { name = "Thomas Lavigne", email = "thomas.lavigne@polytechnique.edu" },
@@ -18,7 +18,9 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Physics",
     "Intended Audience :: Science/Research",
 ]
-dependencies = []
+dependencies = [
+    "dolfin_mech>=2025.12.5",
+    ]
 
 
 #Install with:
@@ -66,9 +68,12 @@ docs = [
 "Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
 
 [tool.setuptools_scm]
-version_scheme = "post-release"
+# version_scheme = "post-release"
+# local_scheme = "node-and-date"
+# fallback_version = "0.0.0"
+version_scheme = "calver-by-date"
 local_scheme = "node-and-date"
-fallback_version = "0.0.0"
+fallback_version = "2026.02.16"
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -89,7 +94,8 @@ target-version = "py310"
 src = ["src"]
 exclude = [
     "tests/integration/analytical_consolidation_1D/debug_ressources",
-    "docs/"
+    "docs/",
+	"src/rosaly_hydrogels/operators/hyper_elasticity.py"
 ]
 [tool.ruff.lint.pydocstyle]
 convention = "google"

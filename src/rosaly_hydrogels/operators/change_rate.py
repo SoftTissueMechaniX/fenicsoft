@@ -19,12 +19,12 @@ time-derivative term for scalar fields in a weak formulation.
 from typing import Any, Optional
 
 import dolfin
-from dolfin_mech import Operator, TimeVaryingConstant
+from dolfin_mech import core, operators
 
 ################################################################################
 
 
-class ChangeRate(Operator):
+class ChangeRate(operators.Operator):
 	r"""Implement a time-derivative term for a scalar field.
 
 	This operator is typically used to enforce incompressibility or mass balance
@@ -68,7 +68,7 @@ class ChangeRate(Operator):
 
 		self.measure = dx  # typically dx(id) or full domain
 
-		self.tv_dt = TimeVaryingConstant(0.0)
+		self.tv_dt = core.TimeVaryingConstant(0.0)
 		dt = self.tv_dt.val
 
 		# Volume change term (Compressibility/Mass balance)
