@@ -38,7 +38,7 @@ ARG USER_ID=1000
 ARG GROUP_ID=1000
 
 # Create user with a clear home directory
-RUN groupadd -g ${GROUP_ID} rosaly && \
+RUN groupadd -g ${GROUP_ID} -o rosaly && \
     useradd -l -u ${USER_ID} -g rosaly -m -d /home/rosaly_user rosaly_user
 
 # --- Add user to sudo ---

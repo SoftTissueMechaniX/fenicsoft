@@ -127,14 +127,12 @@ FEniCS dependencies are complex. The easiest way to run the code is using the pr
 A rosaly_hydrogels project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest -f docker/rosaly_hydrogels/Dockerfile .
-
 ```
 
 
 DockerFiles including a working installation of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/) from pypi and [`dolfin_mech@devel`](https://pypi.org/project/dolfin-mech/) from the github devel branch are provided:
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
-
 ```
 
 If you aim in modifying or targetting a specific version of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/):
@@ -156,7 +154,6 @@ project
 You can run the project image by mounting the `source` and the `outputs` as
 ```bash
 docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
-
 ```
 
 3. **Install the package:**
@@ -164,17 +161,22 @@ docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst
 You can install the package for use only from the `root` of the project:
 ```bash
 pip install .
-
 ```
 
 You can install this package in editable mode:
 ```bash
 pip install -e .[dev,docs]
-
 ```
 
 > [!NOTE]
 > If you use `vscode`, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment (see `.devcontainer/devcontainer.json`). 
+
+> [!WARNING]
+> **ARM64 (mac) force x86_64 Architecture (Rosetta 2):**
+>
+> `docker build --platform linux/amd64 --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .`
+
+
 
 <!--
 
@@ -253,7 +255,6 @@ To run for example the Terzaghi consolidation benchmark:
 ```bash
 cd demos/analytical_consolidation_1D/single_step/
 python3 main.py
-
 ```
 
 # Documentation
