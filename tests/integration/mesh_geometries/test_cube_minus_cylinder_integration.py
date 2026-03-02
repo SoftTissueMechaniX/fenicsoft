@@ -7,6 +7,7 @@ and fragmentation for complex internal boundary tagging.
 from pathlib import Path
 
 import gmsh
+import numpy
 import pytest
 
 from rosaly_hydrogels.mesh_geometries.cube_minus_cylinder import (
@@ -71,5 +72,5 @@ def test_conformal_fragmentation(tmp_path: Path) -> None:
 			total_vol += gmsh.model.occ.getMass(v[0], v[1])
 
 		# Box (8) - Inner Cylinder (pi * 0.5^2 * 2)
-		expected_vol = 8.0 - (3.1415926535 * 0.5**2 * 2)
+		expected_vol = 8.0 - (numpy.pi * 0.5)
 		assert total_vol == pytest.approx(expected_vol, rel=1e-3)

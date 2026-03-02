@@ -30,4 +30,22 @@ def test_change_rate_assembly_value() -> None:
 
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 
-	assert assembled_val == pytest.approx(2.0, rel=1e-3)
+	assert assembled_val == pytest.approx(2.0, rel=1e-12)
+
+
+def test_change_rate_zero_residual() -> None:
+	"""Verify that the residual is zero when there is no change in the field."""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	dx = dolfin.Measure("dx", domain=mesh)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	f = dolfin.interpolate(dolfin.Constant(5.0), fs)
+	f_old = dolfin.interpolate(dolfin.Constant(5.0), fs)
+	q = dolfin.TestFunction(fs)
+
+	op = ChangeRate(f, f_old, q, dx=dx)
+	op.set_dt(0.1)
+
+	res_vector = dolfin.assemble(op.res_form)
+
+	assert res_vector.norm("l2") == pytest.approx(0.0, abs=1e-15)

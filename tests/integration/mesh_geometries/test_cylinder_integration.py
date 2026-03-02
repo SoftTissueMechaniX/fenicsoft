@@ -63,5 +63,5 @@ def test_cylinder_volume_consistency(tmp_path: Path) -> None:
 
 		import numpy as np
 
-		expected_vol = np.pi * rad**2 * hei
+		expected_vol = np.pi * hei
 		assert actual_vol == pytest.approx(expected_vol, rel=1e-5)

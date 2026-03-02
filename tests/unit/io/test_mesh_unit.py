@@ -77,6 +77,30 @@ def test_convert_msh_to_xdmf_mixed_elements_naming(tmp_path: Path) -> None:
 	assert (tmp_path / "mixed_domain_quad.xdmf").exists()
 
 
+def test_convert_msh_to_xdmf_mixed_elements_content(tmp_path: Path) -> None:
+	"""Verify that mixed-element conversion preserves connectivity and coordinates."""
+	expected_points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 1.5, 0]])
+	expected_tri = np.array([[2, 3, 4]])
+	expected_quad = np.array([[0, 1, 2, 3]])
+
+	cells = [("triangle", expected_tri), ("quad", expected_quad)]
+	msh = meshio.Mesh(expected_points, cells)  # type: ignore
+	msh_path = tmp_path / "mixed.msh"
+	meshio.write(str(msh_path), msh, file_format="gmsh22")
+
+	convert_msh_to_xdmf(msh_path)
+
+	tri_mesh = meshio.read(tmp_path / "mixed_domain_triangle.xdmf")
+	np.testing.assert_allclose(tri_mesh.points, expected_points, atol=1e-10)
+	assert tri_mesh.cells[0].type == "triangle"
+	np.testing.assert_array_equal(tri_mesh.cells[0].data, expected_tri)
+
+	quad_mesh = meshio.read(tmp_path / "mixed_domain_quad.xdmf")
+	np.testing.assert_allclose(quad_mesh.points, expected_points, atol=1e-10)
+	assert quad_mesh.cells[0].type == "quad"
+	np.testing.assert_array_equal(quad_mesh.cells[0].data, expected_quad)
+
+
 def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> None:  # type: ignore
 	"""Trigger warning for missing physical tags."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
@@ -87,8 +111,6 @@ def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> No
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
 	convert_msh_to_xdmf(msh_path)
-	# The code looks for gmsh:physical; if missing, it continues without warning
-	# unless it finds the key but can't find data for the specific cell type.
 
 
 def test_convert_msh_to_xdmf_cell_extraction_error(dummy_msh_2d: Path) -> None:

@@ -46,18 +46,19 @@ def test_get_mesh_object_size_stats_zero_vol() -> None:
 	assert math.isnan(std_h)
 
 
-def test_tagging_sanity_check_success(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify that consistent tagging does not raise errors.
-
-	Args:
-	    simple_mesh: A fixture providing a dolfin Mesh.
-	"""
+def test_tagging_sanity_check_logic(simple_mesh: dolfin.Mesh) -> None:
+	"""Verify that the check catches both missing and unexpected tags."""
 	dim = simple_mesh.topology().dim()
 	domains_mf = dolfin.MeshFunction("size_t", simple_mesh, dim, 1)
-	boundaries_mf = dolfin.MeshFunction("size_t", simple_mesh, dim - 1, 2)
+	boundaries_mf = dolfin.MeshFunction("size_t", simple_mesh, dim - 1, 1)
 
-	# Should not raise
-	tagging_sanity_check(domains_mf, boundaries_mf, [1, 2])  # type: ignore
+	tagging_sanity_check(domains_mf, boundaries_mf, [1])  # type: ignore
+
+	with pytest.raises(Exception):
+		tagging_sanity_check(domains_mf, boundaries_mf, [1, 2])  # type: ignore
+
+	with pytest.raises(Exception):
+		tagging_sanity_check(domains_mf, boundaries_mf, [2])  # type: ignore
 
 
 def test_tagging_sanity_check_fails_missing(simple_mesh: dolfin.Mesh) -> None:
@@ -131,7 +132,7 @@ def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp
 	"""Verify that high-quality meshes do not trigger the export logic.
 
 	By setting the threshold to a very small value (e.g., 1e-9), the
-	if-branch (Line 188) will be skipped, covering the jump to Line 206.
+	if-branch will be skipped.
 	"""
 	output_dir = tmp_path / "high_quality_test"
 

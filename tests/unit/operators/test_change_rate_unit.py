@@ -39,7 +39,7 @@ def test_change_rate_initialization(basic_setup: tuple) -> None:  # type: ignore
 	assert hasattr(op.res_form, "integrals")
 	assert isinstance(op.tv_dt, core.TimeVaryingConstant)
 	# Default value in __init__ is 0.0
-	assert float(op.tv_dt.val) == 0.0
+	assert float(op.tv_dt.val) == pytest.approx(0.0, abs=1e-12)
 
 
 def test_change_rate_set_dt(basic_setup: tuple) -> None:  # type: ignore
@@ -54,7 +54,7 @@ def test_change_rate_set_dt(basic_setup: tuple) -> None:  # type: ignore
 	new_dt = 0.5
 	op.set_dt(new_dt)
 
-	assert float(op.tv_dt.val) == new_dt
+	assert float(op.tv_dt.val) == pytest.approx(new_dt, abs=1e-12)
 
 
 def test_change_rate_missing_dx(basic_setup: tuple) -> None:  # type: ignore

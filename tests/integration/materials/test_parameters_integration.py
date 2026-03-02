@@ -33,3 +33,15 @@ def test_derivation_to_dict_workflow() -> None:
 	assert "M" in derived_params
 	assert derived_params["M"] == pytest.approx(6000.0, rel=1e-12)
 	assert derived_params["original_E"] == pytest.approx(5000.0, rel=1e-12)
+
+
+def test_parameter_integration_easy_math() -> None:
+	"""Test using simplified inputs where E = 10 * (1 - 2*nu)."""
+	nu = 0.25
+	# E = 10 * (1 - 0.5) = 5.0
+	e_hydrogel = 5.0
+
+	# M = 10 * (1 - 0.25) / (1 + 0.25) = 7.5 / 1.25 = 6.0
+	m_modulus = get_longitudinal_modulus_young_poisson(e_hydrogel, nu)
+
+	assert m_modulus == pytest.approx(6.0, rel=1e-12)

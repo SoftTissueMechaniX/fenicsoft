@@ -36,7 +36,7 @@ def test_darcy_flux_assembly_value() -> None:
 	# action(L, w) replaces the TestFunction in L with the Function w
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 
-	assert assembled_val == pytest.approx(2.0, rel=1e-3)
+	assert assembled_val == pytest.approx(2.0, rel=1e-12)
 
 
 def test_darcy_anisotropy_integration() -> None:

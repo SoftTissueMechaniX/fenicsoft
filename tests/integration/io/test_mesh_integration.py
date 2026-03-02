@@ -9,6 +9,7 @@ from pathlib import Path
 import dolfin
 import meshio
 import numpy as np
+import pytest
 
 from rosaly_hydrogels.io.mesh import convert_msh_to_xdmf, load_mesh_data
 
@@ -37,8 +38,7 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 	mesh, domains, boundaries, points_mf = load_mesh_data(base_name)
 
 	actual_coords = mesh.coordinates()
-	expected_coords = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
-	assert np.allclose(actual_coords, expected_coords)
+	assert actual_coords == pytest.approx(points, rel=1e-6, abs=1e-9)
 
 	# Check the connectivity of the first cell
 	cell_vertices = mesh.cells()[0]
