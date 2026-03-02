@@ -105,15 +105,13 @@ The project follows a standard Python package structure:
 
 ## Installation & Usage
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ WARNING:</strong> 
-    In recent python environment (python3) <code>pip</code> might not run, you should use <code>pip3</code>. <code>pip</code> has been kept in the following for its general referring.
-</div>
+> [!WARNING]
+> **Python 3 Pip Usage:**
+> In recent Python environments, `pip` might not run; you should use `pip3`. `pip` has been kept in the following documentation for general reference.
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
-    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
-</div>
+> [!IMPORTANT]
+> **Remark on Dependencies:**
+> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after the initial installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
 
 
 ### Docker
