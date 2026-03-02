@@ -30,15 +30,13 @@ The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mec
 >| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
 >| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ MANDATORY DEPENDENCIES:</strong> 
-    This code requires a working installation of <code>dolfin_mech</code> and <a href="https://fenicsproject.org/"><code>fenics</code></a>.
-</div>
+> [!CAUTION]
+> **MANDATORY DEPENDENCIES:**
+> This code requires a working installation of `dolfin_mech` and [`fenics`](https://fenicsproject.org/).
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
-    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
-</div>
+> [!IMPORTANT]
+> **REMARK DEPENDENCIES:**
+> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
 
 ---
 
@@ -173,7 +171,7 @@ pip install -e .[dev,docs]
 
 > [!WARNING]
 > **ARM64 (mac) force x86_64 Architecture (Rosetta 2):**
->
+> 
 > `docker build --platform linux/amd64 --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .`
 
 
@@ -275,20 +273,15 @@ sphinx-build -d html docs/src/ ../build_docs/
 
 *Date: 14/01/2026*
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0; border-radius: 4px;">
-<strong style="color: #e65100;">⚠️ PRE-COMMIT REQUIRED FOR CONTRIBUTORS:</strong>
-
-To maintain code quality and consistent formatting, <code>pre-commit</code> must be installed before submitting code.
-
-<code>sudo apt update && sudo apt install pipx</code>
-
-<code>pipx ensurepath</code>
-
-<code>pipx install pre-commit</code>
-
-<code>source ~/.bashrc</code>
-
-<code>pre-commit install</code>
-
-<em>Note: If you encounter permission issues with the .git directory, run: <code>sudo chown -R $USER:$USER .</code></em>
-</div>
+> [!WARNING]
+> **PRE-COMMIT REQUIRED FOR CONTRIBUTORS:**
+> To maintain code quality and consistent formatting, `pre-commit` must be installed before submitting code.
+> 
+> ```bash
+> sudo apt update && sudo apt install pipx
+> pipx ensurepath
+> pipx install pre-commit
+> source ~/.bashrc
+> pre-commit install
+> ```
+> *Note: If you encounter permission issues with the .git directory, run: `sudo chown -R $USER:$USER .`*
