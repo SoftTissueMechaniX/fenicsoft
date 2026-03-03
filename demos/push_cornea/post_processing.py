@@ -44,7 +44,7 @@ def write_status(args: Sequence[float], filepath: Path) -> None:
 	"""Helper function to write status."""
 	with open(filepath, "a") as outfile:
 		for elem in args:
-			outfile.write(str(elem) + "\t")
+			outfile.write(str(elem) + ",")
 		outfile.write("\n")
 
 	return

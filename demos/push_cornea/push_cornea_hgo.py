@@ -44,13 +44,27 @@ class UserInputs:
 		outputs_prefix (Path): Base folder for all output files.
 		stem_name (str): Base filename for output files.
 		stem_mesh_name (str): Base name for the generated mesh files.
+		experimental_data_path (Path): Path to the experimental data file.
+
 		geometry (CorneaGeometry): Geometry values for the cornea.
 		mesh_options (MeshOptions): Mesh generation options.
+
 		displacement_degree (int): Polynomial degree for the displacement field.
+		quadrature_degree (int): Polynomial degree for the quadrature.
+		foi_degree (int): Polynomial degree for the fields of interests (foi).
+
 		nb_steps (int): Number of substeps the simulation takes each time (to reach the target pressure).
 		pressure_final (float): Target pressure.
-		initial_guess_e (float): Initial guess for the Young's modulus of the material
-		initial_guess_nu (float): Initial guess for the Poisson
+
+		initial_guess_k1 (float): Initial guess for the material parameter k1.
+		initial_guess_k2 (float): Initial guess for the material parameter k2.
+
+		optimize_bounds_k1 (Tuple[Optional[float], Optional[float]]): Optimization bounds for k1 (min, max).
+		optimize_bounds_k2 (Tuple[Optional[float], Optional[float]]): Optimization bounds for k2 (min, max).
+
+		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
+		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
+		optimize_parameters (Dict[str, Any]): scipy optimizer parameters.
 	"""
 
 	outputs_prefix: Path = Path("./outputs")
@@ -76,19 +90,23 @@ class UserInputs:
 			max_size=0.25,
 			extra_opts={
 				GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
+				GmshKeys.TERMINAL: 1,
 			},
 		)
 	)
 
 	displacement_degree: int = 2
+	quadrature_degree: int = 4
+	foi_degree: int = 0
+
 	nb_steps: int = 15
 	pressure_final: float = 1.5e-2
 
-	initial_guess_k1: float = 10.0
+	initial_guess_k1: float = 1.0
 	initial_guess_k2: float = 10.0
 
-	optimize_bounds_e: Tuple[Optional[float], Optional[float]] = (None, None)
-	optimize_bounds_nu: Tuple[Optional[float], Optional[float]] = (None, None)
+	optimize_bounds_k1: Tuple[Optional[float], Optional[float]] = (None, None)
+	optimize_bounds_k2: Tuple[Optional[float], Optional[float]] = (None, None)
 
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
@@ -106,7 +124,7 @@ class UserInputs:
 		}
 	)
 
-	optimize_parameters: Dict[str, int] = field(
+	optimize_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
 			"maxiter": 3,
 		}
@@ -173,6 +191,8 @@ def initialize_problem(
 	# "Exploding" the dolfin_mech.problems.Hyperelasticity to be able to use the in_house version of `material_factory`
 	problem = dolfin_mech.problems.Problem()
 
+	dolfin_mech.problems.Elasticity()
+
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
 	problem.set_measures(domains=domains, boundaries=boundaries, points=points)
 
@@ -184,8 +204,8 @@ def initialize_problem(
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
 
-	problem.set_quadrature_degree(None)
-	problem.set_foi_finite_elements_DG(0)
+	problem.set_quadrature_degree(user_inputs.quadrature_degree)
+	problem.set_foi_finite_elements_DG(user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
@@ -406,7 +426,7 @@ def run_test_push_cornea(
 			simulation_paths.images_folder / "status.png",
 		)
 
-		write_status([k_1, k_2, error], simulation_paths.images_folder / "status.txt")
+		write_status([k_1, k_2, error], simulation_paths.results_folder / "status.txt")
 
 	return error
 
@@ -449,12 +469,12 @@ def main(user_inputs: UserInputs):
 			k_2_history,
 			error_history,
 		),
-		bounds=[user_inputs.optimize_bounds_e, user_inputs.optimize_bounds_nu],
+		bounds=[user_inputs.optimize_bounds_k1, user_inputs.optimize_bounds_k2],
 		options=user_inputs.optimize_parameters,
 	)
 
 	run_test_push_cornea(
-		res,
+		(k_1_history[-1], k_2_history[-1]),
 		user_inputs,
 		simulation_paths,
 		xdmf_base_file_path,
