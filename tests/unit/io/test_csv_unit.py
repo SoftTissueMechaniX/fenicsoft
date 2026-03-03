@@ -89,3 +89,42 @@ def test_export_to_csv_no_header(tmp_path: Path) -> None:
 	with open(filename, "r") as f:
 		lines = f.readlines()
 		assert lines[0].strip() == "1,2"
+
+
+def test_export_and_transpose_workflow(tmp_path) -> None:  # type: ignore
+	"""Verify the full pipeline from raw data export to transposed output.
+
+	Args:
+	    tmp_path: Pytest fixture for temporary file storage.
+	"""
+	raw_file = tmp_path / "simulation_results.csv"
+	final_file = tmp_path / "latex_table.csv"
+
+	header = ["Iteration", "Error"]
+	results = [[1, 0.5], [2, 0.25], [3, 0.125]]
+
+	export_to_csv(results, str(raw_file), header=header)
+
+	transpose_csv(str(raw_file), str(final_file))
+
+	assert final_file.exists()
+	with open(final_file, "r") as f:
+		reader = csv.reader(f)
+		content = list(reader)
+
+		assert content[0] == ["Iteration", "Error"]
+		assert content[1] == ["1", "2", "3"]
+		assert content[2] == ["0.5", "0.25", "0.125"]
+
+
+def test_csv_io_error_handling(capsys) -> None:  # type: ignore
+	"""Verify that export_to_csv handles invalid paths gracefully via print.
+
+	Args:
+	    capsys: Pytest fixture to capture stdout/stderr.
+	"""
+	invalid_path = "/this_path_does_not_exist/file.csv"
+	export_to_csv([[1]], invalid_path)
+
+	captured = capsys.readouterr()
+	assert "An error occurred while exporting data" in captured.out

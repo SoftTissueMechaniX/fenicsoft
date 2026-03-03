@@ -197,3 +197,22 @@ def test_pathological_mesh_detection(tmp_path: Path):
 	expected_q = 8.0 * (h_geom**2)
 	assert min_q == pytest.approx(expected_q, rel=1e-3)
 	assert (output_dir / "bad_elements.pvd").exists()
+
+
+def test_mpi_tagging_consistency() -> None:
+	"""Verify that tagging_sanity_check works across MPI ranks.
+
+	This test simulates a scenario where different ranks might see different
+	parts of the mesh, ensuring the 'allgather' logic works correctly.
+	"""
+	mesh = dolfin.UnitCubeMesh(4, 4, 4)
+	_comm = mesh.mpi_comm()
+
+	domains_mf = dolfin.MeshFunction("size_t", mesh, 3, 10)  # All cells tagged 10
+	boundaries_mf = dolfin.MeshFunction("size_t", mesh, 2, 20)  # All facets tagged 20
+
+	# Every rank contributes its local tags, check if global set matches [10, 20]
+	try:
+		tagging_sanity_check(domains_mf, boundaries_mf, [10, 20])  # type: ignore
+	except Exception as e:
+		pytest.fail(f"MPI Tagging check failed: {e}")

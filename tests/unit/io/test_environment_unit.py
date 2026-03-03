@@ -7,6 +7,8 @@ initialized and that the path logic follows established conventions.
 from pathlib import Path
 from unittest.mock import patch
 
+import dolfin
+
 from rosaly_hydrogels.io.environment import SimulationPaths, configure_environment
 
 
@@ -34,12 +36,10 @@ def test_configure_environment_path_logic(tmp_path: Path) -> None:
 
 	paths = configure_environment(project_root, base_name)
 
-	# Check folder structure
 	assert paths.mesh_folder == project_root / "mesh"
 	assert paths.results_folder == project_root / "results"
 	assert paths.images_folder == project_root / "images"
 
-	# Check base name concatenation
 	assert paths.outputs_base_name == project_root / base_name
 	assert paths.results_base_name == project_root / "results" / base_name
 
@@ -78,7 +78,50 @@ def test_configure_environment_unlink_safety(tmp_path: Path) -> None:
 	project_root.mkdir()
 	(project_root / "fake.sta").touch()
 
-	# Mock Path.unlink to raise FileNotFoundError even if glob found the file
 	with patch.object(Path, "unlink", side_effect=FileNotFoundError):
-		# This should not raise an error because of the try/except pass
 		configure_environment(project_root, "test")
+
+
+def test_environment_cleanup_integration(tmp_path: Path) -> None:
+	"""Test that existing log files and folders are purged upon reconfiguration.
+
+	This ensures that new simulation runs do not mix with stale data.
+
+	Args:
+	    tmp_path: Pytest fixture for a temporary directory.
+	"""
+	project_root = tmp_path / "integration_test"
+	project_root.mkdir()
+
+	results_dir = project_root / "results"
+	results_dir.mkdir()
+	(results_dir / "old_data.xdmf").touch()
+
+	images_dir = project_root / "images"
+	images_dir.mkdir()
+	(images_dir / "old_plot.png").touch()
+
+	stale_log = project_root / "old_run.sta"
+	stale_log.touch()
+
+	configure_environment(project_root, "new_run")
+
+	assert not (results_dir / "old_data.xdmf").exists(), "Old results were not purged."
+	assert not stale_log.exists(), "Stale .sta files were not removed."
+	assert not (images_dir / "old_plot.png").exists(), "Stale images were not purged."
+	assert (project_root / "results").exists(), "Results directory was not recreated."
+
+
+def test_mpi_synchronization_safe() -> None:
+	"""Verify that configure_environment completes without deadlock.
+
+	Since configure_environment contains a comm.Barrier(), this test
+	ensures the collective operation is properly implemented.
+	"""
+	try:
+		configure_environment(Path("./.tmp_mpi_test"), "mpi_sync")
+	finally:
+		if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
+			import shutil
+
+			shutil.rmtree("./.tmp_mpi_test", ignore_errors=True)
