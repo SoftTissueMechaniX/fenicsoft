@@ -12,11 +12,11 @@ from typing import Any, Dict, Optional, Tuple
 import dolfin_mech
 import numpy
 import pandas
-import scipy
 
 # File modules
 from parse import load_experimental_data, load_simulation_data
-from post_processing import plot_results
+from post_processing import plot_results, plot_status, write_status
+from scipy.optimize import minimize
 
 import rosaly_hydrogels
 from rosaly_hydrogels.io import SimulationPaths, convert_msh_to_xdmf, load_mesh_data
@@ -44,18 +44,33 @@ class UserInputs:
 		outputs_prefix (Path): Base folder for all output files.
 		stem_name (str): Base filename for output files.
 		stem_mesh_name (str): Base name for the generated mesh files.
+		experimental_data_path (Path): Path to the experimental data file.
+
 		geometry (CorneaGeometry): Geometry values for the cornea.
 		mesh_options (MeshOptions): Mesh generation options.
+
 		displacement_degree (int): Polynomial degree for the displacement field.
+		quadrature_degree (int): Polynomial degree for the quadrature.
+		foi_degree (int): Polynomial degree for the fields of interests (foi).
+
 		nb_steps (int): Number of substeps the simulation takes each time (to reach the target pressure).
 		pressure_final (float): Target pressure.
-		initial_guess_e (float): Initial guess for the Young's modulus of the material
-		initial_guess_nu (float): Initial guess for the Poisson
+
+		initial_guess_e (float): Initial guess for the material parameter e.
+		initial_guess_nu (float): Initial guess for the material parameter nu.
+
+		optimize_bounds_e (Tuple[Optional[float], Optional[float]]): Optimization bounds for e (min, max).
+		optimize_bounds_nu (Tuple[Optional[float], Optional[float]]): Optimization bounds for nu (min, max).
+
+		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
+		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
+		optimize_parameters (Dict[str, Any]): scipy optimizer parameters.
 	"""
 
 	outputs_prefix: Path = Path("./outputs")
 	stem_name: str = "push_cornea"
 	stem_mesh_name: str = "cornea_mesh"
+	experimental_data_path: Path = Path("resources/apex_pressure_JMA.csv")
 
 	geometry: CorneaGeometry = field(
 		default_factory=lambda: CorneaGeometry(
@@ -75,6 +90,7 @@ class UserInputs:
 			max_size=0.25,
 			extra_opts={
 				GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
+				GmshKeys.TERMINAL: 1,
 			},
 		)
 	)
@@ -83,11 +99,11 @@ class UserInputs:
 	nb_steps: int = 15
 	pressure_final: float = 1.5e-2
 
-	initial_guess_e: float = 2.2
+	initial_guess_e: float = 10.0
 	initial_guess_nu: float = 0.49
 
-	optimize_bounds_e: Optional[Tuple[Optional[float], Optional[float]]] = (0, None)
-	optimize_bounds_nu: Optional[Tuple[Optional[float], Optional[float]]] = (0, 0.49)
+	optimize_bounds_e: Tuple[Optional[float], Optional[float]] = (0.01, None)
+	optimize_bounds_nu: Tuple[Optional[float], Optional[float]] = (0.01, 0.499)
 
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
@@ -111,7 +127,7 @@ class UserInputs:
 		}
 	)
 
-	plot_results: bool = True
+	plot_status: bool = True
 
 
 # %% -------------------------------- #
@@ -160,8 +176,8 @@ def initialize_problem(
 
 
 	Args:
-		e (float): Young's modulus of the material.
-		nu (float): Poisson's ratio of the material.
+		e (float): Young's modulus.
+		nu (float): Poisson's ratio.
 		xdmf_base_filepath (Path): path to the mesh files.
 		user_inputs (UserInputs): Simulation configuration.
 
@@ -169,22 +185,41 @@ def initialize_problem(
 	"""
 	mesh, domains, boundaries, points = load_mesh_data(xdmf_base_filepath)
 
-	problem = dolfin_mech.problems.Hyperelasticity(
-		w_incompressibility=False,
-		mesh=mesh,
-		domains_mf=domains,
-		boundaries_mf=boundaries,
-		points_mf=points,
-		displacement_degree=user_inputs.displacement_degree,
-		# Will change this once the new elastic operator has been created
-		elastic_behavior={
-			"model": "SaintVenantKirchhoff",
-			"parameters": {
-				"E": e,
-				"nu": nu,
-			},
-		},
-		define_facet_normals=True,
+	# "Exploding" the dolfin_mech.problems.Hyperelasticity to be able to use the in_house version of `material_factory`
+	problem = dolfin_mech.problems.Problem()
+
+	problem.set_mesh(mesh=mesh, define_facet_normals=True)
+	problem.set_measures(domains=domains, boundaries=boundaries, points=points)
+
+	problem.displacement_subsol = problem.add_vector_subsol(
+		name="U", family="CG", degree=user_inputs.displacement_degree
+	)
+
+	problem.set_solution_finite_element()
+	problem.set_solution_function_space()
+	problem.set_solution_functions()
+
+	problem.set_quadrature_degree(None)
+	problem.set_foi_finite_elements_DG(0)
+	problem.set_foi_function_spaces()
+
+	problem.kinematics = dolfin_mech.kinematics.Kinematics(
+		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old, Q_expr=problem.Q_expr
+	)
+	problem.add_foi(expr=problem.kinematics.F, fs=problem.mfoi_fs, name="F")
+	problem.add_foi(expr=problem.kinematics.J, fs=problem.sfoi_fs, name="J")
+	problem.add_foi(expr=problem.kinematics.C, fs=problem.mfoi_fs, name="C")
+	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
+
+	problem.add_operator(
+		dolfin_mech.operators.HyperElasticity(
+			U=problem.displacement_subsol.subfunc,
+			U_test=problem.displacement_subsol.dsubtest,
+			kinematics=problem.kinematics,
+			material_model="SVK",
+			material_parameters={"E": e, "nu": nu},
+			measure=problem.dV,
+		)
 	)
 
 	step = problem.add_step(
@@ -296,11 +331,11 @@ def compute_error_from_interpolated_data(test: pandas.DataFrame, ref: pandas.Dat
 		if i == 0 or i == size:
 			continue
 
-		ref_p_lo = ref_pressure[i - 1]
-		ref_p_hi = ref_pressure[i]
+		ref_p_lo: float = ref_pressure[i - 1]
+		ref_p_hi: float = ref_pressure[i]
 
-		ref_d_lo = ref_displacement[i - 1]
-		ref_d_hi = ref_displacement[i]
+		ref_d_lo: float = ref_displacement[i - 1]
+		ref_d_hi: float = ref_displacement[i]
 
 		h = (pressure - ref_p_lo) / (ref_p_hi - ref_p_lo)
 
@@ -324,32 +359,35 @@ def run_test_push_cornea(
 	simulation_paths: SimulationPaths,
 	xdmf_base_file_path: Path,
 	experimental_data: pandas.DataFrame,
+	plot_res: bool,
+	e_history: Any,
+	nu_history: Any,
+	error_history: Any,
 ) -> float:
 	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
 
-	Handles everything from initialising the problem, solver, integrator, and error computation.
-
+		Handles everything from initialising the problem, solver, integrator, and error computation.
 
 	Args:
-		data_args (Tuple[float, float]): The material parameters (E, nu) being optimized.
-		user_inputs (UserInputs): Configuration dataclass containing geometric,
-			material, and solver parameters.
-		simulation_paths (SimulationPaths): Container for output directories and
-			filename prefixes.
-		xdmf_base_file_path (Path): Path to the XDMF mesh files used for the
-			finite element analysis.
-		experimental_data (Dict[str, List[float]]): Experimental data to compare
-			the simulation results against for error minimization.
+		    data_args (Tuple[float, float]): The material parameters (E, nu) being optimized.
+		    user_inputs (UserInputs): Configuration dataclass containing geometric,
+		        material, and solver parameters.
+		    simulation_paths (SimulationPaths): Container for output directories and
+		        filename prefixes.
+		    xdmf_base_file_path (Path): Path to the XDMF mesh files used for the
+		        finite element analysis.
+		    experimental_data (pandas.DataFrame): Experimental data to compare
+		        the simulation results against for error minimization.
+		    plot_res (bool): Whether to generate and save plots of the results.
+		    e_history (list): List to store the history of e parameter values.
+		    nu_history (list): List to store the history of nu parameter values.
+		    error_history (list): List to store the computed error at each iteration.
 
 	Returns:
-		float: The computed error norm (L2) between the experimental data
-			and the simulation result.
+		    float: The computed error norm (L2) between the experimental data
+		        and the simulation result.
 	"""
-	e = data_args[0]
-	nu = data_args[1]
-
-	results_filename = Path(f"{simulation_paths.results_base_name}_E_{e}_nu_{nu}")
-	out_filename = Path(f"{simulation_paths.outputs_base_name}_E_{e}_nu_{nu}")
+	e, nu = data_args[0], data_args[1]
 
 	logger.log(logging.INFO, str(data_args))
 
@@ -361,17 +399,29 @@ def run_test_push_cornea(
 			user_inputs,
 		),
 		user_inputs,
-		results_filename,
-		out_filename,
+		simulation_paths.results_base_name,
+		simulation_paths.outputs_base_name,
 	), "Integrator failed! Aborting!"
 
-	simulation_data = load_simulation_data(Path(f"{results_filename}.dat"))
+	simulation_data = load_simulation_data(Path(f"{simulation_paths.results_base_name}.dat"))
 
 	error = compute_error_from_interpolated_data(simulation_data, experimental_data)
 	logger.log(logging.INFO, "The error is: " + str(error))
 
-	if user_inputs.plot_results:
+	if plot_res:
 		plot_results(simulation_data, experimental_data, Path(f"{simulation_paths.images_folder}.png"))
+
+	e_history.append(e)
+	nu_history.append(nu)
+	error_history.append(error)
+
+	if user_inputs.plot_status:
+		plot_status(
+			[("E", e_history), ("nu", nu_history), ("error", error_history)],
+			simulation_paths.images_folder / "status.png",
+		)
+
+		write_status([e, nu, error], simulation_paths.results_folder / "status.txt")
 
 	return error
 
@@ -395,9 +445,13 @@ def main(user_inputs: UserInputs):
 		user_inputs.geometry, user_inputs.mesh_options, simulation_paths.mesh_folder, user_inputs.stem_mesh_name
 	)
 
-	experimental_data = load_experimental_data(Path("images/apex_vs_pressure_2.csv"))
+	experimental_data = load_experimental_data(user_inputs.experimental_data_path)
 
-	res = scipy.optimize.minimize(
+	e_history = []
+	nu_history = []
+	error_history = []
+
+	res = minimize(
 		run_test_push_cornea,
 		[user_inputs.initial_guess_e, user_inputs.initial_guess_nu],
 		args=(
@@ -405,9 +459,27 @@ def main(user_inputs: UserInputs):
 			simulation_paths,
 			xdmf_base_file_path,
 			experimental_data,
+			False,
+			e_history,
+			nu_history,
+			error_history,
 		),
 		bounds=[user_inputs.optimize_bounds_e, user_inputs.optimize_bounds_nu],
 		options=user_inputs.optimize_parameters,
+	)
+
+	logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
+
+	run_test_push_cornea(
+		(e_history[-1], nu_history[-1]),
+		user_inputs,
+		simulation_paths,
+		xdmf_base_file_path,
+		experimental_data,
+		True,
+		e_history,
+		nu_history,
+		error_history,
 	)
 
 	return res
