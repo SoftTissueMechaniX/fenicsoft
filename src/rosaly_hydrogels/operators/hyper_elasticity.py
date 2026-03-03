@@ -53,7 +53,7 @@ class HyperElasticity(Operator):
 	    res_form (UFL form): The resulting residual variational form.
 	"""
 
-	def __init__(self, U, U_test, kinematics, material_model, material_parameters, measure, formulation="PK1"):
+	def __init__(self, U, U_test, kinematics, material_model, material_parameters, measure, formulation="PK1"):  # type:ignore
 		"""Initializes the HyperElasticityOperator.
 
 		Args:

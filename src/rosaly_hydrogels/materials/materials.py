@@ -10,7 +10,7 @@ from dolfin_mech.kinematics import Kinematics
 from .holzapfel_gasser_ogden import HolzapfelGasserOgden
 
 
-def material_factory(kinematics: Kinematics, model: str, parameters: Dict):
+def material_factory(kinematics: Kinematics, model: str, parameters: Dict):  # type: ignore
 	"""Factory function to instantiate the appropriate material model class.
 
 	List of currently implemented laws:

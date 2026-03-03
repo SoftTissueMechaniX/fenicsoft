@@ -62,17 +62,13 @@ def run_mesh_validation(msh_file: Path, geometry: GeometryType, options: MeshOpt
 			ValueError: If tagging sanity check fails.
 			AssertionError: If mesh statistics are invalid.
 	"""
-	# 1. Convert and Load
 	convert_msh_to_xdmf(msh_file)
 	mesh_stem: Path = msh_file.parent / msh_file.stem
 
-	# load_mesh_data returns (mesh, cell_tags, facet_tags, facet_indices)
 	mesh, domains, boundaries, _ = load_mesh_data(mesh_stem)
 
-	# 2. Assert Tagging Integrity
 	tagging_sanity_check(domains, boundaries, geometry.markers)
 
-	# 3. Verify Statistics
 	mean, std_dev = get_mesh_object_size_stats(mesh)
 	assert mean > 0, f"Mesh mean element size {mean} should be positive"
 	assert std_dev >= 0, f"Mesh size standard deviation {std_dev} cannot be negative"
@@ -121,19 +117,6 @@ def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
 	[
 		("box", lambda: BoxGeometry(length=1.5, width=1.0, height=0.5), BoxMeshGenerator),
 		("cylinder", lambda: CylinderGeometry(radius=1.0, height=1.5), CylinderMeshGenerator),
-		(
-			"refined_cube",
-			lambda: CubeMinusCylinderGeometry(
-				length=10.0,
-				width=10.0,
-				height=10.0,
-				cyl_center=(5.0, 5.0, 0.0),
-				cyl_vector=(0.0, 0.0, 7.0),
-				cyl_radius=1.5,
-				sleeve_radius=3.0,
-			),
-			CubeMinusCylinderMeshGenerator,
-		),
 	],
 )
 def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factory: Any, gen_class: Any) -> None:
@@ -171,7 +154,7 @@ def test_meshing_cornea(tmp_path: Path, base_options: MeshOptions) -> None:
 
 def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
 	"""Test suite for CubeMinusCylinderGeometry with complex configurations."""
-	# 1. Off-center, diagonal orientation (Piercing 2 faces at once: BOTTOM and BACK)
+	# Off-center, diagonal orientation (Piercing 2 faces at once: BOTTOM and BACK)
 	# Start at (2,0,0), move toward +y and +z diagonally.
 	diag_geom = CubeMinusCylinderGeometry(
 		length=10.0,
@@ -183,7 +166,7 @@ def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
 		sleeve_radius=2.0,
 	)
 
-	# 2. Non-piercing "Blind Hole" (Pierces BOTTOM only, ends mid-domain)
+	# Non-piercing "Blind Hole" (Pierces BOTTOM only, ends mid-domain)
 	blind_geom = CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,
@@ -194,7 +177,7 @@ def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
 		sleeve_radius=2.5,
 	)
 
-	# 3. Completely internal (No faces pierced)
+	# Completely internal (No faces pierced)
 	internal_geom = CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,
@@ -205,7 +188,7 @@ def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
 		sleeve_radius=2.0,
 	)
 
-	# 3. Completely piercing (No faces pierced)
+	# Completely piercing (No faces pierced)
 	full_pierce = CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,

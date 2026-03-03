@@ -1,6 +1,6 @@
 {
 	"name": "Rosaly hydrogels Dev",
-	"image": "dolfin:latest",
+	"image": "dolfin:v2019.2.0.dev0",
 	"remoteUser": "fenics_user",
 	"containerUser": "fenics_user",
 	
@@ -69,7 +69,7 @@
 
 	"mounts": [
 				{
-					"source": "${localWorkspaceFolder}/../../sphinx_autodocs/build_docs_rosaly",
+					"source": "${localWorkspaceFolder}/../../local/build_docs",
 					"target": "/home/fenics_user/docs_output",
 					"type": "bind"
 				}

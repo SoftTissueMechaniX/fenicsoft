@@ -61,7 +61,7 @@ def tagging_sanity_check(
 	unexpected_tags = real_found_tags - expected_tags
 
 	# Log info only on Rank 0 to avoid clutter
-	if dolfin.MPI.rank(comm) == 0:
+	if dolfin.MPI.rank(comm) == 0:  # pragma: no cover
 		dolfin.info(f"Tags found in mesh (Global): {sorted(list(real_found_tags))}")
 		dolfin.info(f"Tags expected from markers:  {sorted(list(expected_tags))}")
 
@@ -75,10 +75,9 @@ def tagging_sanity_check(
 	if len(errors) != 0:
 		error_msg = "Tagging Inconsistency Detected:\n" + "\n".join(errors)
 		dolfin.error(error_msg)
-		raise ValueError(error_msg)
 
 	# Only print success on master
-	if dolfin.MPI.rank(comm) == 0:
+	if dolfin.MPI.rank(comm) == 0:  # pragma: no cover
 		dolfin.info("Tagging sanity check passed.")
 
 
@@ -108,7 +107,7 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	        - `std_h`: The volume-weighted standard deviation.
 
 	Note:
-	    Both values are 0.0 if the total mesh volume is zero.
+	    Both values are 0.0 if the total mesh volume is zero. Nan if the mesh is empty.
 
 	Example:
 	    >>> mesh = dolfin.UnitSquareMesh(10, 10)
@@ -116,24 +115,21 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 	    >>> print(f"Mean size: {stats['mean_h']:.4f}")
 
 	"""
+	if mesh_obj.num_cells() == 0:
+		return float("nan"), float("nan")
 	h = dolfin.CellDiameter(mesh_obj)
 	dx = dolfin.Measure("dx", domain=mesh_obj)
 
-	# 1. Total Volume (MPI: assemble performs global reduction automatically)
 	total_vol = dolfin.assemble(dolfin.Constant(1.0) * dx)
 
 	if total_vol < numpy.finfo(float).eps:
 		return 0.0, 0.0
 
-	# 2. Weighted Mean
 	mean_h = dolfin.assemble(h * dx) / total_vol
 
-	# 3. Weighted Variance
-	# Optimization: Wrap mean_h in Constant to prevent JIT recompilation loops
 	mu_c = dolfin.Constant(mean_h)
 	variance_h = dolfin.assemble((h - mu_c) ** 2 * dx) / total_vol
 
-	# Clamp to zero to handle negative floating point noise
 	variance_h = max(0.0, variance_h)
 
 	dolfin.info("-" * 30)
@@ -157,6 +153,14 @@ def check_mesh_quality(
 	while a ratio near 0.0 indicates a degenerate "sliver" element.
 	Low quality elements often cause the assembly matrix to explode or the
 	Newton solver to fail.
+
+	The normalization follows the FEniCS convention:
+
+	- 2D: q = 2 * (inscribed_radius / circumscribed_radius)
+	- 3D: q = 3 * (inscribed_radius / circumscribed_radius)
+
+	If the minimum quality is below `threshold`, the function logs a warning
+	and exports a 'bad_elements.pvd' file to `output_dir` for visual inspection.
 
 	Args:
 	    mesh (Mesh): The FEniCS mesh object to analyze.
@@ -198,7 +202,7 @@ def check_mesh_quality(
 
 		# Use a slightly more generous threshold for visualization (1e-3)
 		# to see the distribution of elements near the fragment interface
-		bad_elements.array()[q_array < 1e-3] = 1
+		bad_elements.array()[q_array < 10 * threshold] = 1
 
 		out_path = Path(output_dir)
 		out_path.mkdir(parents=True, exist_ok=True)

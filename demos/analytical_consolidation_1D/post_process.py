@@ -149,7 +149,7 @@ def compute_l2_error(
 	if not os.path.exists(xdmf_path) or not os.path.exists(h5_path):
 		print(f"CRITICAL: Files not found ({xdmf_stem_name}).")
 		return [], []
-	# 1. Parse the XDMF (XML) file to map Time -> HDF5 Path
+	# Parse the XDMF (XML) file to map Time -> HDF5 Path
 	print(f"DEBUG: Parsing XML map from {xdmf_path}...")
 	tree = ET.parse(xdmf_path)
 	root = tree.getroot()
@@ -181,7 +181,7 @@ def compute_l2_error(
 		available = set(a.get("Name") for a in root.findall(".//Attribute"))
 		print(f"Available variables: {available}")
 		return [], []
-	# 2. Setup FEniCS Functions
+	# Setup FEniCS Functions
 	p_theo = dolfin.Function(function_space, name="Analytical Pressure")
 	p_num = dolfin.Function(function_space, name="Numerical Pressure")
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
@@ -189,7 +189,7 @@ def compute_l2_error(
 	)
 	l2_errors = []
 	times_plotted = []
-	# 3. Read Data using h5py
+	# Read Data using h5py
 	try:
 		with h5py.File(h5_path, "r") as f:
 			# We iterate over the requested times 't'
@@ -206,8 +206,8 @@ def compute_l2_error(
 					continue
 				dataset_path = time_to_dataset.get(t_found)
 
-				# 1. Ensure dataset_path is a string and not None
-				# 2. Check existence in HDF5 file
+				# Ensure dataset_path is a string and not None
+				# & Check existence in HDF5 file
 				if isinstance(dataset_path, str) and dataset_path in f:
 					# Cast or ensure f[dataset_path] is accessed correctly
 					dataset = f[dataset_path]

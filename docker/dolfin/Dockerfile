@@ -35,7 +35,8 @@ ARG USER_ID=1000
 ARG GROUP_ID=1000
 
 # Create user with a clear home directory
-RUN groupadd -g ${GROUP_ID} fenics && \
+# -o: This allows the group to be created even if the GID is already in use by another group name.
+RUN groupadd -g ${GROUP_ID} -o fenics && \
     useradd -l -u ${USER_ID} -g fenics -m -d /home/fenics_user fenics_user
 
 # --- Add user to sudo ---

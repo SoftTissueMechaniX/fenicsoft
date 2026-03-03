@@ -43,10 +43,13 @@ myst_enable_extensions = [
 	"colon_fence",
 	"deflist",
 	"fieldlist",
+    "substitution",
+	"html_admonition",
 ]
 myst_heading_anchors = 3
 myst_dmath_allow_labels = True
 myst_dmath_double_inline = True  # Allows $$ inline
+myst_admonition_enable = True
 
 # -----------------------------------------------------------------------------
 # Autodoc Configuration
