@@ -59,7 +59,7 @@ if __name__ == "__main__":
 		UserInputs(
 			material_parameters=[
 				MaterialParameter(name="lambda", initial_guess=165, bounds=(0, None)),
-				MaterialParameter(name="mu", initial_guess=3.36, bounds=(0.49, 0.499)),
+				MaterialParameter(name="mu", initial_guess=3.36, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)
