@@ -7,7 +7,9 @@ import sys
 from pathlib import Path
 from typing import Dict
 
-import dolfin_mech
+import dolfin
+
+import rosaly_hydrogels
 
 # Reconfigure for importing
 
@@ -17,6 +19,7 @@ if parent_dir not in sys.path:
 
 # Local files
 
+from gradient import compute_gradient  # noqa: E402
 from problem import initialize_default_problem  # noqa: E402
 from run import run_optimization  # noqa: E402
 from user_inputs import MaterialParameter, UserInputs  # noqa: E402
@@ -35,16 +38,32 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 
-	e = 1
-	nu = 1
+	gradient = compute_gradient(xdmf_base_filepath, user_inputs)
+	gradient_fs = gradient.function_space()
+
+	lmbda = dolfin.Constant(material_parameters["lambda"])
+
+	mu_bot = dolfin.Constant(material_parameters["mu_bot"])
+	mu_top = dolfin.Constant(material_parameters["mu_top"])
+
+	mu = mu_bot + (mu_top - mu_bot) * gradient
+
+	problem.add_foi(
+		expr=mu,
+		fs=gradient_fs,
+		name="MuGradient",
+	)
+
+	mu_func = dolfin.project(mu, gradient_fs)
+	mu_func.set_allow_extrapolation(True)
 
 	problem.add_operator(
-		dolfin_mech.operators.HyperElasticity(
+		rosaly_hydrogels.operators.HyperElasticity(
 			U=problem.displacement_subsol.subfunc,
 			U_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
 			material_model="SVK",
-			material_parameters={"lambda": e, "mu": nu},
+			material_parameters={"lambda": lmbda, "mu": mu_func},
 			measure=problem.dV,
 		)
 	)
@@ -56,10 +75,9 @@ if __name__ == "__main__":
 	res = run_optimization(
 		UserInputs(
 			material_parameters=[
-				MaterialParameter(name="lambda_min", initial_guess=10.0, bounds=(0, None)),
-				MaterialParameter(name="lam", initial_guess=10.0, bounds=(0, None)),
-				MaterialParameter(name="nu_min", initial_guess=0.49, bounds=(0.49, 0.499)),
-				MaterialParameter(name="nu_max", initial_guess=0.49, bounds=(0.49, 0.499)),
+				MaterialParameter(name="lambda", initial_guess=165, bounds=(0, None)),
+				MaterialParameter(name="mu_bot", initial_guess=3.36, bounds=(0, None)),
+				MaterialParameter(name="mu_top", initial_guess=3.36, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)
