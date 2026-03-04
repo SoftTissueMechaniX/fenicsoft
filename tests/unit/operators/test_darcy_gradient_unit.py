@@ -40,13 +40,6 @@ def test_darcy_gradient_initialization(darcy_setup: tuple) -> None:  # type:igno
 	assert op.measure == dx
 
 
-def test_darcy_gradient_missing_dx(darcy_setup: tuple) -> None:  # type:ignore
-	"""Verify that an assertion error is raised if dx is not provided."""
-	p, q, perm, _ = darcy_setup
-	with pytest.raises(AssertionError, match="You must provide a global measure dx"):
-		DarcyGradient(p, q, perm, dx=None)
-
-
 def test_darcy_flux_assembly_value() -> None:
 	"""Verify the assembled flux for a linear pressure gradient.
 

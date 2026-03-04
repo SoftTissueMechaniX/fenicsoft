@@ -13,12 +13,12 @@ local refinement.
 
 from dataclasses import dataclass
 from enum import auto, unique
-from typing import ClassVar, Sequence, Tuple
+from typing import ClassVar, List, Sequence, Tuple
 
 import gmsh
 import numpy
 
-from .mesh_geometries import Everything, Geometry, Identifier, InBoundingBox, Marker, MeshGenerator
+from .mesh_geometries import Everything, Geometry, InBoundingBox, Marker, MeshGenerator, Tagger
 
 
 @unique
@@ -72,31 +72,32 @@ class CubeMinusCylinderGeometry(Geometry):
 	epsilon: float = 1e-4
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric bounding boxes and edge counts.
 
 		Returns:
-		    Sequence[Tuple[Marker, int, Identifier]]: List containing markers,
+		    Sequence[Tagger]: List containing markers,
 		        dimensions (2 for surfaces, 3 for volumes), and their Identifiers.
 		"""
 		eps = self.epsilon
 		length, width, height = self.length, self.width, self.height
 
-		ids: list[Tuple[Marker, int, Identifier]] = [
-			(CubeMinusCylinderMarker.LEFT, 2, InBoundingBox(-eps, -eps, -eps, eps, width + eps, height + eps)),
-			(
+		ids: List[Tagger] = [
+			# Exterior Faces: Define a thin box for each boundary plane
+			Tagger(CubeMinusCylinderMarker.LEFT, 2, InBoundingBox(-eps, -eps, -eps, eps, width + eps, height + eps)),
+			Tagger(
 				CubeMinusCylinderMarker.RIGHT,
 				2,
 				InBoundingBox(length - eps, -eps, -eps, length + eps, width + eps, height + eps),
 			),
-			(CubeMinusCylinderMarker.FRONT, 2, InBoundingBox(-eps, -eps, -eps, length + eps, eps, height + eps)),
-			(
+			Tagger(CubeMinusCylinderMarker.FRONT, 2, InBoundingBox(-eps, -eps, -eps, length + eps, eps, height + eps)),
+			Tagger(
 				CubeMinusCylinderMarker.BACK,
 				2,
 				InBoundingBox(-eps, width - eps, -eps, length + eps, width + eps, height + eps),
 			),
-			(CubeMinusCylinderMarker.BOTTOM, 2, InBoundingBox(-eps, -eps, -eps, length + eps, width + eps, eps)),
-			(
+			Tagger(CubeMinusCylinderMarker.BOTTOM, 2, InBoundingBox(-eps, -eps, -eps, length + eps, width + eps, eps)),
+			Tagger(
 				CubeMinusCylinderMarker.TOP,
 				2,
 				InBoundingBox(-eps, -eps, height - eps, length + eps, width + eps, height + eps),
@@ -118,8 +119,9 @@ class CubeMinusCylinderGeometry(Geometry):
 			max(p0[2], p1[2]) + pad,
 		)
 
-		ids.append((CubeMinusCylinderMarker.CYL_WALL, 2, inner_cyl_bbox))
-		ids.append((CubeMinusCylinderMarker.DOMAIN, 3, Everything()))
+		ids.append(Tagger(CubeMinusCylinderMarker.CYL_WALL, 2, inner_cyl_bbox))
+		# Domain: Tag all volumes (the box and the sleeve)
+		ids.append(Tagger(CubeMinusCylinderMarker.DOMAIN, 3, Everything()))
 
 		return ids
 

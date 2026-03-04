@@ -7,7 +7,7 @@ meet the required simulation standards.
 
 from dataclasses import replace
 from pathlib import Path
-from typing import Any, List, Tuple, Union
+from typing import Any, List, Tuple
 
 import pytest
 
@@ -30,6 +30,7 @@ from rosaly_hydrogels.mesh_geometries import (
 	CubeMinusCylinderMeshGenerator,
 	CylinderGeometry,
 	CylinderMeshGenerator,
+	Geometry,
 	GmshKeys,
 	MeshOptions,
 	RectangleGeometry,
@@ -37,13 +38,8 @@ from rosaly_hydrogels.mesh_geometries import (
 	RefinementZone,
 )
 
-# --- Type Aliases for Clarity ---
-GeometryType = Union[RectangleGeometry, BoxGeometry, CylinderGeometry, CorneaGeometry, CubeMinusCylinderGeometry]
 
-# --- Shared Utilities ---
-
-
-def run_mesh_validation(msh_file: Path, geometry: GeometryType, options: MeshOptions) -> Tuple[float, float]:
+def run_mesh_validation(msh_file: Path, geometry: Geometry, options: MeshOptions) -> Tuple[float, float]:
 	"""Encapsulates the assertion logic for all meshing tests.
 
 	This utility performs the full post-generation pipeline: conversion to XDMF,
@@ -51,16 +47,16 @@ def run_mesh_validation(msh_file: Path, geometry: GeometryType, options: MeshOpt
 	defined in the geometry are present in the mesh, and calculating size statistics.
 
 	Args:
-			msh_file: Path to the generated .msh file.
-			geometry: The geometry object containing the expected markers.
-			options: The MeshOptions used during generation.
+		msh_file (Path): Path to the generated Gmsh .msh file.
+		geometry (Geometry): The geometry object used to generate the mesh.
+		options (MeshOptions): The configuration options used for meshing.
 
 	Returns:
-			A tuple containing (mean_element_size, std_dev_element_size).
+		A tuple containing (mean_element_size, std_dev_element_size).
 
 	Raises:
-			ValueError: If tagging sanity check fails.
-			AssertionError: If mesh statistics are invalid.
+		ValueError: If tagging sanity check fails.
+		AssertionError: If mesh statistics are invalid.
 	"""
 	convert_msh_to_xdmf(msh_file)
 	mesh_stem: Path = msh_file.parent / msh_file.stem
@@ -91,7 +87,6 @@ def base_options() -> MeshOptions:
 			GmshKeys.TERMINAL: 1,
 			GmshKeys.OPTIMIZE_NETGEN: 1,
 			GmshKeys.ALGORITHM_2D: 6,
-			GmshKeys.MSH_VERSION: 2.2,
 		},
 	)
 
@@ -117,6 +112,32 @@ def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
 	[
 		("box", lambda: BoxGeometry(length=1.5, width=1.0, height=0.5), BoxMeshGenerator),
 		("cylinder", lambda: CylinderGeometry(radius=1.0, height=1.5), CylinderMeshGenerator),
+		(
+			"refined_cube",
+			lambda: CubeMinusCylinderGeometry(
+				length=10.0,
+				width=10.0,
+				height=10.0,
+				cyl_center=(5.0, 5.0, 0.0),
+				cyl_vector=(0.0, 0.0, 7.0),
+				cyl_radius=1.5,
+				sleeve_radius=3.0,
+			),
+			CubeMinusCylinderMeshGenerator,
+		),
+		(
+			"cornea",
+			lambda: CorneaGeometry(
+				bicone_bot=Bicone(r_x=6.5, r_y=5.8, q_x=-0.85, q_y=-0.65),
+				bicone_top=Bicone(r_x=7.5, r_y=6.8, q_x=-0.7, q_y=-0.9),  # Assuming Bicone args
+				a0=5.5,
+				b0=5,
+				a1=11.85 / 2,
+				b1=5.25,
+				spacing=0.581,
+			),
+			CorneaMeshGenerator,
+		),
 	],
 )
 def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factory: Any, gen_class: Any) -> None:
@@ -126,28 +147,6 @@ def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factor
 
 	with gen_class(geometry, base_options, tmp_path) as gen:
 		msh_file = gen.generate(mesh_stem_name=f"{name}_mesh")
-
-	run_mesh_validation(msh_file, geometry, base_options)
-
-
-def test_meshing_cornea(tmp_path: Path, base_options: MeshOptions) -> None:
-	"""Test complex Cornea interpolation pipeline.
-
-	Validates the bicone-based surface generation and the transition
-	between anterior and posterior corneal surfaces.
-	"""
-	geometry = CorneaGeometry(
-		bicone_bot=Bicone(r_x=6.5, r_y=5.8, q_x=-0.85, q_y=-0.65),
-		bicone_top=Bicone(r_x=7.5, r_y=6.8, q_x=-0.7, q_y=-0.9),  # Assuming Bicone args
-		a0=5.5,
-		b0=5,
-		a1=11.85 / 2,
-		b1=5.25,
-		spacing=0.581,
-	)
-
-	with CorneaMeshGenerator(geometry, base_options, tmp_path) as gen:
-		msh_file = gen.generate(mesh_stem_name="cornea")
 
 	run_mesh_validation(msh_file, geometry, base_options)
 

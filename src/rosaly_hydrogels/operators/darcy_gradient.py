@@ -7,7 +7,7 @@ diffusion term for fluid pressure in a Lagrangian description.
 
 """
 
-from typing import Any, Optional
+from typing import Any
 
 import dolfin
 from dolfin_mech import operators
@@ -47,11 +47,9 @@ class DarcyGradient(operators.Operator):
 		function: Any,
 		test: Any,  # type: ignore
 		conductivity: dolfin.as_tensor,  # type: ignore
-		dx: Optional[dolfin.Measure] = None,
+		dx: dolfin.Measure,
 	) -> None:
 		"""Initialize the Darcy gradient operator with conductivity and measure."""
-		assert dx is not None, "You must provide a global measure dx."
-
 		self.measure = dx  # typically dx(0) or full domain
 
 		# --- Gradients ---

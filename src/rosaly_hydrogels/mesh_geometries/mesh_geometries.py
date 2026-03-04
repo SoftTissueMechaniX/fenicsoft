@@ -12,7 +12,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
-from typing import Any, ClassVar, Dict, List, Sequence, Tuple, Union
+from typing import Any, Callable, ClassVar, Dict, List, Sequence, Tuple, Union
 
 import gmsh
 import numpy
@@ -40,6 +40,7 @@ class GmshKeys:
 	SMOOTHING = "Mesh.Smoothing"
 	MSH_VERSION = "Mesh.MshFileVersion"
 	BINARY = "Mesh.Binary"
+	SAVE_ALL = "Mesh.SaveAll"
 
 
 @dataclass(slots=True, frozen=True)
@@ -163,8 +164,8 @@ class BoundingBox:
 	"""Define a 3D axial bounding box for element identification.
 
 	Args:
-	    x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
-	    x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
+		x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
+		x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
 
 	"""
 
@@ -225,9 +226,9 @@ class CenterOfMass:
 	"""Represent the center of mass of a geometric entity.
 
 	Args:
-	    x (float): X coordinate.
-	    y (float): Y coordinate.
-	    z (float): Z coordinate.
+		x (float): X coordinate.
+		y (float): Y coordinate.
+		z (float): Z coordinate.
 
 	"""
 
@@ -256,8 +257,7 @@ class NumberOfEdges:
 	"""Identify a surface by its number of boundary edges.
 
 	Args:
-	    n (int): Expected number of edges.
-
+		n (int): Expected number of edges.
 	"""
 
 	n: int
@@ -271,12 +271,36 @@ class Everything:
 
 
 Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox]
+"""General identifier type."""
 
 
 class Marker(IntEnum):
 	"""Base class for mesh physical markers."""
 
 	pass
+
+
+@dataclass(slots=True, frozen=True)
+class Tagger:
+	"""Identifier class to tag mesh elements.
+
+	Args:
+		marker (Marker): Marker to tag the element.
+		dimension (int): Dimension of the element to be tagged.
+		identifier (Identifier): Method to identify the element.
+	"""
+
+	marker: Marker
+	dimension: int
+	identifier: Identifier
+
+
+FieldFunction = Callable[[float, float, float], Tuple[float, float, float]]
+"""General type for a field function.
+
+Consists of a function that takes as an argument coordinates (x, y, z)
+and returns a vector under the form (x, y, z).
+"""
 
 
 @dataclass(slots=True, frozen=True)
@@ -291,8 +315,12 @@ class Geometry(ABC):
 
 	@property
 	@abstractmethod
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
-		"""Return a mapping of markers to geometric identifiers."""
+	def identifiers(self) -> Sequence[Tagger]:
+		"""Return a mapping of markers to geometric identifiers.
+
+		Returns:
+		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
+		"""
 		pass
 
 	@property
@@ -302,15 +330,26 @@ class Geometry(ABC):
 		pass
 
 	@property  # TODO: make so we don´t have to make this a property anymore
-	def markers(self) -> List[Marker]:
+	def markers(self) -> Sequence[Marker]:
 		"""Return the list of markers associated with the geometry.
 
 		Note:
-		    This property serves as a compatibility layer and may be
-		    refactored in future versions.
+			This property serves as a compatibility layer and may be
+			refactored in future versions.
 
 		"""
-		return [marker for marker, _, _ in self.identifiers]
+		return [tagger.marker for tagger in self.identifiers]
+
+	@property
+	def fields(self) -> Dict[str, FieldFunction]:
+		"""List of fields this geometry has.
+
+		Default implementation.
+
+		Returns:
+			Dict[str, FieldFunction]: An empty dictionary.
+		"""
+		return {}
 
 
 @dataclass(slots=True, frozen=True)
@@ -318,11 +357,10 @@ class MeshGenerator(ABC):
 	"""Handle the generation and deformation of meshes using Gmsh.
 
 	Args:
-	    geometry (Geometry): Geometric primitive to mesh.
-	    options (MeshOptions): Gmsh configuration parameters.
-	    output_dir (Path): Directory where the .msh file will be saved.
-	    rel_tol (float): Relative tolerance for geometric matching.
-
+		geometry (Geometry): Geometric primitive to mesh.
+		options (MeshOptions): Gmsh configuration parameters.
+		output_dir (Path): Directory where the .msh file will be saved.
+		rel_tol (float): Relative tolerance for geometric matching.
 	"""
 
 	geometry: Geometry
@@ -336,7 +374,7 @@ class MeshGenerator(ABC):
 		pass
 
 	def deform(self) -> None:
-		"""Apply geometric deformations to the mesh nodes."""
+		"""Apply geometric deformations to the mesh nodes (optional)."""
 		return None
 
 	def __post_init__(self) -> None:
@@ -344,8 +382,10 @@ class MeshGenerator(ABC):
 		self.output_dir.mkdir(parents=True, exist_ok=True)
 
 	def __enter__(self):
-		"""Initialize the Gmsh API context."""
+		"""Initialize and configures the Gmsh API context."""
 		gmsh.initialize()
+		self.options.configure_gmsh()
+
 		return self
 
 	def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any):
@@ -360,10 +400,15 @@ class MeshGenerator(ABC):
 		Note:
 			Unttill now the elements are tagged *before* the base shape is deformed!
 			Maybe for the future modify this to be able to apply tags to different sections of same element/surface
+
+		Returns:
+			None
 		"""
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
-			identifiers = [(marker, ref) for marker, edim, ref in self.geometry.identifiers if edim == dim]
+			identifiers = [
+				(tagger.marker, tagger.identifier) for tagger in self.geometry.identifiers if tagger.dimension == dim
+			]
 			group_map: Dict[Marker, List[int]] = {marker: [] for marker, _ in identifiers}
 
 			entities = gmsh.model.getEntities(dim)
@@ -413,8 +458,40 @@ class MeshGenerator(ABC):
 
 		return
 
+	def _set_fields(self) -> Dict[str, int]:
+		"""Sets the fields of the mesh.
+
+		Returns: Dict[str, int]: A dictionary containing the field names and their corresponding tags.
+		"""
+		node_tags, coords, _ = gmsh.model.mesh.getNodes(returnParametricCoord=False)
+
+		field_index: Dict[str, int] = {}
+
+		for f_name, f_func in self.geometry.fields.items():
+			view_tag = gmsh.view.add(f_name)
+			data = []
+			for i in range(len(node_tags)):
+				data.extend(f_func(coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]))
+
+			gmsh.view.addHomogeneousModelData(
+				view_tag,
+				0,
+				str(self.geometry),
+				"NodeData",
+				node_tags,
+				data,
+			)
+
+			field_index[f_name] = view_tag
+
+		return field_index
+
 	def _configure_mesh_fields(self) -> None:
-		"""Applies all refinement zones and combines them using a Min field."""
+		"""Applies all refinement zones and combines them using a Min field.
+
+		Returns:
+			None
+		"""
 		if not self.options.refinements:
 			return
 
@@ -457,25 +534,23 @@ class MeshGenerator(ABC):
 			gmsh.model.mesh.field.setNumbers(min_field, "FieldsList", field_ids)
 			gmsh.model.mesh.field.setAsBackgroundMesh(min_field)
 
+		return
+
 	def generate(self, mesh_stem_name: str) -> Path:
 		"""Generate the .msh file.
 
 		Args:
-		    mesh_stem_name (str): The name of the output file (without extension).
+			mesh_stem_name (str): The name of the output file (without extension).
 
 		Returns:
-		    Path: The path to the generated .msh file.
+			filepath (Path): The path to the generated .msh file.
 
 		"""
 		gmsh.model.add(str(self.geometry))
 
-		self.options.configure_gmsh()
-
-		# Create Geometry
 		self.initialize()
 		gmsh.model.occ.synchronize()
 
-		# Tagging
 		self._apply_physical_groups()
 
 		# Fields for local refinement
@@ -484,11 +559,16 @@ class MeshGenerator(ABC):
 		# Generate
 		gmsh.model.mesh.generate(self.geometry.dimension)
 
-		# Deform
+		field_indexes = self._set_fields()
 		self.deform()
 
 		output_path = self.output_dir / f"{mesh_stem_name}.msh"
 		gmsh.write(str(output_path))
-		logger.info(f"Gmsh file generated at: {output_path}")
+		logger.info(f"Gmsh mesh file generated at: {output_path}")
+
+		for field_name, view_tag in field_indexes.items():
+			field_output_file = self.output_dir / f"{mesh_stem_name}_view_{field_name}.msh"
+			gmsh.view.write(view_tag, str(output_path), append=True)
+			logger.info(f"Gmsh view file generated at: {field_output_file}")
 
 		return output_path

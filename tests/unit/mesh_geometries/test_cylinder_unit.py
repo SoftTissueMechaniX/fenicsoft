@@ -38,7 +38,7 @@ def test_cylinder_identifiers_logic() -> None:
 	"""
 	hei = 2.5
 	geom = CylinderGeometry(radius=1.0, height=hei)
-	ids = {marker: ref for marker, _dim, ref in geom.identifiers}
+	ids = {tagger.marker: tagger.identifier for tagger in geom.identifiers}
 
 	assert isinstance(ids[CylinderMarker.BOTTOM], CenterOfMass)
 	assert ids[CylinderMarker.BOTTOM].z == 0.0

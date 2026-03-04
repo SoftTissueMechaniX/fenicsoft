@@ -22,6 +22,7 @@ from rosaly_hydrogels.mesh_geometries.mesh_geometries import (
 	MeshGenerator,
 	MeshOptions,
 	RefinementZone,
+	Tagger,
 )
 
 
@@ -83,8 +84,8 @@ def test_geometry_markers_property() -> None:
 		dimension = 2
 
 		@property
-		def identifiers(self) -> Sequence[Tuple[Marker, int, Everything]]:
-			return [(LocalMarker.TEST_DOMAIN, 2, Everything())]
+		def identifiers(self) -> Sequence[Tagger]:
+			return [Tagger(LocalMarker.TEST_DOMAIN, 2, Everything())]
 
 		@property
 		def ref_lengths(self) -> Tuple[float, float, float]:
@@ -130,8 +131,8 @@ def test_mesh_generator_unmatched_identifier_error(tmp_path: Path) -> None:
 		dimension = 2
 
 		@property
-		def identifiers(self):
-			return [(FailMarker.VOID, 2, CenterOfMass(10.0, 10.0, 10.0))]
+		def identifiers(self) -> Sequence[Tagger]:
+			return [Tagger(FailMarker.VOID, 2, CenterOfMass(10.0, 10.0, 10.0))]
 
 		@property
 		def ref_lengths(self):
@@ -163,9 +164,9 @@ class MockGeometry(Geometry):
 	dimension = 2
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Everything]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Define identifiers."""
-		return [(MockMarker.DOMAIN, 2, Everything())]
+		return [Tagger(MockMarker.DOMAIN, 2, Everything())]
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
@@ -219,8 +220,8 @@ def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
 
 	class BrokenGeometry(MockGeometry):
 		@property
-		def identifiers(self):  # type: ignore
-			return [(MockMarker.DOMAIN, 2, BoundingBox((10, 10, 10), (11, 11, 11)))]
+		def identifiers(self) -> Sequence[Tagger]:  # type: ignore
+			return [Tagger(MockMarker.DOMAIN, 2, BoundingBox((10, 10, 10), (11, 11, 11)))]
 
 	with MockGenerator(BrokenGeometry(), options, tmp_path) as generator:
 		with pytest.raises(ValueError, match="Couldn't match the identifier"):

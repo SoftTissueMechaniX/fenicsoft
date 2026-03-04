@@ -12,16 +12,21 @@ frustums with biconic surface deformations.
 
 from dataclasses import dataclass
 from enum import auto, unique
-from typing import ClassVar, Sequence, Tuple
+from typing import ClassVar, Dict, Sequence, Tuple
 
 import gmsh
 import numpy
 
-from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Marker, MeshGenerator, NumberOfEdges
-
-# ----------------------------------- #
-#           Configuration             #
-# ----------------------------------- #
+from .mesh_geometries import (
+	CenterOfMass,
+	Everything,
+	FieldFunction,
+	Geometry,
+	Marker,
+	MeshGenerator,
+	NumberOfEdges,
+	Tagger,
+)
 
 
 @unique
@@ -29,10 +34,10 @@ class CorneaMarker(Marker):
 	"""Represent boundary and domain markers for cornea geometry.
 
 	Attributes:
-	    BOTTOM: Face facing -z (2D surface).
-	    TOP: Face facing +z (2D surface).
-	    WALL: The lateral wall face (2D surface).
-	    DOMAIN: The entire 3D volume.
+		BOTTOM: Face facing -z (2D surface).
+		TOP: Face facing +z (2D surface).
+		WALL: The lateral wall face (2D surface).
+		DOMAIN: The entire 3D volume.
 
 	"""
 
@@ -50,16 +55,10 @@ class Bicone:
 	Used to define the mathematical curvature of cornea surfaces.
 
 	Args:
-	    r_x (float): Radius in the x-direction.
-	    r_y (float): Radius in the y-direction.
-	    q_x (float): Asphericity constant in the x-direction.
-	    q_y (float): Asphericity constant in the y-direction.
-
-	Attributes:
-		r_x (float): x-radius (:math:`mm`)
-		r_y (float): y-radius (:math:`mm`)
-		q_x (float): x-asphericity
-		q_y (float): y-asphericity
+		r_x (float): Radius in the x-direction.
+		r_y (float): Radius in the y-direction.
+		q_x (float): Asphericity constant in the x-direction.
+		q_y (float): Asphericity constant in the y-direction.
 	"""
 
 	r_x: float
@@ -68,13 +67,27 @@ class Bicone:
 	q_y: float
 
 	def __post_init__(self) -> None:
-		"""Validate bicone parameters upon initialization."""
+		"""Validate bicone parameters upon initialization.
+
+		The Bicone is properly defined if and only if:
+			- Its radiuses are strictly positive
+			- Its asphertities are negative
+		"""
 		if self.r_x <= 0 or self.r_y <= 0:
 			raise ValueError(f"The radiuses of the bicone must be strictly positive ({self})")
-		if self.q_x <= -1 or self.q_y <= -1:
-			raise ValueError(f"The asphericities (q_x, q_y) must be strictly greater than -1 ({self})")
+		if self.q_x > 0 or self.q_y > 0:
+			raise ValueError(f"The asphericities (q_x, q_y) must be negative ({self})")
 
 		return
+
+	def get_ellipse_radius(self) -> tuple[float, float]:
+		"""Calculate the radii of the ellipse over which the bicone is defined.
+
+		Returns:
+			Tuple[float, float]: (radius_x, radius_y).
+
+		"""
+		return (self.r_x / numpy.sqrt(1 + self.q_x), self.r_y / numpy.sqrt(1 + self.q_y))
 
 	def get_z(self, x: float, y: float) -> float:
 		r"""Calculate the biconic function value at (x, y).
@@ -82,29 +95,100 @@ class Bicone:
 		The biconic function is defined as:
 
 		.. math::
-		    f(x, y, r_x, r_y, q_x, q_y) = \frac{\frac{x^2}{r_x} + \frac{y^2}{r_y}}{1 + \sqrt{1 - (1 + q_x)
-		    \left(\frac{x}{r_x}\right)^2 - (1 + q_y) \left(\frac{y}{r_y}\right)^2}}
+			f(x, y, r_x, r_y, q_x, q_y) = \frac{\frac{x^2}{r_x} + \frac{y^2}{r_y}}{1 + \sqrt{1 - (1 + q_x)
+			\left(\frac{x}{r_x}\right)^2 - (1 + q_y) \left(\frac{y}{r_y}\right)^2}}
 
 		Args:
-		    x (float): X-coordinate.
-		    y (float): Y-coordinate.
+			x (float): X-coordinate.
+			y (float): Y-coordinate.
 
 		Returns:
-		    float: The calculated height (z-value).
+			float: The calculated height (z-value).
 
 		"""
 		return ((x**2 / self.r_x) + (y**2 / self.r_y)) / (
 			1 + numpy.sqrt(1 - (1 + self.q_x) * (x / self.r_x) ** 2 - (1 + self.q_y) * (y / self.r_y) ** 2)
 		)
 
-	def get_ellipse_radius(self) -> tuple[float, float]:
-		"""Calculate the radii of the ellipse over which the bicone is defined.
+	def get_surface_normal(self, x: float, y: float) -> Tuple[float, float, float]:
+		r"""Returns the outwards surface normal at a point x, y.
+
+		The Bicone can be seen as a surface given by the equation
+
+		.. math::
+			F(x, y, z) := z - f(x, y) = 0
+
+		Therefore the surface normal at a point (x, y) is given by
+
+		.. math::
+			\vec{n} = \vec{\nabla} F = (- \frac{\partial f}{\partial x}, - \frac{\partial f}{\partial x}, 1)
+
+		After derivation, we obtain
+
+		.. math::
+			\frac{\partial f}{\partial x} & = r_y x \left(
+				2 r_x r_y^2 + 2 r_x r_y U + (1 + q_x) r_x r_y y^2
+				- (1 + q_x) r_y^2 x^2 - 2 (1 + q_y) r_x^2 y^2
+			\right) V^{-1}
+
+			\\
+
+			\frac{\partial f}{\partial y} & = r_x y \left(
+				2 r_y r_x^2 + 2 r_y r_x U + (1 + q_y) r_y r_x x^2
+				- (1 + q_y) r_x^2 y^2 - 2 (1 + q_x) r_y^2 x^2
+			\right) V^{-1}
+
+		With
+
+		.. math::
+			U & = \sqrt{r_x^2 r_y^2 - (1 + q_x) r_y^2 x^2 - (1 + q_y) r_x^2 y^2} \\
+			V & = (r_x r_y + U)^2 U
+
+		Args:
+			x (float): X-coordinate.
+			y (float): Y-coordinate.
 
 		Returns:
-		    Tuple[float, float]: (radius_x, radius_y).
+			Tuple[float, float, float]: The normed surface normal vector a the point (x, y).
 
 		"""
-		return (self.r_x / numpy.sqrt(1 + self.q_x), self.r_y / numpy.sqrt(1 + self.q_y))
+		u = numpy.sqrt(
+			self.r_x**2 * self.r_y**2 - (1 + self.q_x) * self.r_y**2 * x**2 - (1 + self.q_y) * self.r_x**2 * y**2
+		)
+
+		v = (self.r_x * self.r_y + u) ** 2 * u
+
+		n_x = (
+			self.r_y
+			* x
+			* (
+				2 * self.r_x * self.r_y**2
+				+ 2 * self.r_x * self.r_y * u
+				+ (1 + self.q_x) * self.r_x * self.r_y * y**2
+				- (1 + self.q_x) * self.r_y**2 * x**2
+				- 2 * (1 + self.q_y) * self.r_x**2 * y**2
+			)
+			/ v
+		)
+
+		n_y = (
+			self.r_x
+			* y
+			* (
+				2 * self.r_y * self.r_x**2
+				+ 2 * self.r_y * self.r_x * u
+				+ (1 + self.q_y) * self.r_y * self.r_x * x**2
+				- (1 + self.q_y) * self.r_x**2 * y**2
+				- 2 * (1 + self.q_x) * self.r_y**2 * x**2
+			)
+			/ v
+		)
+
+		n_z = 1
+
+		norm = numpy.sqrt(n_x**2 + n_y**2 + n_z**2)
+
+		return n_x / norm, n_y / norm, n_z / norm
 
 
 @dataclass(slots=True, frozen=True)
@@ -114,14 +198,13 @@ class CorneaGeometry(Geometry):
 	A cornea is represented as an elliptical frustum defined by two biconic surfaces.
 
 	Args:
-	    bicone_bot (Bicone): Bicone definition for the bottom face.
-	    bicone_top (Bicone): Bicone definition for the top face.
-	    a0 (float): x-radius of the bottom face boundary.
-	    b0 (float): y-radius of the bottom face boundary.
-	    a1 (float): x-radius of the top face boundary.
-	    b1 (float): y-radius of the top face boundary.
-	    spacing (float): Vertical distance between the two faces.
-
+		bicone_bot (Bicone): Bicone definition for the bottom face.
+		bicone_top (Bicone): Bicone definition for the top face.
+		a0 (float): x-radius of the bottom face boundary.
+		b0 (float): y-radius of the bottom face boundary.
+		a1 (float): x-radius of the top face boundary.
+		b1 (float): y-radius of the top face boundary.
+		spacing (float): Vertical distance between the two faces.
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -146,21 +229,19 @@ class CorneaGeometry(Geometry):
 		return
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric identifiers.
 
 		Returns:
-		    Sequence[Tuple[Marker, int, Identifier]]: Marker mapping for
-		        BOTTOM, TOP, WALL, and DOMAIN.
-
+		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
 		"""
 		return [
 			# Surfaces
-			(CorneaMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
-			(CorneaMarker.TOP, 2, CenterOfMass(0.0, 0.0, self.spacing)),
-			(CorneaMarker.WALL, 2, NumberOfEdges(2)),
+			Tagger(CorneaMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
+			Tagger(CorneaMarker.TOP, 2, CenterOfMass(0.0, 0.0, self.spacing)),
+			Tagger(CorneaMarker.WALL, 2, NumberOfEdges(2)),
 			# Domain
-			(CorneaMarker.DOMAIN, 3, Everything()),
+			Tagger(CorneaMarker.DOMAIN, 3, Everything()),
 		]
 
 	@property
@@ -168,18 +249,86 @@ class CorneaGeometry(Geometry):
 		"""Return the reference lengths for mesh scaling.
 
 		Returns:
-		    Tuple[float, float, float]: Minimum (x_radius, y_radius, spacing).
-
+			Tuple[float, float, float]: (min(x_radius), min(y_radius), spacing).
 		"""
 		return (min(self.a0, self.a1), min(self.b0, self.b1), self.spacing)
+
+	@property
+	def fields(self) -> Dict[str, FieldFunction]:
+		"""List of fields this geometry has.
+
+		Returns:
+			Dict[str, FieldFunction]: A dictionary containing a field representing the interpolated normals
+			named "normals".
+		"""
+		return {"normals": self.get_normal}
+
+	def get_bot_top_coordinates(self, x: float, y: float, z: float) -> Tuple[float, float, float, float]:
+		"""Returns the interpolated coordinates for each ellipses for a precised coordinate.
+
+		TODO: EXPLAIN THE PROCESS
+
+		Returns:
+			Tuple[float, float, float, float]: (x_bot, y_bot, x_top, y_top).
+		"""
+		a_bot, b_bot = self.bicone_bot.get_ellipse_radius()
+		a_top, b_top = self.bicone_top.get_ellipse_radius()
+
+		height = z / self.spacing
+
+		a_curr = a_bot + height * (a_top - a_bot)
+		b_curr = b_bot + height * (b_top - b_bot)
+
+		r = numpy.sqrt((x / a_curr) ** 2 + (y / b_curr) ** 2)
+		theta = numpy.arctan2(y / b_curr, x / a_curr)
+
+		x_bot = r * a_bot * numpy.cos(theta)
+		y_bot = r * b_bot * numpy.sin(theta)
+
+		x_top = r * a_top * numpy.cos(theta)
+		y_top = r * b_top * numpy.sin(theta)
+
+		return x_bot, y_bot, x_top, y_top
+
+	def get_displaced_coordinates(self, x: float, y: float, z: float) -> Tuple[float, float, float]:
+		"""Returns the displaced coordinates.
+
+		Considers the non-displaced coordinates.
+		"""
+		x_bot, y_bot, x_top, y_top = self.get_bot_top_coordinates(x, y, z)
+
+		height = z / self.spacing
+
+		z_bot = self.bicone_bot.get_z(x_bot, y_bot)
+		z_top = self.bicone_top.get_z(x_top, y_top)
+
+		d_z = (height * z_top) + ((1 - height) * z_bot)
+
+		return x, y, z - d_z
+
+	def get_normal(self, x: float, y: float, z: float) -> Tuple[float, float, float]:
+		"""Returns the iterpolated normal.
+
+		Considers the non-displaced coordinates.
+		"""
+		x_bot, y_bot, x_top, y_top = self.get_bot_top_coordinates(x, y, z)
+
+		n_bot = numpy.array(self.bicone_bot.get_surface_normal(x_bot, y_bot))
+		n_top = numpy.array(self.bicone_top.get_surface_normal(x_top, y_top))
+
+		height = z / self.spacing
+
+		normal = (height * n_top) + ((1 - height) * n_bot)
+		norm = numpy.sqrt(normal[0] ** 2 + normal[1] ** 2 + normal[2] ** 2)
+
+		return (0, 0, 0) if norm == 0 else tuple(normal / norm)
 
 
 class CorneaMeshGenerator(MeshGenerator):
 	"""Generate a mesh for an elliptical frustum deformed into a cornea.
 
 	Attributes:
-	    geometry (CorneaGeometry): The cornea definition used for generation.
-
+		geometry (CorneaGeometry): The cornea definition used for generation.
 	"""
 
 	geometry: CorneaGeometry
@@ -195,13 +344,12 @@ class CorneaMeshGenerator(MeshGenerator):
 			"""Create an ellipse in GMSH handling r_x < r_y cases.
 
 			Args:
-			    r_x (float): Radius in x.
-			    r_y (float): Radius in y.
-			    z (float): Z-coordinate of the ellipse plane.
+				r_x (float): Radius in x.
+				r_y (float): Radius in y.
+				z (float): Z-coordinate of the ellipse plane.
 
 			Returns:
-			    int: The GMSH tag of the created ellipse.
-
+				int: The GMSH tag of the created ellipse.
 			"""
 			x_axis = [1, 0, 0]
 			z_axis = [0, 0, 1]
@@ -236,32 +384,13 @@ class CorneaMeshGenerator(MeshGenerator):
 		"""
 		node_tags, coords, _ = gmsh.model.mesh.getNodes(returnParametricCoord=False)
 
-		a_bot, b_bot = self.geometry.bicone_bot.get_ellipse_radius()
-		a_top, b_top = self.geometry.bicone_top.get_ellipse_radius()
-
 		for i in range(len(node_tags)):
 			tag = node_tags[i]
-			x, y, z = coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]
 
-			height = z / self.geometry.spacing
-
-			a_curr = a_bot + height * (a_top - a_bot)
-			b_curr = b_bot + height * (b_top - b_bot)
-
-			r = numpy.sqrt((x / a_curr) ** 2 + (y / b_curr) ** 2)
-			theta = numpy.arctan2(y / b_curr, x / a_curr)
-
-			x_bot = r * a_bot * numpy.cos(theta)
-			y_bot = r * b_bot * numpy.sin(theta)
-
-			x_top = r * a_top * numpy.cos(theta)
-			y_top = r * b_top * numpy.sin(theta)
-
-			z_bot = self.geometry.bicone_bot.get_z(x_bot, y_bot)
-			z_top = self.geometry.bicone_top.get_z(x_top, y_top)
-
-			d_z = (height * z_top) + ((1 - height) * z_bot)
-
-			gmsh.model.mesh.setNode(tag, [x, y, z - d_z], [])
+			gmsh.model.mesh.setNode(
+				tag,
+				self.geometry.get_displaced_coordinates(coords[3 * i], coords[3 * i + 1], coords[3 * i + 2]),
+				[],
+			)
 
 		return

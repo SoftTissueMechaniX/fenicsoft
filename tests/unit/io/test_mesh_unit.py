@@ -5,7 +5,6 @@ ensures dimensionality detection and point pruning logic functions correctly.
 """
 
 from pathlib import Path
-from unittest.mock import patch
 
 import dolfin
 import meshio
@@ -110,28 +109,6 @@ def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> No
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
 	convert_msh_to_xdmf(msh_path)
-
-
-def test_convert_msh_to_xdmf_cell_extraction_error(dummy_msh_2d: Path) -> None:
-	"""Trigger the 'except ValueError: continue' block."""
-	with patch("meshio.Mesh.get_cells_type", side_effect=ValueError("Mock Error")):
-		convert_msh_to_xdmf(dummy_msh_2d)
-
-
-def test_convert_msh_to_xdmf_physical_tag_error(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger the 'Could not extract physical tags' warning."""
-	msh_path = tmp_path / "tag_error.msh"
-	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
-	cells = [("triangle", np.array([[0, 1, 2]]))]
-	cell_data = {"gmsh:physical": [np.array([1])]}
-	msh = meshio.Mesh(points, cells, cell_data=cell_data)  # type: ignore
-	meshio.write(str(msh_path), msh, file_format="gmsh22")
-
-	with caplog.at_level("WARNING", logger="rosaly_hydrogels.io.mesh"):
-		with patch("meshio.Mesh.get_cell_data", side_effect=ValueError("Tag Error")):
-			convert_msh_to_xdmf(msh_path)
-
-	assert "Could not extract physical tags" in caplog.text
 
 
 def test_load_mesh_data_missing_domain_exact(tmp_path: Path) -> None:

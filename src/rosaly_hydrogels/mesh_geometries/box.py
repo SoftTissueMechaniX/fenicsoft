@@ -12,7 +12,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Identifier, Marker, MeshGenerator
+from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator, Tagger
 
 # ----------------------------------- #
 #           Configuration             #
@@ -62,24 +62,22 @@ class BoxGeometry(Geometry):
 	height: float  # Length in the +z direction
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric bounding boxes.
 
 		Returns:
-		    Sequence[Tuple[Marker, int, Identifier]]: List of tuples containing
-		        the marker, the topological dimension, and the BoundingBox.
-
+		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
 		"""
 		return [
 			# Surfaces
-			(BoxMarker.LEFT, 2, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, self.height))),
-			(BoxMarker.RIGHT, 2, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, self.height))),
-			(BoxMarker.FRONT, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, self.height))),
-			(BoxMarker.BACK, 2, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, self.height))),
-			(BoxMarker.BOTTOM, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
-			(BoxMarker.TOP, 2, BoundingBox((0.0, 0.0, self.height), (self.length, self.width, self.height))),
+			Tagger(BoxMarker.LEFT, 2, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, self.height))),
+			Tagger(BoxMarker.RIGHT, 2, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, self.height))),
+			Tagger(BoxMarker.FRONT, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, self.height))),
+			Tagger(BoxMarker.BACK, 2, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, self.height))),
+			Tagger(BoxMarker.BOTTOM, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
+			Tagger(BoxMarker.TOP, 2, BoundingBox((0.0, 0.0, self.height), (self.length, self.width, self.height))),
 			# Domain
-			(BoxMarker.DOMAIN, 3, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, self.height))),
+			Tagger(BoxMarker.DOMAIN, 3, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, self.height))),
 		]
 
 	@property

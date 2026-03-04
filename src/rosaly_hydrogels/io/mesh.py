@@ -10,10 +10,11 @@ XDMF formats and loading those meshes directly into DOLFIN structures.
 
 import logging
 from pathlib import Path
-from typing import Tuple
+from typing import Set, Tuple
 
 import dolfin
 import meshio
+from dolfin import Mesh, MeshFunction
 
 # Configure Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -26,6 +27,9 @@ for module in ["ffc", "FFC", "ufl", "dolfin"]:
 # ----------------------------------- #
 #              Content                #
 # ----------------------------------- #
+
+
+PHYS_DATA_KEY = "gmsh:physical"
 
 
 def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
@@ -48,7 +52,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	Args:
 		msh_path (Path): The file path to the source .msh file.
 		prune_z (bool, optional): If True, removes the z-coordinate from points.
-			Defaults to False. Automatically disabled if 3D cells are detected.
+			Automatically disabled if 3D cells are detected. Defaults to False.
 
 	Returns:
 		None: The function writes .xdmf and .h5 files to disk but returns nothing.
@@ -71,18 +75,18 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	logger.info(f"Reading mesh: {msh_path}")
 	msh = meshio.read(str(msh_path))
 
+	print("Fields found in msh:", msh.cell_data_dict.keys())
+
 	# Define cell hierarchies
 	cells_3d = {"tetra", "hexahedron", "wedge", "pyramid"}
 	cells_2d = {"triangle", "quad"}
 	cells_1d = {"line"}
 
 	# Detect existing cell types in the mesh
-	existing_types = {c.type for c in msh.cells}
+	existing_types: Set[str] = {c.type for c in msh.cells}
 
 	# Determine dimensionality and roles
-	has_3d = bool(existing_types.intersection(cells_3d))
-
-	if has_3d:
+	if existing_types.intersection(cells_3d):
 		logger.info("Detected 3D Mesh.")
 		domain_types = cells_3d
 		boundary_types = cells_2d
@@ -107,24 +111,19 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 			logger.debug(f"No cells found for suffix '{name_suffix}' (looked for {target_types})")
 			return
 
-		# Iterate over valid types (e.g., handling mixed meshes with Triangles AND Quads)
 		for cell_type in valid_types:
-			try:
-				cells = msh.get_cells_type(cell_type)
-			except ValueError:
-				continue
-
-			# Extract Physical Tags (Standard GMSH "gmsh:physical" tag)
-			cell_data_dict = {}
-			if "gmsh:physical" in msh.cell_data_dict:  # pragma: no cover
-				try:
-					phys_data = msh.get_cell_data("gmsh:physical", cell_type)
-					cell_data_dict = {"name_to_read": [phys_data]}
-				except ValueError:
-					logger.warning(f"Could not extract physical tags for {cell_type}")
+			cells = {cell_type: msh.get_cells_type(cell_type)}
+			cell_data = {key: [msh.get_cell_data(key, cell_type)] for key in msh.cell_data_dict}
 
 			# Create the sub-mesh
-			out_mesh = meshio.Mesh(points=points, cells={cell_type: cells}, cell_data=cell_data_dict)
+			out_mesh = meshio.Mesh(
+				points=points,
+				cells=cells,
+				cell_data=cell_data,
+				field_data=msh.field_data,
+				point_sets=msh.point_sets,
+				cell_sets=msh.cell_sets,
+			)
 
 			# Construct output path
 			# If we have mixed types (e.g. tri and quad), we append the type to avoid overwrite
@@ -144,10 +143,12 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 
 	logger.info("Conversion msh -> xdmf complete.")
 
+	return
+
 
 def load_mesh_data(
-	xdmf_base_path: Path, data_label: str = "name_to_read"
-) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.MeshFunction]:
+	xdmf_base_path: Path, data_label: str = PHYS_DATA_KEY
+) -> Tuple[Mesh, MeshFunction, MeshFunction, MeshFunction]:
 	"""Load mesh geometry and physical tags (domains/boundaries) from XDMF files.
 
 	Args:
@@ -156,7 +157,7 @@ def load_mesh_data(
 		data_label (str): The label used for the data array in the XDMF file.
 
 	Returns:
-		tuple: (mesh, domains_mf, boundaries_mf, points_mf)
+		Tuple[Mesh, MeshFunction, MeshFunction, MeshFunction]: (mesh, domains_mf, boundaries_mf, points_mf)
 
 	Raises:
 		FileNotFoundError: If the domain XDMF file is not found.
@@ -176,6 +177,7 @@ def load_mesh_data(
 
 	dim = mesh.topology().dim()
 	domains_mvc = dolfin.MeshValueCollection("size_t", mesh, dim)
+
 	with dolfin.XDMFFile(str(domain_path)) as xdmf:
 		xdmf.read(domains_mvc, data_label)
 
@@ -196,4 +198,5 @@ def load_mesh_data(
 	points_mf.set_all(0)
 
 	dolfin.info("Mesh loaded successfully.")
+
 	return mesh, domains_mf, boundaries_mf, points_mf

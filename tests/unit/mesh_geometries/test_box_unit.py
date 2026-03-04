@@ -28,7 +28,7 @@ def test_box_identifiers_logic() -> None:
 	"""
 	len, wid, hei = 1.0, 2.0, 3.0
 	geom = BoxGeometry(length=len, width=wid, height=hei)
-	ids = {marker: bbox for marker, _dim, bbox in geom.identifiers}
+	ids = {tagger.marker: tagger.identifier for tagger in geom.identifiers}
 
 	assert ids[BoxMarker.TOP].x_min == (0.0, 0.0, hei)
 	assert ids[BoxMarker.TOP].x_max == (len, wid, hei)
