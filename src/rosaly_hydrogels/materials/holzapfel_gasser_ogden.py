@@ -31,8 +31,8 @@ class HolzapfelGasserOgden(ElasticMaterial):
 		"""
 		self.kinematics = kinematics
 
-		self.k_1 = dolfin.Constant(parameters["k_1"])
-		self.k_2 = dolfin.Constant(parameters["k_2"])
+		self.k_1 = parameters["k_1"]
+		self.k_2 = parameters["k_2"]
 
 		self.Psi = (self.k_1 / self.k_2) * (dolfin.exp(self.k_2 * (self.kinematics.IC - 3)) - 1)
 		self.Sigma = (

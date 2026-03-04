@@ -8,6 +8,7 @@ from typing import Dict
 from dolfin_mech.kinematics import Kinematics
 
 from .holzapfel_gasser_ogden import HolzapfelGasserOgden
+from .kirchhoff import Kirchhoff
 
 
 def material_factory(kinematics: Kinematics, model: str, parameters: Dict):  # type: ignore
@@ -32,6 +33,8 @@ def material_factory(kinematics: Kinematics, model: str, parameters: Dict):  # t
 	match model:
 		case "HolzapfelGasserOgden" | "HGO":
 			material = HolzapfelGasserOgden(kinematics, parameters)
+		case "SaintVenantKirchoff" | "SVK":
+			material = Kirchhoff(kinematics, parameters)
 		case _:
 			raise ValueError('Material model ("' + model + '") not recognized. Aborting.')
 	return material

@@ -1,0 +1,166 @@
+"""Module file for the "push_cornea" demo that handles the problem running."""
+
+import logging
+from pathlib import Path
+from typing import List
+
+import dolfin_mech
+from dolfin_mech.problems import Problem
+from pandas import DataFrame
+from scipy.optimize import minimize
+from user_inputs import UserInputs
+
+import rosaly_hydrogels
+from rosaly_hydrogels.io import SimulationPaths
+
+# Local Files
+
+from post_processing import plot_status, plot_results, write_status  # isort: skip
+from parse import load_simulation_data, load_experimental_data  # isort: skip
+from error import compute_error_from_interpolated_data  # isort: skip
+from mesh import generate_mesh
+
+logger = logging.getLogger(__name__)
+
+
+def run_problem(
+	problem: Problem,
+	user_inputs: UserInputs,
+	simulation_paths: SimulationPaths,
+) -> bool:
+	"""Helper function to run the given problem.
+
+	Handles the initialization/configuration of the integrator and solver.
+
+	Args:
+		problem (dolfin_mech.Problem): Problem to be solved.
+		user_inputs (UserInputs): Simulation configuration.
+		simulation_paths (SimulationPaths): Paths to the outputs files.
+
+	Returns:
+		bool: Whether the integrator succeeded or not.
+	"""
+	integrator = dolfin_mech.core.TimeIntegrator(
+		problem=problem,
+		solver=dolfin_mech.core.NonlinearSolver(
+			problem=problem,
+			parameters=user_inputs.solver_parameters,
+		),
+		parameters=user_inputs.integrator_parameters,
+		print_sta=str(simulation_paths.outputs_base_name),  # type:ignore
+		write_qois=str(simulation_paths.results_base_name),  # type:ignore
+		write_sol=str(simulation_paths.results_base_name),  # type:ignore
+	)
+
+	return integrator.integrate()
+
+
+def run_test_push_cornea(
+	material_parameters: List[float],
+	error_history: List[float],
+	user_inputs: UserInputs,
+	simulation_paths: SimulationPaths,
+	xdmf_base_file_path: Path,
+	experimental_data: DataFrame,
+	plot_result: bool,
+) -> float:
+	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
+
+		Handles everything from initialising the problem, solver, integrator, and error computation.
+
+	Args:
+		material_parameters (Dict[str, float]): The material parameters names with their associated values.
+		error_history (List[float]): Past values of the error.
+		user_inputs (BaseUserInputs): User-provided configuration.
+		simulation_paths (SimulationPaths): Container for output directories and filename prefixes.
+		xdmf_base_file_path (Path): Path to the XDMF mesh files.
+		experimental_data (DataFrame): Experimental data compared to the simulation results for error minimization.
+		plot_result (bool): Whether to generate and save plots of the results.
+
+	Returns:
+		    float: The computed error norm (L2) between the experimental data and the simulation result.
+	"""
+	reconstructed_vars = dict(zip((var.name for var in user_inputs.material_parameters), material_parameters))
+	logger.log(logging.INFO, f"Running simulation with arguments: {reconstructed_vars}")
+
+	assert run_problem(
+		user_inputs.problem_constructor(
+			reconstructed_vars,
+			xdmf_base_file_path,
+			user_inputs,
+		),
+		user_inputs,
+		simulation_paths,
+	), "Integrator failed! Aborting!"
+
+	simulation_data = load_simulation_data(Path(f"{simulation_paths.results_base_name}.dat"))
+
+	error = compute_error_from_interpolated_data(simulation_data, experimental_data)
+	logger.log(logging.INFO, f"The error is: {error}")
+
+	if plot_result:
+		plot_results(simulation_data, experimental_data, simulation_paths.images_folder / "results.png")
+
+	for var, val in zip(user_inputs.material_parameters, material_parameters):
+		var.history.append(val)
+
+	error_history.append(error)
+
+	if user_inputs.plot_status:
+		plot_status(
+			user_inputs.material_parameters,
+			error_history,
+			simulation_paths.images_folder / "status.png",
+		)
+
+		write_status(reconstructed_vars, error, simulation_paths.results_folder / "status.txt")
+
+	return error
+
+
+def run_optimization(user_inputs: UserInputs):
+	"""Main function of the program.
+
+	Args:
+		user_inputs (UserInputs): Configuration for the simulation.
+
+	Returns: The optimised material parameters
+	"""
+	simulation_paths = rosaly_hydrogels.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
+
+	xdmf_base_file_path = generate_mesh(
+		user_inputs.geometry, user_inputs.mesh_options, simulation_paths.mesh_folder, user_inputs.stem_mesh_name
+	)
+
+	experimental_data = load_experimental_data(user_inputs.experimental_data_path)
+
+	error_history = []
+
+	res = minimize(
+		run_test_push_cornea,
+		[var.initial_guess for var in user_inputs.material_parameters],
+		args=(
+			error_history,
+			user_inputs,
+			simulation_paths,
+			xdmf_base_file_path,
+			experimental_data,
+			False,
+		),
+		bounds=[var.bounds for var in user_inputs.material_parameters],
+		options=user_inputs.optimize_parameters,
+	)
+
+	logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
+
+	run_test_push_cornea(
+		[var.history[-1] for var in user_inputs.material_parameters],
+		error_history,
+		user_inputs,
+		simulation_paths,
+		xdmf_base_file_path,
+		experimental_data,
+		False,
+	)
+
+	return res

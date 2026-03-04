@@ -12,11 +12,13 @@ Date:
 """
 
 from .holzapfel_gasser_ogden import HolzapfelGasserOgden
+from .kirchhoff import Kirchhoff
 from .materials import material_factory
 from .parameters import get_longitudinal_modulus_young_poisson
 
 __all__ = [
 	"get_longitudinal_modulus_young_poisson",
 	"HolzapfelGasserOgden",
+	"Kirchhoff",
 	"material_factory",
 ]
