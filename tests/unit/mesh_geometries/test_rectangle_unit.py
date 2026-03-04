@@ -32,7 +32,7 @@ def test_rectangle_identifiers_logic() -> None:
 	"""
 	len, wid = 5.0, 3.0
 	geom = RectangleGeometry(length=len, width=wid)
-	ids = {marker: bbox for marker, _dim, bbox in geom.identifiers}
+	ids = {tagger.marker: tagger.identifier for tagger in geom.identifiers}
 
 	assert ids[RectangleMarker.RIGHT].x_min == (len, 0.0, 0.0)
 	assert ids[RectangleMarker.RIGHT].x_max == (len, wid, 0.0)

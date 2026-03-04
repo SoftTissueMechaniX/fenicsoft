@@ -15,7 +15,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import CenterOfMass, Everything, Geometry, Identifier, Marker, MeshGenerator, NumberOfEdges
+from .mesh_geometries import CenterOfMass, Everything, Geometry, Marker, MeshGenerator, NumberOfEdges, Tagger
 
 # ----------------------------------- #
 #           Configuration             #
@@ -57,21 +57,19 @@ class CylinderGeometry(Geometry):
 	height: float  # Height of the cylinder (in the +z direction)
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric identifiers.
 
 		Returns:
-		    Sequence[Tuple[Marker, int, Identifier]]: List of tuples containing
-		        the marker, the topological dimension, and the Identifier.
-
+		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
 		"""
 		return [
 			# Surfaces
-			(CylinderMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
-			(CylinderMarker.TOP, 2, CenterOfMass(0.0, 0.0, self.height)),
-			(CylinderMarker.WALL, 2, NumberOfEdges(2)),
+			Tagger(CylinderMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
+			Tagger(CylinderMarker.TOP, 2, CenterOfMass(0.0, 0.0, self.height)),
+			Tagger(CylinderMarker.WALL, 2, NumberOfEdges(2)),
 			# Domain
-			(CylinderMarker.DOMAIN, 3, Everything()),
+			Tagger(CylinderMarker.DOMAIN, 3, Everything()),
 		]
 
 	@property

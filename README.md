@@ -134,7 +134,6 @@ docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolf
 If you aim in modifying or targetting a specific version of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/):
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
-
 ```
 
 Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech` for user-only usage or `git clone https://github.com/mgenet/dolfin_mech && cd dolfin_mech && pip install -e .[dev,docs]` for dolfin_mech developers.

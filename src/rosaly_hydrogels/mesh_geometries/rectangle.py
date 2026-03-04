@@ -18,7 +18,7 @@ from typing import ClassVar, Sequence, Tuple
 
 import gmsh
 
-from .mesh_geometries import BoundingBox, Geometry, Identifier, Marker, MeshGenerator
+from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator, Tagger
 
 # ----------------------------------- #
 #           Configuration             #
@@ -62,23 +62,20 @@ class RectangleGeometry(Geometry):
 	width: float  # Length in the +y direction
 
 	@property
-	def identifiers(self) -> Sequence[Tuple[Marker, int, Identifier]]:
+	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric bounding boxes.
 
 		Returns:
-		    Sequence[Tuple[Marker, int, Identifier]]: List containing the marker,
-		        the topological dimension (1 for edges, 2 for surface), and the
-		        BoundingBox.
-
+		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
 		"""
 		return [
 			# Surfaces
-			(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
-			(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
-			(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
-			(RectangleMarker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
+			Tagger(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
+			Tagger(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
+			Tagger(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
+			Tagger(RectangleMarker.BACK, 1, BoundingBox((0.0, self.width, 0.0), (self.length, self.width, 0.0))),
 			# Domain
-			(RectangleMarker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
+			Tagger(RectangleMarker.DOMAIN, 2, BoundingBox((0.0, 0.0, 0.0), (self.length, self.width, 0.0))),
 		]
 
 	@property

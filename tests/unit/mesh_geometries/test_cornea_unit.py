@@ -25,8 +25,8 @@ def test_bicone_validation() -> None:
 	with pytest.raises(ValueError, match="strictly positive"):
 		Bicone(r_x=0, r_y=7.8, q_x=0, q_y=0)
 
-	with pytest.raises(ValueError, match="greater than -1"):
-		Bicone(r_x=7.8, r_y=7.8, q_x=-1.5, q_y=0)
+	with pytest.raises(ValueError, match="negative"):
+		Bicone(r_x=7.8, r_y=7.8, q_x=1.5, q_y=0)
 
 
 def test_bicone_get_z(standard_bicone: Bicone) -> None:
@@ -50,7 +50,7 @@ def test_cornea_identifiers_structure() -> None:
 	b = Bicone(7.8, 7.8, 0, 0)
 	geom = CorneaGeometry(b, b, 5, 5, 5, 5, 0.5)
 
-	markers = [item[0] for item in geom.identifiers]
+	markers = [tagger.marker for tagger in geom.identifiers]
 	assert CorneaMarker.BOTTOM in markers
 	assert CorneaMarker.TOP in markers
 	assert CorneaMarker.WALL in markers

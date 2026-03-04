@@ -37,7 +37,7 @@ def sample_geom() -> CubeMinusCylinderGeometry:
 
 def test_cylinder_bounding_box_logic(sample_geom: CubeMinusCylinderGeometry) -> None:
 	"""Verify the internal cylinder wall bounding box calculation."""
-	ids = {m: ref for m, _dim, ref in sample_geom.identifiers}
+	ids = {tagger.marker: tagger.identifier for tagger in sample_geom.identifiers}
 
 	cyl_ref = ids[CubeMinusCylinderMarker.CYL_WALL]
 
@@ -48,7 +48,7 @@ def test_cylinder_bounding_box_logic(sample_geom: CubeMinusCylinderGeometry) -> 
 
 def test_markers_completeness(sample_geom: CubeMinusCylinderGeometry) -> None:
 	"""Ensure all 8 markers are present in the identifiers."""
-	markers = [m for m, _d, _r in sample_geom.identifiers]
+	markers = [tagger.marker for tagger in sample_geom.identifiers]
 	assert len(markers) == 8
 	assert CubeMinusCylinderMarker.CYL_WALL in markers
 	assert CubeMinusCylinderMarker.DOMAIN in markers
