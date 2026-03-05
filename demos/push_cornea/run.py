@@ -154,13 +154,13 @@ def run_optimization(user_inputs: UserInputs):
 	logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
 
 	run_test_push_cornea(
-		[var.history[-1] for var in user_inputs.material_parameters],
-		error_history,
-		user_inputs,
-		simulation_paths,
-		xdmf_base_file_path,
-		experimental_data,
-		False,
+		material_parameters=[var.history[-1] for var in user_inputs.material_parameters],
+		error_history=error_history,
+		user_inputs=user_inputs,
+		simulation_paths=simulation_paths,
+		xdmf_base_file_path=xdmf_base_file_path,
+		experimental_data=experimental_data,
+		plot_result=True,
 	)
 
 	return
