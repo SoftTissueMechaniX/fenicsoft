@@ -13,7 +13,7 @@ import rosaly_hydrogels
 
 # Reconfigure for importing
 
-parent_dir = str(Path(__file__).resolve().parent.parent)
+parent_dir = str(Path(__file__).resolve().parent.parent / "src")
 if parent_dir not in sys.path:
 	sys.path.append(parent_dir)
 
