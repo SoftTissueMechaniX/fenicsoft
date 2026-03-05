@@ -20,7 +20,10 @@ class MaterialParameter:
 	"""Base Class for material parameters.
 
 	Attributes:
-		name (str): Name of the material
+		name (str): Name of the material.
+		initial_guess (float): initial guess for this value
+		bounds (Tuple[Optional[float], Optional[float]]): Bounds for this values (min, max).
+		history (List[float]): List of values previously taken by this parameter.
 	"""
 
 	name: str
@@ -30,6 +33,7 @@ class MaterialParameter:
 
 
 ProblemConstructor = Callable[[Dict[str, float], Path, "UserInputs"], Problem]
+"""Type alias for the common function type that will initialize the problem."""
 
 
 @dataclass(slots=True, frozen=True)
@@ -52,6 +56,10 @@ class UserInputs:
 		displacement_degree (int): Polynomial degree for the displacement field.
 		quadrature_degree (int): Polynomial degree for the quadrature.
 		foi_degree (int): Polynomial degree for the fields of interests (foi).
+
+		problem_constructor (ProblemConstructor): Function to create the problem.
+		material_parameters: List[MaterialParameter]: List of material parameters required for this problems.
+			These are the parameters to be optimized.
 
 		nb_steps (int): Number of substeps the simulation takes each time (to reach the target pressure).
 		pressure_final (float): Target pressure.
@@ -92,7 +100,6 @@ class UserInputs:
 	)
 
 	problem_constructor: ProblemConstructor = field(default_factory=lambda: problem.initialize_default_problem)
-
 	material_parameters: List[MaterialParameter] = field(default_factory=lambda: [])
 
 	displacement_degree: int = 2

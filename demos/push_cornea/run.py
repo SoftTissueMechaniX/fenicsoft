@@ -122,7 +122,7 @@ def run_optimization(user_inputs: UserInputs):
 	"""Main function of the program.
 
 	Args:
-		user_inputs (UserInputs): Configuration for the simulation.
+		user_inputs (UserInputs): User-provided configuration for the simulation.
 
 	Returns: The optimised material parameters
 	"""
@@ -163,4 +163,4 @@ def run_optimization(user_inputs: UserInputs):
 		False,
 	)
 
-	return res
+	return

@@ -55,8 +55,9 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 
 
 if __name__ == "__main__":
-	res = run_optimization(
+	run_optimization(
 		UserInputs(
+			outputs_prefix=Path("./svk_constant/outputs/"),
 			material_parameters=[
 				MaterialParameter(name="lambda", initial_guess=165, bounds=(0, None)),
 				MaterialParameter(name="mu", initial_guess=3.36, bounds=(0, None)),
