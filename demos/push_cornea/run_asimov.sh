@@ -4,7 +4,7 @@
 SIMU_TYPE=$1
 
 REQ_CPUS=1
-REQ_MEM_GB=8
+REQ_MEM_GB=16
 JOB_NAME=simulation_push_cornea_${SIMU_TYPE}
 
 
