@@ -125,10 +125,6 @@ class UserInputs:
 		}
 	)
 
-	optimize_parameters: Dict[str, int] = field(
-		default_factory=lambda: {
-			"maxiter": 3,
-		}
-	)
+	optimize_parameters: Dict[str, int] = field(default_factory=lambda: {})
 
 	plot_status: bool = True

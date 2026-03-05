@@ -83,7 +83,7 @@ def run_test_push_cornea(
 	reconstructed_vars = dict(zip((var.name for var in user_inputs.material_parameters), material_parameters))
 	logger.log(logging.INFO, f"Running simulation with arguments: {reconstructed_vars}")
 
-	assert run_problem(
+	success = run_problem(
 		user_inputs.problem_constructor(
 			reconstructed_vars,
 			xdmf_base_file_path,
@@ -91,19 +91,27 @@ def run_test_push_cornea(
 		),
 		user_inputs,
 		simulation_paths,
-	), "Integrator failed! Aborting!"
+	)
 
-	simulation_data = load_simulation_data(Path(f"{simulation_paths.results_base_name}.dat"))
+	if success:
+		simulation_data = load_simulation_data(Path(f"{simulation_paths.results_base_name}.dat"))
 
-	error = compute_error_from_interpolated_data(simulation_data, experimental_data)
-	logger.log(logging.INFO, f"The error is: {error}")
+		error = compute_error_from_interpolated_data(simulation_data, experimental_data)
 
-	if plot_result:
-		plot_results(simulation_data, experimental_data, simulation_paths.images_folder / "results.png")
+		if plot_result:
+			plot_results(simulation_data, experimental_data, simulation_paths.images_folder / "results.png")
+
+	else:
+		error = 1000.0
+		logger.log(logging.INFO, "Failed to converge! Setting the error to a high value.")
+
+		if plot_result:
+			logger.log(logging.INFO, "Failed to converge! Did not plot results.")
 
 	for var, val in zip(user_inputs.material_parameters, material_parameters):
 		var.history.append(val)
 
+	logger.log(logging.INFO, f"The error is: {error}")
 	error_history.append(error)
 
 	if user_inputs.plot_status:
