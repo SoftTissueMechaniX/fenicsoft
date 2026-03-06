@@ -18,4 +18,4 @@ docker run -d --rm \
 	--mount type=bind,src=$(pwd),dst=/app \
 	-w /app \
 	"rosaly_hydrogels:latest" \
-	sh -c "mkdir -p /app/${SIMU_TYPE}/logs && exec timeout 24h python3 /app/${SIMU_TYPE}/main.py > /app/${SIMU_TYPE}/logs/stdout.log 2> /app/${SIMU_TYPE}/logs/stderr.log"
+	sh -c "mkdir -p /app/${SIMU_TYPE}/logs && exec timeout -v 24h python3 /app/${SIMU_TYPE}/main.py > /app/${SIMU_TYPE}/logs/stdout.log 2> /app/${SIMU_TYPE}/logs/stderr.log"
