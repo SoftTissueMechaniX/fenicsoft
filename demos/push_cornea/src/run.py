@@ -99,7 +99,17 @@ def run_test_push_cornea(
 		error = compute_error_from_interpolated_data(simulation_data, experimental_data)
 
 		if plot_result:
-			plot_results(simulation_data, experimental_data, simulation_paths.images_folder / "results.png")
+			plot_status(
+				user_inputs.material_parameters,
+				error_history,
+				simulation_paths.images_folder / "status.png",
+			)
+
+			plot_results(
+				simulation_data,
+				experimental_data,
+				simulation_paths.images_folder / "results.png",
+			)
 
 	else:
 		error = 1000.0
@@ -114,13 +124,7 @@ def run_test_push_cornea(
 	logger.log(logging.INFO, f"The error is: {error}")
 	error_history.append(error)
 
-	if user_inputs.plot_status:
-		plot_status(
-			user_inputs.material_parameters,
-			error_history,
-			simulation_paths.images_folder / "status.png",
-		)
-
+	if user_inputs.write_status:
 		write_status(reconstructed_vars, error, simulation_paths.results_folder / "status.txt")
 
 	return error

@@ -68,7 +68,7 @@ class UserInputs:
 		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
 		optimize_parameters (Dict[str, Any]): scipy optimizer parameters.
 
-		plot_status (bool): Whether to plot/write the status at each iteration
+		write_status (bool): Whether to plot/write the status at each iteration
 	"""
 
 	outputs_prefix: Path = Path("./outputs")
@@ -127,4 +127,4 @@ class UserInputs:
 
 	optimize_parameters: Dict[str, int] = field(default_factory=lambda: {})
 
-	plot_status: bool = True
+	write_status: bool = True
