@@ -45,6 +45,8 @@ class UserInputs:
 	the simulation execution.
 
 	Attributes:
+		optimize (bool): Whether to optimize the parameters or just run the simulation.
+
 		outputs_prefix (Path): Base folder for all output files.
 		stem_name (str): Base filename for output files.
 		stem_mesh_name (str): Base name for the generated mesh files.
@@ -70,6 +72,8 @@ class UserInputs:
 
 		write_status (bool): Whether to plot/write the status at each iteration
 	"""
+
+	optimize: bool = True
 
 	outputs_prefix: Path = Path("./outputs")
 	stem_name: str = "push_cornea"

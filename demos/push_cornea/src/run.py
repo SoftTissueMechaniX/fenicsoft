@@ -148,25 +148,31 @@ def run_optimization(user_inputs: UserInputs):
 
 	error_history = []
 
-	res = minimize(
-		run_test_push_cornea,
-		[var.initial_guess for var in user_inputs.material_parameters],
-		args=(
-			error_history,
-			user_inputs,
-			simulation_paths,
-			xdmf_base_file_path,
-			experimental_data,
-			False,
-		),
-		bounds=[var.bounds for var in user_inputs.material_parameters],
-		options=user_inputs.optimize_parameters,
-	)
+	if user_inputs.optimize:
+		res = minimize(
+			run_test_push_cornea,
+			[var.initial_guess for var in user_inputs.material_parameters],
+			args=(
+				error_history,
+				user_inputs,
+				simulation_paths,
+				xdmf_base_file_path,
+				experimental_data,
+				False,
+			),
+			bounds=[var.bounds for var in user_inputs.material_parameters],
+			options=user_inputs.optimize_parameters,
+		)
 
-	logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
+		final_parameters = [var.history[-1] for var in user_inputs.material_parameters]
+
+		logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
+
+	else:
+		final_parameters = [var.initial_guess for var in user_inputs.material_parameters]
 
 	run_test_push_cornea(
-		material_parameters=[var.history[-1] for var in user_inputs.material_parameters],
+		material_parameters=final_parameters,
 		error_history=error_history,
 		user_inputs=user_inputs,
 		simulation_paths=simulation_paths,
