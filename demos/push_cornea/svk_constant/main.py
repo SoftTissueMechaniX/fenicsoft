@@ -1,7 +1,4 @@
-"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
-
-Details:
-"""
+"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea."""
 
 import sys
 from pathlib import Path
@@ -47,7 +44,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 			U_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
 			material_model="SVK",
-			material_parameters={"lambda": mu, "mu": lmbda},
+			material_parameters={"lambda": lmbda, "mu": mu},
 			measure=problem.dV,
 		)
 	)
