@@ -40,21 +40,18 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	gradient = compute_gradient(xdmf_base_filepath, user_inputs)
 	gradient_fs = gradient.function_space()
 
-	lmbda = dolfin.Constant(material_parameters["lambda"])
-
+	param_ratio = 100
 	mu_bot = dolfin.Constant(material_parameters["mu_bot"])
 	mu_top = dolfin.Constant(material_parameters["mu_top"])
 
 	mu = mu_bot + (mu_top - mu_bot) * ((dolfin.exp(3 * gradient) - 1) / (dolfin.exp(3) - 1))
-
-	problem.add_foi(
-		expr=mu,
-		fs=gradient_fs,
-		name="MuGradient",
-	)
+	lmbda = param_ratio * mu
 
 	mu_func = dolfin.project(mu, gradient_fs)
+	lambda_func = dolfin.project(lmbda, gradient_fs)
+
 	mu_func.set_allow_extrapolation(True)
+	lambda_func.set_allow_extrapolation(True)
 
 	problem.add_operator(
 		rosaly_hydrogels.operators.HyperElasticity(
@@ -62,9 +59,21 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 			U_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
 			material_model="SVK",
-			material_parameters={"lambda": lmbda, "mu": mu_func},
+			material_parameters={"lambda": lambda_func, "mu": mu_func},
 			measure=problem.dV,
 		)
+	)
+
+	problem.add_foi(
+		expr=mu,
+		fs=gradient_fs,
+		name="MuGradient",
+	)
+
+	problem.add_foi(
+		expr=lmbda,
+		fs=gradient_fs,
+		name="LambdaGradient",
 	)
 
 	return problem

@@ -37,16 +37,17 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 
+	param_ratio = 100
+	mu = dolfin.Constant(material_parameters["mu"])
+	lmbda = dolfin.Constant(param_ratio * mu)
+
 	problem.add_operator(
 		rosaly_hydrogels.operators.HyperElasticity(
 			U=problem.displacement_subsol.subfunc,
 			U_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
 			material_model="SVK",
-			material_parameters={
-				"lambda": dolfin.Constant(material_parameters["lambda"]),
-				"mu": dolfin.Constant(material_parameters["mu"]),
-			},
+			material_parameters={"lambda": mu, "mu": lmbda},
 			measure=problem.dV,
 		)
 	)
@@ -59,7 +60,6 @@ if __name__ == "__main__":
 		UserInputs(
 			outputs_prefix=Path("./svk_constant/outputs/"),
 			material_parameters=[
-				MaterialParameter(name="lambda", initial_guess=165, bounds=(0, None)),
 				MaterialParameter(name="mu", initial_guess=3.36, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
