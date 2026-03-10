@@ -12,6 +12,7 @@ Material Law used: Saint Venant-Kirchhoff
 Material gradient type: Exponential (caracteristic length of 3).
 """
 
+import argparse
 import sys
 from pathlib import Path
 from typing import Dict
@@ -90,9 +91,13 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 
 
 if __name__ == "__main__":
+	parser = argparse.ArgumentParser()
+	parser.add_argument("output_prefix", help="Which folder you want the simulation outputs to be")
+	args = parser.parse_args()
+
 	run_optimization(
 		UserInputs(
-			outputs_prefix=Path("./svk_exponential/outputs/"),
+			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
 				MaterialParameter(name="lambda", initial_guess=165, bounds=(0, None)),
 				MaterialParameter(name="mu_bot", initial_guess=3.36, bounds=(0, None)),
