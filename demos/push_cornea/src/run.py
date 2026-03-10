@@ -78,7 +78,7 @@ def run_test_push_cornea(
 		plot_result (bool): Whether to generate and save plots of the results.
 
 	Returns:
-		    float: The computed error norm (L2) between the experimental data and the simulation result.
+		float: The computed error norm (L2) between the experimental data and the simulation result.
 	"""
 	reconstructed_vars = dict(zip((var.name for var in user_inputs.material_parameters), material_parameters))
 	logger.log(logging.INFO, f"Running simulation with arguments: {reconstructed_vars}")
@@ -130,13 +130,11 @@ def run_test_push_cornea(
 	return error
 
 
-def run_optimization(user_inputs: UserInputs):
+def run_optimization(user_inputs: UserInputs) -> None:
 	"""Main function of the program.
 
 	Args:
 		user_inputs (UserInputs): User-provided configuration for the simulation.
-
-	Returns: The optimised material parameters
 	"""
 	simulation_paths = rosaly_hydrogels.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
 

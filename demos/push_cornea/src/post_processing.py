@@ -18,9 +18,6 @@ def plot_results(simulation_data: pandas.DataFrame, experimental_data: pandas.Da
 		simulation_data (pandas.DataFrame): Simulation data
 		experimental_data (pandas.DataFrame): Experimental data
 		filepath (Path): Path to save output figure
-
-	Returns:
-		None
 	"""
 	plt.plot(
 		simulation_data["internal_pressure"],

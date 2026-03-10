@@ -1,4 +1,16 @@
-"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea."""
+r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+
+This program finds the optimal value for the material parameter :math:`\mu` for the cornea.
+
+It does so by minimising the error between the displacement of the apex as a function of the internal pressure
+with experimental data (provided externally).
+
+Refer to the `user_inputs` module for simulation configuration.
+
+Material Law used: Saint Venant-Kirchhoff
+
+Material gradient type: Constant
+"""
 
 import sys
 from pathlib import Path

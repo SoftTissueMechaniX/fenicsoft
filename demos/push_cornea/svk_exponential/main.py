@@ -1,6 +1,15 @@
-"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
 
-Details:
+This program finds the optimal value for the material parameter :math:`\mu` for the cornea.
+
+It does so by minimising the error between the displacement of the apex as a function of the internal pressure
+with experimental data (provided externally).
+
+Refer to the `user_inputs` module for simulation configuration.
+
+Material Law used: Saint Venant-Kirchhoff
+
+Material gradient type: Exponential (caracteristic length of 3).
 """
 
 import sys
@@ -50,6 +59,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu_func = dolfin.project(mu, gradient_fs)
 	lambda_func = dolfin.project(lmbda, gradient_fs)
 
+	# Dolfin crashes if this is not set
 	mu_func.set_allow_extrapolation(True)
 	lambda_func.set_allow_extrapolation(True)
 

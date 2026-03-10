@@ -6,6 +6,7 @@ from pathlib import Path
 import dolfin
 import dolfin_mech
 from dolfin import Function
+from user_inputs import UserInputs
 
 import rosaly_hydrogels
 from rosaly_hydrogels.mesh_geometries import CorneaMarker
@@ -13,8 +14,28 @@ from rosaly_hydrogels.mesh_geometries import CorneaMarker
 logger = logging.getLogger(__name__)
 
 
-def compute_gradient(xdmf_base_filepath: Path, user_inputs) -> Function:
-	"""Main function."""
+def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Function:
+	r"""Main function.
+
+	Solves the following differential field equation on the cornea mesh and returns the solution.
+
+	The boundary conditions are 0 at on the bottom face and 1 on the top face of the cornea.
+
+	.. math::
+		\Delta g = 0
+
+	Introduces its own dolfin problem in order to solve it.
+
+	Does not saves anything to the disk.
+
+	Args:
+		xdmf_base_filepath (Path): base path for the cornea mesh files.
+		user_inputs (UserInputs): User-provided configuration options.
+
+	Returns:
+		Function: The field function defined over the cornea that verifies
+			the differential equation with the boundary conditions.
+	"""
 	logger.log(logging.INFO, "Computing gradient.")
 
 	if hasattr(compute_gradient, "cache"):

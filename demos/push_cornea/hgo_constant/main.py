@@ -1,6 +1,17 @@
-"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
 
-Details:
+This program finds the optimal value for the material parameter :math:`k_1` and :math:`k_2` for the cornea.
+
+It does so by minimising the error between the displacement of the apex as a function of the internal pressure
+with experimental data (provided externally).
+
+Refer to the `user_inputs` module for simulation configuration.
+
+!!! NEEDS TO REWORK HGO MATERIAL FIRST !!!
+
+Material Law used: Holzapfel-Gasser-Ogden
+
+Material gradient type: Constant
 """
 
 import sys

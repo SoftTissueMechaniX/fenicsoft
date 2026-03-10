@@ -1,11 +1,12 @@
 #! /usr/bin/bash
 
 
+# Arg. 1: Which simulation you want to run (name of folder)
 SIMU_TYPE=$1
 
-REQ_CPUS=1
-REQ_MEM_GB=16
-JOB_NAME=simulation_push_cornea_${SIMU_TYPE}
+REQ_CPUS=1 # Number of CPU requested (keep at 1 for now)
+REQ_MEM_GB=16 # Ammount of GB of memory to request
+JOB_NAME=simulation_push_cornea_${SIMU_TYPE} # Name of simulation (docker container)
 
 
 

@@ -10,12 +10,12 @@ def compute_error_from_interpolated_data(test: DataFrame, ref: DataFrame) -> flo
 	Linearly interpolates when the two points are not on the same pressure.
 
 	.. math::
-		E = \\sqrt{ \\sum_i (D_test (P_{ref, i} - D_ref (P_{ref, i})))^2}
+		E = \sqrt{ \sum_i \left(d_{test} \left(p_{ref, i}\right) - d_{ref} \left(p_{ref, i}\right)\right)^2}
 
 
 	Args:
-		test (Dict[str, List[float]]): data to compare
-		ref (Dict[str, List[float]]): data to be compared to
+		test (DataFrame): data to compare
+		ref (DataFrame): data to be compared to
 
 	Returns: The computed error.
 	"""
