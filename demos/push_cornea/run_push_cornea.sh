@@ -36,7 +36,7 @@ if [[ "${PLATFORM}" == "docker" ]]; then
 		--mount type=bind,src=$(pwd),dst=/app \
 		-w /app \
 		"rosaly_hydrogels:latest" \
-		sh -c "mkdir -p /app/${LOG_FOLDER} && exec timeout -v 24h python3 /app/${MAIN_SCRIPT} > /app/${LOG_FOLDER}/stdout.log 2> /app/${LOG_FOLDER}/stderr.log"
+		sh -c "mkdir -p /app/${LOG_FOLDER} && exec timeout -v 24h python3 /app/${MAIN_SCRIPT} ${OUTPUT_FOLDER} > /app/${LOG_FOLDER}/stdout.log 2> /app/${LOG_FOLDER}/stderr.log"
 
 else
 
