@@ -2,7 +2,7 @@
 
 Simulation about finding the material parameters of the cornea.
 
-![push_cornea_diagram.svg](resources/push_cornea_diagram.svg)
+![push_cornea_diagram.svg](./resources/push_cornea_diagram.svg)
 
 The simulation (see image above) works by holding the "wall" surface of the cornea (blue), and gradually an uniform pressure on the bottom surface (red), and monitor the displacement of the apex point of the cornea (green) for each values of pressure.
 
