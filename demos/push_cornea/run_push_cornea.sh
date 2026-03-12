@@ -16,7 +16,17 @@ REQ_MEM_GB=16 # Ammount of GB of memory to request
 JOB_NAME=simulation_push_cornea_${SIMU_TYPE} # Name of simulation (docker container)
 
 
-function run_docker() {
+if [[ ! -f "${MAIN_SCRIPT}" ]]; then
+    echo "Error: ${MAIN_SCRIPT} does not exists."
+    exit 1
+fi
+
+
+
+if [[ "${PLATFORM}" == "docker" ]]; then
+
+	mkdir -p ${LOG_FOLDER}
+
 	docker run -d --rm \
 		-u $(id -u):$(id -g) \
 		--name "${JOB_NAME}" \
@@ -27,23 +37,9 @@ function run_docker() {
 		-w /app \
 		"rosaly_hydrogels:latest" \
 		sh -c "mkdir -p /app/${LOG_FOLDER} && exec timeout -v 24h python3 /app/${MAIN_SCRIPT} > /app/${LOG_FOLDER}/stdout.log 2> /app/${LOG_FOLDER}/stderr.log"
-}
 
-function run_local() {
-	python3 ${MAIN_SCRIPT} ${OUTPUT_FOLDER}
-}
-
-
-if [[ ! -f "${MAIN_SCRIPT}" ]]; then
-    echo "Error: ${MAIN_SCRIPT} does not exists."
-    exit 1
-fi
-
-
-
-if [[ "${PLATFORM}" == "docker" ]]; then
-	mkdir -p ${LOG_FOLDER}
-	nohup run_docker > ${LOG_FOLDER}/docker.log 2>&1 &
 else
+
 	python3 ${MAIN_SCRIPT} ${OUTPUT_FOLDER}
+
 fi
