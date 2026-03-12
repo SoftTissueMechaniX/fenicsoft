@@ -70,15 +70,15 @@ def main():
 			material_model="HGO",
 			material_parameters={
 				"k_1": dolfin.Constant(2.0),
-				"k_2": dolfin.Constant(1.0),
-				"kappa": dolfin.Constant(2.0),
+				"k_2": dolfin.Constant(0.5),
+				"kappa": dolfin.Constant(1.0e3),
 			},
 			measure=problem.dV,
 		)
 	)
 
 	step = problem.add_step(
-		Deltat=10,
+		Deltat=10.0,
 		dt_ini=1.0,
 	)
 
@@ -92,7 +92,7 @@ def main():
 	pressure_operator = problem.add_surface_pressure_loading_operator(
 		measure=problem.dS(int(BoxMarker.TOP)),
 		P_ini=0.0,
-		P_fin=10e-2,
+		P_fin=1.0,
 		k_step=step,
 	)
 
