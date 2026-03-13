@@ -59,6 +59,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 			material_parameters={
 				"k_1": dolfin.Constant(material_parameters["k_1"]),
 				"k_2": dolfin.Constant(material_parameters["k_2"]),
+				"kappa": dolfin.Constant(1000 * material_parameters["k_2"]),
 			},
 			measure=problem.dV,
 		)
@@ -76,8 +77,8 @@ if __name__ == "__main__":
 		UserInputs(
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
-				MaterialParameter(name="k_1", initial_guess=10, bounds=(0, None)),
-				MaterialParameter(name="k_2", initial_guess=10, bounds=(0, None)),
+				MaterialParameter(name="k_1", initial_guess=1.0, bounds=(0, None)),
+				MaterialParameter(name="k_2", initial_guess=1.0, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)

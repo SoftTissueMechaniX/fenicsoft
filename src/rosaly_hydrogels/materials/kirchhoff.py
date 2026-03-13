@@ -49,7 +49,7 @@ class Kirchhoff(ElasticMaterial):
 			self.kinematics.E, self.kinematics.E
 		)
 
-		self.Sigma = dolfin.diff(self.Psi, self.kinematics.E)
+		self.Sigma = self.lmbda * dolfin.tr(self.kinematics.E) * self.kinematics.I + 2 * self.mu * self.kinematics.E
 
 		self.P = self.kinematics.F * self.Sigma
 
