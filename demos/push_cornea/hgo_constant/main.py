@@ -42,6 +42,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 
+	# Big number so that the term in kappa is always non negligible compared to the term in k1
 	param_ratio = 1e3
 
 	k_1 = dolfin.Constant(material_parameters["k_1"])

@@ -46,6 +46,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	gradient = compute_gradient(xdmf_base_filepath, user_inputs)
 	gradient_fs = gradient.function_space()
 
+	# Big number so that the term in kappa is always non negligible compared to the term in k1
 	param_ratio = 1e3
 
 	k_1_bot = dolfin.Constant(material_parameters["k_1_bot"])
