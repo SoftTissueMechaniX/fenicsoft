@@ -42,7 +42,7 @@ fi
 mkdir -p ${LOG_FOLDER}
 
 
-if [["${PLATFORM}" == "docker"]]; then
+if [[ "${PLATFORM}" == "docker" ]]; then
 	nohup run_docker > ${LOG_FOLDER}/docker.log 2>&1 &
 else
 	python3 ${MAIN_SCRIPT} ${OUTPUT_FOLDER}
