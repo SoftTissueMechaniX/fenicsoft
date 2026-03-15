@@ -89,7 +89,7 @@ if __name__ == "__main__":
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
 				MaterialParameter(name="k_1_bot", initial_guess=1.5, bounds=(0, None)),
-				MaterialParameter(name="k_1_top", initial_guess=1.5, bounds=(0, None)),
+				MaterialParameter(name="k_1_top", initial_guess=2.5, bounds=(0, None)),
 				MaterialParameter(name="k_2", initial_guess=1.0, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,

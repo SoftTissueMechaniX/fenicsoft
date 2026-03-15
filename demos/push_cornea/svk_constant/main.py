@@ -69,7 +69,7 @@ if __name__ == "__main__":
 		UserInputs(
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
-				MaterialParameter(name="mu", initial_guess=3.36, bounds=(0, None)),
+				MaterialParameter(name="mu", initial_guess=2.00, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)
