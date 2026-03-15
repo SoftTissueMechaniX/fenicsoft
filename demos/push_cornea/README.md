@@ -8,6 +8,12 @@ The simulation (see image above) works by holding the "wall" surface of the corn
 
 These values are then compared to experimental data and a residual is then determined from it. 
 
+For each set of parameters the code minimises the problem in res form:
+
+$$
+		
+$$
+
 ## Instructions:
 
 Each particular simulation is contained within the `main.py` file in each folder. Code in common is stores in the `.src/` folder.
@@ -50,6 +56,24 @@ Cornea will follow the SVK model: will try to optimize for the $k_1$ and $k_2$ p
 
 If one is running a simulation with a gradient, it will try to optimize for a $\k_{1, bot}$ and a $\mu_{1, top}$ parameters: the values $\k_1$ will take respectively on the top and bottom surface.
 
+
+## Gradients
+
+For each material law, you will have the option to set a parameter gradient instead of the parameter to be constant.
+
+![gradient_cornea_diagram.svg](resources/gradient_cornea_diagram.svg)
+
+One defines a gradient on the conrea mesh by setting the boundary counditions that it must be 0 on the bottom face (blue) and 1 on the top face (red). Then we use FEM to solve the following differential equation 
+
+$$
+\Delta g_{\text{linear}} = 0
+$$
+
+This differential equation becomes in weak form:
+
+$$
+\Pi = int_\Omega \nabla g_{\text{linear}} \dot \nabla g_{\text{test}} g d V_0
+$$
 
 ## References
 
