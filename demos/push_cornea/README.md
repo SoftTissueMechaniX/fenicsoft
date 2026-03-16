@@ -48,9 +48,9 @@ See the documentation entries on both material laws in order to know the express
 
 ### SVK:
 
-Cornea will follow the SVK model: will try to optimize for the $\mu$ parameter (will not try to optimize $\lambda$, because we are in a case of ).
+Cornea will follow the SVK model: will try to optimize for the $\mu$ parameter (will not try to optimize $\lambda$, because we are in a case of near-incompressibility: $\lambda \gg \mu$ and $\lambda \propto \mu$).
 
-If one is running a simulation with a gradient, it will try to optimize for a $\mu_bot$ and a $\mu_top$ parameters: the values $\mu$ will take respectively on the top and bottom surface.
+If one is running a simulation with a gradient, it will try to optimize for a $\mu_{\text{bot}}$ and a $\mu_{\text{top}}$ parameters: the values $\mu$ will take respectively on the top and bottom surface.
 
 ### HGO
 
