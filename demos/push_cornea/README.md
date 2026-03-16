@@ -74,7 +74,7 @@ $$
 This differential equation becomes in weak form:
 
 $$
-\Pi = \int_\Omega \nabla g_{\text{linear}} \cdot \nabla g_{\text{test}} g d V_0
+\Pi = \int_\Omega \nabla g_{\text{linear}} \cdot \nabla g_{\text{test}} g \mathrm{d} V_0
 $$
 
 ## References
