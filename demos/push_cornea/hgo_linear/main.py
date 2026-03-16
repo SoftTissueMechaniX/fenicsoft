@@ -52,7 +52,7 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	k_1_bot = dolfin.Constant(material_parameters["k_1_bot"])
 	k_1_top = dolfin.Constant(material_parameters["k_1_top"])
 	k_2 = dolfin.Constant(material_parameters["k_2"])
-	kappa = dolfin.Constant(param_ratio * material_parameters["k_1"])
+	kappa = dolfin.Constant(param_ratio * (k_1_bot + k_1_top) / 2)
 
 	k_1 = k_1_bot + (k_1_top - k_1_bot) * gradient
 
