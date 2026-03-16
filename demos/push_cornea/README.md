@@ -56,7 +56,7 @@ If one is running a simulation with a gradient, it will try to optimize for a $\
 
 Cornea will follow the SVK model: will try to optimize for the $k_1$ and $k_2$ parameters.
 
-If one is running a simulation with a gradient, it will try to optimize for a $\k_{1, bot}$ and a $\mu_{1, top}$ parameters: the values $\k_1$ will take respectively on the top and bottom surface.
+If one is running a simulation with a gradient, it will try to optimize for a $k_{1, \text{bot}}$ and a $k_{1, \text{top}}$ parameters: the values $k_1$ will take respectively on the top and bottom surface.
 
 
 ## Gradients
@@ -74,7 +74,7 @@ $$
 This differential equation becomes in weak form:
 
 $$
-\Pi = int_\Omega \nabla g_{\text{linear}} \dot \nabla g_{\text{test}} g d V_0
+\Pi = \int_\Omega \nabla g_{\text{linear}} \cdot \nabla g_{\text{test}} g d V_0
 $$
 
 ## References
