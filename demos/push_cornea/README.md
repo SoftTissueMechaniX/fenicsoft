@@ -11,7 +11,7 @@ These values are then compared to experimental data and a residual is then deter
 For each set of parameters the code minimises the problem in res form:
 
 $$
-		
+\Pi \left(\underline{u}, \underline{v}\right) = \int_\Omega \mathbb{P}[\underline{u}] : \mathbb{F} [\underline{v}] \mathrm{d} V_0 + \int_{\partial \Omega_{\text{top}}} P \underline{n} \cdot J \mathbb{F}^{-1}[\underline{u}] \cdot \underline{v} \mathrm{d} \Gamma_0
 $$
 
 ## Instructions:
@@ -43,6 +43,8 @@ Note that is `PLATFORM` is not specified, will default to the `local` option.
 You can edit each `main.py` files to specify settings. See `src/user_inputs.py` for configuration options.
 
 ## Simulation types
+
+See the documentation entries on both material laws in order to know the expression of their stress-strain potentials.
 
 ### SVK:
 
