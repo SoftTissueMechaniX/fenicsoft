@@ -23,6 +23,7 @@ def mock_kinematics() -> MagicMock:
 	"""
 	mock = MagicMock()
 	mock.IC = dolfin.Constant(3.0)
+	mock.IC_bar = dolfin.Constant(3.0)
 	mock.F = dolfin.Identity(3)
 	mock.E = dolfin.Identity(3)
 	mock.dim = 3
@@ -37,7 +38,7 @@ def test_material_factory_hgo_aliases(mock_kinematics: MagicMock, model_name: st
 	    mock_kinematics: Fixture for mocked kinematics.
 	    model_name: The string alias to test.
 	"""
-	params = {"k_1": 1.0, "k_2": 1.0}
+	params = {"k_1": 1.0, "k_2": 1.0, "kappa": 100.0}
 	material = material_factory(mock_kinematics, model_name, params)
 
 	assert isinstance(material, HolzapfelGasserOgden)
@@ -64,7 +65,7 @@ def test_factory_to_ufl_integration() -> None:
 	u = dolfin.Function(vec)
 	kin = Kinematics(u)
 
-	params = {"k_1": 2.0, "k_2": 0.5}
+	params = {"k_1": 2.0, "k_2": 0.5, "kappa": 100.0}
 	material = material_factory(kin, "HGO", params)
 
 	energy = dolfin.assemble(material.Psi * dolfin.dx)
@@ -80,6 +81,6 @@ def test_factory_parameter_propagation() -> None:
 	kin = Kinematics(u)
 
 	expected_k1 = 7.5
-	material = material_factory(kin, "HGO", {"k_1": expected_k1, "k_2": 1.0})
+	material = material_factory(kin, "HGO", {"k_1": expected_k1, "k_2": 1.0, "kappa": 100.0})
 
 	assert float(material.k_1) == pytest.approx(expected_k1, abs=1e-9)

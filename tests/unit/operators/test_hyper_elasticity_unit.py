@@ -6,8 +6,6 @@ Validates the numerical equivalence of the energy, PK1, and PK2
 formulations using a real material model and kinematics.
 """
 
-from unittest.mock import MagicMock
-
 import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
@@ -24,11 +22,7 @@ def dummy_setup() -> tuple:  # type:ignore
 	v = dolfin.TestFunction(vec)
 	dx = dolfin.Measure("dx", domain=mesh)
 
-	kin = MagicMock()
-	kin.IC = dolfin.Constant(3.0)
-	kin.F = dolfin.Identity(3)
-	kin.E = dolfin.Identity(3)
-	kin.dim = 3
+	kin = Kinematics(u)
 
 	return u, v, kin, dx
 
@@ -42,7 +36,7 @@ def test_hyper_elasticity_formulations(dummy_setup: tuple, formulation: str) -> 
 		formulation: The string key for the variational formulation.
 	"""
 	u, v, kin, dx = dummy_setup
-	params = {"k_1": 1.0, "k_2": 1.0}
+	params = {"k_1": 1.0, "k_2": 1.0, "kappa": 100.0}
 
 	op = HyperElasticity(u, v, kin, "HGO", params, dx, formulation=formulation)
 	assert hasattr(op.res_form, "integrals")
@@ -51,7 +45,7 @@ def test_hyper_elasticity_formulations(dummy_setup: tuple, formulation: str) -> 
 def test_hyper_elasticity_invalid_formulation(dummy_setup: tuple) -> None:  # type:ignore
 	"""Verify that an invalid formulation string raises a ValueError."""
 	u, v, kin, dx = dummy_setup
-	params = {"k_1": 1.0, "k_2": 1.0}
+	params = {"k_1": 1.0, "k_2": 1.0, "kappa": 100.0}
 	with pytest.raises(ValueError, match="should be"):
 		HyperElasticity(u, v, kin, "HGO", params, dx, formulation="Cauchy")
 
@@ -71,7 +65,7 @@ def test_formulation_equivalence_integration() -> None:
 	dx = dolfin.Measure("dx", domain=mesh)
 	kin = Kinematics(u)
 
-	params = {"k_1": 1.0, "k_2": 2.0}
+	params = {"k_1": 1.0, "k_2": 2.0, "kappa": 100.0}
 	model = "HGO"
 
 	op_ener = HyperElasticity(u, v, kin, model, params, dx, formulation="ener")
@@ -99,7 +93,7 @@ def test_hyper_elasticity_with_hgo_physics() -> None:
 	kin = Kinematics(u)
 	dx = dolfin.Measure("dx", domain=mesh)
 
-	params = {"k_1": 1e6, "k_2": 10.0}
+	params = {"k_1": 1e6, "k_2": 10.0, "kappa": 100.0}
 	op = HyperElasticity(u, dolfin.TestFunction(vec), kin, "HGO", params, dx)
 
 	try:
