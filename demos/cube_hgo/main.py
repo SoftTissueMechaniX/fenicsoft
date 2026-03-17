@@ -21,7 +21,7 @@ def main():
 		min_size=0.05,
 		max_size=0.10,
 		extra_opts={
-			GmshKeys.OPTIMIZE_NETGEN: 1,  # Legacy format
+			GmshKeys.OPTIMIZE_NETGEN: 1,
 		},
 	)
 
