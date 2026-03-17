@@ -71,6 +71,12 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	)
 
 	problem.add_foi(
+		expr=(problem.kinematics.IC_bar - 3),
+		fs=problem.sfoi_fs,
+		name="IC_bar",
+	)
+
+	problem.add_foi(
 		expr=k_1,
 		fs=gradient_fs,
 		name="k_1Gradient",
@@ -90,7 +96,7 @@ if __name__ == "__main__":
 			material_parameters=[
 				MaterialParameter(name="k_1_bot", initial_guess=1.5, bounds=(0, None)),
 				MaterialParameter(name="k_1_top", initial_guess=2.5, bounds=(0, None)),
-				MaterialParameter(name="k_2", initial_guess=1.0, bounds=(0, None)),
+				MaterialParameter(name="k_2", initial_guess=1.0e3, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)

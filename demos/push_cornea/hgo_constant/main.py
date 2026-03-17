@@ -70,10 +70,11 @@ if __name__ == "__main__":
 
 	run_optimization(
 		UserInputs(
+			optimize=False,
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
 				MaterialParameter(name="k_1", initial_guess=2.0, bounds=(0, None)),
-				MaterialParameter(name="k_2", initial_guess=1.0, bounds=(0, None)),
+				MaterialParameter(name="k_2", initial_guess=1.0e3, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)

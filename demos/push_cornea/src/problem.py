@@ -65,6 +65,7 @@ def initialize_default_problem(
 	problem.add_foi(expr=problem.kinematics.J, fs=problem.sfoi_fs, name="J")
 	problem.add_foi(expr=problem.kinematics.C, fs=problem.mfoi_fs, name="C")
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
+	problem.add_foi(expr=(problem.kinematics.IC_bar - 3), fs=problem.sfoi_fs, name="IC_bar - 3")
 
 	step = problem.add_step(
 		Deltat=user_inputs.nb_steps,

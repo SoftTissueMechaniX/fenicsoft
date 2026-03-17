@@ -92,10 +92,11 @@ if __name__ == "__main__":
 
 	run_optimization(
 		UserInputs(
+			optimize=False,
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
-				MaterialParameter(name="mu_bot", initial_guess=1.50, bounds=(0, None)),
-				MaterialParameter(name="mu_top", initial_guess=2.50, bounds=(0, None)),
+				MaterialParameter(name="mu_bot", initial_guess=1.790 * 0.9, bounds=(0, None)),
+				MaterialParameter(name="mu_top", initial_guess=2.603 * 1.1, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)
