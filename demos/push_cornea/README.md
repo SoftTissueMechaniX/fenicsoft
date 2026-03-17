@@ -2,7 +2,7 @@
 
 Simulation about finding the material parameters of the cornea.
 
-![push_cornea_diagram.svg](resources/push_cornea_diagram.svg)
+![push_cornea_diagram.svg](/_static/resources/push_cornea_diagram.svg)
 
 The simulation (see image above) works by holding the "wall" surface of the cornea (blue), and gradually an uniform pressure on the bottom surface (red), and monitor the displacement of the apex point of the cornea (green) for each values of pressure.
 
@@ -63,7 +63,7 @@ If one is running a simulation with a gradient, it will try to optimize for a $k
 
 For each material law, you will have the option to set a parameter gradient instead of the parameter to be constant.
 
-![gradient_cornea_diagram.svg](resources/gradient_cornea_diagram.svg)
+![gradient_cornea_diagram.svg](/_static/resources/gradient_cornea_diagram.svg)
 
 One defines a gradient on the conrea mesh by setting the boundary counditions that it must be 0 on the bottom face (blue) and 1 on the top face (red). Then we use FEM to solve the following differential equation 
 

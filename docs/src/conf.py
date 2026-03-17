@@ -30,6 +30,7 @@ extensions = [
 	"autoapi.extension",  # AutoAPI for automatic API docs
 	"sphinx.ext.viewcode", # add source button
 	"sphinx.ext.mathjax", # render latex
+	"sphinx.ext.autodoc",
 ]
 
 # MyST (Markdown) configuration
@@ -144,11 +145,20 @@ def autodoc_skip_member(app, what, name, obj, skip, options):
 			pass
 	return skip
 
+def autodoc_skip_member(app, what, name, obj, skip, options):
+    if what == "module":
+        try:
+            if hasattr(obj, "__qualname__") and "." in obj.__qualname__:
+                return True
+        except Exception:
+            pass
+    return skip
+
 def generate_simple_toc(app):
 	src_dir = Path(app.srcdir)
 	api_root = src_dir / "api"
 	toc_file = src_dir / "api_toc.md"
-	
+
 	if not api_root.exists():
 		return
 
@@ -160,7 +170,7 @@ def generate_simple_toc(app):
 		("tests/environment", "Environment Tests"),
 	]
 
-	def ensure_index_exists(folder_path, title):
+	def ensure_index_exists(folder_path, title, rel_path_from_api_root):
 		idx_path = folder_path / "index.rst"
 		seen_names = set()
 		children = []
@@ -169,7 +179,9 @@ def generate_simple_toc(app):
 		for item in folder_path.iterdir():
 			if item.is_dir() and item.name != "index.rst":
 				folder_label = item.name.replace('_', ' ').title()
-				ensure_index_exists(item, folder_label)
+				# Recursive call with updated relative path
+				sub_rel_path = f"{rel_path_from_api_root}/{item.name}"
+				ensure_index_exists(item, folder_label, sub_rel_path)
 				children.append(f"{folder_label} <{item.name}/index>")
 				seen_names.add(item.name)
 
@@ -178,19 +190,31 @@ def generate_simple_toc(app):
 			if item.suffix == ".rst" and item.name != "index.rst":
 				raw_stem = item.stem
 				leaf_name = raw_stem.split('.')[-1]
-				
-				# Prevent directory/file collision
 				if leaf_name in seen_names:
 					continue
-				
 				clean_label = leaf_name.replace('_', ' ').title()
 				children.append(f"{clean_label} <{raw_stem}>")
 		
 		# Write the index file
-		if children:
-			with idx_path.open("w", encoding="utf-8") as f:
-				f.write(f"{title}\n" + "=" * len(title) + "\n\n")
-				f.write(".. contents::\n   :local:\n\n")
+		with idx_path.open("w", encoding="utf-8") as f:
+			f.write(f"{title}\n" + "=" * len(title) + "\n\n")
+			
+			# Logic: Include README if it exists in the actual source tree
+			actual_source_dir = project_root / rel_path_from_api_root
+			readme_file = actual_source_dir / "README.md"
+			
+			if readme_file.exists():
+				# depth = 'api/' (1) + len(rel_path) + 2 levels (src to root)
+				depth = len(rel_path_from_api_root.split('/')) + 3
+				ups = "../" * depth
+				f.write(".. raw:: html\n\n   <hr>\n\n")
+
+				f.write(f".. include:: {ups}{rel_path_from_api_root}/README.md\n")
+				f.write("   :parser: myst_parser.sphinx_\n\n")
+
+				f.write(".. raw:: html\n\n   <hr>\n\n")
+
+			if children:
 				f.write(".. toctree::\n   :maxdepth: 2\n   :titlesonly:\n\n")
 				for child in sorted(set(children)):
 					f.write(f"   {child}\n")
@@ -199,7 +223,8 @@ def generate_simple_toc(app):
 	for rel_path, title in pillars:
 		full_path = api_root / rel_path
 		if full_path.exists():
-			ensure_index_exists(full_path, title)
+			# Initial call to recursive function
+			ensure_index_exists(full_path, title, rel_path)
 			valid_sections.append(f"{title} <api/{rel_path}/index>")
 
 	with toc_file.open("w", encoding="utf-8") as f:
