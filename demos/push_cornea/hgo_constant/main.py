@@ -1,14 +1,6 @@
 r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
 
-This program finds the optimal value for the material parameter :math:`k_1` and :math:`k_2` for the cornea.
-
-It does so by minimising the error between the displacement of the apex as a function of the internal pressure
-with experimental data (provided externally).
-
-Refer to the `user_inputs` module for simulation configuration.
-
-!!! NEEDS TO REWORK HGO MATERIAL FIRST !!!
-
+Refer to the `README.md` file for instructions/general information.
 
 Material Law used: Holzapfel-Gasser-Ogden
 
@@ -50,17 +42,20 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 
+	# Big number so that the term in kappa is always non negligible compared to the term in k1
+	param_ratio = 1e3
+
+	k_1 = dolfin.Constant(material_parameters["k_1"])
+	k_2 = dolfin.Constant(material_parameters["k_2"])
+	kappa = dolfin.Constant(param_ratio * material_parameters["k_1"])
+
 	problem.add_operator(
 		rosaly_hydrogels.operators.HyperElasticity(
 			U=problem.displacement_subsol.subfunc,
 			U_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
 			material_model="HGO",
-			material_parameters={
-				"k_1": dolfin.Constant(material_parameters["k_1"]),
-				"k_2": dolfin.Constant(material_parameters["k_2"]),
-				"kappa": dolfin.Constant(1000 * material_parameters["k_2"]),
-			},
+			material_parameters={"k_1": k_1, "k_2": k_2, "kappa": kappa},
 			measure=problem.dV,
 		)
 	)
@@ -75,10 +70,11 @@ if __name__ == "__main__":
 
 	run_optimization(
 		UserInputs(
+			optimize=False,
 			outputs_prefix=Path(args.output_prefix),
 			material_parameters=[
-				MaterialParameter(name="k_1", initial_guess=1.0, bounds=(0, None)),
-				MaterialParameter(name="k_2", initial_guess=1.0, bounds=(0, None)),
+				MaterialParameter(name="k_1", initial_guess=2.0, bounds=(0, None)),
+				MaterialParameter(name="k_2", initial_guess=1.0e3, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
 		)

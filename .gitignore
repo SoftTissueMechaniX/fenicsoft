@@ -123,6 +123,7 @@ slurm-*.out
 !**/resources/**/*.jpg
 !**/resources/**/*.JPEG
 !**/resources/**/*.jpeg
+!**/resources/**/*.svg
 !**/resources/**/*.pdf
 !**/resources/**/*.csv
 

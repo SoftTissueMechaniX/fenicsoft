@@ -30,6 +30,7 @@ extensions = [
 	"autoapi.extension",  # AutoAPI for automatic API docs
 	"sphinx.ext.viewcode", # add source button
 	"sphinx.ext.mathjax", # render latex
+	# "sphinx.ext.autodoc",
 ]
 
 # MyST (Markdown) configuration
@@ -81,9 +82,9 @@ napoleon_use_rtype = True
 # -----------------------------------------------------------------------------
 autoapi_type = "python"
 autoapi_dirs = [
-	"../../src/rosaly_hydrogels",
-	"../../tests",
-	"../../demos"
+	str(project_root / "src/rosaly_hydrogels"),
+	str(project_root / "tests"),
+	str(project_root / "demos")
 ]
 autoapi_ignore = [
 	"*tests/integration/analytical_consolidation_1D/debug_ressources/*",
@@ -93,7 +94,7 @@ autoapi_ignore = [
 ]
 autoapi_root = "api"
 autoapi_add_toctree_entry = False
-autoapi_keep_files = False # set True if debugging required remember to delete docs/src/api/
+autoapi_keep_files = True # set True if debugging required remember to delete docs/src/api/
 autoapi_generate_api_docs = True
 autoapi_member_order = "bysource"
 autoapi_python_use_implicit_namespaces = True
@@ -160,7 +161,10 @@ def generate_simple_toc(app):
 		("tests/environment", "Environment Tests"),
 	]
 
-	def ensure_index_exists(folder_path, title):
+	def ensure_index_exists(folder_path, title, current_rel_path):
+		"""
+		Recursively creates index.rst files and includes READMEs if found in source.
+		"""
 		idx_path = folder_path / "index.rst"
 		seen_names = set()
 		children = []
@@ -169,7 +173,8 @@ def generate_simple_toc(app):
 		for item in folder_path.iterdir():
 			if item.is_dir() and item.name != "index.rst":
 				folder_label = item.name.replace('_', ' ').title()
-				ensure_index_exists(item, folder_label)
+				# Pass the updated relative path to the next level
+				ensure_index_exists(item, folder_label, f"{current_rel_path}/{item.name}")
 				children.append(f"{folder_label} <{item.name}/index>")
 				seen_names.add(item.name)
 
@@ -190,6 +195,20 @@ def generate_simple_toc(app):
 		if children:
 			with idx_path.open("w", encoding="utf-8") as f:
 				f.write(f"{title}\n" + "=" * len(title) + "\n\n")
+
+				actual_source_dir = project_root / current_rel_path
+				readme_file = actual_source_dir / "README.md"
+				
+				if readme_file.exists():
+					depth = len(current_rel_path.split('/')) + 3
+					ups = "../" * depth
+
+					f.write(".. raw:: html\n\n   <hr>\n\n")
+					# Include the README using the calculated relative path
+					f.write(f".. include:: {ups}{current_rel_path}/README.md\n")
+					f.write("   :parser: myst_parser.sphinx_\n\n")
+					f.write(".. raw:: html\n\n   <hr>\n\n")
+				
 				f.write(".. contents::\n   :local:\n\n")
 				f.write(".. toctree::\n   :maxdepth: 2\n   :titlesonly:\n\n")
 				for child in sorted(set(children)):
@@ -199,7 +218,9 @@ def generate_simple_toc(app):
 	for rel_path, title in pillars:
 		full_path = api_root / rel_path
 		if full_path.exists():
-			ensure_index_exists(full_path, title)
+			# Standardize the path for the Core Package which lives in 'src/'
+			path_in_source = f"src/{rel_path}" if rel_path == "rosaly_hydrogels" else rel_path
+			ensure_index_exists(full_path, title, path_in_source)
 			valid_sections.append(f"{title} <api/{rel_path}/index>")
 
 	with toc_file.open("w", encoding="utf-8") as f:

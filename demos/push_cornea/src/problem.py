@@ -1,7 +1,9 @@
 """Module file for the "push_cornea" demo that handles the problem initialization."""
 
+from __future__ import annotations
+
 from pathlib import Path
-from typing import Dict
+from typing import TYPE_CHECKING, Dict
 
 import dolfin_mech
 from dolfin_mech.problems import Problem
@@ -9,7 +11,8 @@ from dolfin_mech.problems import Problem
 import rosaly_hydrogels
 from rosaly_hydrogels.mesh_geometries import CorneaMarker
 
-from user_inputs import UserInputs  # isort: skip
+if TYPE_CHECKING:
+	from user_inputs import UserInputs  # isort: skip
 
 
 def initialize_default_problem(
@@ -62,6 +65,7 @@ def initialize_default_problem(
 	problem.add_foi(expr=problem.kinematics.J, fs=problem.sfoi_fs, name="J")
 	problem.add_foi(expr=problem.kinematics.C, fs=problem.mfoi_fs, name="C")
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
+	problem.add_foi(expr=(problem.kinematics.IC_bar - 3), fs=problem.sfoi_fs, name="IC_bar - 3")
 
 	step = problem.add_step(
 		Deltat=user_inputs.nb_steps,
