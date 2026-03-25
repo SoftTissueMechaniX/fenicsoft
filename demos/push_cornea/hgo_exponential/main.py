@@ -25,9 +25,9 @@ if parent_dir not in sys.path:
 # Local files
 
 from gradient import compute_gradient  # noqa: E402
-from problem import initialize_default_problem  # noqa: E402
-from run import run_optimization  # noqa: E402
-from user_inputs import MaterialParameter, UserInputs  # noqa: E402
+from problem import initialize_default_problem  # pyright: ignore[reportMissingImports] # noqa: E402
+from run import run_optimization  # pyright: ignore[reportMissingImports] # noqa: E402
+from user_inputs import MaterialParameter, UserInputs  # pyright: ignore[reportMissingImports] # noqa: E402
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
@@ -60,12 +60,16 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	k_1_func.set_allow_extrapolation(True)
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.HyperElasticity(
-			U=problem.displacement_subsol.subfunc,
-			U_test=problem.displacement_subsol.dsubtest,
+		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
-			material_model="HGO",
-			material_parameters={"k_1": k_1_func, "k_2": k_2, "kappa": kappa},
+			material_model=rosaly_hydrogels.materials.HolzapfelGasserOgden,
+			material_parameters=rosaly_hydrogels.materials.HgoParameters(
+				k1=k_1_func,
+				k2=k_2,
+				kappa=kappa,
+			),
 			measure=problem.dV,
 		)
 	)
@@ -99,5 +103,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="k_2", initial_guess=1.0e3, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
+			experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)

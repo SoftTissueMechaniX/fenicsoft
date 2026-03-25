@@ -161,6 +161,21 @@ rank = dolfin.MPI.rank(comm)
 
 
 @dataclass(frozen=True)
+class Step:
+	"""Temporal phases defining duration and time-step constraints.
+
+	Attributes:
+		duration (float): step duration.
+		min_dt (float): minimal time step.
+		init_dt (float): initial time step.
+	"""
+
+	duration: float
+	min_dt: float
+	init_dt: float
+
+
+@dataclass(frozen=True)
 class UserInputs:
 	"""Configuration parameters for the 1D consolidation simulation.
 
@@ -183,11 +198,12 @@ class UserInputs:
 		sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
 		function_degree (int): FE degree for displacement (Pressure is degree - 1).
 		foi_degree (int): Field of interest FE degree
-		steps (Sequence[dict[str, float]]): Temporal phases defining duration and
+		steps (Sequence[Step]): Temporal phases defining duration and
 			time-step constraints.
 		hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
 		hydraulic_conductivity_matrix (Any): Dolfin tensor representation of permeability.
-		mat_params (dict[str, Any]): Constitutive model type and elastic parameters.
+		hyper_el_model (Material): material constitutive law.
+		hyper_el_param (MaterialParameters): material parameters.
 		time_integrator_param (dict[str, int]): Adaptive time-stepping control parameters.
 		n_iter_max (int): Maximum allowed Newton-Raphson iterations per step.
 	"""
@@ -208,10 +224,10 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 
-	steps: Sequence[Any] = field(
+	steps: Sequence[Step] = field(
 		default_factory=lambda: [
-			{"duration": 1e-6, "dt_ini": 1e-6, "dt_min": 1e-6},
-			{"duration": 15, "dt_ini": 15 / 150, "dt_min": 15 / 150},
+			Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
+			Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
 		]
 	)
 
@@ -223,12 +239,8 @@ class UserInputs:
 		]
 	)
 
-	mat_params: Any = field(
-		default_factory=lambda: {
-			"model": "Kirchhoff",
-			"parameters": {"E": 5e3, "nu": 0.4},
-		}
-	)
+	hyper_el_model: Any = materials.Kirchhoff
+	hyper_el_param: materials.MaterialParameters = materials.KirchhoffParameters(young=5e3, poisson=0.4)
 
 	time_integrator_param: Any = field(
 		default_factory=lambda: {
@@ -404,7 +416,7 @@ def initialise_problem(
 	)
 
 	for element in user_inputs.steps:
-		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
 
 	return problem
 
@@ -562,8 +574,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-
-	problem.mat_params = user_inputs.mat_params
+	problem.mat_params = user_inputs.hyper_el_param
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -579,23 +590,21 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
-		U=problem.displacement_subsol.subfunc,
-		U_test=problem.displacement_subsol.dsubtest,
+	operator_solid_stress = operators.hyper_elasticity.pk2.HyperElasticity(
+		disp=problem.displacement_subsol.subfunc,
+		disp_test=problem.displacement_subsol.dsubtest,
 		kinematics=problem.kinematics,
-		material_model=problem.mat_params["model"],
-		material_parameters=problem.mat_params["parameters"],
+		material_model=user_inputs.hyper_el_model,
+		material_parameters=user_inputs.hyper_el_param,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
-	operator_liquid_stress = operators.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
 	for index_step in range(len(problem.steps)):
@@ -814,7 +823,7 @@ def post_processing(
 
 	"""
 	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
-		problem.mat_params["parameters"]["E"], problem.mat_params["parameters"]["nu"]
+		problem.mat_params.young, problem.mat_params.poisson
 	)
 	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
 		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")

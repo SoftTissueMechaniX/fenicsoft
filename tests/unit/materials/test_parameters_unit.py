@@ -6,7 +6,7 @@ from Young's modulus and Poisson's ratio.
 
 import pytest
 
-from rosaly_hydrogels.materials.parameters import get_longitudinal_modulus_young_poisson
+from rosaly_hydrogels.materials.parameters_conversions import get_longitudinal_modulus_young_poisson
 
 
 @pytest.mark.parametrize(

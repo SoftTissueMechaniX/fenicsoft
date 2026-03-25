@@ -24,9 +24,9 @@ if parent_dir not in sys.path:
 
 # Local files
 
-from problem import initialize_default_problem  # noqa: E402
-from run import run_optimization  # noqa: E402
-from user_inputs import MaterialParameter, UserInputs  # noqa: E402
+from problem import initialize_default_problem  # pyright: ignore[reportMissingImports] # noqa: E402
+from run import run_optimization  # pyright: ignore[reportMissingImports] # noqa: E402
+from user_inputs import MaterialParameter, UserInputs  # pyright: ignore[reportMissingImports] # noqa: E402
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
@@ -47,12 +47,15 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	lmbda = dolfin.Constant(param_ratio * mu)
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.HyperElasticity(
-			U=problem.displacement_subsol.subfunc,
-			U_test=problem.displacement_subsol.dsubtest,
+		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
-			material_model="SVK",
-			material_parameters={"lambda": lmbda, "mu": mu},
+			material_model=rosaly_hydrogels.materials.Kirchhoff,
+			material_parameters=rosaly_hydrogels.materials.KirchhoffParameters(
+				lame_lambda=lmbda,
+				lame_mu=mu,
+			),
 			measure=problem.dV,
 		)
 	)
@@ -72,5 +75,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="mu", initial_guess=2.00, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
+			experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)

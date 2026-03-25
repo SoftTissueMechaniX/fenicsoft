@@ -769,14 +769,14 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		formulation="PK2",
 	)
 
-	operator_liquid_stress = operators.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
-		formulation="PK2",
 	)
+
 	operator_cell_barrier = operators.InterfaceResistance(
 		p_pore=problem.pl_subsol.subfunc,
 		p_test=problem.pl_subsol.dsubtest,

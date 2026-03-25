@@ -38,7 +38,6 @@ def main():
 		simulation_paths.mesh_folder / mesh_stem_name
 	)
 
-	# "Exploding" the dolfin_mech.problems.Hyperelasticity to be able to use the in_house version of `material_factory`
 	problem = dolfin_mech.problems.Problem()
 
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
@@ -63,16 +62,16 @@ def main():
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.HyperElasticity(
-			U=problem.displacement_subsol.subfunc,
-			U_test=problem.displacement_subsol.dsubtest,
+		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
 			kinematics=problem.kinematics,
-			material_model="HGO",
-			material_parameters={
-				"k_1": dolfin.Constant(2.0),
-				"k_2": dolfin.Constant(0.5),
-				"kappa": dolfin.Constant(1.0e3),
-			},
+			material_model=rosaly_hydrogels.materials.HolzapfelGasserOgden,
+			material_parameters=rosaly_hydrogels.materials.HgoParameters(
+				k1=dolfin.Constant(2.0),
+				k2=dolfin.Constant(0.5),
+				kappa=dolfin.Constant(1.0e3),
+			),
 			measure=problem.dV,
 		)
 	)

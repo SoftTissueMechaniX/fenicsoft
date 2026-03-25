@@ -627,7 +627,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_haptotaxis_rp = operators.CellHaptotaxisFlux(
+	operator_haptotaxis_rp = operators.cell.HaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		problem,
 		user_inputs.hapt_coeff,
@@ -637,7 +637,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		problem.dV,
 	)
 
-	operator_cell_diff_rp = operators.CellDiffusion(
+	operator_cell_diff_rp = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
 	)
 
@@ -651,7 +651,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		formulation="PK2",
 	)
 
-	operator_cell_stress_init = operators.ActiveStressOperator(
+	operator_cell_stress_init = operators.cell.active_stress.pk1.IsotropicActiveStress(
 		problem.phic_subsol.subfunc,
 		problem,
 		problem.dV,
@@ -660,7 +660,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		lmbda=user_inputs.cil_coeff,
 	)
 
-	operator_cell_stress_cte = operators.ActiveStressOperator(
+	operator_cell_stress_cte = operators.cell.active_stress.pk1.IsotropicActiveStress(
 		problem.phic_subsol.subfunc,
 		problem,
 		problem.dV,
@@ -668,7 +668,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		lmbda=user_inputs.cil_coeff,
 	)
 
-	operator_liquid_stress = operators.FluidStressTriphasic(
+	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		phi_c=problem.phic_subsol.subfunc,
@@ -683,11 +683,11 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_proliferation = operators.CellProliferation(
+	operator_proliferation = operators.cell.Proliferation(
 		problem.phic_subsol.subfunc, user_inputs.prol_coeff, problem.phic_subsol.dsubtest, problem.dV
 	)
 
-	operator_haptotaxis_rc = operators.CellHaptotaxisFlux(
+	operator_haptotaxis_rc = operators.cell.HaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		problem,
 		user_inputs.hapt_coeff,
@@ -697,7 +697,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		problem.dV,
 	)
 
-	operator_cell_diff_rc = operators.CellDiffusion(
+	operator_cell_diff_rc = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.phic_subsol.dsubtest, problem.dV
 	)
 

@@ -194,8 +194,8 @@ class UserInputs:
 	    sol_tol (List[float]): Convergence tolerances for [displacement, pressure].
 	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
 	    foi_degree (int): Finite element degree for Fields of Interest (FOI).
-	    steps (Sequence[dict]): List of temporal phases, each containing `duration`,
-	        `dt_ini`, and `dt_min`.
+	    steps (Sequence[Step]]): Temporal phases defining duration and
+	        time-step constraints.
 	    hydraulic_resistance_cell (float): Hydraulic resistance :math:`R_{cell}` of the
 	        endothelial monolayer (:math:`Pa \cdot s / m`).
 	    hydraulic_conductivity_scalar (float): Isotropic hydraulic conductivity :math:`k/\mu`.
@@ -742,7 +742,6 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	    equations assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-
 	problem.mat_params = user_inputs.mat_params
 
 	operator_darcy_gradient = operators.DarcyGradient(
@@ -769,14 +768,14 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		formulation="PK2",
 	)
 
-	operator_liquid_stress = operators.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
-		formulation="PK2",
 	)
+
 	operator_cell_barrier = operators.InterfaceResistance(
 		p_pore=problem.pl_subsol.subfunc,
 		p_test=problem.pl_subsol.dsubtest,
