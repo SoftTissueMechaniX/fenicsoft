@@ -19,7 +19,7 @@ import dolfin
 import dolfin_mech
 
 
-class CellProliferation(dolfin_mech.operators.Operator):
+class Proliferation(dolfin_mech.operators.Operator):
 	r"""Operator representing the proliferation (source term) of a cell population.
 
 	This class defines the weak form for a linear source term, often used to

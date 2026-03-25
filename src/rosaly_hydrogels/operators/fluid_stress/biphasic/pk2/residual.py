@@ -4,7 +4,7 @@
 
 This module provides the FluidStress class, which implements the mechanical
 interaction between pore fluid pressure and the solid skeleton using either
-First or Second Piola-Kirchhoff stress formulations.
+Second Piola-Kirchhoff stress formulations.
 
 """
 
@@ -32,13 +32,7 @@ class FluidStress(operators.Operator):
 
 	**Weak Formulation:**
 
-	The residual contribution depends on the chosen stress measure:
-
-	1. **PK1 Formulation (First Piola-Kirchhoff):**
-	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}`.
-
-	    .. math::
-	        R = \int_{\Omega_0} -p J \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
+	The residual contribution is:
 
 	2. **PK2 Formulation (Second Piola-Kirchhoff):**
 	    The stress is :math:`\mathbf{S}_f = \mathbf{F}^{-1} \mathbf{P}_f = -p J \mathbf{C}^{-1}`.
@@ -54,8 +48,6 @@ class FluidStress(operators.Operator):
 	        differentiation.
 	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
 	    measure (dolfin.Measure): The integration measure (:math:`dx`).
-	    formulation (str): The stress formulation to use ("PK1" or "PK2").
-	        Defaults to "PK1".
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
@@ -70,22 +62,9 @@ class FluidStress(operators.Operator):
 		displacement: Any,
 		test: Any,  # type: ignore
 		measure: dolfin.Measure,
-		formulation: str = "PK1",
 	) -> None:
 		"""Initialize the fluid stress operator with the chosen formulation."""
 		self.measure = measure
-		if formulation == "PK1":
-			# Derivative of F with respect to displacement test function
-			dgradient_transform_test = dolfin.derivative(kinematics.F, displacement, test)
-			# P_fluid = -p * J * F^(-T)
-			# Residual = P_fluid : dF_test
-			self.res_form = (
-				-dolfin.inner(function * kinematics.J * dolfin.inv(kinematics.F).T, dgradient_transform_test)
-				* self.measure
-			)
-		elif formulation == "PK2":
-			# Derivative of Green-Lagrange strain E with respect to displacement
-			dgreen_strain_test = dolfin.derivative(kinematics.E, displacement, test)
-			self.res_form = -dolfin.inner(function * kinematics.J * kinematics.C_inv, dgreen_strain_test) * self.measure
-		else:
-			raise ValueError(f"Unknown formulation: {formulation}. Choose 'PK1' or 'PK2'.")
+		# Derivative of Green-Lagrange strain E with respect to displacement
+		dgreen_strain_test = dolfin.derivative(kinematics.E, displacement, test)
+		self.res_form = -dolfin.inner(function * kinematics.J * kinematics.C_inv, dgreen_strain_test) * self.measure

@@ -20,7 +20,7 @@ import dolfin
 import dolfin_mech
 
 
-class CellDiffusion(dolfin_mech.operators.Operator):
+class IsotropicDiffusion(dolfin_mech.operators.Operator):
 	r"""Operator representing the diffusion of cells within a mechanical continuum.
 
 	This class computes the diffusion flux vector :math:`\mathbf{Q}` based on

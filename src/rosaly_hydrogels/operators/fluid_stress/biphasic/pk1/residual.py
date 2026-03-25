@@ -1,16 +1,10 @@
 # coding=utf8
 
-# ----------------------------------- #
-# Author:          Thomas Lavigne     #
-# Affiliation:     LMS, Polytechnique #
-# Fund:            ANR ROSALY         #
-# Date:            23-03-2026         #
-# ----------------------------------- #
-
 """Fluid stress coupling operator for poroelasticity in ROSALY.
 
 This module provides the FluidStress class, which implements the mechanical
-interaction between pore fluid pressure and the solid skeleton when cells are considered.
+interaction between pore fluid pressure and the solid skeleton using either
+First Piola-Kirchhoff stress formulations.
 
 """
 
@@ -22,7 +16,7 @@ from dolfin_mech import kinematics, operators
 ################################################################################
 
 
-class FluidStressTriphasic(operators.Operator):
+class FluidStress(operators.Operator):
 	r"""Implement the mechanical contribution of fluid pressure on the solid skeleton.
 
 	This operator adds the work done by the fluid pressure (pore pressure) to
@@ -34,10 +28,13 @@ class FluidStressTriphasic(operators.Operator):
 	The fluid stress contribution to the total Cauchy stress is isotropic:
 
 	.. math::
-	    \boldsymbol{\sigma}_f = - (1-\phi_c) p \mathbf{I}
+	    \boldsymbol{\sigma}_f = -p \mathbf{I}
 
-	**Weak Formulation (Piola Kirchhoff):**
+	**Weak Formulation:**
 
+	The residual contribution is:
+
+	1. **PK1 Formulation (First Piola-Kirchhoff):**
 	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}`.
 
 	    .. math::
@@ -47,7 +44,8 @@ class FluidStressTriphasic(operators.Operator):
 	    kinematics (dolfin_mech.Kinematics): Kinematics object containing :math:`F, J, C^{-1}`, etc.
 	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
 	        function :math:`p`.
-	    phi_c (dolfin.Function): The cell fraction in reference configuration.
+	    displacement (dolfin.Function): The displacement function used for
+	        differentiation.
 	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
 	    measure (dolfin.Measure): The integration measure (:math:`dx`).
 
@@ -61,15 +59,16 @@ class FluidStressTriphasic(operators.Operator):
 		self,
 		kinematics: kinematics.Kinematics,
 		function: Any,
-		phi_c: Any,
+		displacement: Any,
 		test: Any,  # type: ignore
 		measure: dolfin.Measure,
 	) -> None:
-		"""Initialize the fluid stress operator."""
+		"""Initialize the fluid stress operator with the chosen formulation."""
 		self.measure = measure
-		# P_fluid = -p * (J-phi_c) * F^(-T)
+		# Derivative of F with respect to displacement test function
+		dgradient_transform_test = dolfin.derivative(kinematics.F, displacement, test)
+		# P_fluid = -p * J * F^(-T)
 		# Residual = P_fluid : dF_test
 		self.res_form = (
-			-dolfin.inner(function * (kinematics.J - phi_c) * dolfin.inv(kinematics.F).T, dolfin.grad(test))
-			* self.measure
+			-dolfin.inner(function * kinematics.J * dolfin.inv(kinematics.F).T, dgradient_transform_test) * self.measure
 		)

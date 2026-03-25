@@ -1,0 +1,13 @@
+"""cell_stress operators.
+
+Author:
+    Thomas Lavigne (École Polytechnique, Palaiseau, France)
+Date:
+    2026
+"""
+
+from . import pk1
+
+__all__ = [
+	"pk1",
+]

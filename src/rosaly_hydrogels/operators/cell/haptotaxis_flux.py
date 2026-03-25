@@ -19,7 +19,7 @@ import dolfin
 import dolfin_mech
 
 
-class CellHaptotaxisFlux(dolfin_mech.operators.Operator):
+class HaptotaxisFlux(dolfin_mech.operators.Operator):
 	r"""Operator representing the haptotactic flux of cells.
 
 	This class models the directed movement of cells toward higher gradients of
