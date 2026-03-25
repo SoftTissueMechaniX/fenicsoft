@@ -3,13 +3,50 @@
 This implementation does not requires the material parameters to be constants.
 """
 
-from typing import Any, Dict
+from dataclasses import dataclass
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
 from dolfin_mech.materials.elastic import ElasticMaterial
 
-################################################################################
+from .materials import MaterialParameters
+
+
+@dataclass(slots=True, frozen=True)
+class KirchhoffParameters(MaterialParameters):
+	"""Material parameters for the Kirchhoff energy.
+
+	Accepts either (young, poisson) or (lame_lambda, lame_mu).
+
+	Attributes:
+			young (float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None): Young modulus.
+			poisson (float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None): Poisson ratio.
+			lame_lambda (float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None):
+			   First Lamé parameter (calculated).
+			lame_mu (float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None):
+			   Second Lamé parameter / Shear modulus (calculated).
+	"""
+
+	young: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None
+	poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None
+	lame_lambda: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None
+	lame_mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None
+
+	def __post_init__(self) -> None:
+		"""Determines Lamé coefficients based on provided inputs."""
+		if self.lame_lambda is not None and self.lame_mu is not None:
+			# Rien à calculer, on garde les valeurs fournies.
+			# On pourrait optionnellement calculer E et nu ici si besoin.
+			return
+
+		if self.young is not None and self.poisson is not None:
+			mu = self.young / (2.0 * (1.0 + self.poisson))
+			lmbda = (self.young * self.poisson) / ((1.0 + self.poisson) * (1.0 - 2.0 * self.poisson))
+			object.__setattr__(self, "lame_mu", mu)
+			object.__setattr__(self, "lame_lambda", lmbda)
+			return
+
+		raise ValueError("You must provide either (young AND poisson) or (lame_lambda AND lame_mu).")
 
 
 class Kirchhoff(ElasticMaterial):
@@ -24,33 +61,25 @@ class Kirchhoff(ElasticMaterial):
 	    \Psi = \frac{\lambda}{2} tr(\mathbf{E})^2 + \mu tr(\mathbf{E}^2)
 
 	Attributes:
-	    kinematics (Kinematics): Object containing kinematic variables (F, J, E, etc.).
-	    lmbda (float): First Lamé parameter.
-	    mu (float): Second Lamé parameter (shear modulus).
-	    Psi (UFL expression): Strain energy density.
-	    Sigma (UFL expression): Second Piola-Kirchhoff stress tensor.
-	    P (UFL expression): First Piola-Kirchhoff stress tensor.
-	    sigma (UFL expression): Cauchy stress tensor.
+	    ener (UFL expression): Strain energy density.
+	    pk2 (UFL expression): Second Piola-Kirchhoff stress tensor.
+	    pk1 (UFL expression): First Piola-Kirchhoff stress tensor.
+	    cauchy (UFL expression): Cauchy stress tensor.
+
+	Args:
+		kinematics (Kinematics): Kinematics object containing deformation tensors.
+		parameters (KirchhoffParameters): Dictionary containing the parameters 'lambda' and 'mu'.
 	"""
 
-	def __init__(self, kinematics: Kinematics, parameters: Dict[str, Any]):
-		"""Initializes the KirchhoffElasticMaterial.
+	def __init__(self, kinematics: Kinematics, parameters: KirchhoffParameters):
+		"""Initializes the KirchhoffElasticMaterial."""
+		lmbda = parameters.lame_lambda
+		mu = parameters.lame_mu
 
-		Args:
-			kinematics (Kinematics): Kinematics object containing deformation tensors.
-			parameters (Dict[str, Any]): Dictionary containing the parameters 'lambda' and 'mu'.
-		"""
-		self.kinematics = kinematics
+		self.ener = (lmbda / 2) * dolfin.tr(kinematics.E) ** 2 + mu * dolfin.inner(kinematics.E, kinematics.E)
 
-		self.lmbda = parameters["lambda"]
-		self.mu = parameters["mu"]
+		self.pk2 = lmbda * dolfin.tr(kinematics.E) * kinematics.I + 2 * mu * kinematics.E
 
-		self.Psi = (self.lmbda / 2) * dolfin.tr(self.kinematics.E) ** 2 + self.mu * dolfin.inner(
-			self.kinematics.E, self.kinematics.E
-		)
+		self.pk1 = kinematics.F * self.pk2
 
-		self.Sigma = self.lmbda * dolfin.tr(self.kinematics.E) * self.kinematics.I + 2 * self.mu * self.kinematics.E
-
-		self.P = self.kinematics.F * self.Sigma
-
-		self.sigma = self.P * self.kinematics.F.T / self.kinematics.J
+		self.cauchy = self.pk1 * kinematics.F.T / kinematics.J

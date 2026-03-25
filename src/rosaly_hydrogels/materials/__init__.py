@@ -11,14 +11,16 @@ Date:
     18-12-2025
 """
 
-from .holzapfel_gasser_ogden import HolzapfelGasserOgden
-from .kirchhoff import Kirchhoff
-from .materials import material_factory
-from .parameters import get_longitudinal_modulus_young_poisson
+from .holzapfel_gasser_ogden import HgoParameters, HolzapfelGasserOgden
+from .kirchhoff import Kirchhoff, KirchhoffParameters
+from .materials import MaterialParameters
+from .parameters_conversions import get_longitudinal_modulus_young_poisson
 
 __all__ = [
 	"get_longitudinal_modulus_young_poisson",
+	"HgoParameters",
 	"HolzapfelGasserOgden",
 	"Kirchhoff",
-	"material_factory",
+	"KirchhoffParameters",
+	"MaterialParameters",
 ]
