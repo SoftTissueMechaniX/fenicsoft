@@ -13,14 +13,27 @@ Date:
 
 from .holzapfel_gasser_ogden import HgoParameters, HolzapfelGasserOgden
 from .kirchhoff import Kirchhoff, KirchhoffParameters
-from .materials import MaterialParameters
-from .parameters_conversions import get_longitudinal_modulus_young_poisson
+from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
+from .parameters_conversions import (
+	get_longitudinal_modulus_young_poisson,
+	lame_lambda_from_young_poisson,
+	lame_mu_from_young_poisson,
+	poisson_from_lame,
+	young_from_lame,
+)
 
 __all__ = [
+	"CompositeParameters",
+	"ConstitutiveLaw",
+	"CompositeConstitutiveLaw",
 	"get_longitudinal_modulus_young_poisson",
 	"HgoParameters",
 	"HolzapfelGasserOgden",
 	"Kirchhoff",
 	"KirchhoffParameters",
+	"lame_lambda_from_young_poisson",
+	"lame_mu_from_young_poisson",
 	"MaterialParameters",
+	"poisson_from_lame",
+	"young_from_lame",
 ]
