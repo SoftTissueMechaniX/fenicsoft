@@ -131,7 +131,7 @@ import dolfin_mech
 import matplotlib
 from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution
 
-from rosaly_hydrogels import io, operators
+from rosaly_hydrogels import io, materials, operators
 from rosaly_hydrogels.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
 from rosaly_hydrogels.mesh_geometries import (
 	CubeMinusCylinderGeometry,
@@ -201,8 +201,8 @@ class UserInputs:
 	    hydraulic_conductivity_scalar (float): Isotropic hydraulic conductivity :math:`k/\mu`.
 	    hydraulic_conductivity_matrix (Any): Dolfin tensor representation of
 	        the conductivity :math:`\mathbf{K}`.
-	    mat_params (dict): Material model definition (e.g., 'NH' for Neo-Hookean)
-	        and parameters (:math:`E, \nu`).
+	    iso_params (IsochoricParameters): Material parameters for isochoric law.
+	    vol_params (VolumetricPenaltyParameters): Material parameters for volumetric law.
 	    time_integrator_param (dict): Adaptive stepping thresholds
 	        (:math:`N_{accel}, N_{decel}`) and scaling coefficients.
 	    n_iter_max (int): Maximum Newton-Raphson iterations before step bisection.
@@ -268,11 +268,12 @@ class UserInputs:
 		]
 	)
 
-	mat_params: Any = field(
-		default_factory=lambda: {
-			"model": "NH",  # "Kirchhoff",
-			"parameters": {"E": 5e3, "nu": 0.4},
-		}
+	iso_params: materials.neo_hooke.isochoric.IsochoricParameters = (
+		materials.neo_hooke.isochoric.IsochoricParameters.from_young_poisson(young=5e3, poisson=0.4)
+	)
+
+	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
+		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=5e3, poisson=0.4)
 	)
 
 	time_integrator_param: Any = field(
@@ -363,10 +364,21 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
+
+	mat_iso = materials.neo_hooke.isochoric.Isochoric(
+		kinematics=problem.kinematics, parameters=user_inputs.iso_params, name="hydrogel_isochoric"
+	)
+
+	mat_vol = materials.volumetric.QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=user_inputs.vol_params, name="hydrogel_volumetric"
+	)
+
+	neo_hooke_mat = mat_iso + mat_vol
+
 	problem = set_boundary_dirichlet(problem, boundaries_mf)
 	problem = set_boundary_neumann(problem, user_inputs)
-	problem = set_weak_form(problem, user_inputs)
-	problem = set_qois_fois(problem, geometry_config, user_inputs)
+	problem = set_weak_form(problem, user_inputs, material=neo_hooke_mat)
+	problem = set_qois_fois(problem, geometry_config, user_inputs, material=neo_hooke_mat)
 
 	# Solve
 	success = solve_problem(
@@ -690,7 +702,11 @@ def set_boundary_neumann(
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+def set_weak_form(
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
+) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
 	This function assembles the monolithic weak form by registering operators
@@ -736,14 +752,14 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	        populate with weak form operators.
 	    user_inputs (UserInputs): Configuration dataclass containing material
 	        properties, hydraulic conductivity, and cell resistance.
+	    material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with governing
 	    equations assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-
-	problem.mat_params = user_inputs.mat_params
+	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -759,14 +775,11 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
-		U=problem.displacement_subsol.subfunc,
-		U_test=problem.displacement_subsol.dsubtest,
-		kinematics=problem.kinematics,
-		material_model=problem.mat_params["model"],
-		material_parameters=problem.mat_params["parameters"],
+	operator_solid_stress = operators.hyper_elasticity.pk2.HyperElasticity(
+		disp=problem.displacement_subsol.subfunc,
+		disp_test=problem.displacement_subsol.dsubtest,
+		material=material,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
 	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
@@ -796,7 +809,10 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 
 
 def set_qois_fois(
-	problem: dolfin_mech.problems.Problem, geometry_config: CubeMinusCylinderGeometry, user_inputs: UserInputs
+	problem: dolfin_mech.problems.Problem,
+	geometry_config: CubeMinusCylinderGeometry,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
 	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
 
@@ -845,6 +861,7 @@ def set_qois_fois(
 			for vessel positioning and radius.
 		user_inputs (UserInputs): Configuration for FE degrees and
 			longitudinal probe density.
+		material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with all diagnostic
@@ -865,23 +882,8 @@ def set_qois_fois(
 	problem.add_foi(expr=von_mises_strain, fs=problem.sfoi_fs, name="von_mises_strain", update_type="project")
 
 	# --- Material & Cauchy Stress (Solid and Total) ---
-	# Instantiate the material law directly from dolfin_mech
-	young = problem.mat_params["parameters"]["E"]
-	nu = problem.mat_params["parameters"]["nu"]
-
-	# Calculate C1 (shear-related parameter)
-	c1_val = young / (4 * (1 + nu))
-
-	# Correct instantiation: pass a dict containing 'C1'
-	material = dolfin_mech.materials.elastic.NeoHookean(kinematics=problem.kinematics, parameters={"C1": c1_val})
-
-	# S is the Second Piola-Kirchhoff (PK2) effective stress of the solid phase
-	s_eff = material.Sigma
-	ftranso = problem.kinematics.F
-	detftransfo = problem.kinematics.J
-
 	# Solid Cauchy Stress: sigma_s = (1/J) * F * S_eff * F.T
-	sigma_s = (1.0 / detftransfo) * dolfin.dot(ftranso, dolfin.dot(s_eff, ftranso.T))
+	sigma_s = material.cauchy
 	problem.add_foi(expr=sigma_s, fs=problem.mfoi_fs, name="sigma_solid", update_type="project")
 
 	# Total Cauchy Stress: sigma_tot = sigma_s - p*I
@@ -909,7 +911,7 @@ def set_qois_fois(
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius
 
-	# --- Mean radial Strain (epsilon) ---
+	# --- Mean Radial Strain (epsilon) ---
 	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
 	# u is accessed via problem.displacement_subsol.subfunc
 	u = problem.displacement_subsol.subfunc

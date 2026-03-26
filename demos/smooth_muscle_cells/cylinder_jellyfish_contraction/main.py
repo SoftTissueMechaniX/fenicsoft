@@ -142,7 +142,7 @@ from typing import Any, Sequence
 import dolfin
 import dolfin_mech
 
-from rosaly_hydrogels import io, operators
+from rosaly_hydrogels import io, materials, operators
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
 from rosaly_hydrogels.mesh_geometries import (
 	CylinderGeometry,
@@ -200,16 +200,17 @@ class UserInputs:
 	    steps (Sequence[dict[str, float]]): Temporal phase definitions.
 	    permeability (float): Intrinsic scaffold permeability (m^2).
 	    viscosity_pa_s (float): Fluid dynamic viscosity (Pa.s).
-		young_modulus (float): Young modulus of the scaffold (Pa).
-		poisson (float): Poisson ratio (-).
-	    mat_params (dict[str, Any]): Constitutive model and elastic parameters.
+	    young_modulus (float): Young modulus of the scaffold (Pa).
+	    poisson (float): Poisson ratio (-).
+	    iso_params (MaterialParameters): isochoric elastic parameters.
+	    vol_params (MaterialParameters): volumetric elastic parameters.
 	    time_integrator_param (dict[str, int]): Adaptive stepping parameters.
 	    n_iter_max (int): Max Newton-Raphson iterations.
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs_2")
-	stem_name: str = "jellyfish_contraction_2"
+	project_prefix: Path = Path("./outputs")
+	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
 
@@ -225,7 +226,8 @@ class UserInputs:
 
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
-	duration_total: float = 21.0
+	# duration_total: float = 21.0
+	duration_total: float = 3.0
 	duration_init: float = 0.3
 	dt_initial: float = 0.1
 	dt_min: float = 0.01
@@ -247,8 +249,16 @@ class UserInputs:
 	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
-	young_modulus: float = 24.5e6
-	poisson: float = 0.2
+	young_modulus: float = 2.45e3
+	poisson_ratio: float = 0.2
+
+	iso_params: materials.neo_hooke.isochoric.IsochoricParameters = (
+		materials.neo_hooke.isochoric.IsochoricParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
+	)
+
+	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
+		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
+	)
 
 	# --- Numerical & Solver ---
 	quadrature_degree: int = 4
@@ -268,7 +278,6 @@ class UserInputs:
 	)
 
 	steps: Sequence[dict[str, float]] = field(default_factory=list)
-	mat_params: dict[str, Any] = field(default_factory=dict)
 
 	def __post_init__(self) -> None:
 		"""Logic to synchronize dependent parameters in a frozen dataclass."""
@@ -278,13 +287,6 @@ class UserInputs:
 				{"duration": self.duration_total, "dt_ini": self.dt_initial, "dt_min": self.dt_min},
 			]
 			object.__setattr__(self, "steps", calculated_steps)
-
-		if not self.mat_params:
-			default_mat = {
-				"model": "NH",
-				"parameters": {"E": self.young_modulus, "nu": self.poisson},
-			}
-			object.__setattr__(self, "mat_params", default_mat)
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:
@@ -398,6 +400,16 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
 
+	mat_iso = materials.neo_hooke.isochoric.Isochoric(
+		kinematics=problem.kinematics, parameters=user_inputs.iso_params, name="hydrogel_isochoric"
+	)
+
+	mat_vol = materials.volumetric.QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=user_inputs.vol_params, name="hydrogel_volumetric"
+	)
+
+	neo_hooke_mat = mat_iso + mat_vol
+
 	with dolfin.XDMFFile(comm, str(simulation_paths.outputs_base_name) + "_initial_phic.xdmf") as f:
 		f.parameters["flush_output"] = True
 		f.parameters["functions_share_mesh"] = True
@@ -407,7 +419,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		logging.getLogger(__name__).info("Initial Phi_c field exported for verification.")
 
 	problem = set_boundary_dirichlet(problem, boundaries_mf, bottom_center, bottom_circle)
-	problem = set_weak_form(problem, user_inputs)
+	problem = set_weak_form(problem, user_inputs, material=neo_hooke_mat)
 	problem = set_qois_fois(problem, user_inputs)
 
 	# Solve
@@ -594,7 +606,11 @@ def set_boundary_dirichlet(
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+def set_weak_form(
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
+) -> dolfin_mech.problems.Problem:
 	r"""Define the governing variational statements for coupled poromechanics.
 
 	This function assembles the weak form by registering operators.
@@ -604,6 +620,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	        with weak form operators.
 	    user_inputs (UserInputs): Configuration dataclass containing material
 	        properties and conductivity tensors.
+	    material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with governing equations
@@ -611,7 +628,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
 
-	problem.mat_params = user_inputs.mat_params
+	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -641,14 +658,11 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
 	)
 
-	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
-		U=problem.displacement_subsol.subfunc,
-		U_test=problem.displacement_subsol.dsubtest,
-		kinematics=problem.kinematics,
-		material_model=problem.mat_params["model"],
-		material_parameters=problem.mat_params["parameters"],
+	operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
+		disp=problem.displacement_subsol.subfunc,
+		disp_test=problem.displacement_subsol.dsubtest,
+		material=material,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
 	operator_cell_stress_init = operators.cell.active_stress.pk1.IsotropicActiveStress(

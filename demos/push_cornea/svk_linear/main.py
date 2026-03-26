@@ -105,6 +105,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="mu_top", initial_guess=2.50, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
-			experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
+			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)

@@ -59,17 +59,23 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	k_1_func = dolfin.project(k_1, gradient_fs)
 	k_1_func.set_allow_extrapolation(True)
 
+	iso_params = rosaly_hydrogels.materials.exponential.IsotropicExponentialParameters(k1=k_1_func, k2=k_2)
+	mat_iso = rosaly_hydrogels.materials.exponential.IsotropicExponential(
+		kinematics=problem.kinematics, parameters=iso_params, name="cornea_matrix"
+	)
+
+	vol_params = rosaly_hydrogels.materials.volumetric.VolumetricPenaltyParameters(kappa=kappa)
+	mat_vol = rosaly_hydrogels.materials.volumetric.QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=vol_params, name="volumetric_penalty"
+	)
+
+	cornea_hgo_material = mat_iso + mat_vol
+
 	problem.add_operator(
 		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
 			disp=problem.displacement_subsol.subfunc,
 			disp_test=problem.displacement_subsol.dsubtest,
-			kinematics=problem.kinematics,
-			material_model=rosaly_hydrogels.materials.HolzapfelGasserOgden,
-			material_parameters=rosaly_hydrogels.materials.HgoParameters(
-				k1=k_1_func,
-				k2=k_2,
-				kappa=kappa,
-			),
+			material=cornea_hgo_material,
 			measure=problem.dV,
 		)
 	)
@@ -103,6 +109,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="k_2", initial_guess=1.0e3, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
-			experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
+			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)

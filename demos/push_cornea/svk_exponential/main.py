@@ -59,16 +59,19 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu_func.set_allow_extrapolation(True)
 	lambda_func.set_allow_extrapolation(True)
 
+	kirchhoff_params = rosaly_hydrogels.materials.KirchhoffParameters(
+		lame_lambda=lambda_func,
+		lame_mu=mu_func,
+	)
+	kirchhoff_material = rosaly_hydrogels.materials.Kirchhoff(
+		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
+	)
+
 	problem.add_operator(
 		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
 			disp=problem.displacement_subsol.subfunc,
 			disp_test=problem.displacement_subsol.dsubtest,
-			kinematics=problem.kinematics,
-			material_model=rosaly_hydrogels.materials.Kirchhoff,
-			material_parameters=rosaly_hydrogels.materials.KirchhoffParameters(
-				lame_lambda=lambda_func,
-				lame_mu=mu_func,
-			),
+			material=kirchhoff_material,
 			measure=problem.dV,
 		)
 	)
@@ -102,6 +105,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="mu_top", initial_guess=2.603 * 1.1, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
-			experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
+			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)
