@@ -30,23 +30,32 @@ class CompositeParameters(MaterialParameters):
 
 	This is automatically generated when summing constitutive laws.
 
-	Example of use:
-	mat_bot = rosaly_hydrogels.materials.Kirchhoff(
-		kinematics=problem.kinematics,
-		parameters=params_bot,
-		name="bottom_layer"
-	)
+	Example:
+		Combining multiple materials into a composite structure using the overloaded
+		addition operator:
 
-	mat_top = rosaly_hydrogels.materials.Kirchhoff(
-		kinematics=problem.kinematics,
-		parameters=params_top,
-		name="top_layer"
-	)
+		.. code-block:: python
 
-	cornea_material = mat_bot + mat_top
+	                # Define individual layers
+	                mat_bot = rosaly_hydrogels.materials.Kirchhoff(
+	                    kinematics=problem.kinematics, parameters=params_bot, name="bottom_layer"
+	                )
+	                mat_top = rosaly_hydrogels.materials.Kirchhoff(
+	                    kinematics=problem.kinematics, parameters=params_top, name="top_layer"
+	                )
 
-	print(cornea_material.parameters.components["bottom_layer"].lame_mu)
-	print(cornea_material.parameters.components["top_layer"].lame_lambda)
+	                # Create a composite material (stresses are summed automatically)
+	                cornea_material = mat_bot + mat_top
+
+	                # Verification of stress summation logic
+	                assert cornea_material.pk1 == mat_bot.pk1 + mat_top.pk1
+
+	                # Accessing nested parameters via the named components dictionary
+	                mu_bot = cornea_material.parameters.components["bottom_layer"].lame_mu
+	                lambda_top = cornea_material.parameters.components["top_layer"].lame_lambda
+
+	                print(f"Bottom mu: {mu_bot}, Top lambda: {lambda_top}")
+
 	"""
 
 	components: dict[str, MaterialParameters]
