@@ -3,10 +3,9 @@
 from typing import Any
 
 import dolfin
-from dolfin_mech.kinematics import Kinematics
 from dolfin_mech.operators import Operator
 
-from rosaly_hydrogels.materials import MaterialParameters
+from ....materials import ConstitutiveLaw, MaterialParameters
 
 ################################################################################
 
@@ -34,9 +33,7 @@ class HyperElasticity(Operator):
 	Args:
 		disp: The displacement trial function (or current solution).
 		disp_test: The test function (virtual displacement).
-		kinematics: Kinematics object providing F and E.
-		material_model: Name of the material model (e.g., "NeoHookean").
-		material_parameters: Dictionary of material properties.
+		material: MaterialConstitutiveLaw object (e.g., "NeoHookean").
 		measure: Dolfin measure for domain integration.
 	"""
 
@@ -44,12 +41,9 @@ class HyperElasticity(Operator):
 		self,
 		disp: dolfin.Function,
 		disp_test: Any,
-		kinematics: Kinematics,
-		material_model: Any,
-		material_parameters: MaterialParameters,
+		material: ConstitutiveLaw[MaterialParameters],
 		measure: dolfin.Measure,
 	) -> None:
 		"""Initializes the HyperElasticityOperator."""
-		material = material_model(kinematics, material_parameters)
 		self.measure = measure
 		self.res_form = dolfin.derivative(material.ener, disp, disp_test) * self.measure
