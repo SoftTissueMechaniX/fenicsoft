@@ -24,9 +24,9 @@ class KirchhoffParameters(MaterialParameters):
 
 	Accepts either (young, poisson) or (lame_lambda, lame_mu).
 
-	How to use:
-		- material_param = KirchhoffParameters.from_young_poisson(young=210e9, poisson=0.3)
-		- material_param = KirchhoffParameters(lame_lambda=215e3, lame_mu=1356)
+	Example:
+		material_param = KirchhoffParameters.from_young_poisson(young=210e9, poisson=0.3)
+		material_param = KirchhoffParameters(lame_lambda=215e3, lame_mu=1356)
 
 	Attributes:
 			lame_lambda (float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction | None = None):
