@@ -25,6 +25,7 @@ from .mesh import (
 	convert_msh_to_xdmf,
 	load_mesh_data,
 )
+from .step import Step
 
 __all__ = [
 	"SimulationPaths",
@@ -33,5 +34,6 @@ __all__ = [
 	"convert_msh_to_xdmf",
 	"export_to_csv",
 	"load_mesh_data",
+	"Step",
 	"transpose_csv",
 ]
