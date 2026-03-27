@@ -146,50 +146,50 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 
 
 class HaptotaxisFluxRaw(dolfin_mech.operators.Operator):
-	r"""Operator representing the haptotactic flux of cells.
+	r"""Operator representing the haptotactic flux of cells in a deformable porous medium.
 
 	This class models the directed active movement of cells toward higher gradients
-	of the immobile solid substrate. The flux is formulated in the reference
+	of the solid substrate (collagen). The flux is formulated in the reference
 	configuration by pulling back the spatial gradient using the inverse right
 	Cauchy-Green tensor :math:`\mathbf{C}^{-1}`.
 
-	The haptotactic flux is defined mathematically as:
+	The haptotactic flux is defined as:
 
 	.. math::
-		\mathbf{Q}_{hapt} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X (\tilde{\phi}_s)
+		\mathbf{Q}_{\text{hapt}} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X \left( \frac{\phi_{s0}}{J} \right)
 
-	where :math:`\tilde{\phi}_s` is the continuously smoothed substrate volume
-	fraction (computed monolithically via :class:`SubstrateProjection`), acting as
-	a stable surrogate for :math:`\phi_{s0} / J`.
+	where :math:`\Phi_c` is the cellular volume fraction in the reference configuration,
+	:math:`h_{\phi}` is the haptotactic sensitivity, and :math:`\phi_s = \phi_{s0}/J`
+	is the current solid fraction.
 
 	.. note::
-		**Numerical Stability:**
-		Notice that this operator expects a continuously smoothed functional space
-		(``phi_s_smooth``) rather than computing :math:`\nabla_X (\phi_{s0} / J)`
-		directly. By utilizing the auxiliary projected field, the gradient operation
-		acts on a continuous space (e.g., P1 or P2 Lagrange). This breaks the
-		exponential symbolic complexity in the FEniCS form compiler and completely
-		prevents the non-physical flux oscillations that occur when differentiating
-		the element-wise discontinuous Jacobian.
+		**Numerical Performance:**
+		This "Raw" version computes the gradient of the ratio :math:`\phi_{s0}/J` directly.
+		In large deformation regimes, this can lead to high symbolic complexity for the
+		FEniCS form compiler (UFL) and potential oscillations if the Jacobian :math:`J`
+		is not sufficiently smooth (e.g., in P0 or Low-Order elements).
 
-	Args:
-		phi_c (dolfin.Function): The cellular volume fraction in the reference
-			configuration.
-		phi_s_0 (user_inputs.phi_s_0): The continuously smoothed substrate volume
-			fraction, acting as the numerically stable proxy for the true
-			concentration.
-		problem (Any): The mechanics problem container holding the kinematic
-			variables (e.g., :math:`\mathbf{C}^{-1}`) and mesh data.
-		h_phi (Union[float, dolfin.Constant]): The haptotactic sensitivity
-			coefficient.
-		test (Any): The test function associated with the cell concentration field.
-		measure (dolfin.Measure): The FEniCS integration measure.
+	Parameters
+	----------
+	phi_c : dolfin.Function
+		The cellular volume fraction (reference).
+	phi_s_0 : dolfin.Function or dolfin.Constant
+		The initial solid volume fraction.
+	problem : dolfin_mech.problems.MechanicsProblem
+		The mechanics problem container providing kinematics (notably :math:`J` and :math:`\mathbf{C}^{-1}`).
+	h_phi : float or dolfin.Constant
+		The haptotactic sensitivity coefficient.
+	test : dolfin.TestFunction
+		The test function associated with the cell transport equation.
+	measure : dolfin.Measure
+		The integration measure (typically ``dx``).
 
 	Attributes:
-		measure (dolfin.Measure): The integration measure.
-		Q (dolfin.Form): The symbolic haptotactic flux vector expression.
-		res_form (dolfin.Form): The resulting residual form added to the global
-			weak formulation.
+	----------
+	Q : ufl.Form
+		The symbolic haptotactic flux vector.
+	res_form : ufl.Form
+		The resulting residual contribution :math:`-\int_{\Omega_0} \mathbf{Q}_{\text{hapt}} \cdot \nabla_X \psi \, dV`.
 	"""
 
 	def __init__(
