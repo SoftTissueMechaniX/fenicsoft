@@ -47,11 +47,10 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
     * :math:`\mathbf{u}_s`: Solid displacement (typically P2 or P3 Lagrange).
     * :math:`p_l`: Interstitial liquid pressure (typically P1 or P2 Lagrange).
     * :math:`\Phi_c`: Cell reference volume fraction (typically P1 or P2 Lagrange).
-    * :math:`\tilde{\phi}_s`: Smoothed substrate volume fraction (internal stabilizing variable).
 
 2. Variational Formulation (Weak Form)
 --------------------------------------
-The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \tilde{\phi}_s)` such that:
+The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c)` such that:
 
 **:math:`R_u` (Momentum Balance):**
     .. math::
@@ -72,14 +71,10 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
        - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r \Phi_c \delta c ] dV = 0
 
-**:math:`R_s` (Monolithic Substrate Smoothing):**
-    .. math::
-       \int_{\Omega_0} (\tilde{\phi}_s - \frac{\Phi_{s,0}}{J}) \delta \phi_s dV = 0
-
 3. Flux Operators (Lagrangian)
 ------------------------------
 * **Diffusion:** :math:`\mathbf{Q}_{diff} = - D_\phi J \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X (\Phi_c / J)`
-* **Haptotaxis:** :math:`\mathbf{Q}_{hapt} = h_\phi \Phi_c \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X (\tilde{\phi}_s)`
+* **Haptotaxis:** :math:`\mathbf{Q}_{hapt} = h_\phi \Phi_c \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X(\Phi_{s,0}/J\rho_s)`
 
 4. Simulation Setup & Boundary Conditions
 -----------------------------------------
@@ -94,17 +89,6 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
 **Biological:**
     * **Neumann:** Zero flux on all boundaries.
     * **Initial Condition:** Stratified concentration.
-
-.. note::
-   **Numerical Stability via Monolithic Projection:**
-   Evaluating the haptotaxis flux requires the spatial gradient of the
-   substrate fraction, mathematically proportional to :math:`1/J`. Because
-   :math:`J` derives from the displacement gradient, computing :math:`\nabla_X (1/J)`
-   directly on standard finite elements yields discontinuous, oscillatory fields
-   that cause Newton solver divergence (NaN) and severe memory spikes (OOM) during
-   form compilation. This implementation circumvents this by introducing a continuous
-   auxiliary variable :math:`\tilde{\phi}_s` (smoothed substrate), which is solved
-   monolithically via an L2-projection alongside the mechanics.
 """
 
 import logging
@@ -185,7 +169,8 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs")
+	# project_prefix: Path = Path("./outputs_phis_rho_s")
+	project_prefix: Path = Path("./outputs_phis_rho_s_control")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -220,7 +205,7 @@ class UserInputs:
 	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
-	# young_modulus: float = 2.45e3
+	# young_modulus: float = 2.0e3
 	young_modulus: float = 1.5e3
 	poisson_ratio: float = 0.2
 
@@ -238,8 +223,8 @@ class UserInputs:
 	phi_c_top: float = 1000 * v_ci
 	phi_c_bot: float = 4000 * v_ci
 	cellular_diffusion: float = 4e-3 * 1e-6
-	# hapt_coeff_c: float = 0.25
-	hapt_coeff: float = 2.5e-7
+	# hapt_coeff: float = 0.25
+	hapt_coeff: float = 0.0
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
@@ -470,8 +455,8 @@ def initialise_problem(
 ) -> dolfin_mech.problems.Problem:
 	r"""Initialize the poromechanical problem, function spaces, and time steps.
 
-	This function sets up the mixed finite element formulation (u-p-phi_c-phi_s coupling)
-	and the temporal discretization. It implements a Taylor-Hood-like Pk-Pk_1-Pk_1-Pk_1
+	This function sets up the mixed finite element formulation (u-p-phi_c coupling)
+	and the temporal discretization. It implements a Taylor-Hood-like Pk-Pk_1-Pk_1
 	element pair to ensure numerical stability.
 
 	.. note::
@@ -479,11 +464,6 @@ def initialise_problem(
 		The displacement field uses :math:`P_k` Lagrange elements, while the liquid
 		pressure and cell concentration use :math:`P_{k-1}` elements. This satisfies
 		the Ladyshenskaya-Babuška-Brezzi (LBB) condition.
-		Additionally, a fourth continuous sub-solution, ``phis_subsol``, is added
-		using :math:`P_{k-1}` elements. This represents the internal smoothed
-		substrate variable used to stably compute the haptotaxis gradient without
-		triggering divergence or excessive memory consumption caused by the
-		discontinuous Jacobian.
 
 	Args:
 		mesh (dolfin.Mesh): The computational domain mesh.
@@ -533,14 +513,6 @@ def initialise_problem(
 		family="CG",
 		degree=problem.cell_fraction_degree,
 	)
-
-	# internal variable for smooth hapoptaxis flux
-	# problem.phis_subsol = problem.add_scalar_subsol(
-	# 	name="substrate_smoothed",
-	# 	family="CG",
-	# 	degree=problem.displacement_degree - 1,
-	# 	init_val=user_inputs.phi_s_0,
-	# )
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
@@ -651,16 +623,6 @@ def set_weak_form(
 	This function assembles the weak form by registering all required operators
 	onto the problem formulation.
 
-	.. note::
-		**Stabilized Haptotaxis Integration:**
-		To stably compute the haptotaxis flux, this setup registers an explicit
-		``SubstrateProjection`` operator (`operator_phis`). This forces the solver
-		to compute a continuously smoothed proxy of the target substrate fraction
-		(:math:`\Phi_{s0} / J`) at each Newton iteration. The resulting field
-		(``phis_subsol.subfunc``) is then securely fed into the ``HaptotaxisFlux``
-		operator, completely avoiding the catastrophic compilation and oscillation
-		issues associated with differentiating the discontinuous inverse Jacobian.
-
 	Args:
 		problem (dolfin_mech.problems.Problem): The problem container to populate
 			with weak form operators.
@@ -691,18 +653,10 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	# operator_haptotaxis_rp = operators.cell.HaptotaxisFlux(
-	# 	problem.phic_subsol.subfunc,
-	# 	problem.phis_subsol.subfunc,
-	# 	problem,
-	# 	user_inputs.hapt_coeff,
-	# 	problem.pl_subsol.dsubtest,
-	# 	problem.dV,
-	# )
-
-	operator_haptotaxis_rp = operators.cell.HaptotaxisFluxRaw(
+	operator_haptotaxis_rp = operators.cell.HaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		user_inputs.phi_s_0,
+		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
 		problem.pl_subsol.dsubtest,
@@ -739,18 +693,10 @@ def set_weak_form(
 		problem.phic_subsol.subfunc, user_inputs.prol_coeff, problem.phic_subsol.dsubtest, problem.dV
 	)
 
-	# operator_haptotaxis_rc = operators.cell.HaptotaxisFlux(
-	# 	problem.phic_subsol.subfunc,
-	# 	problem.phis_subsol.subfunc,
-	# 	problem,
-	# 	user_inputs.hapt_coeff,
-	# 	problem.phic_subsol.dsubtest,
-	# 	problem.dV,
-	# )
-
-	operator_haptotaxis_rc = operators.cell.HaptotaxisFluxRaw(
+	operator_haptotaxis_rc = operators.cell.HaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		user_inputs.phi_s_0,
+		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
 		problem.phic_subsol.dsubtest,
@@ -760,14 +706,6 @@ def set_weak_form(
 	operator_cell_diff_rc = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.phic_subsol.dsubtest, problem.dV
 	)
-
-	# operator_phis = operators.cell.SubstrateProjection(
-	# 	phi_s_func=problem.phis_subsol.subfunc,
-	# 	test_phi_s=problem.phis_subsol.dsubtest,
-	# 	kin_j=problem.kinematics.J,
-	# 	phi_s0=user_inputs.phi_s_0,
-	# 	measure=problem.dV,
-	# )
 
 	for index_step in range(len(problem.steps)):
 		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
@@ -780,7 +718,6 @@ def set_weak_form(
 		problem.add_operator(operator=operator_proliferation, k_step=index_step)
 		problem.add_operator(operator=operator_haptotaxis_rc, k_step=index_step)
 		problem.add_operator(operator=operator_cell_diff_rc, k_step=index_step)
-		# problem.add_operator(operator=operator_phis, k_step=index_step)
 
 	return problem
 

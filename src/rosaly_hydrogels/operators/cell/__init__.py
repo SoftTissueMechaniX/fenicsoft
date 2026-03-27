@@ -6,13 +6,13 @@ Date:
     2026
 """
 
-from .haptotaxis_flux import HaptotaxisFlux, HaptotaxisFluxRaw, SubstrateProjection
+from .haptotaxis_flux import HaptotaxisFlux, HaptotaxisFluxSmooth, SubstrateProjection
 from .isotropic_diffusion import IsotropicDiffusion
 from .proliferation import Proliferation
 
 __all__ = [
 	"HaptotaxisFlux",
-	"HaptotaxisFluxRaw",
+	"HaptotaxisFluxSmooth",
 	"IsotropicDiffusion",
 	"Proliferation",
 	"SubstrateProjection",

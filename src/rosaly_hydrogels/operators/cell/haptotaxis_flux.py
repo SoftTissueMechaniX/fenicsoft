@@ -76,7 +76,7 @@ class SubstrateProjection(dolfin_mech.operators.Operator):
 		self.res_form = (phi_s_func - cible) * test_phi_s * self.measure
 
 
-class HaptotaxisFlux(dolfin_mech.operators.Operator):
+class HaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 	r"""Operator representing the haptotactic flux of cells.
 
 	This class models the directed active movement of cells toward higher gradients
@@ -87,7 +87,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 	The haptotactic flux is defined mathematically as:
 
 	.. math::
-		\mathbf{Q}_{hapt} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X (\tilde{\phi}_s)
+		\mathbf{Q}_{hapt} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X (\tilde{\phi}_s \rho_s)
 
 	where :math:`\tilde{\phi}_s` is the continuously smoothed substrate volume
 	fraction (computed monolithically via :class:`SubstrateProjection`), acting as
@@ -127,6 +127,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		self,
 		phi_c: dolfin.Function,
 		phi_s_smooth: dolfin.Function,
+		rho_s: Any,
 		problem: Any,
 		h_phi: Union[float, dolfin.Constant],
 		test: Any,
@@ -136,7 +137,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		self.measure = measure
 		kin = problem.kinematics
 
-		grad_phi_s = dolfin.grad(phi_s_smooth)
+		grad_phi_s = dolfin.grad(phi_s_smooth * rho_s)
 
 		# Q_hapt = h_phi * Phi_c * C_inv * grad_X(phi_s)
 		self.Q = h_phi * phi_c * kin.C_inv * grad_phi_s
@@ -145,7 +146,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		self.res_form = -dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
 
 
-class HaptotaxisFluxRaw(dolfin_mech.operators.Operator):
+class HaptotaxisFlux(dolfin_mech.operators.Operator):
 	r"""Operator representing the haptotactic flux of cells in a deformable porous medium.
 
 	This class models the directed active movement of cells toward higher gradients
@@ -156,7 +157,7 @@ class HaptotaxisFluxRaw(dolfin_mech.operators.Operator):
 	The haptotactic flux is defined as:
 
 	.. math::
-		\mathbf{Q}_{\text{hapt}} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X \left( \frac{\phi_{s0}}{J} \right)
+		\mathbf{Q}_{\text{hapt}} = h_{\phi} \Phi_c \mathbf{C}^{-1} \nabla_X \left( \frac{\phi_{s0}}{J} \rho_s \right)
 
 	where :math:`\Phi_c` is the cellular volume fraction in the reference configuration,
 	:math:`h_{\phi}` is the haptotactic sensitivity, and :math:`\phi_s = \phi_{s0}/J`
@@ -169,33 +170,27 @@ class HaptotaxisFluxRaw(dolfin_mech.operators.Operator):
 		FEniCS form compiler (UFL) and potential oscillations if the Jacobian :math:`J`
 		is not sufficiently smooth (e.g., in P0 or Low-Order elements).
 
-	Parameters
-	----------
-	phi_c : dolfin.Function
-		The cellular volume fraction (reference).
-	phi_s_0 : dolfin.Function or dolfin.Constant
-		The initial solid volume fraction.
-	problem : dolfin_mech.problems.MechanicsProblem
-		The mechanics problem container providing kinematics (notably :math:`J` and :math:`\mathbf{C}^{-1}`).
-	h_phi : float or dolfin.Constant
-		The haptotactic sensitivity coefficient.
-	test : dolfin.TestFunction
-		The test function associated with the cell transport equation.
-	measure : dolfin.Measure
-		The integration measure (typically ``dx``).
+	Parameters:
+		phi_c (dolfin.Function):The cellular volume fraction (reference).
+		phi_s_0 (dolfin.Function or dolfin.Constant or float):The initial solid volume fraction.
+		rho_s (dolfin.Function or dolfin.Constant or float):The solid density.
+		problem (dolfin_mech.problems.MechanicsProblem): The mechanics problem container providing
+		   kinematics (notably :math:`J` and :math:`\mathbf{C}^{-1}`).
+		h_phi (float or dolfin.Constant): The haptotactic sensitivity coefficient.
+		test (dolfin.TestFunction): The test function associated with the cell transport equation.
+		measure  (dolfin.Measure): The integration measure (typically ``dx``).
 
 	Attributes:
-	----------
-	Q : ufl.Form
-		The symbolic haptotactic flux vector.
-	res_form : ufl.Form
-		The resulting residual contribution :math:`-\int_{\Omega_0} \mathbf{Q}_{\text{hapt}} \cdot \nabla_X \psi \, dV`.
+		Q (ufl.Form): The symbolic haptotactic flux vector.
+		res_form (ufl.Form): The resulting residual contribution
+		   :math:`-\int_{\Omega_0} \mathbf{Q}_{\text{hapt}} \cdot \nabla_X \psi \, dV`.
 	"""
 
 	def __init__(
 		self,
 		phi_c: dolfin.Function,
 		phi_s_0: Any,
+		rho_s: Any,
 		problem: Any,
 		h_phi: Union[float, dolfin.Constant],
 		test: Any,
@@ -205,7 +200,7 @@ class HaptotaxisFluxRaw(dolfin_mech.operators.Operator):
 		self.measure = measure
 		kin = problem.kinematics
 
-		grad_phi_s = dolfin.grad(phi_s_0 / kin.J)
+		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
 
 		# Q_hapt = h_phi * Phi_c * C_inv * grad_X(phi_s)
 		self.Q = h_phi * phi_c * kin.C_inv * grad_phi_s
