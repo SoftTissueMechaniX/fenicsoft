@@ -12,9 +12,7 @@ Date:
     18-12-2025
 """
 
-from . import exponential, neo_hooke, volumetric
-from .holzapfel_gasser_ogden import HgoParameters, HolzapfelGasserOgden
-from .kirchhoff import Kirchhoff, KirchhoffParameters
+from . import cell, iso, volumetric
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
 from .parameters_conversions import (
 	bulk_modulus_from_lame,
@@ -32,19 +30,15 @@ __all__ = [
 	"bulk_modulus_from_lame",
 	"bulk_modulus_from_young_poisson",
 	"c1_from_shear_modulus",
+	"cell",
 	"CompositeParameters",
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
-	"exponential",
 	"get_longitudinal_modulus_young_poisson",
-	"HgoParameters",
-	"HolzapfelGasserOgden",
-	"Kirchhoff",
-	"KirchhoffParameters",
+	"iso",
 	"lame_lambda_from_young_poisson",
 	"lame_mu_from_young_poisson",
 	"MaterialParameters",
-	"neo_hooke",
 	"poisson_from_lame",
 	"shear_modulus_from_c1",
 	"volumetric",

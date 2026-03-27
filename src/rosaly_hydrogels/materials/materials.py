@@ -4,7 +4,7 @@ import operator
 from abc import ABC
 from dataclasses import dataclass
 from functools import cached_property, reduce
-from typing import Any, Generic, TypeVar
+from typing import Any, Generic, Sequence, TypeVar
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
@@ -91,6 +91,14 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 		"""Read-only access to the material parameters container."""
 		return self._parameters
 
+	def update_time(self, t_step: float) -> None:
+		"""Update time-dependent parameters (to be overridden by active materials).
+
+		By default, does nothing. This allows calling update_time on any material
+		without checking its type.
+		"""
+		pass
+
 	def __add__(self, other: Any) -> "CompositeConstitutiveLaw":
 		"""Allows summing material laws together using the '+' operator.
 
@@ -110,9 +118,6 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 		other_components = other.components if hasattr(other, "components") else (other,)
 
 		return CompositeConstitutiveLaw(*(my_components + other_components))
-
-	# Using @cached_property here, the type checker sees a perfect match
-	# when subclasses also use @cached_property!
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
@@ -169,7 +174,16 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 
 		super().__init__(shared_kinematics, combined_params, name="composite")
 
-		self.components = components
+		self.components: Sequence[ConstitutiveLaw[MaterialParameters]] = components
+
+	def update_time(self, t_step: float) -> None:
+		"""Propagate the time update to every material in the composite.
+
+		This is the magic link: it ensures that if an ActiveStressMaterial is
+		hidden inside the composite, it will still receive its update signal.
+		"""
+		for mat in self.components:
+			mat.update_time(t_step)
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
