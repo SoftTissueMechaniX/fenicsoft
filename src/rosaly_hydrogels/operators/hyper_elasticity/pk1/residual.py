@@ -44,5 +44,10 @@ class HyperElasticity(Operator):
 	) -> None:
 		"""Initializes the HyperElasticityOperator."""
 		self.measure = measure
+		self.material = material
 		df_test = dolfin.derivative(material.kinematics.F, disp, disp_test)
 		self.res_form = dolfin.inner(material.pk1, df_test) * self.measure
+
+	def set_value_at_t_step(self, t_step: int) -> None:
+		"""Pass the time update command to the material(s)."""
+		self.material.update_time(t_step)

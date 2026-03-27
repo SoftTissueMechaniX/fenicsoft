@@ -6,14 +6,13 @@ Date:
     2026
 """
 
-from . import active_stress
-from .haptotaxis_flux import HaptotaxisFlux
+from .haptotaxis_flux import HaptotaxisFlux, SubstrateProjection
 from .isotropic_diffusion import IsotropicDiffusion
 from .proliferation import Proliferation
 
 __all__ = [
-	"active_stress",
 	"HaptotaxisFlux",
 	"IsotropicDiffusion",
 	"Proliferation",
+	"SubstrateProjection",
 ]
