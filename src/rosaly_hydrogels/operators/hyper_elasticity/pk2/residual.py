@@ -33,6 +33,7 @@ class HyperElasticity(Operator):
 		disp_test: The test function (virtual displacement).
 		material: MaterialConstitutiveLaw object (e.g., "NeoHookean").
 		measure: Dolfin measure for domain integration.
+		k_step: int = 0, optional, the step id to pass the material.
 	"""
 
 	def __init__(
@@ -41,13 +42,22 @@ class HyperElasticity(Operator):
 		disp_test: Any,
 		material: ConstitutiveLaw[MaterialParameters],
 		measure: dolfin.Measure,
+		k_step: int = 0,
 	) -> None:
 		"""Initializes the HyperElasticityOperator."""
 		self.measure = measure
 		self.material = material
+		self.k_step = k_step
 		de_test = dolfin.derivative(material.kinematics.E, disp, disp_test)
 		self.res_form = dolfin.inner(material.pk2, de_test) * self.measure
 
-	def set_value_at_t_step(self, t_step: int) -> None:
+	def set_value_at_t_step(self, t_step: float) -> None:
 		"""Pass the time update command to the material(s)."""
+		if hasattr(self.material, "set_k_step"):
+			self.material.set_k_step(self.k_step)
+		elif hasattr(self.material, "components"):
+			for comp in self.material.components:
+				if hasattr(comp, "set_k_step"):
+					comp.set_k_step(self.k_step)
+
 		self.material.update_time(t_step)
