@@ -181,8 +181,9 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_100")
-	# project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_control")
+	# project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s")
+	# project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_100")
+	project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_control")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -203,7 +204,7 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
 			io.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
-			io.Step(duration=0.1, init_dt=0.1, min_dt=0.01),
+			io.Step(duration=20.5, init_dt=0.1, min_dt=0.01),
 		]
 	)
 
@@ -233,7 +234,9 @@ class UserInputs:
 	cellular_diffusion: float = 4e-3 * 1e-6
 	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
 	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
-	hapt_coeff: float = 100 * cellular_diffusion / rho_s
+	# hapt_coeff: float = cellular_diffusion / rho_s
+	# hapt_coeff: float = 100 * cellular_diffusion / rho_s
+	hapt_coeff: float = 0.0
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
@@ -344,6 +347,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	# 	"near(x[0], x0, tol) && near(x[1], y0, tol) && near(x[2], z0, tol)", x0=x0, y0=y0, z0=z0, tol=tol
 	# )
 	r_patch = r0 / 10.0
+	r_ring = r0 * 0.90
 
 	bottom_center = dolfin.CompiledSubDomain(
 		"near(x[2], z0, tol) && (pow(x[0]-x0, 2) + pow(x[1]-y0, 2) <= pow(r_patch, 2))",
@@ -354,12 +358,20 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		tol=tol,
 	)
 
+	# bottom_circle = dolfin.CompiledSubDomain(
+	# 	"near(x[2], z0, tol) && near(sqrt(pow(x[0]-x0, 2) + pow(x[1]-y0, 2)), r0, tol)",
+	# 	x0=x0,
+	# 	y0=y0,
+	# 	z0=z0,
+	# 	r0=r0,
+	# 	tol=tol,
+	# )
 	bottom_circle = dolfin.CompiledSubDomain(
-		"near(x[2], z0, tol) && near(sqrt(pow(x[0]-x0, 2) + pow(x[1]-y0, 2)), r0, tol)",
+		"near(x[2], z0, tol) && (pow(x[0]-x0, 2) + pow(x[1]-y0, 2) >= pow(r_ring, 2))",
 		x0=x0,
 		y0=y0,
 		z0=z0,
-		r0=r0,
+		r_ring=r_ring,
 		tol=tol,
 	)
 
@@ -625,7 +637,7 @@ def set_boundary_dirichlet(
 		# 	method="pointwise",
 		# 	k_step=index_step,
 		# )
-		for i in [0, 1, 2]:
+		for i in [0, 1]:
 			problem.add_constraint(
 				V=problem.displacement_subsol.fs.sub(i),
 				sub_domain=bottom_center,
@@ -634,13 +646,13 @@ def set_boundary_dirichlet(
 				k_step=index_step,
 			)
 
-		# problem.add_constraint(
-		# 	V=problem.displacement_subsol.fs.sub(2),
-		# 	sub_domain=bottom_circle,
-		# 	val=0.0,
-		# 	method="pointwise",
-		# 	k_step=index_step,
-		# )
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(2),
+			sub_domain=bottom_circle,
+			val=0.0,
+			method="pointwise",
+			k_step=index_step,
+		)
 
 	for constraint in problem.constraints:
 		if hasattr(constraint, "bc"):
@@ -717,13 +729,6 @@ def set_weak_form(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
 	)
 
-	operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
-		disp=problem.displacement_subsol.subfunc,
-		disp_test=problem.displacement_subsol.dsubtest,
-		material=material,
-		measure=problem.dV,
-	)
-
 	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
@@ -766,6 +771,14 @@ def set_weak_form(
 	)
 
 	for index_step in range(len(problem.steps)):
+		operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=material,
+			measure=problem.dV,
+			k_step=index_step,
+		)
+
 		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
 		problem.add_operator(operator=operator_change_rate, k_step=index_step)
 		problem.add_operator(operator=operator_haptotaxis_rp, k_step=index_step)
