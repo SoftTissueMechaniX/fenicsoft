@@ -154,10 +154,6 @@ class UserInputs:
 		tag_bottom_edge (int): MeshFunction tag for the bottom perimeter.
 		tag_bottom_center (int): MeshFunction tag for the center point.
 		sec_per_day (float): Seconds in one day (86400).
-		duration_total (float): Total simulation duration.
-		duration_init (float): Initial simulation duration phase.
-		dt_initial (float): Initial time step size.
-		dt_min (float): Minimum allowed time step size.
 		steps (Sequence[io.Step]): Temporal phase definitions in days.
 		rho_s (float): Density of the solid collagen phase in kg/m^3.
 		concentration_collagen_mg_ml (float): Collagen concentration in mg/mL.
@@ -204,10 +200,6 @@ class UserInputs:
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
 	# duration_total: float = 21.0
-	duration_total: float = 0.1
-	duration_init: float = 0.5
-	dt_initial: float = 0.1
-	dt_min: float = 0.01
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
 			io.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
@@ -240,7 +232,9 @@ class UserInputs:
 	phi_c_bot: float = 4000 * v_ci
 	cellular_diffusion: float = 4e-3 * 1e-6
 	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
-	hapt_coeff: float = 0.25
+	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
+	# hapt_coeff: float = 0.0
+	hapt_coeff: float = 100 * cellular_diffusion / rho_s
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
@@ -361,12 +355,14 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	)
 
 	bottom_center.mark(points_mf, user_inputs.tag_bottom_center)
-	bottom_circle.mark(edges_mf, user_inputs.tag_bottom_edge)
+	# bottom_circle.mark(edges_mf, user_inputs.tag_bottom_edge)
+	bottom_circle.mark(boundaries_mf, user_inputs.tag_bottom_edge)
 
 	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "-check-marked-points.xdmf") as f:
 		f.write(points_mf)
 	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "-check-marked-edges.xdmf") as f:
-		f.write(edges_mf)
+		# f.write(edges_mf)
+		f.write(boundaries_mf)
 
 	# ----------------------------------- #
 	#   Back to our logic
@@ -398,7 +394,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	neo_hooke_mat = mat_iso + mat_vol + mat_cell
 
-	with dolfin.XDMFFile(comm, str(simulation_paths.outputs_base_name) + "_initial_phic.xdmf") as f:
+	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "_initial_phic.xdmf") as f:
 		f.parameters["flush_output"] = True
 		f.parameters["functions_share_mesh"] = True
 		f.write(problem.phic_subsol.func, 0.0)
