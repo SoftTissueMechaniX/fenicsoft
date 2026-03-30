@@ -31,8 +31,9 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
 
 **Species Conservation (Lagrangian):**
     * Solid: :math:`\Phi_s = \Phi_{s,0}`
-    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) = r \Phi_c`
+    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) = r * sat * \Phi_c`
     * Fluid: :math:`\phi_f = 1 - \frac{\Phi_{s,0} + \Phi_c}{J}`
+    * Steric saturation term :math:`sat = (1 - \frac{\Phi_{c}}{\Phi_{c, max})`
 
 **Active Stress Model:**
     Isotropic internal cellular prestress:
@@ -63,14 +64,14 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
 **:math:`R_p` (Mixture Mass Balance):**
     .. math::
        \int_{\Omega_0} [ \frac{J - J^n}{\Delta t} \delta p + \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
 
     where :math:`\mathbf{K}_L` is the hydraulic conductivity tensor in the reference configuration.
 
 **:math:`R_c` (Cell Species Conservation):**
     .. math::
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r \Phi_c \delta c ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
 
 **:math:`R_s` (Monolithic Substrate Smoothing):**
     .. math::
@@ -182,9 +183,7 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	# project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s")
-	# project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_100")
-	project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s_control")
+	project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -216,7 +215,7 @@ class UserInputs:
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	# young_modulus: float = 2.0e3
-	young_modulus: float = 3e3
+	young_modulus: float = 2e3
 	poisson_ratio: float = 0.2
 
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
@@ -232,13 +231,9 @@ class UserInputs:
 	# cell/mm3 * mm3/cell
 	phi_c_top: float = 1000 * v_ci
 	phi_c_bot: float = 4000 * v_ci
-	phi_c_max: float = 1.5 * phi_c_bot
+	phi_c_max: float = 0.5  # 50%
 	cellular_diffusion: float = 4e-3 * 1e-6
-	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
-	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
-	# hapt_coeff: float = cellular_diffusion / rho_s
-	# hapt_coeff: float = 100 * cellular_diffusion / rho_s
-	hapt_coeff: float = 0.0
+	hapt_coeff: float = 10 * cellular_diffusion / rho_s
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(

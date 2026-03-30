@@ -31,8 +31,9 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
 
 **Species Conservation (Lagrangian):**
     * Solid: :math:`\Phi_s = \Phi_{s,0}`
-    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) = r \Phi_c`
+    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) = r * sat * \Phi_c`
     * Fluid: :math:`\phi_f = 1 - \frac{\Phi_{s,0} + \Phi_c}{J}`
+    * Steric saturation term :math:`sat = (1 - \frac{\Phi_{c}}{\Phi_{c, max})`
 
 **Active Stress Model:**
     Isotropic internal cellular prestress:
@@ -62,14 +63,14 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c)` su
 **:math:`R_p` (Mixture Mass Balance):**
     .. math::
        \int_{\Omega_0} [ \frac{J - J^n}{\Delta t} \delta p + \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
 
     where :math:`\mathbf{K}_L` is the hydraulic conductivity tensor in the reference configuration.
 
 **:math:`R_c` (Cell Species Conservation):**
     .. math::
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r \Phi_c \delta c ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
 
 3. Flux Operators (Lagrangian)
 ------------------------------
@@ -151,6 +152,7 @@ class UserInputs:
 		v_ci (float): Individual cell volume in mm^3/cell.
 		phi_c_top (float): Initial cell volume fraction at the top.
 		phi_c_bot (float): Initial cell volume fraction at the bottom.
+		phi_c_max (float): Maximum cell volume fraction.
 		cellular_diffusion (float): Diffusion coefficient for cell motility.
 		hapt_coeff (float): Haptotactic sensitivity coefficient.
 		prol_coeff (float): Cell proliferation rate in days^-1.
@@ -187,7 +189,7 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
 			io.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
-			io.Step(duration=0.1, init_dt=0.1, min_dt=0.01),
+			io.Step(duration=20.5, init_dt=0.1, min_dt=0.01),
 		]
 	)
 
@@ -214,6 +216,7 @@ class UserInputs:
 	# cell/mm3 * mm3/cell
 	phi_c_top: float = 1000 * v_ci
 	phi_c_bot: float = 4000 * v_ci
+	phi_c_max: float = 1.5 * phi_c_bot
 	cellular_diffusion: float = 4e-3 * 1e-6
 	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
 	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
@@ -647,25 +650,19 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_haptotaxis_rp = operators.cell.HaptotaxisFlux(
+	operator_haptotaxis_rp = operators.cell.SaturatedHaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		user_inputs.phi_s_0,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.pl_subsol.dsubtest,
 		problem.dV,
 	)
 
 	operator_cell_diff_rp = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
-	)
-
-	operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
-		disp=problem.displacement_subsol.subfunc,
-		disp_test=problem.displacement_subsol.dsubtest,
-		material=material,
-		measure=problem.dV,
 	)
 
 	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
@@ -683,16 +680,21 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_proliferation = operators.cell.Proliferation(
-		problem.phic_subsol.subfunc, user_inputs.prol_coeff, problem.phic_subsol.dsubtest, problem.dV
+	operator_proliferation = operators.cell.SaturatedProliferation(
+		problem.phic_subsol.subfunc,
+		user_inputs.prol_coeff,
+		user_inputs.phi_c_max,
+		problem.phic_subsol.dsubtest,
+		problem.dV,
 	)
 
-	operator_haptotaxis_rc = operators.cell.HaptotaxisFlux(
+	operator_haptotaxis_rc = operators.cell.SaturatedHaptotaxisFlux(
 		problem.phic_subsol.subfunc,
 		user_inputs.phi_s_0,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.phic_subsol.dsubtest,
 		problem.dV,
 	)
@@ -702,6 +704,14 @@ def set_weak_form(
 	)
 
 	for index_step in range(len(problem.steps)):
+		operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=material,
+			measure=problem.dV,
+			k_step=index_step,
+		)
+
 		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
 		problem.add_operator(operator=operator_change_rate, k_step=index_step)
 		problem.add_operator(operator=operator_haptotaxis_rp, k_step=index_step)

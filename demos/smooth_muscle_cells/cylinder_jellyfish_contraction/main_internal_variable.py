@@ -31,8 +31,9 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
 
 **Species Conservation (Lagrangian):**
     * Solid: :math:`\Phi_s = \Phi_{s,0}`
-    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) = r \Phi_c`
+    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) = r * sat * \Phi_c`
     * Fluid: :math:`\phi_f = 1 - \frac{\Phi_{s,0} + \Phi_c}{J}`
+    * Steric saturation term :math:`sat = (1 - \frac{\Phi_{c}}{\Phi_{c, max})`
 
 **Active Stress Model:**
     Isotropic internal cellular prestress:
@@ -70,7 +71,7 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
 **:math:`R_c` (Cell Species Conservation):**
     .. math::
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r \Phi_c \delta c ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
 
 **:math:`R_s` (Monolithic Substrate Smoothing):**
     .. math::
