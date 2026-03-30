@@ -43,7 +43,7 @@ class Proliferation(dolfin_mech.operators.Operator):
 	def __init__(
 		self,
 		phi_c: dolfin.Function,
-		r: float | dolfin.Constant,
+		r: float | dolfin.Constant | dolfin.Function,
 		test_c: Any,
 		measure: dolfin.Measure,
 	) -> None:
