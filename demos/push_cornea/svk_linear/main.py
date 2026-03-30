@@ -60,11 +60,11 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu_func.set_allow_extrapolation(True)
 	lambda_func.set_allow_extrapolation(True)
 
-	kirchhoff_params = rosaly_hydrogels.materials.KirchhoffParameters(
+	kirchhoff_params = rosaly_hydrogels.materials.iso.kirchhoff.Parameters(
 		lame_lambda=lambda_func,
 		lame_mu=mu_func,
 	)
-	kirchhoff_material = rosaly_hydrogels.materials.Kirchhoff(
+	kirchhoff_material = rosaly_hydrogels.materials.iso.kirchhoff.Constitutive(
 		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
 	)
 

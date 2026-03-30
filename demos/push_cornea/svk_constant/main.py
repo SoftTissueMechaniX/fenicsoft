@@ -46,11 +46,11 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu = dolfin.Constant(material_parameters["mu"])
 	lmbda = dolfin.Constant(param_ratio * mu)
 
-	kirchhoff_params = rosaly_hydrogels.materials.KirchhoffParameters(
+	kirchhoff_params = rosaly_hydrogels.materials.iso.kirchhoff.Parameters(
 		lame_lambda=lmbda,
 		lame_mu=mu,
 	)
-	kirchhoff_material = rosaly_hydrogels.materials.Kirchhoff(
+	kirchhoff_material = rosaly_hydrogels.materials.iso.kirchhoff.Constitutive(
 		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
 	)
 

@@ -219,7 +219,7 @@ class UserInputs:
 		]
 	)
 
-	kirchhoff_params: materials.KirchhoffParameters = materials.KirchhoffParameters.from_young_poisson(
+	kirchhoff_params: materials.iso.kirchhoff.Parameters = materials.iso.kirchhoff.Parameters.from_young_poisson(
 		young=5e3,
 		poisson=0.4,
 	)
@@ -297,7 +297,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
 
-	kirchhoff_material = materials.Kirchhoff(
+	kirchhoff_material = materials.iso.kirchhoff.Constitutive(
 		kinematics=problem.kinematics, parameters=user_inputs.kirchhoff_params, name="kirchoff"
 	)
 
