@@ -167,6 +167,7 @@ class UserInputs:
 		v_ci (float): Individual cell volume in mm^3/cell.
 		phi_c_top (float): Initial cell volume fraction at the top.
 		phi_c_bot (float): Initial cell volume fraction at the bottom.
+		phi_c_max (float): Maximum cell volume fraction.
 		cellular_diffusion (float): Diffusion coefficient for cell motility.
 		hapt_coeff (float): Haptotactic sensitivity coefficient.
 		prol_coeff (float): Cell proliferation rate in days^-1.
@@ -181,8 +182,9 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs_smooth_phis_rho_s")
-	# project_prefix: Path = Path("./outputs_smooth_phis_rho_s_control")
+	# project_prefix: Path = Path("./outputs_int_var_phis_rho_s")
+	# project_prefix: Path = Path("./outputs_int_var_phis_rho_s_100d")
+	project_prefix: Path = Path("./outputs_int_var_phis_rho_s_control")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -203,7 +205,7 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
 			io.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
-			io.Step(duration=0.1, init_dt=0.1, min_dt=0.01),
+			io.Step(duration=20.5, init_dt=0.1, min_dt=0.01),
 		]
 	)
 
@@ -214,7 +216,7 @@ class UserInputs:
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	# young_modulus: float = 2.0e3
-	young_modulus: float = 1.5e3
+	young_modulus: float = 3e3
 	poisson_ratio: float = 0.2
 
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
@@ -230,11 +232,13 @@ class UserInputs:
 	# cell/mm3 * mm3/cell
 	phi_c_top: float = 1000 * v_ci
 	phi_c_bot: float = 4000 * v_ci
+	phi_c_max: float = 1.5 * phi_c_bot
 	cellular_diffusion: float = 4e-3 * 1e-6
 	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
 	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
-	# hapt_coeff: float = 0.0
-	hapt_coeff: float = 100 * cellular_diffusion / rho_s
+	hapt_coeff: float = 0.0
+	# hapt_coeff: float = cellular_diffusion / rho_s
+	# hapt_coeff: float = 100 * cellular_diffusion / rho_s
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
@@ -688,25 +692,19 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_haptotaxis_rp = operators.cell.HaptotaxisFluxSmooth(
+	operator_haptotaxis_rp = operators.cell.SaturatedHaptotaxisFluxSmooth(
 		problem.phic_subsol.subfunc,
 		problem.phis_subsol.subfunc,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.pl_subsol.dsubtest,
 		problem.dV,
 	)
 
 	operator_cell_diff_rp = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
-	)
-
-	operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
-		disp=problem.displacement_subsol.subfunc,
-		disp_test=problem.displacement_subsol.dsubtest,
-		material=material,
-		measure=problem.dV,
 	)
 
 	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
@@ -724,16 +722,21 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_proliferation = operators.cell.Proliferation(
-		problem.phic_subsol.subfunc, user_inputs.prol_coeff, problem.phic_subsol.dsubtest, problem.dV
+	operator_proliferation = operators.cell.SaturatedProliferation(
+		problem.phic_subsol.subfunc,
+		user_inputs.prol_coeff,
+		user_inputs.phi_c_max,
+		problem.phic_subsol.dsubtest,
+		problem.dV,
 	)
 
-	operator_haptotaxis_rc = operators.cell.HaptotaxisFluxSmooth(
+	operator_haptotaxis_rc = operators.cell.SaturatedHaptotaxisFluxSmooth(
 		problem.phic_subsol.subfunc,
 		problem.phis_subsol.subfunc,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.phic_subsol.dsubtest,
 		problem.dV,
 	)
@@ -751,6 +754,14 @@ def set_weak_form(
 	)
 
 	for index_step in range(len(problem.steps)):
+		operator_solid_stress = operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=material,
+			measure=problem.dV,
+			k_step=index_step,
+		)
+
 		problem.add_operator(operator=operator_darcy_gradient, k_step=index_step)
 		problem.add_operator(operator=operator_change_rate, k_step=index_step)
 		problem.add_operator(operator=operator_haptotaxis_rp, k_step=index_step)

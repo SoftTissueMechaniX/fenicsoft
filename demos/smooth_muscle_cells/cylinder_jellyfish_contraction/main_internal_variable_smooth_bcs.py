@@ -167,6 +167,7 @@ class UserInputs:
 		v_ci (float): Individual cell volume in mm^3/cell.
 		phi_c_top (float): Initial cell volume fraction at the top.
 		phi_c_bot (float): Initial cell volume fraction at the bottom.
+		phi_c_max (float): Maximum cell volume fraction.
 		cellular_diffusion (float): Diffusion coefficient for cell motility.
 		hapt_coeff (float): Haptotactic sensitivity coefficient.
 		prol_coeff (float): Cell proliferation rate in days^-1.
@@ -231,6 +232,7 @@ class UserInputs:
 	# cell/mm3 * mm3/cell
 	phi_c_top: float = 1000 * v_ci
 	phi_c_bot: float = 4000 * v_ci
+	phi_c_max: float = 1.5 * phi_c_bot
 	cellular_diffusion: float = 4e-3 * 1e-6
 	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
 	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
@@ -715,12 +717,13 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_haptotaxis_rp = operators.cell.HaptotaxisFluxSmooth(
+	operator_haptotaxis_rp = operators.cell.SaturatedHaptotaxisFluxSmooth(
 		problem.phic_subsol.subfunc,
 		problem.phis_subsol.subfunc,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.pl_subsol.dsubtest,
 		problem.dV,
 	)
@@ -744,16 +747,21 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_proliferation = operators.cell.Proliferation(
-		problem.phic_subsol.subfunc, user_inputs.prol_coeff, problem.phic_subsol.dsubtest, problem.dV
+	operator_proliferation = operators.cell.SaturatedProliferation(
+		problem.phic_subsol.subfunc,
+		user_inputs.prol_coeff,
+		user_inputs.phi_c_max,
+		problem.phic_subsol.dsubtest,
+		problem.dV,
 	)
 
-	operator_haptotaxis_rc = operators.cell.HaptotaxisFluxSmooth(
+	operator_haptotaxis_rc = operators.cell.SaturatedHaptotaxisFluxSmooth(
 		problem.phic_subsol.subfunc,
 		problem.phis_subsol.subfunc,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
+		user_inputs.phi_c_max,
 		problem.phic_subsol.dsubtest,
 		problem.dV,
 	)
