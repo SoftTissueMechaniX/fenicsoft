@@ -34,7 +34,6 @@ Summing the momentum conservation of both phases and neglecting inertial terms (
 
 
 .. math::
-
    \nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
    \quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
 
@@ -234,8 +233,10 @@ class UserInputs:
 		]
 	)
 
-	hyper_el_model: Any = materials.Kirchhoff
-	hyper_el_param: materials.MaterialParameters = materials.KirchhoffParameters(young=5e3, poisson=0.4)
+	kirchhoff_params: materials.iso.kirchhoff.Parameters = materials.iso.kirchhoff.Parameters.from_young_poisson(
+		young=5e3,
+		poisson=0.4,
+	)
 
 	time_integrator_param: Any = field(
 		default_factory=lambda: {
@@ -309,9 +310,14 @@ def main(user_inputs: UserInputs = UserInputs()) -> tuple[bool, Any | None]:
 
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
+
+	kirchhoff_material = materials.iso.kirchhoff.Constitutive(
+		kinematics=problem.kinematics, parameters=user_inputs.kirchhoff_params, name="kirchoff"
+	)
+
 	problem = set_boundary_dirichlet(problem, boundaries_mf)
 	problem = set_boundary_neumann(problem)
-	problem = set_weak_form(problem, user_inputs)
+	problem = set_weak_form(problem, user_inputs, material=kirchhoff_material)
 	problem = set_qois_fois(problem, geometry_config, user_inputs)
 
 	# Solve
@@ -534,7 +540,11 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+def set_weak_form(
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
+) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
 	This function assembles the weak form by registering operators for solid
@@ -544,36 +554,35 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 
 	**Constitutive Models:**
 
-	    * **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
-	      modeling the effective stress of the porous skeleton.
-	    * **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
-	      conductivity :math:`\mathbf{K}_l`.
-
-
+		* **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
+		  modeling the effective stress of the porous skeleton.
+		* **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
+		  conductivity :math:`\mathbf{K}_l`.
 
 	**Operators Overview:**
 
-	    * ``DarcyGradient``: Models pore pressure diffusion
-	      (:math:`-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p`).
-	    * ``ChangeRate``: Couples kinematics to mass balance via the rate of
-	      change of the determinant of the deformation gradient (:math:`\dot{J}`).
-	    * ``HyperElasticityOperator``: Computes the internal virtual work
-	      of the solid matrix (effective stress).
-	    * ``FluidStress``: Accounts for the fluid pressure contribution to
-	      the total stress (:math:`J p \mathbf{F}^{-T}`).
+		* ``DarcyGradient``: Models pore pressure diffusion
+		  (:math:`-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p`).
+		* ``ChangeRate``: Couples kinematics to mass balance via the rate of
+		  change of the determinant of the deformation gradient (:math:`\dot{J}`).
+		* ``HyperElasticityOperator``: Computes the internal virtual work
+		  of the solid matrix (effective stress).
+		* ``FluidStress``: Accounts for the fluid pressure contribution to
+		  the total stress (:math:`J p \mathbf{F}^{-T}`).
 
 	Args:
-	    problem (dolfin_mech.Problem): The problem container to populate
-	        with weak form operators.
-	    user_inputs (UserInputs): Configuration dataclass containing material
-	        properties and conductivity tensors.
+		problem (dolfin_mech.problems.Problem): The problem container to populate
+			with weak form operators.
+		user_inputs (UserInputs): Configuration dataclass containing material
+			properties and conductivity tensors.
+		material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
-	    dolfin_mech.Problem: The problem object with governing equations
-	        assigned to all simulation steps.
+		dolfin_mech.problems.Problem: The problem object with governing equations
+		assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-	problem.mat_params = user_inputs.hyper_el_param
+	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -592,9 +601,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	operator_solid_stress = operators.hyper_elasticity.pk2.HyperElasticity(
 		disp=problem.displacement_subsol.subfunc,
 		disp_test=problem.displacement_subsol.dsubtest,
-		kinematics=problem.kinematics,
-		material_model=user_inputs.hyper_el_model,
-		material_parameters=user_inputs.hyper_el_param,
+		material=material,
 		measure=problem.dV,
 	)
 
