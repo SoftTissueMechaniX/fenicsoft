@@ -367,13 +367,33 @@ def run_simulation(
 #                           Test Cases                              #
 # ----------------------------------------------------------------- #
 
-# Parameters configured to yield an equivalent Young's Modulus ~1e5 and Shear Modulus ~33333.
+# Base parameters
+E_target = 1e5
+mu_target = 1e5 / 3.0
+kappa_val = 1e6
+poisson_val = 0.0
+
+# Solid mechanics conversion formulas
+# E = 9 * K * G / (3 * K + G)  <- Compressible
+# E = 3 * G                    <- Incompressible (v = 0.5)
+# G = E / (2 * (1 + v))
+
 # Tuple format: (mat_type, params, equivalent_youngs, equivalent_shear)
 TEST_MATERIALS = [
-	("kirchhoff", {"young": 1e5, "poisson": 0.0}, 1e5, 5e4),
-	("isochoric_neo_hookean", {"mu": 1e5 / 3.0, "kappa": 1e6}, 98900, 33333),
-	("exponential", {"k1": 1e5 / 3.0, "k2": 1.0, "kappa": 1e6}, 98900, 33333),
-	("incompressible", {"mu": 1e5 / 3.0}, 1e5, 33333),
+	("kirchhoff", {"young": E_target, "poisson": poisson_val}, E_target, E_target / (2.0 * (1.0 + poisson_val))),
+	(
+		"isochoric_neo_hookean",
+		{"mu": mu_target, "kappa": kappa_val},
+		(9.0 * kappa_val * mu_target) / (3.0 * kappa_val + mu_target),
+		mu_target,
+	),
+	(
+		"exponential",
+		{"k1": mu_target, "k2": 1.0, "kappa": kappa_val},
+		(9.0 * kappa_val * mu_target) / (3.0 * kappa_val + mu_target),
+		mu_target,
+	),
+	("incompressible", {"mu": mu_target}, 3.0 * mu_target, mu_target),
 ]
 
 
@@ -394,10 +414,9 @@ def test_material_bending(tmp_path: Path, mat_type: str, mat_params: Dict[str, f
 	)
 
 	# 5% margin for Timoshenko effects
-	assert num_deflection == (
-		pytest.approx(ana_deflection, rel=0.05),
-		(f"[{mat_type}] Bending mismatch! Numeric: {num_deflection:.5f}, Analytical: {ana_deflection:.5f}"),
-	)
+	assert num_deflection == pytest.approx(
+		ana_deflection, rel=0.05
+	), f"[{mat_type}] Bending mismatch! Numeric: {num_deflection:.5f}, Analytical: {ana_deflection:.5f}"
 
 
 @pytest.mark.parametrize("mat_type, mat_params, _, eq_shear", TEST_MATERIALS)
