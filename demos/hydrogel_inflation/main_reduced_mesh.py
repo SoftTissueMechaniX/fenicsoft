@@ -268,8 +268,8 @@ class UserInputs:
 		]
 	)
 
-	iso_params: materials.neo_hooke.isochoric.IsochoricParameters = (
-		materials.neo_hooke.isochoric.IsochoricParameters.from_young_poisson(young=5e3, poisson=0.4)
+	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
+		young=5e3, poisson=0.4
 	)
 
 	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
@@ -365,7 +365,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
 
-	mat_iso = materials.neo_hooke.isochoric.Isochoric(
+	mat_iso = materials.iso.neo_hooke.Constitutive(
 		kinematics=problem.kinematics, parameters=user_inputs.iso_params, name="hydrogel_isochoric"
 	)
 

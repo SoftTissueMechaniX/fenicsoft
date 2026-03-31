@@ -65,8 +65,8 @@ def main():
 	k_2 = dolfin.Constant(0.5)
 	kappa = dolfin.Constant(1.0e3)
 
-	iso_params = rosaly_hydrogels.materials.exponential.IsotropicExponentialParameters(k1=k_1, k2=k_2)
-	mat_iso = rosaly_hydrogels.materials.exponential.IsotropicExponential(
+	iso_params = rosaly_hydrogels.materials.iso.exponential.Parameters(k1=k_1, k2=k_2)
+	mat_iso = rosaly_hydrogels.materials.iso.exponential.Constitutive(
 		kinematics=problem.kinematics, parameters=iso_params, name="matrix"
 	)
 

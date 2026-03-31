@@ -59,8 +59,8 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	k_1_func = dolfin.project(k_1, gradient_fs)
 	k_1_func.set_allow_extrapolation(True)
 
-	iso_params = rosaly_hydrogels.materials.exponential.IsotropicExponentialParameters(k1=k_1_func, k2=k_2)
-	mat_iso = rosaly_hydrogels.materials.exponential.IsotropicExponential(
+	iso_params = rosaly_hydrogels.materials.iso.exponential.Parameters(k1=k_1_func, k2=k_2)
+	mat_iso = rosaly_hydrogels.materials.iso.exponential.Constitutive(
 		kinematics=problem.kinematics, parameters=iso_params, name="cornea_matrix"
 	)
 
