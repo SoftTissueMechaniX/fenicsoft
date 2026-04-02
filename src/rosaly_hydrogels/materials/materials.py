@@ -91,6 +91,14 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 		"""Read-only access to the material parameters container."""
 		return self._parameters
 
+	def set_k_step(self, k_step: int) -> None:
+		"""Hook called when a new simulation phase/step starts.
+
+		By default, does nothing. To be overridden by materials that
+		depend on step-specific configurations (e.g., active materials).
+		"""
+		pass
+
 	def update_time(self, t_step: float) -> None:
 		"""Update time-dependent parameters (to be overridden by active materials).
 
@@ -175,6 +183,11 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 		super().__init__(shared_kinematics, combined_params, name="composite")
 
 		self.components: Sequence[ConstitutiveLaw[MaterialParameters]] = components
+
+	def set_k_step(self, k_step: int) -> None:
+		"""Propagate the step update to every material in the composite."""
+		for mat in self.components:
+			mat.set_k_step(k_step)
 
 	def update_time(self, t_step: float) -> None:
 		"""Propagate the time update to every material in the composite.

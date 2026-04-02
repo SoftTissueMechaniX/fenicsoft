@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Sequence
+from typing import Callable, Sequence
 
 import dolfin
 import dolfin_mech as dmech
@@ -14,12 +14,16 @@ from ....materials import ConstitutiveLaw, MaterialParameters
 
 @dataclass(frozen=True)
 class ActivePowerConfig:
-	"""Helper to define contractile power behavior for a simulation step."""
+	"""Helper to define contractile power behavior for a simulation step.
+
+	Either a constant, a TimeVaryingConstant or a function of global time.
+	"""
 
 	k_step: int
 	val: float | None = None
 	val_ini: float | None = None
 	val_fin: float | None = None
+	func: Callable[[float], float] | None = None
 
 	@classmethod
 	def constant(cls, k_step: int, value: float) -> "ActivePowerConfig":
@@ -30,6 +34,11 @@ class ActivePowerConfig:
 	def ramp(cls, k_step: int, ini: float, fin: float) -> "ActivePowerConfig":
 		"""Defines a linear ramp between two values for the step."""
 		return cls(k_step=k_step, val_ini=ini, val_fin=fin)
+
+	@classmethod
+	def function(cls, k_step: int, func: Callable[[float], float]) -> "ActivePowerConfig":
+		"""Defines an arbitrary time-dependent power function for the step."""
+		return cls(k_step=k_step, func=func)
 
 	def to_dict(self) -> dict[str, float | None]:
 		"""Internal conversion for dolfin_mech compatibility."""
@@ -66,7 +75,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	The active stress follows a saturation law based on Eulerian cell concentration:
 
 	.. math::
-	    \sigma_{act} = \frac{p_{cell}(t) \phi_{c,euler}}{1 + \lambda \phi_{c,euler}}
+	    \sigma_{act} = \frac{p_{cell}(t) \phi_{c,euler}}{1 + \lambda \phi_{c,euler}} \mathbb{1}
 	    \quad \text{with} \quad \phi_{c,euler} = \frac{\phi_c}{J}
 
 	The resulting Second Piola-Kirchhoff stress is:
@@ -79,11 +88,15 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		"""Initialise the constitutive law."""
 		super().__init__(kinematics, parameters, name=name)
 
-		self._step_managers = {
-			config.k_step: dmech.core.TimeVaryingConstant(**config.to_dict()) for config in parameters.power_configs
-		}
+		self._configs = {config.k_step: config for config in parameters.power_configs}
+
+		self._step_managers = {}
+		for config in parameters.power_configs:
+			if config.func is None:
+				self._step_managers[config.k_step] = dmech.core.TimeVaryingConstant(**config.to_dict())
 
 		initial_step = min(self._step_managers.keys()) if self._step_managers else 0
+		self._current_config = self._configs.get(initial_step)
 		self._current_manager = self._step_managers.get(initial_step)
 
 		# The single UFL proxy constant
@@ -91,12 +104,21 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 	def set_k_step(self, k_step: int) -> None:
 		"""Hook called by dolfin_mech when a new simulation phase/step starts."""
-		if k_step in self._step_managers:
-			self._current_manager = self._step_managers[k_step]
+		self._current_config = self._configs.get(k_step)
+		self._current_manager = self._step_managers.get(k_step)
 
 	def update_time(self, t_step: float) -> None:
 		"""Updates the internal contractile power based on normalized step time."""
-		if self._current_manager is not None:
+		if self._current_config is None:
+			return
+
+		if self._current_config.func is not None:
+			step = self._parameters.simulation_steps[self._current_config.k_step]
+			t_glob = step.t_ini + t_step * (step.t_fin - step.t_ini)
+
+			self.p_cell.assign(self._current_config.func(t_glob))
+
+		elif self._current_manager is not None:
 			self._current_manager.set_value_at_t_step(t_step)
 			self.p_cell.assign(float(self._current_manager.val))
 

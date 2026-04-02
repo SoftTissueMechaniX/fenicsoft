@@ -53,11 +53,5 @@ class HyperElasticity(Operator):
 
 	def set_value_at_t_step(self, t_step: float) -> None:
 		"""Pass the time update command to the material(s)."""
-		if hasattr(self.material, "set_k_step"):
-			self.material.set_k_step(self.k_step)
-		elif hasattr(self.material, "components"):
-			for comp in self.material.components:
-				if hasattr(comp, "set_k_step"):
-					comp.set_k_step(self.k_step)
-
+		self.material.set_k_step(self.k_step)
 		self.material.update_time(t_step)
