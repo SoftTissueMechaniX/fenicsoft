@@ -167,8 +167,7 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	# project_prefix: Path = Path("./outputs_phis_rho_s")
-	project_prefix: Path = Path("./outputs_phis_rho_s_control")
+	project_prefix: Path = Path("./outputs_phis_rho_s")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -199,8 +198,7 @@ class UserInputs:
 	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
-	# young_modulus: float = 2.0e3
-	young_modulus: float = 1.5e3
+	young_modulus: float = 2.0e3
 	poisson_ratio: float = 0.2
 
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
@@ -218,10 +216,7 @@ class UserInputs:
 	phi_c_bot: float = 4000 * v_ci
 	phi_c_max: float = 1.5 * phi_c_bot
 	cellular_diffusion: float = 4e-3 * 1e-6
-	# hapt_coeff: float = 0.25 <= erreur unités de copier collé dans l'article ? même odg que diffusion ?
-	# pour avoir diffusion environ aussi forte que advection, h tel que h*rho = D
-	# hapt_coeff: float = 100 * cellular_diffusion / rho_s
-	hapt_coeff: float = 0.0
+	hapt_coeff: float = 10 * cellular_diffusion / rho_s
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(

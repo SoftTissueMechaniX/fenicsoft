@@ -8,7 +8,8 @@
 r"""--------------------------------------
 
 This module simulates the dynamic contraction and haptotaxis of human
-fibroblast-seeded collagen hydrogels.
+fibroblast-seeded collagen hydrogels. It considers dim-1 BCs only to limit J singularities
+as well as the internal variable for stability.
 
 Reference:
     Manzano et al. (2015). "21-day dynamic contraction of human
@@ -183,7 +184,7 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs_smooth_bcs_phis_rho_s")
+	project_prefix: Path = Path("./outputs_smooth_bcs")
 	stem_name: str = "jellyfish_contraction"
 	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
@@ -214,8 +215,7 @@ class UserInputs:
 	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
-	# young_modulus: float = 2.0e3
-	young_modulus: float = 2e3
+	young_modulus: float = 2.0e3
 	poisson_ratio: float = 0.2
 
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
@@ -446,7 +446,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 			# Build the CLI command invoking the specific function
 			cmd = (
-				f"python3 -c 'from main import plot_jellyfish_qois; "
+				f"python3 -c 'from main_internal_variable_smooth_bcs import plot_jellyfish_qois; "
 				f"plot_jellyfish_qois("
 				f'qoi_file_path="{qoi_path}", '
 				f"radius={user_inputs.radius}, "
