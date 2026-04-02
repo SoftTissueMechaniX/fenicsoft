@@ -14,6 +14,7 @@ Date:
 
 from . import cell, iso, volumetric
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
+from .orientation_constructors import FiberOrientationVector
 from .parameters_conversions import (
 	bulk_modulus_from_lame,
 	bulk_modulus_from_young_poisson,
@@ -34,6 +35,7 @@ __all__ = [
 	"CompositeParameters",
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
+	"FiberOrientationVector",
 	"get_longitudinal_modulus_young_poisson",
 	"iso",
 	"lame_lambda_from_young_poisson",
