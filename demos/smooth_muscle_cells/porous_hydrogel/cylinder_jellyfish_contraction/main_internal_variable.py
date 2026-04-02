@@ -384,7 +384,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	active_params = materials.cell.active.iso.Parameters(
 		phi_c=problem.phic_subsol.subfunc,
 		power_configs=user_inputs.contractile_power,
-		simulation_steps=user_inputs.steps,
+		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)
 

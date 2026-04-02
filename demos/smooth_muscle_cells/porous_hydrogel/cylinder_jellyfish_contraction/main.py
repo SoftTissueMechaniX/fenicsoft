@@ -7,8 +7,16 @@
 
 r"""--------------------------------------
 
-This module simulates the dynamic contraction and haptotaxis of cell-seeded collagen hydrogels.
-It contains the internal variable :math:`\tilde{\phi_s}` for stability.
+This module simulates the dynamic contraction and haptotaxis of human
+fibroblast-seeded collagen hydrogels.
+
+Reference:
+    Manzano et al. (2015). "21-day dynamic contraction of human
+    fibroblast-seeded collagen hydrogels."
+
+Core Objective:
+    Extend a passive biphasic (solid-fluid) model into an active triphasic
+    framework incorporating Smooth Muscle Cells (SMCs).
 
 1. Mathematical Framework & Kinematics
 --------------------------------------
@@ -40,11 +48,10 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
     * :math:`\mathbf{u}_s`: Solid displacement (typically P2 or P3 Lagrange).
     * :math:`p_l`: Interstitial liquid pressure (typically P1 or P2 Lagrange).
     * :math:`\Phi_c`: Cell reference volume fraction (typically P1 or P2 Lagrange).
-    * :math:`\tilde{\phi}_s`: Smoothed substrate volume fraction (internal stabilizing variable).
 
 2. Variational Formulation (Weak Form)
 --------------------------------------
-The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \tilde{\phi}_s)` such that:
+The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c)` such that:
 
 **:math:`R_u` (Momentum Balance):**
     .. math::
@@ -56,7 +63,7 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
 **:math:`R_p` (Mixture Mass Balance):**
     .. math::
        \int_{\Omega_0} [ \frac{J - J^n}{\Delta t} \delta p + \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
+       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
 
     where :math:`\mathbf{K}_L` is the hydraulic conductivity tensor in the reference configuration.
 
@@ -65,38 +72,24 @@ The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \ti
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
        - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
 
-**:math:`R_s` (Monolithic Substrate Smoothing):**
-    .. math::
-       \int_{\Omega_0} (\tilde{\phi}_s - \frac{\Phi_{s,0}}{J}) \delta \phi_s dV = 0
-
 3. Flux Operators (Lagrangian)
 ------------------------------
 * **Diffusion:** :math:`\mathbf{Q}_{diff} = - D_\phi J \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X (\Phi_c / J)`
-* **Haptotaxis:** :math:`\mathbf{Q}_{hapt} = h_\phi \Phi_c \mathbf{F}^{-1}\mathbf{F}^{-T}\nabla_X(\tilde{\phi}_s\rho_s)`
+* **Haptotaxis:** :math:`\mathbf{Q}_{hapt} = h_\phi \Phi_c \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X(\Phi_{s,0}/J\rho_s)`
 
 4. Simulation Setup & Boundary Conditions
 -----------------------------------------
 **Mechanical:**
-    * **Dirichlet:** Fixed lateral and bottom surfaces :math:`(u_x, u_y, u_z) = 0` to eliminate rigid body modes.
-    * **Neumann:** Top surface is traction-free.
+    * **Dirichlet:** Fixed center point :math:`(u_x, u_y, u_z) = 0` to eliminate rigid body modes.
+    * **Dirichlet:** Bottom ring constrained in vertical direction :math:`(u_z = 0)`.
+    * **Neumann:** All other surfaces are traction-free.
 
 **Hydraulic:**
-    * **Dirichlet:** :math:`p_l = 0` on top boundary.
+    * **Dirichlet:** :math:`p_l = 0` on all boundaries (fully drained/ambient pressure).
 
 **Biological:**
     * **Neumann:** Zero flux on all boundaries.
-    * **Initial Condition:** Isotropic concentration.
-
-.. note::
-   **Numerical Stability via Monolithic Projection:**
-   Evaluating the haptotaxis flux requires the spatial gradient of the
-   substrate fraction, mathematically proportional to :math:`1/J`. Because
-   :math:`J` derives from the displacement gradient, computing :math:`\nabla_X (1/J)`
-   directly on standard finite elements yields discontinuous, oscillatory fields
-   that cause Newton solver divergence (NaN) and severe memory spikes (OOM) during
-   form compilation. This implementation circumvents this by introducing a continuous
-   auxiliary variable :math:`\tilde{\phi}_s` (smoothed substrate), which is solved
-   monolithically via an L2-projection alongside the mechanics.
+    * **Initial Condition:** Stratified concentration.
 """
 
 import logging
@@ -112,9 +105,9 @@ import dolfin_mech
 from rosaly_hydrogels import io, materials, operators
 from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
 from rosaly_hydrogels.mesh_geometries import (
-	BoxGeometry,
-	BoxMarker,
-	BoxMeshGenerator,
+	CylinderGeometry,
+	CylinderMarker,
+	CylinderMeshGenerator,
 	GmshKeys,
 	MeshOptions,
 )
@@ -128,39 +121,43 @@ rank = dolfin.MPI.rank(comm)
 class UserInputs:
 	"""Configuration parameters for the triphasic mechanobiological simulation.
 
-	This class centralizes geometric, material, and numerical settings for a
-	rectangular box hydrogel. It uses a frozen dataclass to maintain immutability.
+	This class centralizes geometric, material, and numerical settings. It uses
+	a frozen dataclass with a ``__post_init__`` hook to maintain immutability
+	while allowing internal parameter dependencies.
 
 	Attributes:
 		project_prefix (Path): Root directory for simulation outputs.
 		stem_name (str): Base filename for results and logs.
 		stem_mesh_name (str): Filename for the generated Gmsh mesh.
 		regenerate_mesh (bool): If True, forces mesh regeneration.
-		length_x (float): Dimension along the X-axis in meters.
-		width_y (float): Dimension along the Y-axis in meters.
-		height_z (float): Dimension along the Z-axis (height) in meters.
+		radius (float): Radius of the cylindrical domain in meters.
+		height (float): Height of the cylindrical domain in meters.
 		min_char_length (float): Minimum element size for the mesh.
 		max_char_length (float): Maximum element size for the mesh.
+		loc_bc (tuple[float, float, float]): Reference coordinates for BCs.
+		tol_geom_bc (float): Geometric tolerance for boundary marking.
+		tag_bottom_edge (int): MeshFunction tag for the bottom perimeter.
+		tag_bottom_center (int): MeshFunction tag for the center point.
 		sec_per_day (float): Seconds in one day (86400).
-		steps (Sequence[io.Step]): Temporal phase definitions (duration and dt in days).
+		steps (Sequence[io.Step]): Temporal phase definitions in days.
 		rho_s (float): Density of the solid collagen phase in kg/m^3.
 		concentration_collagen_mg_ml (float): Collagen concentration in mg/mL.
-		phi_s_0 (float): Initial solid volume fraction (derived from concentration).
+		phi_s_0 (float): Initial solid volume fraction.
 		permeability (float): Intrinsic scaffold permeability in m^2.
 		viscosity_pa_s (float): Fluid dynamic viscosity in Pa.s.
 		young_modulus (float): Young modulus of the scaffold in Pa.
 		poisson_ratio (float): Poisson ratio.
-		v_ci (float): Individual cell volume in m^3/cell.
-		seeding_density_m3 (float): Initial cell density in cells/m^3.
-		phi_c_init (float): Initial cell reference volume fraction.
-		phi_c_max (float): Maximum cell volume fraction (steric limit).
-		cellular_diffusion (float): Diffusion coefficient for cell motility in m^2/day.
+		iso_params (materials.iso.neo_hooke.Parameters): Isochoric elastic parameters.
+		vol_params (materials.volumetric.VolumetricPenaltyParameters): Volumetric penalty parameters.
+		v_ci (float): Individual cell volume in mm^3/cell.
+		phi_c_top (float): Initial cell volume fraction at the top.
+		phi_c_bot (float): Initial cell volume fraction at the bottom.
+		phi_c_max (float): Maximum cell volume fraction.
+		cellular_diffusion (float): Diffusion coefficient for cell motility.
 		hapt_coeff (float): Haptotactic sensitivity coefficient.
 		prol_coeff (float): Cell proliferation rate in days^-1.
 		cil_coeff (float): Contact Inhibition of Locomotion parameter.
-		iso_params (materials.iso.neo_hooke.Parameters): Isochoric elastic parameters.
-		vol_params (materials.volumetric.VolumetricPenaltyParameters): Volumetric penalty parameters.
-		contractile_power (Sequence[ActivePowerConfig]): Cellular active stress magnitude.
+		contractile_power (Sequence[materials.cell.active.iso.ActivePowerConfig]): Cellular active stress magnitude.
 		quadrature_degree (int): Integration degree for weak form assembly.
 		function_degree (int): FE degree for displacement.
 		foi_degree (int): Field of Interest FE degree.
@@ -170,25 +167,28 @@ class UserInputs:
 	"""
 
 	# --- File System & IO ---
-	project_prefix: Path = Path("./outputs_box_iso")
-	stem_name: str = "contraction_box_4mgml"
-	stem_mesh_name: str = "box_mesh"
+	project_prefix: Path = Path("./outputs_phis_rho_s")
+	stem_name: str = "jellyfish_contraction"
+	stem_mesh_name: str = "cylinder_mesh"
 	regenerate_mesh: bool = True
 
-	# --- Geometry & Mesh (0.8 x 5.4 x 4 mm) ---
-	length_x: float = 5.4e-3
-	width_y: float = 4.0e-3
-	height_z: float = 0.8e-3
-	min_char_length: float = height_z / 4
-	max_char_length: float = height_z / 4
+	# --- Geometry & Mesh ---
+	radius: float = 3e-3
+	height: float = 1.5e-3
+	min_char_length: float = radius / 15
+	max_char_length: float = radius / 15
+	loc_bc: tuple[float, float, float] = (0.0, 0.0, 0.0)
+	tol_geom_bc: float = 1e-4
+	tag_bottom_edge: int = 20
+	tag_bottom_center: int = 10
 
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
 	# duration_total: float = 21.0
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=0.1, init_dt=0.01, min_dt=0.005),
-			io.Step(duration=10.0, init_dt=0.1, min_dt=0.01),
+			io.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
+			io.Step(duration=20.5, init_dt=0.1, min_dt=0.01),
 		]
 	)
 
@@ -201,19 +201,6 @@ class UserInputs:
 	young_modulus: float = 2.0e3
 	poisson_ratio: float = 0.2
 
-	# --- Biological & Active Parameters ---
-	# V_cell = 3500 µm³ = 3.5e-15 m³
-	v_ci: float = 3.5e-15
-	# Seeding = 100,000 cells/mL = 1e11 cells/m³
-	seeding_density_m3: float = 1e5 * 1e6
-	phi_c_init: float = seeding_density_m3 * v_ci
-	phi_c_max: float = 0.05
-	# 4e-3 mm^2/day converted to m^2/day
-	cellular_diffusion: float = 4e-3 * 1e-6
-	hapt_coeff: float = 10 * cellular_diffusion / rho_s
-	prol_coeff: float = 0.1
-	cil_coeff: float = 50.0
-
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
 		young=young_modulus, poisson=poisson_ratio
 	)
@@ -222,6 +209,16 @@ class UserInputs:
 		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
 	)
 
+	# --- Biological & Active Parameters ---
+	v_ci: float = 2e-6
+	# cell/mm3 * mm3/cell
+	phi_c_top: float = 1000 * v_ci
+	phi_c_bot: float = 4000 * v_ci
+	phi_c_max: float = 1.5 * phi_c_bot
+	cellular_diffusion: float = 4e-3 * 1e-6
+	hapt_coeff: float = 10 * cellular_diffusion / rho_s
+	prol_coeff: float = 0.25
+	cil_coeff: float = 50.0
 	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
 		default_factory=lambda: [
 			materials.cell.active.iso.ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=50e3),
@@ -235,7 +232,7 @@ class UserInputs:
 	foi_degree: int = 0
 	n_iter_max: int = 10
 
-	sol_tol: list[float] = field(default_factory=lambda: [1e-8, 1e-8, 1e-8, 1e-8])
+	sol_tol: list[float] = field(default_factory=lambda: [1e-6, 1e-6, 1e-6, 1e-6])
 
 	time_integrator_param: dict[str, int] = field(
 		default_factory=lambda: {
@@ -279,7 +276,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
 
-	geometry_config = BoxGeometry(length=user_inputs.length_x, width=user_inputs.width_y, height=user_inputs.height_z)
+	geometry_config = CylinderGeometry(radius=user_inputs.radius, height=user_inputs.height)
 
 	if not mesh_file_path.exists() or user_inputs.regenerate_mesh:
 		msh_file = None
@@ -300,7 +297,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				},
 			)
 
-			with BoxMeshGenerator(geometry_config, mesh_options, simulation_paths.mesh_folder) as generator:
+			with CylinderMeshGenerator(geometry_config, mesh_options, simulation_paths.mesh_folder) as generator:
 				msh_file = generator.generate(mesh_stem_name=user_inputs.stem_mesh_name)
 
 			io.convert_msh_to_xdmf(msh_file, prune_z=False)
@@ -312,6 +309,44 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	xdmf_base_path = Path(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
 	mesh, domains_mf, boundaries_mf, points_mf = io.mesh.load_mesh_data(xdmf_base_path)
+
+	# --------------------------------------- #
+	#   For this example we need to tag
+	#     some egdes and points too
+	# provides check for set_boundray_dirichlet
+	# --------------------------------------- #
+
+	edges_mf = dolfin.MeshFunction("size_t", mesh, 1)
+	edges_mf.set_all(0)
+
+	x0, y0, z0 = user_inputs.loc_bc
+	tol = user_inputs.tol_geom_bc
+	r0 = user_inputs.radius
+
+	bottom_center = dolfin.CompiledSubDomain(
+		"near(x[0], x0, tol) && near(x[1], y0, tol) && near(x[2], z0, tol)", x0=x0, y0=y0, z0=z0, tol=tol
+	)
+
+	bottom_circle = dolfin.CompiledSubDomain(
+		"near(x[2], z0, tol) && near(sqrt(pow(x[0]-x0, 2) + pow(x[1]-y0, 2)), r0, tol)",
+		x0=x0,
+		y0=y0,
+		z0=z0,
+		r0=r0,
+		tol=tol,
+	)
+
+	bottom_center.mark(points_mf, user_inputs.tag_bottom_center)
+	bottom_circle.mark(edges_mf, user_inputs.tag_bottom_edge)
+
+	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "-check-marked-points.xdmf") as f:
+		f.write(points_mf)
+	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "-check-marked-edges.xdmf") as f:
+		f.write(edges_mf)
+
+	# ----------------------------------- #
+	#   Back to our logic
+	# ----------------------------------- #
 
 	get_mesh_object_size_stats(mesh)
 
@@ -331,7 +366,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	active_params = materials.cell.active.iso.Parameters(
 		phi_c=problem.phic_subsol.subfunc,
 		power_configs=user_inputs.contractile_power,
-		simulation_steps=user_inputs.steps,
+		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)
 
@@ -347,7 +382,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if rank == 0:
 		logging.getLogger(__name__).info("Initial Phi_c field exported for verification.")
 
-	problem = set_boundary_dirichlet(problem, boundaries_mf)
+	problem = set_boundary_dirichlet(problem, boundaries_mf, bottom_center, bottom_circle)
 	problem = set_weak_form(problem, user_inputs, material=neo_hooke_mat)
 	problem = set_qois_fois(problem, user_inputs, material=neo_hooke_mat)
 
@@ -375,9 +410,10 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 			# Build the CLI command invoking the specific function
 			cmd = (
-				f"python3 -c 'from main_internal_variable import plot_qois; "
-				f"plot_qois("
+				f"python3 -c 'from main import plot_jellyfish_qois; "
+				f"plot_jellyfish_qois("
 				f'qoi_file_path="{qoi_path}", '
+				f"radius={user_inputs.radius}, "
 				f'images_dir="{simulation_paths.images_folder}", '
 				f'stem_name="{user_inputs.stem_name}"'
 				f")'"
@@ -390,8 +426,9 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 		else:
 			logging.getLogger(__name__).info("Serial mode detected. Generating plots...")
-			plot_qois(
+			plot_jellyfish_qois(
 				qoi_file_path=str(qoi_path),
+				radius=user_inputs.radius,
 				images_dir=str(simulation_paths.images_folder),
 				stem_name=user_inputs.stem_name,
 			)
@@ -410,8 +447,8 @@ def initialise_problem(
 ) -> dolfin_mech.problems.Problem:
 	r"""Initialize the poromechanical problem, function spaces, and time steps.
 
-	This function sets up the mixed finite element formulation (u-p-phi_c-phi_s coupling)
-	and the temporal discretization. It implements a Taylor-Hood-like Pk-Pk_1-Pk_1-Pk_1
+	This function sets up the mixed finite element formulation (u-p-phi_c coupling)
+	and the temporal discretization. It implements a Taylor-Hood-like Pk-Pk_1-Pk_1
 	element pair to ensure numerical stability.
 
 	.. note::
@@ -419,11 +456,6 @@ def initialise_problem(
 		The displacement field uses :math:`P_k` Lagrange elements, while the liquid
 		pressure and cell concentration use :math:`P_{k-1}` elements. This satisfies
 		the Ladyshenskaya-Babuška-Brezzi (LBB) condition.
-		Additionally, a fourth continuous sub-solution, ``phis_subsol``, is added
-		using :math:`P_{k-1}` elements. This represents the internal smoothed
-		substrate variable used to stably compute the haptotaxis gradient without
-		triggering divergence or excessive memory consumption caused by the
-		discontinuous Jacobian.
 
 	Args:
 		mesh (dolfin.Mesh): The computational domain mesh.
@@ -463,24 +495,25 @@ def initialise_problem(
 
 	problem.cell_fraction_degree = problem.displacement_degree - 1
 
+	delta_phi = user_inputs.phi_c_top - user_inputs.phi_c_bot
+	h = user_inputs.height
+	gradient_cpp = f"{user_inputs.phi_c_bot}+ ({delta_phi} * (x[2]) / {h})"
+	phi_c_init_expr = dolfin.Expression(gradient_cpp, degree=user_inputs.function_degree)
+
 	problem.phic_subsol = problem.add_scalar_subsol(
 		name="cell_fraction",
 		family="CG",
 		degree=problem.cell_fraction_degree,
-		init_val=user_inputs.phi_c_init,
-	)
-
-	# internal variable for smooth hapoptaxis flux
-	problem.phis_subsol = problem.add_scalar_subsol(
-		name="substrate_smoothed",
-		family="CG",
-		degree=problem.displacement_degree - 1,
-		init_val=user_inputs.phi_s_0,
 	)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
+
+	phi_c_init_func = dolfin.interpolate(phi_c_init_expr, problem.phic_subsol.fs.collapse())
+	problem.phic_subsol.func.vector()[:] = phi_c_init_func.vector()
+	problem.phic_subsol.func_old.vector()[:] = phi_c_init_func.vector()
+	dolfin.assign(problem.sol_func, problem.get_subsols_func_lst())
 
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
@@ -495,42 +528,69 @@ def initialise_problem(
 def set_boundary_dirichlet(
 	problem: dolfin_mech.problems.Problem,
 	boundaries_mf: dolfin.MeshFunction,
+	bottom_center: dolfin.CompiledSubDomain,
+	bottom_circle: dolfin.CompiledSubDomain,
 ) -> dolfin_mech.problems.Problem:
 	r"""Apply Dirichlet boundary conditions for displacement and pressure.
 
 	This function implements the essential kinematic and hydraulic constraints
-	for a 3D cubic poromechanical simulation.
+	for a 3D cylindrical poromechanical simulation. It ensures that the mesh
+	does not undergo rigid body motions while allowing free radial contraction,
+	and it sets a fully drained condition on all external boundaries.
 
 	Pressure Boundary Conditions:
-		- Top surface: Fixed at 0.0 to simulate a drained, ambient-pressure environment.
+		- Outer surfaces (Wall, Top, Bottom): Fixed at 0.0 to simulate a
+			fully drained, ambient-pressure environment.
 
 	Displacement Boundary Conditions:
-		- Lateral and Bottom surfaces: :math:`u_x = 0` and :math:`u_y = 0` and :math:`u_z = 0`.
+		- Bottom Center Point: :math:`u_x = 0` and :math:`u_y = 0` to prevent
+			horizontal rigid body translation.
+		- Bottom Outer Circle: :math:`u_z = 0` to prevent vertical rigid body
+			translation while allowing radial sliding along the base.
 
 	Args:
 		problem (dolfin_mech.problems.Problem): The poromechanical problem container.
 		boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
 			external boundaries of the cylinder (Wall, Top, Bottom).
+		bottom_center (dolfin.CompiledSubDomain): Subdomain localizing the exact
+			center point of the bottom face.
+		bottom_circle (dolfin.CompiledSubDomain): Subdomain localizing the outer
+			perimeter edge of the bottom face.
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with step-specific
 		Dirichlet constraints registered.
 	"""
 	for index_step in range(len(problem.steps)):
-		for tag in [BoxMarker.BOTTOM, BoxMarker.LEFT, BoxMarker.RIGHT, BoxMarker.FRONT, BoxMarker.BACK]:
+		for tag in [CylinderMarker.WALL, CylinderMarker.TOP, CylinderMarker.BOTTOM]:
 			problem.add_constraint(
-				V=problem.displacement_subsol.fs,
+				V=problem.pl_subsol.fs,
 				sub_domains=boundaries_mf,
 				sub_domain_id=tag,
-				val=[0.0, 0.0, 0.0],
+				val=0.0,
 				k_step=index_step,
 			)
 
 		problem.add_constraint(
-			V=problem.pl_subsol.fs,
-			sub_domains=boundaries_mf,
-			sub_domain_id=BoxMarker.TOP,
+			V=problem.displacement_subsol.fs.sub(0),
+			sub_domain=bottom_center,
 			val=0.0,
+			method="pointwise",
+			k_step=index_step,
+		)
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(1),
+			sub_domain=bottom_center,
+			val=0.0,
+			method="pointwise",
+			k_step=index_step,
+		)
+
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(2),
+			sub_domain=bottom_circle,
+			val=0.0,
+			method="pointwise",
 			k_step=index_step,
 		)
 
@@ -554,16 +614,6 @@ def set_weak_form(
 
 	This function assembles the weak form by registering all required operators
 	onto the problem formulation.
-
-	.. note::
-		**Stabilized Haptotaxis Integration:**
-		To stably compute the haptotaxis flux, this setup registers an explicit
-		``SubstrateProjection`` operator (`operator_phis`). This forces the solver
-		to compute a continuously smoothed proxy of the target substrate fraction
-		(:math:`\Phi_{s0} / J`) at each Newton iteration. The resulting field
-		(``phis_subsol.subfunc``) is then securely fed into the ``HaptotaxisFlux``
-		operator, completely avoiding the catastrophic compilation and oscillation
-		issues associated with differentiating the discontinuous inverse Jacobian.
 
 	Args:
 		problem (dolfin_mech.problems.Problem): The problem container to populate
@@ -595,9 +645,9 @@ def set_weak_form(
 		dx=problem.dV,
 	)
 
-	operator_haptotaxis_rp = operators.cell.SaturatedHaptotaxisFluxSmooth(
+	operator_haptotaxis_rp = operators.cell.SaturatedHaptotaxisFlux(
 		problem.phic_subsol.subfunc,
-		problem.phis_subsol.subfunc,
+		user_inputs.phi_s_0,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
@@ -633,9 +683,9 @@ def set_weak_form(
 		problem.dV,
 	)
 
-	operator_haptotaxis_rc = operators.cell.SaturatedHaptotaxisFluxSmooth(
+	operator_haptotaxis_rc = operators.cell.SaturatedHaptotaxisFlux(
 		problem.phic_subsol.subfunc,
-		problem.phis_subsol.subfunc,
+		user_inputs.phi_s_0,
 		user_inputs.rho_s,
 		problem,
 		user_inputs.hapt_coeff,
@@ -646,14 +696,6 @@ def set_weak_form(
 
 	operator_cell_diff_rc = operators.cell.IsotropicDiffusion(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.phic_subsol.dsubtest, problem.dV
-	)
-
-	operator_phis = operators.cell.SubstrateProjection(
-		phi_s_func=problem.phis_subsol.subfunc,
-		test_phi_s=problem.phis_subsol.dsubtest,
-		kin_j=problem.kinematics.J,
-		phi_s0=user_inputs.phi_s_0,
-		measure=problem.dV,
 	)
 
 	for index_step in range(len(problem.steps)):
@@ -675,7 +717,6 @@ def set_weak_form(
 		problem.add_operator(operator=operator_proliferation, k_step=index_step)
 		problem.add_operator(operator=operator_haptotaxis_rc, k_step=index_step)
 		problem.add_operator(operator=operator_cell_diff_rc, k_step=index_step)
-		problem.add_operator(operator=operator_phis, k_step=index_step)
 
 	return problem
 
@@ -685,64 +726,71 @@ def set_qois_fois(
 	user_inputs: UserInputs,
 	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
-	"""FOIs and QOIs for Box geometry and split Cauchy stress analysis."""
+	r"""Define Fields of Interest (FOIs) and Quantities of Interest (QOIs).
+
+	This function establishes the diagnostic variables required to evaluate the
+	simulation's physical validity. It defines spatial fields (FOIs) for full-domain
+	visualization and scalar probes (QOIs) at critical geometric locations.
+
+	Specifically, this function registers:
+
+	1. The current Eulerian fluid volume fraction as an FOI, computed as
+		:math:`\phi_f = 1.0 - (\Phi_c + \Phi_{s_0}) / J`.
+	2. A QOI tracking the vertical displacement (settlement) at the top center of
+		the geometry.
+	3. A QOI monitoring the interstitial pore pressure at the exact core of the
+		domain.
+	4. A QOI tracking the base contraction.
+	5. A Qoi to check the contractile value.
+
+	Args:
+		problem (dolfin_mech.problems.Problem): The problem container to update
+			with the requested evaluation fields and probes.
+		user_inputs (UserInputs): Configuration dataclass containing geometric
+			parameters, initial conditions, and finite element degrees.
+		material (Constitutive): Constitutive law and parameters.
+
+	Returns:
+		dolfin_mech.problems.Problem: The problem object with registered FOIs for
+		XDMF export and QOIs for time-series logging.
+	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
 	phi_c = problem.phic_subsol.subfunc
 	phi_s_0 = user_inputs.phi_s_0
 	jac = problem.kinematics.J
+
 	phi_f_euler = 1.0 - (phi_c + phi_s_0) / jac
+
 	problem.add_foi(name="current_fluid_fraction", expr=phi_f_euler, fs=problem.sfoi_fs, update_type="project")
 
-	# material.sigma returns the total stress of the mixture
-	sigma_total = material.cauchy
-	# Add fluid pressure contribution: -p * I
-	p = problem.pl_subsol.subfunc
-	identity = dolfin.Identity(len(problem.displacement_subsol.subfunc))
-	sigma_composite = sigma_total - p * identity
+	x0, y0, z0 = user_inputs.loc_bc
+	top_center_pt = [x0, y0, z0 + user_inputs.height]
 
-	problem.add_foi(name="cauchy_stress_total", expr=sigma_composite, fs=problem.mfoi_fs, update_type="project")
-
-	# Solid Cauchy Stress (Neo-Hookean Iso + Vol only)
-	# We filter components by the names defined during initialization
-	solid_components = [comp for comp in material.components if "hydrogel" in comp.name]
-	if solid_components:
-		sigma_solid = sum(comp.cauchy for comp in solid_components)
-		problem.add_foi(name="cauchy_stress_solid_only", expr=sigma_solid, fs=problem.mfoi_fs, update_type="project")
-
-	# --- Quantities of Interest (QOIs) - Point Probes ---
-
-	mid_x = user_inputs.length_x / 2.0
-	mid_y = user_inputs.width_y / 2.0
-	z_bot = 0.0
-	z_top = user_inputs.height_z
-
-	# Central Top Point Displacement (Settlement)
-	top_center_pt = [mid_x, mid_y, z_top]
 	problem.add_qoi(
-		name="top_center_disp_z", expr=problem.displacement_subsol.subfunc[2], point=top_center_pt, update_type="direct"
+		name="top_settlement_z", expr=problem.displacement_subsol.subfunc[2], point=top_center_pt, update_type="direct"
 	)
 
-	# Bottom Central Point Fluid Pressure
-	bottom_center_pt = [mid_x, mid_y, z_bot]
+	center_pt = [x0, y0, z0 + (user_inputs.height / 2.0)]
+	problem.add_qoi(name="core_pore_pressure", expr=problem.pl_subsol.subfunc, point=center_pt, update_type="direct")
+
+	bottom_rad_pt = [user_inputs.radius, y0, z0]
 	problem.add_qoi(
-		name="bottom_center_pressure", expr=problem.pl_subsol.subfunc, point=bottom_center_pt, update_type="direct"
+		name="bottom_rad_disp", expr=problem.displacement_subsol.subfunc[0], point=bottom_rad_pt, update_type="direct"
 	)
 
-	# Contractile Power Tracking
-	cell_mat = next((m for m in material.components if "cells" in m.name), None)
-	if cell_mat:
+	cell_mat = next(m for m in material.components if m.name == "cells")
 
-		def get_p_active(_: Any) -> float:
-			return cell_mat.current_power
+	def get_p_active(_: Any) -> float:
+		return cell_mat.current_power
 
-		problem.add_qoi(
-			name="contractile_power_Pa",
-			expr=get_p_active,
-			point=[mid_x, mid_y, z_bot],  # Point location doesn't matter for global constant
-			update_type="direct",
-		)
+	problem.add_qoi(
+		name="contractile_power_Pa",
+		expr=get_p_active,
+		point=[0, 0, 0],
+		update_type="direct",
+	)
 
 	return problem
 
@@ -820,8 +868,8 @@ def solve_problem(
 	return success
 
 
-def plot_qois(qoi_file_path: str, images_dir: str, stem_name: str) -> None:
-	"""Reads QOI data for the box geometry and generates evolution plots."""
+def plot_jellyfish_qois(qoi_file_path: str, radius: float, images_dir: str, stem_name: str) -> None:
+	"""Reads QOI data, fixes column misalignment, and computes diameter evolution."""
 	import matplotlib
 
 	matplotlib.use("Agg")
@@ -839,13 +887,12 @@ def plot_qois(qoi_file_path: str, images_dir: str, stem_name: str) -> None:
 		return
 
 	try:
-		# Columns must match the order in which they were added in set_qois_fois
-		cols = ["t", "top_center_disp_z", "bottom_center_pressure", "contractile_power_Pa"]
+		cols = ["t", "top_settlement_z", "core_pore_pressure", "bottom_rad_disp", "contractile_power_Pa"]
 
 		df = pd.read_csv(str(_qoi_file_path), sep=r"\s+", names=cols, comment="#", index_col=False)
 
-		# Basic cleaning
 		df = df.dropna().reset_index(drop=True)
+
 		for col in cols:
 			df[col] = pd.to_numeric(df[col], errors="coerce")
 		df = df.dropna()
@@ -854,27 +901,22 @@ def plot_qois(qoi_file_path: str, images_dir: str, stem_name: str) -> None:
 		logging.getLogger(__name__).error(f"Failed to read QOI data: {e}")
 		return
 
+	df["diameter_mm"] = 2 * (radius + df["bottom_rad_disp"]) * 1e3
+
 	time_vals = df["t"]
 	qoi_columns = [col for col in df.columns if col != "t"]
 
 	for qoi_name in qoi_columns:
 		fig, ax = plt.subplots(figsize=(8, 5))
 
-		data_to_plot = df[qoi_name]
-		unit_label = ""
+		ax.plot(time_vals, df[qoi_name], marker="o", markersize=4, linewidth=1.5, color="#1f77b4")
 
-		if "disp" in qoi_name:
-			data_to_plot = df[qoi_name] * 1e3  # Convert m to mm
-			unit_label = "(mm)"
-		elif "pressure" in qoi_name or "power" in qoi_name:
-			data_to_plot = df[qoi_name] / 1e3  # Convert Pa to kPa
-			unit_label = "(kPa)"
+		if qoi_name == "diameter_mm":
+			ax.axhline(y=2 * radius * 1e3, color="r", linestyle="--", label="Initial Diameter")
+			ax.legend()
 
-		ax.plot(time_vals, data_to_plot, marker="o", markersize=4, linewidth=1.5, color="#2c3e50")
-
-		# Formatting
 		formatted_name = qoi_name.replace("_", " ").capitalize()
-		ax.set_ylabel(f"{formatted_name} {unit_label}", fontsize=12)
+		ax.set_ylabel(formatted_name, fontsize=12)
 		ax.set_xlabel("Time (days)", fontsize=12)
 		ax.set_title(f"Evolution of {formatted_name}", fontsize=14, fontweight="bold")
 		ax.grid(True, linestyle="--", alpha=0.6)
