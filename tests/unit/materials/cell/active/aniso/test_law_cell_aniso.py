@@ -76,7 +76,7 @@ def test_missing_config_early_return(
 
 	By switching to a non-existent step (e.g., 99), `_current_config`
 	becomes None. Calling `update_time` must then safely hit the early
-	`return` statement (lines 146-147) without crashing.
+	`return` statement without crashing.
 	"""
 	cfg = ActivePowerConfig.constant(k_step=0, value=1.0)
 
@@ -224,25 +224,25 @@ def test_active_stress_tensors_assembly_exact(
 
 	.. math::
 	    \mathbf{F} &= \text{diag}(1.1, 1.0, 1.0) \\
-        J &= 1.1 \\
-        \mathbf{C} &= \text{diag}(1.21, 1.0, 1.0)
+	    J &= 1.1 \\
+	    \mathbf{C} &= \text{diag}(1.21, 1.0, 1.0)
 
 	Fibers are aligned strictly along the X-axis:
 
 	.. math::
 	    \mathbf{f}_0 &= [1, 0, 0]^T \\
-        \mathbf{M} &= \mathbf{f}_0 \otimes \mathbf{f}_0 = \text{diag}(1, 0, 0) \\
-        I_4 &= \mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0 = 1.21 \\
-        \lambda_c &= \sqrt{I_4} = 1.1
+	    \mathbf{M} &= \mathbf{f}_0 \otimes \mathbf{f}_0 = \text{diag}(1, 0, 0) \\
+	    I_4 &= \mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0 = 1.21 \\
+	    \lambda_c &= \sqrt{I_4} = 1.1
 
 	Given the biological material parameters:
 
 	.. math::
 	    \phi_{c,ref} &= 0.22 \implies \phi_{c,euler} = \frac{0.22}{1.1} = 0.2 \\
-        P_{max} &= 50.0 \\
-        \alpha(t) &= 0.5 \\
-        \lambda_{opt} &= 1.05 \\
-        W &= 0.2
+	    P_{max} &= 50.0 \\
+	    \alpha(t) &= 0.5 \\
+	    \lambda_{opt} &= 1.05 \\
+	    W &= 0.2
 
 	The Force-Length Gaussian factor :math:`f_{FL}` becomes:
 
@@ -255,8 +255,8 @@ def test_active_stress_tensors_assembly_exact(
 
 	.. math::
 	    \mathbf{S}_{act} &= \phi_{c,euler} P_{max} \alpha(t) f_{FL} \mathbf{M} \\
-                         &= 0.2 \times 50.0 \times 0.5 \times f_{FL} \text{diag}(1, 0, 0) \\
-        S_{xx} &\approx 4.69706531
+	    &= 0.2 \times 50.0 \times 0.5 \times f_{FL} \text{diag}(1, 0, 0) \\
+	    S_{xx} &\approx 4.69706531
 
 	The active PK1 stress :math:`\mathbf{P}_{act}` is (:math:`\mathbf{P} = \mathbf{F} \mathbf{S}`):
 

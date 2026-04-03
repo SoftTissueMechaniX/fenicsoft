@@ -98,8 +98,8 @@ def test_from_spherical_angles_degrees(vector_function_space: dolfin.FunctionSpa
 
 	.. math::
 	    f_{0_x} &= \sin(90^\circ) \cos(45^\circ) = \frac{\sqrt{2}}{2} \\
-        f_{0_y} &= \sin(90^\circ) \sin(45^\circ) = \frac{\sqrt{2}}{2} \\
-        f_{0_z} &= \cos(90^\circ) = 0.0
+	    f_{0_y} &= \sin(90^\circ) \sin(45^\circ) = \frac{\sqrt{2}}{2} \\
+	    f_{0_z} &= \cos(90^\circ) = 0.0
 	"""
 	f0 = FiberOrientationVector.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0, in_degrees=True)
 
@@ -121,8 +121,8 @@ def test_from_spherical_angles_radians(vector_function_space: dolfin.FunctionSpa
 
 	.. math::
 	    f_{0_x} &= \sin(\pi/4) \cos(0) = \frac{\sqrt{2}}{2} \\
-        f_{0_y} &= \sin(\pi/4) \sin(0) = 0.0 \\
-        f_{0_z} &= \cos(\pi/4) = \frac{\sqrt{2}}{2}
+	    f_{0_y} &= \sin(\pi/4) \sin(0) = 0.0 \\
+	    f_{0_z} &= \cos(\pi/4) = \frac{\sqrt{2}}{2}
 	"""
 	f0 = FiberOrientationVector.from_spherical_angles(polar_angle=math.pi / 4.0, azimuth_angle=0.0, in_degrees=False)
 
@@ -153,8 +153,8 @@ def test_from_direction_angles_perfect_unit(vector_function_space: dolfin.Functi
 
 	.. math::
 	    f_{0_x} &= \cos(60^\circ) = 0.5 \\
-        f_{0_y} &= \cos(60^\circ) = 0.5 \\
-        f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
+	    f_{0_y} &= \cos(60^\circ) = 0.5 \\
+	    f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
 	"""
 	f0 = FiberOrientationVector.from_direction_angles(alpha=60.0, beta=60.0, gamma=45.0, in_degrees=True)
 
@@ -178,8 +178,8 @@ def test_from_direction_angles_radians(vector_function_space: dolfin.FunctionSpa
 
 	.. math::
 	    f_{0_x} &= \cos(\pi/3) = 0.5 \\
-        f_{0_y} &= \cos(\pi/3) = 0.5 \\
-        f_{0_z} &= \cos(\pi/4) = \frac{\sqrt{2}}{2}
+	    f_{0_y} &= \cos(\pi/3) = 0.5 \\
+	    f_{0_z} &= \cos(\pi/4) = \frac{\sqrt{2}}{2}
 	"""
 	f0 = FiberOrientationVector.from_direction_angles(
 		alpha=math.pi / 3.0, beta=math.pi / 3.0, gamma=math.pi / 4.0, in_degrees=False
@@ -212,8 +212,8 @@ def test_spatially_varying_fiber_angles(
 
 	.. math::
 	    f_{0_x} &= \sin(45^\circ) \cos(0^\circ) = \frac{\sqrt{2}}{2} \\
-        f_{0_y} &= \sin(45^\circ) \sin(0^\circ) = 0.0 \\
-        f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
+	    f_{0_y} &= \sin(45^\circ) \sin(0^\circ) = 0.0 \\
+	    f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
 	"""
 	coord = dolfin.SpatialCoordinate(unit_cube_mesh)
 
@@ -252,8 +252,8 @@ def test_spatially_varying_fiber_angles_radians(
 
 	.. math::
 	    f_{0_x} &= \sin(45^\circ) \cos(0^\circ) = \frac{\sqrt{2}}{2} \\
-        f_{0_y} &= \sin(45^\circ) \sin(0^\circ) = 0.0 \\
-        f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
+	    f_{0_y} &= \sin(45^\circ) \sin(0^\circ) = 0.0 \\
+	    f_{0_z} &= \cos(45^\circ) = \frac{\sqrt{2}}{2}
 	"""
 	coord = dolfin.SpatialCoordinate(unit_cube_mesh)
 
