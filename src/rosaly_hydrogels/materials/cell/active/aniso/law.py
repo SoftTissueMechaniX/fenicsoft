@@ -190,7 +190,8 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 		# Invariant I4: squared stretch in the f0 direction
 		inv4 = dolfin.inner(kin.C * f0, f0)
-		lmbda_c = dolfin.sqrt(inv4)
+		# numerical stabilising using an epsilon to avoid derivative denum to 0 in large def
+		lmbda_c = dolfin.sqrt(inv4 + dolfin.DOLFIN_EPS)
 
 		# Gaussian model for Force-Length relationship
 		opt = self._parameters.lmbda_opt
