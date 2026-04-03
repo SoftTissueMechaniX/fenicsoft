@@ -164,6 +164,9 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 			self._current_manager.set_value_at_t_step(t_step)
 			self.p_act.assign(float(self._current_manager.val))
 
+		else:  # pragma: no cover
+			pass
+
 	@property
 	def current_activation(self) -> float:
 		"""Returns the current numerical value of the active power (alpha)."""

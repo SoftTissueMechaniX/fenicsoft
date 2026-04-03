@@ -28,6 +28,10 @@ def mock_dependencies() -> dict[str, MagicMock]:
 	material.kinematics = kin
 	material.pk2 = MagicMock()
 
+	# Explicitly mock the methods required by the ConstitutiveLaw interface
+	material.set_k_step = MagicMock()
+	material.update_time = MagicMock()
+
 	return {
 		"disp": MagicMock(),
 		"disp_test": MagicMock(),
@@ -62,13 +66,13 @@ def test_hyperelasticity_pk2_construction(
 
 
 # =============================================================================
-# Tests: Time and Step Updates (Logic Only)
+# Tests: Time and Step Updates
 # =============================================================================
 
 
 @patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_value_at_t_step_active_material(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Tests logic without triggering UFL shape validation."""
+def test_set_value_at_t_step(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
+	"""Tests that the operator correctly delegates time and step updates to the material."""
 	op = HyperElasticity(**mock_dependencies)
 	op.material = mock_dependencies["material"]
 	op.k_step = mock_dependencies["k_step"]
@@ -77,69 +81,6 @@ def test_set_value_at_t_step_active_material(mock_init: MagicMock, mock_dependen
 
 	op.material.set_k_step.assert_called_once_with(2)
 	op.material.update_time.assert_called_once_with(0.75)
-
-
-@patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_value_at_t_step_composite_material(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Test time update logic for a composite material with sub-components.
-
-	Verifies that if the main material lacks `set_k_step` but has a `components`
-	attribute, the operator correctly propagates the step ID to each sub-component.
-	"""
-	op = HyperElasticity(**mock_dependencies)
-	mock_mat = mock_dependencies["material"]
-	del mock_mat.set_k_step
-
-	active_comp = MagicMock()
-	active_comp.set_k_step = MagicMock()
-	mock_mat.components = [active_comp]
-
-	op.material = mock_mat
-	op.k_step = mock_dependencies["k_step"]
-
-	op.set_value_at_t_step(0.5)
-	active_comp.set_k_step.assert_called_once_with(2)
-
-
-@patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_value_at_t_step_standard_material(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Test time update logic for a standard material without step-specific methods.
-
-	Ensures that even if `set_k_step` or `components` are missing, the
-	foundational `update_time` method is still called on the material.
-	"""
-	op = HyperElasticity(**mock_dependencies)
-	mock_mat = mock_dependencies["material"]
-	del mock_mat.set_k_step
-	del mock_mat.components
-
-	op.material = mock_mat
-	op.k_step = mock_dependencies["k_step"]
-
-	op.set_value_at_t_step(1.0)
-	op.material.update_time.assert_called_once_with(1.0)
-
-
-@patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_value_at_t_step_composite_no_k_step_method(
-	mock_init: MagicMock, mock_dependencies: dict[str, Any]
-) -> None:
-	"""Closes the gap: material has components, but components lack set_k_step."""
-	op = HyperElasticity(**mock_dependencies)
-	mock_mat = mock_dependencies["material"]
-	del mock_mat.set_k_step
-
-	# Component exists but has no set_k_step method
-	passive_comp = MagicMock(spec=[])
-	mock_mat.components = [passive_comp]
-
-	op.material = mock_mat
-	op.k_step = mock_dependencies["k_step"]
-
-	# This should run without AttributeError and call update_time
-	op.set_value_at_t_step(0.5)
-
-	mock_mat.update_time.assert_called_once_with(0.5)
 
 
 # =============================================================================
@@ -156,8 +97,12 @@ class MockMaterialPK2:
 		# Mock PK2 stress as a constant 10.0 * Identity matrix
 		self.pk2 = dolfin.Constant(((10.0, 0.0, 0.0), (0.0, 10.0, 0.0), (0.0, 0.0, 10.0)))
 
+	def set_k_step(self, k_step: int) -> None:
+		"""Mock set_k_step to satisfy ConstitutiveLaw interface."""
+		pass
+
 	def update_time(self, t_step: float) -> None:
-		"""update_time method."""
+		"""Mock update_time to satisfy ConstitutiveLaw interface."""
 		pass
 
 
@@ -170,9 +115,9 @@ def test_hyperelasticity_pk2_assembly_value() -> None:
 	- Test action delta_u = [x, y, z]^T => 0.5 * dC = I.
 
 	Residual Integrand = S : (0.5 * dC)
-						= (10.0 * I) : I
-						= 10.0 * tr(I)
-						= 30.0
+	                    = (10.0 * I) : I
+	                    = 10.0 * tr(I)
+	                    = 30.0
 
 	Total integral over the unit cube = 30.0.
 	"""

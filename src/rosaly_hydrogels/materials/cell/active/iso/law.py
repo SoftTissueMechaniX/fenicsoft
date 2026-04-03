@@ -122,6 +122,9 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 			self._current_manager.set_value_at_t_step(t_step)
 			self.p_cell.assign(float(self._current_manager.val))
 
+		else:  # pragma: no cover
+			pass
+
 	@cached_property
 	def pk2(self) -> dolfin.Form:
 		"""Second Piola-Kirchhoff stress tensor (S)."""

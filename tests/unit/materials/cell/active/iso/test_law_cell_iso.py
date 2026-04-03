@@ -4,6 +4,7 @@ import math
 from unittest.mock import MagicMock, patch
 
 import dolfin
+import dolfin_mech
 import pytest
 
 from rosaly_hydrogels.materials.cell.active.iso import (
@@ -83,6 +84,15 @@ def standard_parameters() -> Parameters:
 		ActivePowerConfig.ramp(k_step=1, ini=1.0, fin=5.0),
 	]
 	return Parameters(phi_c=phi_c_mock, power_configs=configs, simulation_steps=steps_mock, lmbda=50.0)
+
+
+@pytest.fixture
+def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
+	"""Provides a Kinematics object based on a 1x1x1 FEniCS UnitCubeMesh."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+	u = dolfin.Function(v_vec)
+	return dolfin_mech.kinematics.Kinematics(U=u)
 
 
 # =============================================================================
@@ -222,7 +232,7 @@ def test_constitutive_update_time(mock_kinematics: MagicMock) -> None:
 	params = Parameters(
 		phi_c=dolfin.Constant(1.0),  # type: ignore
 		power_configs=configs,
-		simulation_steps=[],  # Not needed for this specific calculation
+		simulation_steps=[],
 		lmbda=50.0,
 	)
 
@@ -240,7 +250,6 @@ def test_constitutive_update_time(mock_kinematics: MagicMock) -> None:
 
 def test_constitutive_update_time_function(mock_kinematics: MagicMock) -> None:
 	"""Tests the evaluation of an arbitrary time-dependent function by reconstructing global time."""
-	# Define steps spanning different durations
 	steps = [
 		MockStep(0.0, 2.0),  # Duration 2.0
 		MockStep(2.0, 5.0),  # Duration 3.0
@@ -280,3 +289,89 @@ def test_constitutive_update_time_function(mock_kinematics: MagicMock) -> None:
 
 	law.update_time(0.5)  # t_glob = 3.5 (mi-chemin entre 2 et 5)
 	assert law.current_power == pytest.approx(math.sin(3.5), abs=1e-9)
+
+
+def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.kinematics.Kinematics) -> None:
+	r"""Tests the exact evaluation of the isotropic active stress tensors.
+
+	This test prescribes a specific non-trivial displacement on a 1x1x1 cube:
+
+	.. math::
+		\mathbf{u}(x, y, z) = [0.1x, 0.0, 0.0]^T
+
+	This yields the following macroscopic kinematics:
+
+	.. math::
+		\mathbf{F} &= \text{diag}(1.1, 1.0, 1.0) \\
+		J &= 1.1 \\
+		\mathbf{C} &= \text{diag}(1.21, 1.0, 1.0) \\
+		\mathbf{C}^{-1} &= \text{diag}(0.826446, 1.0, 1.0)
+
+	Given the biological material parameters:
+
+	.. math::
+		\phi_{c,ref} &= 0.22 \implies \phi_{c,euler} = \frac{0.22}{1.1} = 0.2 \\
+		p_{cell}(t) &= 50.0 \\
+		\lambda &= 10.0
+
+	The pure isotropic active stress scalar :math:`\sigma_{act}` becomes:
+
+	.. math::
+		\sigma_{act} &= \frac{p_{cell} \phi_{c,euler}}{1 + \lambda \phi_{c,euler}} \\
+						&= \frac{50.0 \times 0.2}{1 + 10.0 \times 0.2} \\
+						&= \frac{10.0}{1 + 2.0} = \frac{10.0}{3.0} \approx 3.333333
+
+	The active PK2 stress :math:`\mathbf{S}_c` is:
+
+	.. math::
+		\mathbf{S}_c &= J \sigma_{act} \mathbf{C}^{-1} \\
+		S_{xx} &= 1.1 \times \frac{10.0}{3.0} \times \frac{1}{1.21} \approx 3.030303
+
+	The active PK1 stress :math:`\mathbf{P}_c` is (:math:`\mathbf{P}_c = \mathbf{F} \mathbf{S}_c`):
+
+	.. math::
+		P_{xx} = F_{xx} S_{xx} = 1.1 \times 3.030303 \approx 3.333333
+
+	The active Cauchy stress :math:`\boldsymbol{\sigma}_c= J^{-1} \mathbf{P}_c \mathbf{F}^T`:
+	Because :math:`\mathbf{F} \mathbf{C}^{-1} \mathbf{F}^T = \mathbf{I}`, the Cauchy stress is purely spherical:
+
+	.. math::
+		\sigma_{xx} = \sigma_{act} \approx 3.333333
+	"""
+	# Prescribe the exact displacement field u = [0.1*x, 0, 0]
+	mesh = unit_cube_kinematics.U.function_space().mesh()
+	u_expr = dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1)
+	unit_cube_kinematics.U.assign(dolfin.interpolate(u_expr, unit_cube_kinematics.U.function_space()))
+
+	cfg = ActivePowerConfig.constant(k_step=0, value=50.0)
+
+	params = Parameters(
+		phi_c=dolfin.Constant(0.22),  # type: ignore
+		power_configs=[cfg],
+		simulation_steps=[MockStep(0.0, 1.0)],  # type: ignore
+		lmbda=10.0,
+	)
+
+	law = Constitutive(kinematics=unit_cube_kinematics, parameters=params)
+	law.update_time(0.0)  # Applies the 50.0 activation
+
+	# Expected Analytical Values
+	expected_sigma_act = 10.0 / 3.0
+	expected_s_xx = 1.1 * expected_sigma_act * (1.0 / 1.21)
+	expected_p_xx = 1.1 * expected_s_xx
+	expected_cauchy_xx = expected_p_xx  # F_xx / J cancels out -> pure spherical tensor
+
+	extract_xx = dolfin.Constant(((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+	dx = dolfin.dx(domain=mesh)
+
+	pk2_form = dolfin.inner(law.pk2, extract_xx) * dx
+	assembled_s_xx = dolfin.assemble(pk2_form)
+	assert assembled_s_xx == pytest.approx(expected_s_xx, rel=1e-6)
+
+	pk1_form = dolfin.inner(law.pk1, extract_xx) * dx
+	assembled_p_xx = dolfin.assemble(pk1_form)
+	assert assembled_p_xx == pytest.approx(expected_p_xx, rel=1e-6)
+
+	cauchy_form = dolfin.inner(law.cauchy, extract_xx) * dx
+	assembled_cauchy_xx = dolfin.assemble(cauchy_form)
+	assert assembled_cauchy_xx == pytest.approx(expected_cauchy_xx, rel=1e-6)
