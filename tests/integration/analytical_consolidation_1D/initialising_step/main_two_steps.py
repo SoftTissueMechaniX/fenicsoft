@@ -253,7 +253,7 @@ class UserInputs:
 	n_iter_max: int = 10
 
 
-def main(user_inputs: UserInputs = UserInputs()) -> tuple[bool, Any | None]:
+def main_two_steps(user_inputs: UserInputs = UserInputs()) -> tuple[bool, Any | None]:
 	"""Orchestrates the poromechanical FEM simulation and post-processing.
 
 	This function coordinates the full simulation lifecycle: environment setup,
@@ -909,4 +909,4 @@ if __name__ == "__main__":
 
 	# FE Solving & Post-Proc
 	test_inputs = UserInputs(project_prefix=Path(args.output_dir))
-	sim_success, results = main(test_inputs)
+	sim_success, results = main_two_steps(test_inputs)

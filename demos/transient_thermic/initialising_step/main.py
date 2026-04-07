@@ -59,11 +59,12 @@ from rosaly_hydrogels.mesh_geometries import (
 	RectangleMeshGenerator,
 )
 
-parent_dir = str(Path(__file__).resolve().parent.parent)
-if parent_dir not in sys.path:
-	sys.path.append(parent_dir)
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
-import post_process  # noqa: E402
+
+import demos.transient_thermic.post_process as post_process  # noqa: E402
 
 matplotlib.use("Agg")
 

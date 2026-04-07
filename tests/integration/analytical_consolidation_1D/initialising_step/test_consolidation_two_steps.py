@@ -4,13 +4,16 @@ Tests cover solver convergence, physical validity, and MPI consistency.
 """
 
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any, Dict
 
 import numpy as np
 import pandas as pd
 import pytest
-from main import UserInputs, main
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from main_two_steps import UserInputs, main_two_steps
 
 
 @pytest.fixture(scope="module")
@@ -29,7 +32,7 @@ def simulation_results(tmp_path_factory: pytest.TempPathFactory) -> Dict[str, An
 	"""
 	tmp_output = tmp_path_factory.mktemp("sim_data")
 	inputs = UserInputs(project_prefix=tmp_output)
-	success, metrics = main(inputs)
+	success, metrics = main_two_steps(inputs)
 
 	# Locate the file using a glob pattern to be agnostic of the 'results' subfolder name
 	dat_file = next(tmp_output.glob("**/*-qois.dat"), None)
@@ -67,7 +70,7 @@ def test_mpi_vs_serial_consistency(tmp_path: Path) -> None:
 	the CLI entry point and MPI rank partitioning.
 	"""
 	# Path to main.py relative to this test
-	main_path = Path(__file__).parent / "main.py"
+	main_path = Path(__file__).parent / "main_two_steps.py"
 
 	def run_cmd(mpiranks: Any):
 		print(f"\n--- Launching simulation with {mpiranks} rank(s) ---")
@@ -76,7 +79,7 @@ def test_mpi_vs_serial_consistency(tmp_path: Path) -> None:
 		run_dir.mkdir(parents=True, exist_ok=True)
 
 		# 2. Build the command exactly as you run it manually
-		python_cmd = ["python3", "main.py", "--output_dir", str(run_dir)]
+		python_cmd = ["python3", "main_two_steps.py", "--output_dir", str(run_dir)]
 
 		if mpiranks > 1:
 			# Simple mpirun without implementation-specific flags

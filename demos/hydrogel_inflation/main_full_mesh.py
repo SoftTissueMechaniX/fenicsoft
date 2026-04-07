@@ -121,6 +121,7 @@ The hydraulic resistance :math:`R_{cell}` is added in series with the gel resist
 
 import logging
 import shutil
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,7 +130,6 @@ from typing import Any, List, Sequence, Tuple
 import dolfin
 import dolfin_mech
 import matplotlib
-from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution
 
 from rosaly_hydrogels import io, materials, operators
 from rosaly_hydrogels.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
@@ -141,6 +141,13 @@ from rosaly_hydrogels.mesh_geometries import (
 	MeshOptions,
 	RefinementZone,
 )
+
+project_root = str(Path(__file__).resolve().parents[2])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
+
+
+from demos.hydrogel_inflation.post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution  # noqa: E402
 
 matplotlib.use("Agg")
 # MPI Setup
@@ -238,7 +245,7 @@ class UserInputs:
 			GmshKeys.SIZE_CURVATURE: 24,  # 24,  # Refines based on the cylinder's curve
 			GmshKeys.SIZE_BOUNDARY: 1,  # Frontal; 1 Delaunay
 			"Mesh.OptimizeThreshold": 0.2,  # Force l'optimiseur à viser une qualité minimale de 0.1
-		}
+		}  # type: ignore
 	)
 	meshgen_rel_tol: float = 1e-2
 

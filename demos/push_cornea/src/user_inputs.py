@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+# Local files
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -10,9 +12,11 @@ from dolfin_mech.problems import Problem
 
 from rosaly_hydrogels.mesh_geometries import Bicone, CorneaGeometry, GmshKeys, MeshOptions
 
-# Local files
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
-import problem  # isort: skip
+import demos.push_cornea.src.problem as problem  # isort: skip # noqa: E402
 
 
 @dataclass(slots=True, frozen=True)

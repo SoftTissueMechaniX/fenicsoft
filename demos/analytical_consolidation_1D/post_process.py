@@ -23,7 +23,8 @@ import dolfin
 import h5py
 import matplotlib
 import numpy
-import terzaghi_analytics
+
+import demos.analytical_consolidation_1D.terzaghi_analytics as terzaghi_analytics
 
 matplotlib.use("Agg")
 from matplotlib import pyplot

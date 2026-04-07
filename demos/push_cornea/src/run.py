@@ -1,6 +1,9 @@
 """Module file for the "push_cornea" demo that handles the problem running."""
 
 import logging
+
+# Local Files
+import sys
 from pathlib import Path
 from typing import List
 
@@ -8,17 +11,19 @@ import dolfin_mech
 from dolfin_mech.problems import Problem
 from pandas import DataFrame
 from scipy.optimize import minimize
-from user_inputs import UserInputs
 
 import rosaly_hydrogels
+from demos.push_cornea.src.user_inputs import UserInputs
 from rosaly_hydrogels.io import SimulationPaths
 
-# Local Files
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
-from post_processing import plot_status, plot_results, write_status  # isort: skip
-from parse import load_simulation_data, load_experimental_data  # isort: skip
-from error import compute_error_from_interpolated_data  # isort: skip
-from mesh import generate_mesh
+from demos.push_cornea.src.post_processing import plot_status, plot_results, write_status  # isort: skip # noqa: E402
+from demos.push_cornea.src.parse import load_simulation_data, load_experimental_data  # isort: skip # noqa: E402
+from demos.push_cornea.src.error import compute_error_from_interpolated_data  # isort: skip # noqa: E402
+from demos.push_cornea.src.mesh import generate_mesh  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
