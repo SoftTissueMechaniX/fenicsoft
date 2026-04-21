@@ -130,22 +130,30 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 	@cached_property
 	def ener(self) -> dolfin.Form:
 		"""Strain energy density functional (Psi)."""
-		raise NotImplementedError(f"La propriété 'ener' n'est pas implémentée pour la loi {self.__class__.__name__}.")
+		raise NotImplementedError(
+			f"'ener' property has not been implemented for the material law: {self.__class__.__name__}."
+		)
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
 		"""Second Piola-Kirchhoff stress tensor (S)."""
-		raise NotImplementedError(f"La propriété 'pk2' n'est pas implémentée pour la loi {self.__class__.__name__}.")
+		raise NotImplementedError(
+			f"'pk2' property has not been implemented for the material law: {self.__class__.__name__}."
+		)
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
 		"""First Piola-Kirchhoff stress tensor (P)."""
-		raise NotImplementedError(f"La propriété 'pk1' n'est pas implémentée pour la loi {self.__class__.__name__}.")
+		raise NotImplementedError(
+			f"'pk1' property has not been implemented for the material law: {self.__class__.__name__}."
+		)
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
 		"""Cauchy stress tensor (sigma)."""
-		raise NotImplementedError(f"La propriété 'cauchy' n'est pas implémentée pour la loi {self.__class__.__name__}.")
+		raise NotImplementedError(
+			f"'cauchy' property has not been implemented for the material law: {self.__class__.__name__}."
+		)
 
 
 class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
