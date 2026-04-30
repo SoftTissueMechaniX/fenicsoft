@@ -3,8 +3,19 @@
 This script simulates a 1x1x1 cube clamped on one side.
 Muscle fibers are oriented at a specific angle. As the active tension
 increases from 0 to 1, the cube will deform anisotropically (shearing/twisting).
+
+Examples:
+	    .. code-block:: python
+
+	        mpirun -n 6 python3 playground_hill_type.py --orientation spherical
+	        mpirun -n 6 python3 playground_hill_type.py --orientation direction
+	        mpirun -n 6 python3 playground_hill_type.py --orientation random
+	        mpirun -n 6 python3 playground_hill_type.py --orientation dispersed
+	        mpirun -n 6 python3 playground_hill_type.py --orientation vector
+
 """
 
+import argparse
 import math
 import time
 from pathlib import Path
@@ -14,7 +25,8 @@ import dolfin
 import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.materials import FiberOrientationVector
+# Import the new functional module
+from rosaly_hydrogels.materials import fiber_orientation
 from rosaly_hydrogels.materials.cell.active.aniso.law import ActivePowerConfig
 from rosaly_hydrogels.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
 from rosaly_hydrogels.materials.cell.active.aniso.law import Parameters as ActiveParams
@@ -31,6 +43,19 @@ from rosaly_hydrogels.operators.hyper_elasticity.pk1 import HyperElasticity
 
 def main():
 	"""Main script of a playground to test Hill type active branch."""
+	# --- 1. Command Line Arguments for Testing ---
+	parser = argparse.ArgumentParser(description="Test Anisotropic Active Stress with various fiber orientations.")
+	parser.add_argument(
+		"--orientation",
+		type=str,
+		choices=["spherical", "direction", "random", "dispersed", "vector"],
+		default="spherical",
+		help="Choose the fiber orientation generation method to test.",
+	)
+	args = parser.parse_args()
+
+	print(f"Initializing simulation with '{args.orientation}' fiber orientation...")
+
 	mesh = dolfin.UnitCubeMesh(20, 20, 20)
 
 	left_boundary = dolfin.CompiledSubDomain("near(x[0], 0.0)")
@@ -68,16 +93,38 @@ def main():
 	)
 
 	# ----------------------------------------------------------------- #
-	# Active Material (Cells / Fibers)
+	# Active Material (Cells / Fibers) - ORIENTATION TESTING
 	# ----------------------------------------------------------------- #
-	# orient fibers at 45 degrees in the XY plane.
-	# This will create a pronounced shear effect when they contract
-	f0 = FiberOrientationVector.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
+	if args.orientation == "spherical":
+		# Orient fibers at 45 degrees in the XY plane.
+		f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
+
+	elif args.orientation == "direction":
+		# Equivalent orientation using Cartesian axis angles
+		f0 = fiber_orientation.from_direction_angles(alpha=45.0, beta=45.0, gamma=90.0)
+
+	elif args.orientation == "random":
+		# Purely random spatial field
+		f0 = fiber_orientation.from_random_field(mesh, seed=42)
+
+	elif args.orientation == "dispersed":
+		# Base direction of 45 deg, but with a 30 degree uniform conical dispersion
+		base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
+		f0 = fiber_orientation.from_dispersed_direction(mean_direction=base_f0, mesh=mesh, max_angle=30.0, seed=42)
+
+	elif args.orientation == "vector":
+		# Direct raw vector input (e.g., a diagonal fiber in the XY plane)
+		# The factory method will automatically normalize this to a unit vector
+		f0 = fiber_orientation.from_vector((1.0, 1.0, 0.0))
+
+	else:
+		# This satisfies the linter by proving all branches return or assign f0
+		raise ValueError(f"Unknown orientation method: {args.orientation}")
 
 	phi_c = dolfin.Constant(0.2)  # 20% cell volume fraction
 
 	# Activation goes from 0 to 0.75 (0% to 750%) during step 0
-	# Activation then makes a sinus arount this value with amplitude 25%
+	# Activation then makes a sinus around this value with amplitude 25%
 	def variation(t: float) -> float:
 		freq = 1.0
 		return 0.75 + 0.25 * math.sin(2.0 * math.pi * freq * (t - problem.steps[1].t_ini))
@@ -157,7 +204,8 @@ def main():
 		problem=problem, parameters={"sol_tol": [1e-6, 1e-6], "n_iter_max": 15}, write_iter=False
 	)
 
-	output_dir = Path("active_cube_results")
+	# Dynamic output directory based on chosen test
+	output_dir = Path(f"active_cube_results_{args.orientation}")
 	output_dir.mkdir(exist_ok=True)
 
 	integrator = dolfin_mech.core.TimeIntegrator(
@@ -175,7 +223,7 @@ def main():
 		write_sol=str(output_dir / "cube"),  # type: ignore
 	)
 
-	print("Starting active contraction simulation...")
+	print(f"Starting active contraction simulation ({args.orientation})...")
 	start_time = time.perf_counter()
 	integrator.integrate()
 	integrator.close()
@@ -209,8 +257,10 @@ def set_fois_active_fibers(
 
 	if active_mat:
 		f_tensor = problem.kinematics.F
-		# Push f0 forward to current configuration
-		f_current = f_tensor * active_mat._parameters.f0.expr
+
+		# NOTE: Removed .expr here because f0 is now directly a UflExpr
+		f_current = f_tensor * active_mat._parameters.f0
+
 		# Normalize to keep it a pure directional unit vector
 		f_current_norm = f_current / dolfin.sqrt(dolfin.inner(f_current, f_current))
 
