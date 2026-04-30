@@ -316,10 +316,10 @@ def from_dispersed_direction(
 
 	    .. math::
 	       \begin{aligned}
-           \mathbf{f}_{disp} &= \sin(\theta)\cos(\phi)\mathbf{t}_1 \\
-           &\quad + \sin(\theta)\sin(\phi)\mathbf{t}_2 \\
-           &\quad + \cos(\theta)\mathbf{f}_0
-           \end{aligned}
+	       \mathbf{f}_{disp} &= \sin(\theta)\cos(\phi)\mathbf{t}_1 \\
+	       &\quad + \sin(\theta)\sin(\phi)\mathbf{t}_2 \\
+	       &\quad + \cos(\theta)\mathbf{f}_0
+	       \end{aligned}
 
 	Examples:
 	    .. code-block:: python
