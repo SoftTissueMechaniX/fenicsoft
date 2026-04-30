@@ -32,7 +32,7 @@ Example:
         import dolfin
         from dolfin_mech.kinematics import Kinematics
         from rosaly_hydrogels.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
-        from rosaly_hydrogels.materials import FiberOrientationVector
+        from rosaly_hydrogels.materials import fiber_orientation
 
         # 1. Define kinematics from displacement u
         mesh = dolfin.UnitCubeMesh(5, 5, 5)
@@ -42,7 +42,7 @@ Example:
 
         # 2. Define cellular volume fraction and fiber orientation
         phi_c = dolfin.Constant(0.3)
-        f0 = FiberOrientationVector.from_spherical_angles(45.0, 0.0)
+        f0 = fiber_orientation.from_spherical_angles(45.0, 0.0)
 
         # 3. Configure the activation over time
         power_cfg = ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=100.0)
@@ -70,9 +70,9 @@ from typing import Any, Sequence
 import dolfin
 import dolfin_mech as dmech
 from dolfin_mech.kinematics import Kinematics
+from ufl_legacy.core.expr import Expr as UflExpr
 
 from ....materials import ConstitutiveLaw, MaterialParameters
-from ....orientation_constructors import FiberOrientationVector
 from ..iso.law import ActivePowerConfig
 
 
@@ -95,7 +95,7 @@ class Parameters(MaterialParameters):
 	"""
 
 	phi_c: dolfin.Function | dolfin.Constant
-	f0: FiberOrientationVector
+	f0: UflExpr
 	activation_configs: Sequence[ActivePowerConfig]
 	f_max: float | dolfin.Constant
 	simulation_steps: Sequence[dmech.core.Step]
@@ -186,7 +186,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 			return dolfin.Constant(1.0)
 
 		kin = self._kinematics
-		f0 = self._parameters.f0.expr
+		f0 = self._parameters.f0
 
 		# Invariant I4: squared stretch in the f0 direction
 		inv4 = dolfin.inner(kin.C * f0, f0)
@@ -206,7 +206,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		    The UFL form of the active PK2 tensor.
 		"""
 		kin = self._kinematics
-		f0 = self._parameters.f0.expr
+		f0 = self._parameters.f0
 		phi_c = self._parameters.phi_c
 
 		struct_tens = dolfin.outer(f0, f0)
