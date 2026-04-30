@@ -159,21 +159,6 @@ rank = dolfin.MPI.rank(comm)
 
 
 @dataclass(frozen=True)
-class Step:
-	"""Temporal phases defining duration and time-step constraints.
-
-	Attributes:
-		duration (float): step duration.
-		min_dt (float): minimal time step.
-		init_dt (float): initial time step.
-	"""
-
-	duration: float
-	min_dt: float
-	init_dt: float
-
-
-@dataclass(frozen=True)
 class UserInputs:
 	"""Configuration parameters for the 1D consolidation simulation.
 
@@ -221,10 +206,10 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 
-	steps: Sequence[Step] = field(
+	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
-			Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
-			Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
+			io.Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
+			io.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
 		]
 	)
 
