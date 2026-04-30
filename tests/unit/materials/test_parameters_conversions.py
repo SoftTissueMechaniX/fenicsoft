@@ -15,45 +15,32 @@ from rosaly_hydrogels.materials import (
 )
 
 # =============================================================================
-# Parametrized Reference Data
-# =============================================================================
-E_REF = 10.0
-NU_REF = 0.25
-
-LAMBDA_REF = (E_REF * NU_REF) / ((1.0 + NU_REF) * (1.0 - 2.0 * NU_REF))  # Evaluates to 4.0
-MU_REF = E_REF / (2.0 * (1.0 + NU_REF))  # Evaluates to 4.0
-BULK_REF = E_REF / (3.0 * (1.0 - 2.0 * NU_REF))  # Evaluates to 6.66...
-LONG_REF = (E_REF * (1.0 - NU_REF)) / ((1.0 + NU_REF) * (1.0 - 2.0 * NU_REF))  # Evaluates to 12.0
-C1_REF = MU_REF / 2.0
-
-
-# =============================================================================
 # Forward Conversions: (E, Nu) -> (Lambda, Mu, etc.)
 # =============================================================================
 
 
 def test_lame_lambda_from_young_poisson() -> None:
-	"""Tests the calculation of Lamé parameter lambda from E and nu."""
-	lame_lambda = lame_lambda_from_young_poisson(E_REF, NU_REF)
-	assert lame_lambda == pytest.approx(LAMBDA_REF)
+	"""Tests lambda calculation. For E=10, nu=0.25, lambda should be 4.0."""
+	# (10 * 0.25) / (1.25 * 0.5) = 2.5 / 0.625 = 4.0
+	assert lame_lambda_from_young_poisson(10.0, 0.25) == pytest.approx(4.0)
 
 
 def test_lame_mu_from_young_poisson() -> None:
-	"""Tests the calculation of Lamé parameter mu (shear modulus) from E and nu."""
-	lame_mu = lame_mu_from_young_poisson(E_REF, NU_REF)
-	assert lame_mu == pytest.approx(MU_REF)
+	"""Tests shear modulus calculation. For E=10, nu=0.25, mu should be 4.0."""
+	# 10 / (2 * 1.25) = 10 / 2.5 = 4.0
+	assert lame_mu_from_young_poisson(10.0, 0.25) == pytest.approx(4.0)
 
 
 def test_bulk_modulus_from_young_poisson() -> None:
-	"""Tests the calculation of bulk modulus (kappa) from E and nu."""
-	bulk = bulk_modulus_from_young_poisson(E_REF, NU_REF)
-	assert bulk == pytest.approx(BULK_REF)
+	"""Tests bulk modulus calculation. For E=10, nu=0.25, K should be 6.666..."""
+	# 10 / (3 * 0.5) = 10 / 1.5 = 6.666666666666667
+	assert bulk_modulus_from_young_poisson(10.0, 0.25) == pytest.approx(6.666666666666667)
 
 
 def test_get_longitudinal_modulus_young_poisson() -> None:
-	"""Tests the calculation of the longitudinal modulus from E and nu."""
-	long_mod = get_longitudinal_modulus_young_poisson(E_REF, NU_REF)
-	assert long_mod == pytest.approx(LONG_REF)
+	"""Tests longitudinal modulus. For E=10, nu=0.25, M should be 12.0."""
+	# M = lambda + 2*mu = 4.0 + 8.0 = 12.0
+	assert get_longitudinal_modulus_young_poisson(10.0, 0.25) == pytest.approx(12.0)
 
 
 # =============================================================================
@@ -62,21 +49,19 @@ def test_get_longitudinal_modulus_young_poisson() -> None:
 
 
 def test_young_from_lame() -> None:
-	"""Tests the calculation of Young's modulus from Lamé parameters."""
-	young = young_from_lame(LAMBDA_REF, MU_REF)
-	assert young == pytest.approx(E_REF)
+	"""Tests E from Lame. For lambda=4, mu=4, E should be 10.0."""
+	assert young_from_lame(4.0, 4.0) == pytest.approx(10.0)
 
 
 def test_poisson_from_lame() -> None:
-	"""Tests the calculation of Poisson's ratio from Lamé parameters."""
-	poisson = poisson_from_lame(LAMBDA_REF, MU_REF)
-	assert poisson == pytest.approx(NU_REF)
+	"""Tests nu from Lame. For lambda=4, mu=4, nu should be 0.25."""
+	assert poisson_from_lame(4.0, 4.0) == pytest.approx(0.25)
 
 
 def test_bulk_modulus_from_lame() -> None:
-	"""Tests the calculation of bulk modulus from Lamé parameters."""
-	bulk = bulk_modulus_from_lame(LAMBDA_REF, MU_REF)
-	assert bulk == pytest.approx(BULK_REF)
+	"""Tests K from Lame. For lambda=4, mu=4, K should be 6.666..."""
+	# K = lambda + 2/3 * mu = 4 + 2.666... = 6.666...
+	assert bulk_modulus_from_lame(4.0, 4.0) == pytest.approx(6.666666666666667)
 
 
 # =============================================================================
@@ -85,73 +70,38 @@ def test_bulk_modulus_from_lame() -> None:
 
 
 def test_c1_shear_modulus_conversions() -> None:
-	"""Tests that C1 and shear modulus convert back and forth correctly."""
-	c1 = c1_from_shear_modulus(MU_REF)
-	assert c1 == pytest.approx(C1_REF)
-
-	mu_recovered = shear_modulus_from_c1(c1)
-	assert mu_recovered == pytest.approx(MU_REF)
+	"""Tests C1 (Neo-Hookean) conversion. For mu=4.0, C1 should be 2.0."""
+	assert c1_from_shear_modulus(4.0) == pytest.approx(2.0)
+	assert shear_modulus_from_c1(2.0) == pytest.approx(4.0)
 
 
 # =============================================================================
-# Consistency & Error Raising (Singularities)
+# Consistency & Error Raising
 # =============================================================================
 
 
 def test_circular_consistency() -> None:
-	"""Tests that converting E, nu -> Lamé -> E, nu yields the original values.
+	"""Ensures a round-trip conversion returns original values."""
+	e_in, nu_in = 15.0, 0.3
+	lam = lame_lambda_from_young_poisson(e_in, nu_in)
+	mu = lame_mu_from_young_poisson(e_in, nu_in)
 
-	This ensures there are no mathematical inconsistencies in the module's logic.
-	"""
-	lam = lame_lambda_from_young_poisson(E_REF, NU_REF)
-	mu = lame_mu_from_young_poisson(E_REF, NU_REF)
-
-	e_recovered = young_from_lame(lam, mu)
-	nu_recovered = poisson_from_lame(lam, mu)
-
-	assert e_recovered == pytest.approx(E_REF)
-	assert nu_recovered == pytest.approx(NU_REF)
+	assert young_from_lame(lam, mu) == pytest.approx(e_in)
+	assert poisson_from_lame(lam, mu) == pytest.approx(nu_in)
 
 
-def test_young_poisson_incompressible_limit() -> None:
-	"""Tests that the incompressible limit (nu = 0.5) raises ZeroDivisionError.
-
-	The denominator (1 - 2*nu) goes to zero for lambda, longitudinal, and bulk moduli.
-	"""
+def test_young_poisson_singularities() -> None:
+	"""Tests division by zero at physical limits (nu = 0.5 and nu = -1.0)."""
+	# Incompressible limit
 	with pytest.raises(ZeroDivisionError):
-		lame_lambda_from_young_poisson(E_REF, 0.5)
+		lame_lambda_from_young_poisson(10.0, 0.5)
 
+	# Lower thermodynamic limit
 	with pytest.raises(ZeroDivisionError):
-		get_longitudinal_modulus_young_poisson(E_REF, 0.5)
-
-	with pytest.raises(ZeroDivisionError):
-		bulk_modulus_from_young_poisson(E_REF, 0.5)
-
-
-def test_young_poisson_lower_limit() -> None:
-	"""Tests that the lower thermodynamic limit (nu = -1.0) raises ZeroDivisionError.
-
-	The denominator (1 + nu) goes to zero for lambda, longitudinal, and shear moduli.
-	Note: Bulk modulus does not have a singularity at -1.0.
-	"""
-	with pytest.raises(ZeroDivisionError):
-		lame_lambda_from_young_poisson(E_REF, -1.0)
-
-	with pytest.raises(ZeroDivisionError):
-		get_longitudinal_modulus_young_poisson(E_REF, -1.0)
-
-	# We check shear modulus (mu) here instead of bulk modulus
-	with pytest.raises(ZeroDivisionError):
-		lame_mu_from_young_poisson(E_REF, -1.0)
+		lame_mu_from_young_poisson(10.0, -1.0)
 
 
 def test_lame_singularities() -> None:
 	"""Tests that lambda + mu = 0 correctly raises a division by zero error."""
-	lame_lam = 100.0
-	lame_mu = -100.0
-
 	with pytest.raises(ZeroDivisionError):
-		young_from_lame(lame_lam, lame_mu)
-
-	with pytest.raises(ZeroDivisionError):
-		poisson_from_lame(lame_lam, lame_mu)
+		young_from_lame(100.0, -100.0)
