@@ -120,13 +120,13 @@ def test_constitutive_law_not_implemented_errors(kinematics: MockKinematics, par
 	# type: ignore used here because we are intentionally bypassing the ABC checks for testing
 	law = IncompleteLaw(kinematics, params)  # type: ignore
 
-	with pytest.raises(NotImplementedError, match="n'est pas implémentée"):
+	with pytest.raises(NotImplementedError, match="has not been implemented"):
 		_ = law.ener
-	with pytest.raises(NotImplementedError, match="n'est pas implémentée"):
+	with pytest.raises(NotImplementedError, match="has not been implemented"):
 		_ = law.pk2
-	with pytest.raises(NotImplementedError, match="n'est pas implémentée"):
+	with pytest.raises(NotImplementedError, match="has not been implemented"):
 		_ = law.pk1
-	with pytest.raises(NotImplementedError, match="n'est pas implémentée"):
+	with pytest.raises(NotImplementedError, match="has not been implemented"):
 		_ = law.cauchy
 
 

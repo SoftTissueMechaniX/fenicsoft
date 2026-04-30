@@ -36,19 +36,6 @@ def unit_cube_kinematics() -> Kinematics:
 
 
 @pytest.fixture
-def mock_fiber_vector() -> MagicMock:
-	"""Provides a mocked FiberOrientationVector aligned with the X-axis.
-
-	Returns:
-	    MagicMock: A mock object possessing an 'expr' property that returns
-	    the UFL vector [1.0, 0.0, 0.0].
-	"""
-	f0_mock = MagicMock()
-	f0_mock.expr = dolfin.as_vector((1.0, 0.0, 0.0))
-	return f0_mock
-
-
-@pytest.fixture
 def dummy_simulation_steps() -> list[MagicMock]:
 	"""Provides mocked simulation step configurations for time updates.
 
@@ -69,7 +56,6 @@ def dummy_simulation_steps() -> list[MagicMock]:
 
 def test_missing_config_early_return(
 	unit_cube_kinematics: Kinematics,
-	mock_fiber_vector: MagicMock,
 	dummy_simulation_steps: list[MagicMock],
 ) -> None:
 	"""Forces the coverage of the early return branch in update_time.
@@ -82,7 +68,7 @@ def test_missing_config_early_return(
 
 	params = Parameters(
 		phi_c=dolfin.Constant(0.2),
-		f0=mock_fiber_vector,
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
 		activation_configs=[cfg],
 		f_max=50.0,
 		simulation_steps=dummy_simulation_steps,
@@ -110,7 +96,6 @@ def test_missing_config_early_return(
 
 def test_update_time_with_manager(
 	unit_cube_kinematics: Kinematics,
-	mock_fiber_vector: MagicMock,
 	dummy_simulation_steps: list[MagicMock],
 ) -> None:
 	"""Tests that a standard manager (ramp/constant) correctly updates the active power."""
@@ -119,7 +104,7 @@ def test_update_time_with_manager(
 
 	params = Parameters(
 		phi_c=dolfin.Constant(0.2),
-		f0=mock_fiber_vector,
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
 		activation_configs=[cfg],
 		f_max=50.0,
 		simulation_steps=dummy_simulation_steps,
@@ -136,7 +121,6 @@ def test_update_time_with_manager(
 
 def test_time_update_with_function(
 	unit_cube_kinematics: Kinematics,
-	mock_fiber_vector: MagicMock,
 	dummy_simulation_steps: list[MagicMock],
 ) -> None:
 	r"""Verifies that a functional activation config updates the active power.
@@ -162,7 +146,7 @@ def test_time_update_with_function(
 
 	params = Parameters(
 		phi_c=dolfin.Constant(0.2),
-		f0=mock_fiber_vector,
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
 		activation_configs=[cfg],
 		f_max=50.0,
 		simulation_steps=dummy_simulation_steps,
@@ -178,7 +162,6 @@ def test_time_update_with_function(
 
 def test_f_force_length_disabled(
 	unit_cube_kinematics: Kinematics,
-	mock_fiber_vector: MagicMock,
 	dummy_simulation_steps: list[MagicMock],
 ) -> None:
 	"""Verifies that disabling the force-length relationship yields a factor of 1.0.
@@ -191,7 +174,7 @@ def test_f_force_length_disabled(
 
 	params = Parameters(
 		phi_c=dolfin.Constant(0.2),
-		f0=mock_fiber_vector,
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
 		activation_configs=[cfg],
 		f_max=50.0,
 		simulation_steps=dummy_simulation_steps,
@@ -210,7 +193,6 @@ def test_f_force_length_disabled(
 
 def test_active_stress_tensors_assembly_exact(
 	unit_cube_kinematics: Kinematics,
-	mock_fiber_vector: MagicMock,
 	dummy_simulation_steps: list[MagicMock],
 ) -> None:
 	r"""Tests the exact evaluation of the active stress tensors (PK2, PK1, Cauchy).
@@ -280,7 +262,7 @@ def test_active_stress_tensors_assembly_exact(
 
 	params = Parameters(
 		phi_c=dolfin.Constant(0.22),
-		f0=mock_fiber_vector,
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
 		activation_configs=[cfg],
 		f_max=50.0,
 		simulation_steps=dummy_simulation_steps,
