@@ -38,7 +38,6 @@ def main():
 		simulation_paths.mesh_folder / mesh_stem_name
 	)
 
-	# "Exploding" the dolfin_mech.problems.Hyperelasticity to be able to use the in_house version of `material_factory`
 	problem = dolfin_mech.problems.Problem()
 
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
@@ -62,17 +61,27 @@ def main():
 	problem.add_foi(expr=problem.kinematics.C, fs=problem.mfoi_fs, name="C")
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
 
+	k_1 = dolfin.Constant(2.0)
+	k_2 = dolfin.Constant(0.5)
+	kappa = dolfin.Constant(1.0e3)
+
+	iso_params = rosaly_hydrogels.materials.iso.exponential.Parameters(k1=k_1, k2=k_2)
+	mat_iso = rosaly_hydrogels.materials.iso.exponential.Constitutive(
+		kinematics=problem.kinematics, parameters=iso_params, name="matrix"
+	)
+
+	vol_params = rosaly_hydrogels.materials.volumetric.VolumetricPenaltyParameters(kappa=kappa)
+	mat_vol = rosaly_hydrogels.materials.volumetric.QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=vol_params, name="volumetric_penalty"
+	)
+
+	hgo_material = mat_iso + mat_vol
+
 	problem.add_operator(
-		rosaly_hydrogels.operators.HyperElasticity(
-			U=problem.displacement_subsol.subfunc,
-			U_test=problem.displacement_subsol.dsubtest,
-			kinematics=problem.kinematics,
-			material_model="HGO",
-			material_parameters={
-				"k_1": dolfin.Constant(2.0),
-				"k_2": dolfin.Constant(0.5),
-				"kappa": dolfin.Constant(1.0e3),
-			},
+		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=hgo_material,
 			measure=problem.dV,
 		)
 	)

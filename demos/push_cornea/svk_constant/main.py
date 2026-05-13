@@ -18,15 +18,15 @@ import rosaly_hydrogels
 
 # Reconfigure for importing
 
-parent_dir = str(Path(__file__).resolve().parent.parent / "src")
-if parent_dir not in sys.path:
-	sys.path.append(parent_dir)
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
 # Local files
 
-from problem import initialize_default_problem  # noqa: E402
-from run import run_optimization  # noqa: E402
-from user_inputs import MaterialParameter, UserInputs  # noqa: E402
+from demos.push_cornea.src.problem import initialize_default_problem  # noqa: E402
+from demos.push_cornea.src.run import run_optimization  # noqa: E402
+from demos.push_cornea.src.user_inputs import MaterialParameter, UserInputs  # noqa: E402
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
@@ -46,13 +46,19 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu = dolfin.Constant(material_parameters["mu"])
 	lmbda = dolfin.Constant(param_ratio * mu)
 
+	kirchhoff_params = rosaly_hydrogels.materials.iso.kirchhoff.Parameters(
+		lame_lambda=lmbda,
+		lame_mu=mu,
+	)
+	kirchhoff_material = rosaly_hydrogels.materials.iso.kirchhoff.Constitutive(
+		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
+	)
+
 	problem.add_operator(
-		rosaly_hydrogels.operators.HyperElasticity(
-			U=problem.displacement_subsol.subfunc,
-			U_test=problem.displacement_subsol.dsubtest,
-			kinematics=problem.kinematics,
-			material_model="SVK",
-			material_parameters={"lambda": lmbda, "mu": mu},
+		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=kirchhoff_material,
 			measure=problem.dV,
 		)
 	)
@@ -72,5 +78,6 @@ if __name__ == "__main__":
 				MaterialParameter(name="mu", initial_guess=2.00, bounds=(0, None)),
 			],
 			problem_constructor=initialize_problem,
+			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)

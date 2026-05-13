@@ -43,6 +43,7 @@ We compute this field from the formula
 """
 
 from pathlib import Path
+from typing import Any
 
 import dolfin
 import dolfin_mech
@@ -58,7 +59,7 @@ from rosaly_hydrogels.mesh_geometries import (
 )
 
 
-def normalised_function(x, f):
+def normalised_function(x: Any, f: Any):
 	r"""Returns the value of a function between 0 and 1 interpolated between 0 and 1.
 
 	.. math::

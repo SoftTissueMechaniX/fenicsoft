@@ -1,5 +1,6 @@
 """Module file for the "push_cornea" demo that handles the post processing."""
 
+import sys
 from pathlib import Path
 from typing import Dict, List, Sequence
 
@@ -7,8 +8,11 @@ import pandas
 from matplotlib import pyplot as plt
 
 # Local Files
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
-from user_inputs import MaterialParameter  # isort: skip
+from demos.push_cornea.src.user_inputs import MaterialParameter  # isort: skip # noqa: E402
 
 
 def plot_results(simulation_data: pandas.DataFrame, experimental_data: pandas.DataFrame, filepath: Path) -> None:

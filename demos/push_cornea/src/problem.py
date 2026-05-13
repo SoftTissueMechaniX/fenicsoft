@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict
 
@@ -11,8 +12,13 @@ from dolfin_mech.problems import Problem
 import rosaly_hydrogels
 from rosaly_hydrogels.mesh_geometries import CorneaMarker
 
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
+
+
 if TYPE_CHECKING:
-	from user_inputs import UserInputs  # isort: skip
+	from demos.push_cornea.src.user_inputs import UserInputs  # isort: skip # noqa: E402
 
 
 def initialize_default_problem(

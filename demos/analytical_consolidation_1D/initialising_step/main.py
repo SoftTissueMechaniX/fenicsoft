@@ -144,12 +144,12 @@ from rosaly_hydrogels.mesh_geometries import (
 	RectangleMeshGenerator,
 )
 
-parent_dir = str(Path(__file__).resolve().parent.parent)
-if parent_dir not in sys.path:
-	sys.path.append(parent_dir)
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
 
-import post_process  # noqa: E402
+import demos.analytical_consolidation_1D.post_process as post_process  # noqa: E402
 
 # MPI Setup
 comm = dolfin.MPI.comm_world
@@ -183,11 +183,11 @@ class UserInputs:
 		sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
 		function_degree (int): FE degree for displacement (Pressure is degree - 1).
 		foi_degree (int): Field of interest FE degree
-		steps (Sequence[dict[str, float]]): Temporal phases defining duration and
+		steps (Sequence[Step]): Temporal phases defining duration and
 			time-step constraints.
 		hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
 		hydraulic_conductivity_matrix (Any): Dolfin tensor representation of permeability.
-		mat_params (dict[str, Any]): Constitutive model type and elastic parameters.
+		kirchoff_param (materials.KirchhoffParameters): material parameters.
 		time_integrator_param (dict[str, int]): Adaptive time-stepping control parameters.
 		n_iter_max (int): Maximum allowed Newton-Raphson iterations per step.
 	"""
@@ -208,10 +208,10 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 
-	steps: Sequence[Any] = field(
+	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
-			{"duration": 1e-6, "dt_ini": 1e-6, "dt_min": 1e-6},
-			{"duration": 15, "dt_ini": 15 / 150, "dt_min": 15 / 150},
+			io.Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
+			io.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
 		]
 	)
 
@@ -223,11 +223,9 @@ class UserInputs:
 		]
 	)
 
-	mat_params: Any = field(
-		default_factory=lambda: {
-			"model": "Kirchhoff",
-			"parameters": {"E": 5e3, "nu": 0.4},
-		}
+	kirchhoff_params: materials.iso.kirchhoff.Parameters = materials.iso.kirchhoff.Parameters.from_young_poisson(
+		young=5e3,
+		poisson=0.4,
 	)
 
 	time_integrator_param: Any = field(
@@ -302,9 +300,14 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
+
+	kirchhoff_material = materials.iso.kirchhoff.Constitutive(
+		kinematics=problem.kinematics, parameters=user_inputs.kirchhoff_params, name="kirchoff"
+	)
+
 	problem = set_boundary_dirichlet(problem, boundaries_mf)
 	problem = set_boundary_neumann(problem)
-	problem = set_weak_form(problem, user_inputs)
+	problem = set_weak_form(problem, user_inputs, material=kirchhoff_material)
 	problem = set_qois_fois(problem, geometry_config, user_inputs)
 
 	# Solve
@@ -404,7 +407,7 @@ def initialise_problem(
 	)
 
 	for element in user_inputs.steps:
-		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
 
 	return problem
 
@@ -525,7 +528,11 @@ def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.p
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+def set_weak_form(
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
+) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
 	This function assembles the weak form by registering operators for solid
@@ -556,14 +563,14 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 			with weak form operators.
 		user_inputs (UserInputs): Configuration dataclass containing material
 			properties and conductivity tensors.
+		material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with governing equations
 		assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-
-	problem.mat_params = user_inputs.mat_params
+	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -579,23 +586,19 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
-		U=problem.displacement_subsol.subfunc,
-		U_test=problem.displacement_subsol.dsubtest,
-		kinematics=problem.kinematics,
-		material_model=problem.mat_params["model"],
-		material_parameters=problem.mat_params["parameters"],
+	operator_solid_stress = operators.hyper_elasticity.pk2.HyperElasticity(
+		disp=problem.displacement_subsol.subfunc,
+		disp_test=problem.displacement_subsol.dsubtest,
+		material=material,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
-	operator_liquid_stress = operators.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
 	for index_step in range(len(problem.steps)):
@@ -814,7 +817,7 @@ def post_processing(
 
 	"""
 	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
-		problem.mat_params["parameters"]["E"], problem.mat_params["parameters"]["nu"]
+		problem.mat_params.young, problem.mat_params.poisson
 	)
 	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
 		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")
