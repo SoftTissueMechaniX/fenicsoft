@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.iso.neo_hooke import (
+from fenicsoft.materials.iso.neo_hooke import (
 	Constitutive,
 	Parameters,
 )
@@ -14,7 +14,7 @@ from rosaly_hydrogels.materials.iso.neo_hooke import (
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.shear_modulus_from_c1")
+@patch("fenicsoft.materials.iso.neo_hooke.law.shear_modulus_from_c1")
 def test_parameters_property_mu(mock_shear_from_c1: MagicMock) -> None:
 	"""Tests that the mu property correctly calls the conversion function."""
 	mock_shear_from_c1.return_value = 100.0
@@ -26,7 +26,7 @@ def test_parameters_property_mu(mock_shear_from_c1: MagicMock) -> None:
 	mock_shear_from_c1.assert_called_once_with(50.0)
 
 
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.c1_from_shear_modulus")
+@patch("fenicsoft.materials.iso.neo_hooke.law.c1_from_shear_modulus")
 def test_parameters_from_shear_modulus(mock_c1_from_shear: MagicMock) -> None:
 	"""Tests the factory method for creating parameters from the shear modulus."""
 	mock_c1_from_shear.return_value = 42.0
@@ -38,8 +38,8 @@ def test_parameters_from_shear_modulus(mock_c1_from_shear: MagicMock) -> None:
 	mock_c1_from_shear.assert_called_once_with(84.0)
 
 
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.c1_from_shear_modulus")
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.lame_mu_from_young_poisson")
+@patch("fenicsoft.materials.iso.neo_hooke.law.c1_from_shear_modulus")
+@patch("fenicsoft.materials.iso.neo_hooke.law.lame_mu_from_young_poisson")
 def test_parameters_from_young_poisson(mock_mu_from_young_poisson: MagicMock, mock_c1_from_shear: MagicMock) -> None:
 	"""Tests the factory method for creating parameters from E and nu."""
 	mock_mu_from_young_poisson.return_value = 84.0
@@ -116,7 +116,7 @@ def test_constitutive_base_tensors(base_parameters: Parameters) -> None:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.dolfin.Constant")
+@patch("fenicsoft.materials.iso.neo_hooke.law.dolfin.Constant")
 def test_pk2_zz_3d_branch(mock_dolfin_constant: MagicMock, base_parameters: Parameters) -> None:
 	"""Tests the pk2_zz property when the dimension is NOT 2 (e.g., 3D).
 

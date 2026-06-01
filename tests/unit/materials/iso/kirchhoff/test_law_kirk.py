@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.iso.kirchhoff import (
+from fenicsoft.materials.iso.kirchhoff import (
 	Constitutive,
 	Parameters,
 )
@@ -14,7 +14,7 @@ from rosaly_hydrogels.materials.iso.kirchhoff import (
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.young_from_lame")
+@patch("fenicsoft.materials.iso.kirchhoff.law.young_from_lame")
 def test_parameters_young_property(mock_young_from_lame: MagicMock) -> None:
 	"""Tests that the young property correctly calls the conversion function."""
 	mock_young_from_lame.return_value = 210e9
@@ -26,7 +26,7 @@ def test_parameters_young_property(mock_young_from_lame: MagicMock) -> None:
 	mock_young_from_lame.assert_called_once_with(100.0, 50.0)
 
 
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.poisson_from_lame")
+@patch("fenicsoft.materials.iso.kirchhoff.law.poisson_from_lame")
 def test_parameters_poisson_property(mock_poisson_from_lame: MagicMock) -> None:
 	"""Tests that the poisson property correctly calls the conversion function."""
 	mock_poisson_from_lame.return_value = 0.3
@@ -38,8 +38,8 @@ def test_parameters_poisson_property(mock_poisson_from_lame: MagicMock) -> None:
 	mock_poisson_from_lame.assert_called_once_with(100.0, 50.0)
 
 
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.lame_lambda_from_young_poisson")
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.lame_mu_from_young_poisson")
+@patch("fenicsoft.materials.iso.kirchhoff.law.lame_lambda_from_young_poisson")
+@patch("fenicsoft.materials.iso.kirchhoff.law.lame_mu_from_young_poisson")
 def test_parameters_from_young_poisson(mock_mu_from_young: MagicMock, mock_lambda_from_young: MagicMock) -> None:
 	"""Tests the factory method for creating parameters from E and nu."""
 	mock_mu_from_young.return_value = 80e9
@@ -89,8 +89,8 @@ def create_mock_kinematics() -> MagicMock:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.dolfin.inner")
-@patch("rosaly_hydrogels.materials.iso.kirchhoff.law.dolfin.tr")
+@patch("fenicsoft.materials.iso.kirchhoff.law.dolfin.inner")
+@patch("fenicsoft.materials.iso.kirchhoff.law.dolfin.tr")
 def test_constitutive_base_tensors(
 	mock_dolfin_tr: MagicMock, mock_dolfin_inner: MagicMock, base_parameters: Parameters
 ) -> None:

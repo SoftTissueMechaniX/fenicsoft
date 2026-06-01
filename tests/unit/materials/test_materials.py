@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from rosaly_hydrogels.materials import (
+from fenicsoft.materials import (
 	CompositeConstitutiveLaw,
 	CompositeParameters,
 	ConstitutiveLaw,

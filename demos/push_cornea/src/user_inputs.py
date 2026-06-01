@@ -10,7 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from dolfin_mech.problems import Problem
 
-from rosaly_hydrogels.mesh_geometries import Bicone, CorneaGeometry, GmshKeys, MeshOptions
+from fenicsoft.mesh_geometries import Bicone, CorneaGeometry, GmshKeys, MeshOptions
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:

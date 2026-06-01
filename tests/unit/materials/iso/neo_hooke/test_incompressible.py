@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.iso.neo_hooke import (
+from fenicsoft.materials.iso.neo_hooke import (
 	Incompressible,
 	IncompressibleParameters,
 )
@@ -114,7 +114,7 @@ def test_incompressible_base_tensors(base_parameters: IncompressibleParameters) 
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.neo_hooke.law.dolfin.Constant")
+@patch("fenicsoft.materials.iso.neo_hooke.law.dolfin.Constant")
 def test_incompressible_pk2_zz_3d_branch(
 	mock_dolfin_constant: MagicMock, base_parameters: IncompressibleParameters
 ) -> None:

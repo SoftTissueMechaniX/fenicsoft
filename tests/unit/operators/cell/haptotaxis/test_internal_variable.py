@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import dolfin
 import pytest
 
-from rosaly_hydrogels.operators.cell import SubstrateProjection
+from fenicsoft.operators.cell import SubstrateProjection
 
 # =============================================================================
 # Fixtures

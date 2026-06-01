@@ -9,8 +9,8 @@ from typing import TYPE_CHECKING, Dict
 import dolfin_mech
 from dolfin_mech.problems import Problem
 
-import rosaly_hydrogels
-from rosaly_hydrogels.mesh_geometries import CorneaMarker
+import fenicsoft
+from fenicsoft.mesh_geometries import CorneaMarker
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
@@ -44,7 +44,7 @@ def initialize_default_problem(
 	Returns:
 		Problem: The created problem.
 	"""
-	mesh, domains, boundaries, points = rosaly_hydrogels.io.load_mesh_data(xdmf_base_filepath)
+	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(xdmf_base_filepath)
 
 	# "Exploding" the dolfin_mech.problems.Hyperelasticity to be able to use the in_house version of `material_factory`
 	problem = dolfin_mech.problems.Problem()

@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.operators.cell import (
+from fenicsoft.operators.cell import (
 	SaturatedHaptotaxisFlux,
 	SaturatedHaptotaxisFluxSmooth,
 )
@@ -60,9 +60,9 @@ def mock_dolfin_objects(mesh) -> dict[str, Any]:  # type:ignore
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.grad")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.conditional")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.dot")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.grad")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.conditional")
 def test_haptotaxis_flux_smooth_construction(
 	mock_dolfin_conditional: MagicMock,
 	mock_dolfin_grad: MagicMock,
@@ -201,9 +201,9 @@ def test_haptotaxis_smooth_assembly_saturated_state() -> None:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.grad")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.saturated.dolfin.conditional")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.dot")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.grad")
+@patch("fenicsoft.operators.cell.haptotaxis.saturated.dolfin.conditional")
 def test_haptotaxis_flux_standard_construction(
 	mock_dolfin_conditional: MagicMock,
 	mock_dolfin_grad: MagicMock,

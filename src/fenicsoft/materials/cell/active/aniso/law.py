@@ -31,8 +31,8 @@ Example:
 
         import dolfin
         from dolfin_mech.kinematics import Kinematics
-        from rosaly_hydrogels.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
-        from rosaly_hydrogels.materials import fiber_orientation
+        from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
+        from fenicsoft.materials import fiber_orientation
 
         # 1. Define kinematics from displacement u
         mesh = dolfin.UnitCubeMesh(5, 5, 5)

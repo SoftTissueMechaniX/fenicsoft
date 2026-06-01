@@ -21,8 +21,8 @@ from typing import Sequence
 import dolfin
 import dolfin_mech
 
-from rosaly_hydrogels import io, operators
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft import io, operators
+from fenicsoft.mesh_geometries import (
 	CylinderGeometry,
 	CylinderMeshGenerator,
 	GmshKeys,

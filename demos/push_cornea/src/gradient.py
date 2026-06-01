@@ -8,8 +8,8 @@ import dolfin
 import dolfin_mech
 from dolfin import Function
 
-import rosaly_hydrogels
-from rosaly_hydrogels.mesh_geometries import CorneaMarker
+import fenicsoft
+from fenicsoft.mesh_geometries import CorneaMarker
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
@@ -48,7 +48,7 @@ def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Funct
 		logger.log(logging.INFO, "Cache Found! returning previoulsy computed function.")
 		return compute_gradient.cache  # type: ignore
 
-	mesh, domains, boundaries, points = rosaly_hydrogels.io.load_mesh_data(xdmf_base_filepath)
+	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(xdmf_base_filepath)
 
 	problem = dolfin_mech.problems.Problem()
 
@@ -71,7 +71,7 @@ def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Funct
 	)
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.DarcyGradient(
+		fenicsoft.operators.DarcyGradient(
 			function=gradient_subsol.subfunc,
 			test=gradient_subsol.dsubtest,
 			conductivity=dolfin.Identity(3),

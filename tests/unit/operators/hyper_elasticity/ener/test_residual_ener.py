@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.operators.hyper_elasticity.ener import HyperElasticity
+from fenicsoft.operators.hyper_elasticity.ener import HyperElasticity
 
 # =============================================================================
 # Fixtures
@@ -32,7 +32,7 @@ def mock_dependencies() -> dict[str, MagicMock]:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
 def test_hyperelasticity_construction(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
@@ -70,7 +70,7 @@ def test_hyperelasticity_construction(
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
 def test_set_value_at_t_step_active_material(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],

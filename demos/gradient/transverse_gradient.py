@@ -48,8 +48,8 @@ from typing import Any
 import dolfin
 import dolfin_mech
 
-import rosaly_hydrogels
-from rosaly_hydrogels.mesh_geometries import (
+import fenicsoft
+from fenicsoft.mesh_geometries import (
 	Bicone,
 	CorneaGeometry,
 	CorneaMarker,
@@ -88,18 +88,16 @@ def main():
 		},
 	)
 
-	simulation_paths = rosaly_hydrogels.io.configure_environment(Path("outputs"), "cornea")
+	simulation_paths = fenicsoft.io.configure_environment(Path("outputs"), "cornea")
 
 	mesh_stem_name = "cornea_mesh"
 
 	with CorneaMeshGenerator(geometry, mesh_options, simulation_paths.mesh_folder) as generator:
 		msh_file = generator.generate(mesh_stem_name)
 
-	rosaly_hydrogels.io.convert_msh_to_xdmf(msh_file)
+	fenicsoft.io.convert_msh_to_xdmf(msh_file)
 
-	mesh, domains, boundaries, points = rosaly_hydrogels.io.load_mesh_data(
-		simulation_paths.mesh_folder / mesh_stem_name
-	)
+	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(simulation_paths.mesh_folder / mesh_stem_name)
 
 	problem = dolfin_mech.problems.Problem()
 
@@ -122,7 +120,7 @@ def main():
 	)
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.DarcyGradient(
+		fenicsoft.operators.DarcyGradient(
 			function=problem.gradient_subsol.subfunc,
 			test=problem.gradient_subsol.dsubtest,
 			conductivity=dolfin.Identity(3),

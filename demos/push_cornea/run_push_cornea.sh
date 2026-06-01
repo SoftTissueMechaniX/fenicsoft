@@ -35,7 +35,7 @@ if [[ "${PLATFORM}" == "docker" ]]; then
 		--shm-size=8g \
 		--mount type=bind,src=$(pwd),dst=/app \
 		-w /app \
-		"rosaly_hydrogels:latest" \
+		"fenicsoft:latest" \
 		sh -c "mkdir -p /app/${LOG_FOLDER} && exec timeout -v 24h python3 /app/${MAIN_SCRIPT} ${OUTPUT_FOLDER} > /app/${LOG_FOLDER}/stdout.log 2> /app/${LOG_FOLDER}/stderr.log"
 
 else

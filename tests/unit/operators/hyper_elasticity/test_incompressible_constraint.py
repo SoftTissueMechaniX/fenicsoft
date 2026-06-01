@@ -12,7 +12,7 @@ import numpy as np
 import pytest
 
 # Adjust this import based on your project's actual structure
-from rosaly_hydrogels.operators.hyper_elasticity import VolumetricConstraint
+from fenicsoft.operators.hyper_elasticity import VolumetricConstraint
 
 
 @pytest.fixture

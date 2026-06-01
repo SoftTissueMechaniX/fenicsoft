@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.operators.cell import (
+from fenicsoft.operators.cell import (
 	HaptotaxisFlux,
 	HaptotaxisFluxSmooth,
 )
@@ -47,8 +47,8 @@ def mock_dolfin_objects() -> dict[str, MagicMock]:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.grad")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.dot")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.grad")
 def test_haptotaxis_standard_construction(
 	mock_dolfin_grad: MagicMock,
 	mock_dolfin_dot: MagicMock,
@@ -80,8 +80,8 @@ def test_haptotaxis_standard_construction(
 	assert mock_dolfin_grad.call_args_list[0][0][0] is not None
 
 
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.grad")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.dot")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.grad")
 def test_haptotaxis_smooth_construction(
 	mock_dolfin_grad: MagicMock,
 	mock_dolfin_dot: MagicMock,
@@ -105,8 +105,8 @@ def test_haptotaxis_smooth_construction(
 	assert op.res_form is not None
 
 
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.haptotaxis.constant.dolfin.grad")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.dot")
+@patch("fenicsoft.operators.cell.haptotaxis.constant.dolfin.grad")
 def test_haptotaxis_standard_jacobian_singularity(
 	mock_dolfin_grad: MagicMock,
 	mock_dolfin_dot: MagicMock,

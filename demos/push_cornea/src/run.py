@@ -12,9 +12,9 @@ from dolfin_mech.problems import Problem
 from pandas import DataFrame
 from scipy.optimize import minimize
 
-import rosaly_hydrogels
+import fenicsoft
 from demos.push_cornea.src.user_inputs import UserInputs
-from rosaly_hydrogels.io import SimulationPaths
+from fenicsoft.io import SimulationPaths
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
@@ -141,7 +141,7 @@ def run_optimization(user_inputs: UserInputs) -> None:
 	Args:
 		user_inputs (UserInputs): User-provided configuration for the simulation.
 	"""
-	simulation_paths = rosaly_hydrogels.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
+	simulation_paths = fenicsoft.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
 
 	xdmf_base_file_path = generate_mesh(
 		user_inputs.geometry, user_inputs.mesh_options, simulation_paths.mesh_folder, user_inputs.stem_mesh_name

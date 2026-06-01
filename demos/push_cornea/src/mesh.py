@@ -2,9 +2,9 @@
 
 from pathlib import Path
 
-from rosaly_hydrogels.debug import check_mesh_quality, get_mesh_object_size_stats
-from rosaly_hydrogels.io.mesh import convert_msh_to_xdmf, load_mesh_data
-from rosaly_hydrogels.mesh_geometries import CorneaGeometry, CorneaMeshGenerator, MeshOptions
+from fenicsoft.debug import check_mesh_quality, get_mesh_object_size_stats
+from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
+from fenicsoft.mesh_geometries import CorneaGeometry, CorneaMeshGenerator, MeshOptions
 
 
 def generate_mesh(geometry: CorneaGeometry, options: MeshOptions, mesh_folder: Path, mesh_stem_name: str) -> Path:

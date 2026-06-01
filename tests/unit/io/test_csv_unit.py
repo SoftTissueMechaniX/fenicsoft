@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from rosaly_hydrogels.io.csv import export_to_csv, transpose_csv
+from fenicsoft.io.csv import export_to_csv, transpose_csv
 
 
 @pytest.fixture

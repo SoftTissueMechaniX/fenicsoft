@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.volumetric import (
+from fenicsoft.materials.volumetric import (
 	LogQuadraticVolumetricPenalty,
 	VolumetricPenaltyParameters,
 )
@@ -55,7 +55,7 @@ def test_log_quadratic_initialization(penalty_parameters: VolumetricPenaltyParam
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.volumetric.log_quad.dolfin.ln")
+@patch("fenicsoft.materials.volumetric.log_quad.dolfin.ln")
 def test_log_quadratic_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
 	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
 
@@ -96,7 +96,7 @@ def test_log_quadratic_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: Vo
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.volumetric.log_quad.dolfin.ln")
+@patch("fenicsoft.materials.volumetric.log_quad.dolfin.ln")
 def test_log_quadratic_jacobian_singularity(
 	mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters
 ) -> None:

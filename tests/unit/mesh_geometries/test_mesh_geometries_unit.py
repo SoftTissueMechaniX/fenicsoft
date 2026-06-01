@@ -12,7 +12,7 @@ from typing import Sequence, Tuple
 import gmsh
 import pytest
 
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import (
+from fenicsoft.mesh_geometries.mesh_geometries import (
 	BoundingBox,
 	CenterOfMass,
 	Everything,
@@ -75,7 +75,7 @@ def test_in_bounding_box_from_center() -> None:
 
 def test_geometry_markers_property() -> None:
 	"""Verify the markers compatibility property."""
-	from rosaly_hydrogels.mesh_geometries.mesh_geometries import Geometry
+	from fenicsoft.mesh_geometries.mesh_geometries import Geometry
 
 	class LocalMarker(Marker):
 		TEST_DOMAIN = 1
@@ -251,7 +251,7 @@ def test_mesh_generator_default_deform(tmp_path: Path) -> None:
 
 def test_everything_identifier_instantiation():
 	"""Trigger the 'pass' in the Everything dataclass."""
-	from rosaly_hydrogels.mesh_geometries.mesh_geometries import Everything
+	from fenicsoft.mesh_geometries.mesh_geometries import Everything
 
 	obj = Everything()
 	assert isinstance(obj, Everything)
@@ -259,7 +259,7 @@ def test_everything_identifier_instantiation():
 
 def test_marker_base_class():
 	"""Trigger the 'pass' in the Marker base class."""
-	from rosaly_hydrogels.mesh_geometries.mesh_geometries import Marker
+	from fenicsoft.mesh_geometries.mesh_geometries import Marker
 
 	class TestMarker(Marker):
 		VAL = 1

@@ -5,7 +5,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.volumetric import VolumetricPenaltyParameters
+from fenicsoft.materials.volumetric import VolumetricPenaltyParameters
 
 # =============================================================================
 # Tests: Initialization and Immutability
@@ -35,7 +35,7 @@ def test_volumetric_penalty_frozen() -> None:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.volumetric.parameters.bulk_modulus_from_young_poisson")
+@patch("fenicsoft.materials.volumetric.parameters.bulk_modulus_from_young_poisson")
 def test_from_young_poisson(mock_bulk_from_young: MagicMock) -> None:
 	"""Tests the factory method for creating parameters from E and nu.
 
@@ -53,7 +53,7 @@ def test_from_young_poisson(mock_bulk_from_young: MagicMock) -> None:
 	mock_bulk_from_young.assert_called_once_with(young, poisson)
 
 
-@patch("rosaly_hydrogels.materials.volumetric.parameters.bulk_modulus_from_lame")
+@patch("fenicsoft.materials.volumetric.parameters.bulk_modulus_from_lame")
 def test_from_lame(mock_bulk_from_lame: MagicMock) -> None:
 	"""Tests the factory method for creating parameters from Lamé parameters.
 

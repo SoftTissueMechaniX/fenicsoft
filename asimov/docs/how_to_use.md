@@ -25,14 +25,14 @@ timeout 12h abaqus job=myfile cpus=16
 Before running a job, build the image from the `Dockerfile`. Use the `-t` flag to tag the image for easy identification.
 
 ```bash
-# rosaly hydrogels: if you have git clone repo in Git, then:
-git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/hydrogels.git
-cd hydrogels
+# fenicsoft: if you have git clone repo in Git, then:
+git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/fenicsoft.git
+cd fenicsoft
 # Syntax: docker build -t <image_name>:<version> -f <dockerfile_path> <context>
-docker build   --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest   -f docker/rosaly_hydrogels/Dockerfile  .
+docker build   --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest   -f docker/fenicsoft/Dockerfile  .
 # test the install
 mkdir logs
-docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "rosaly_hydrogels:latest"  sh -c "mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
+docker run -d --rm -u $(id -u):$(id -g) --name "test_job" --mount type=bind,src=$(pwd),dst=/app -w /app "fenicsoft:latest"  sh -c "mkdir -p /app/logs && make test > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
 
@@ -63,7 +63,7 @@ mkdir -p logs
 # Launch the container once files are in place, exec allows to get errors
 REQ_CPUS=4
 REQ_MEM_GB=8
-JOB_NAME=simulation_rosaly
+JOB_NAME=simulation_fenicsoft
 
 docker run -d --rm \
     -u $(id -u):$(id -g) \
@@ -73,12 +73,12 @@ docker run -d --rm \
     --shm-size=8g \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
-    "rosaly_hydrogels:latest" \
+    "fenicsoft:latest" \
     sh -c "mkdir -p /app/logs && exec timeout 24h mpirun -np $REQ_CPUS python3 main.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 REQ_CPUS=1
 REQ_MEM_GB=8
-JOB_NAME=simulation_rosaly_post_processing
+JOB_NAME=simulation_fenicsoft_post_processing
 
 docker run -d --rm \
     -u $(id -u):$(id -g) \
@@ -88,12 +88,12 @@ docker run -d --rm \
     --shm-size=8g \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
-    "rosaly_hydrogels:latest" \
+    "fenicsoft:latest" \
     sh -c "mkdir -p /app/logs && exec timeout 2h mpirun -np $REQ_CPUS python3 post_processing.py > /app/logs/stdout.log 2> /app/logs/stderr.log"
 
 ```
 
-> if you have conflicts to remove due to rights because a folder has been created in the docker env, you can trick it using ` docker run --rm -v $(pwd):/app -w /app rosaly_hydrogels sh -c "rm -rf logs/"`
+> if you have conflicts to remove due to rights because a folder has been created in the docker env, you can trick it using ` docker run --rm -v $(pwd):/app -w /app fenicsoft sh -c "rm -rf logs/"`
 
 #### Parameter Details:
 
