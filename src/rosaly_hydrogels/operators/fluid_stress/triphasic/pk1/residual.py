@@ -38,7 +38,7 @@ class FluidStress(operators.Operator):
 
 	**Weak Formulation (Piola Kirchhoff):**
 
-	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p J \mathbf{F}^{-T}`.
+	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p (J - \Phi_c)  \mathbf{F}^{-T}`.
 
 	    .. math::
 	        R = \int_{\Omega_0} -p J \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
@@ -47,7 +47,7 @@ class FluidStress(operators.Operator):
 	    kinematics (dolfin_mech.Kinematics): Kinematics object containing :math:`F, J, C^{-1}`, etc.
 	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
 	        function :math:`p`.
-	    phi_c (dolfin.Function): The cell fraction in reference configuration.
+	    Phi_c (dolfin.Function): The cell fraction in reference configuration.
 	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
 	    measure (dolfin.Measure): The integration measure (:math:`dx`).
 

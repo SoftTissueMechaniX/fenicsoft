@@ -32,7 +32,7 @@ class FluidStress(operators.Operator):
 	The fluid stress contribution to the Second Piola-Kirchhoff stress tensor is:
 
 	.. math::
-	   \mathbf{S}_f = -p(J - \phi_c) \mathbf{C}^{-1}
+	   \mathbf{S}_f = -p(J - \Phi_c) \mathbf{C}^{-1}
 
 	**Weak Formulation (Second Piola-Kirchhoff):**
 
