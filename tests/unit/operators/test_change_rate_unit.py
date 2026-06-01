@@ -8,7 +8,7 @@ import dolfin
 import pytest
 from dolfin_mech import core
 
-from rosaly_hydrogels.operators.change_rate import ChangeRate
+from fenicsoft.operators.change_rate import ChangeRate
 
 
 @pytest.fixture

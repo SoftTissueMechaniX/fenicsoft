@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import dolfin
 import pytest
 
-from rosaly_hydrogels.operators.interface_resistance import InterfaceResistance
+from fenicsoft.operators.interface_resistance import InterfaceResistance
 
 
 @pytest.fixture

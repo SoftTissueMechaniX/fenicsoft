@@ -7,7 +7,7 @@ and ensures dependency on the conductivity tensor and measure.
 import dolfin
 import pytest
 
-from rosaly_hydrogels.operators.darcy_gradient import DarcyGradient
+from fenicsoft.operators.darcy_gradient import DarcyGradient
 
 
 @pytest.fixture

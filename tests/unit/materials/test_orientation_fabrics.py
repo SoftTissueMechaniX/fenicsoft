@@ -13,7 +13,7 @@ import pytest
 from ufl_legacy import replace as ufl_replace
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from rosaly_hydrogels.materials import orientation_factory_methods as fiber_orientation
+from fenicsoft.materials import orientation_factory_methods as fiber_orientation
 
 # =============================================================================
 # Fixtures

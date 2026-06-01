@@ -131,9 +131,9 @@ import dolfin
 import dolfin_mech
 import matplotlib
 
-from rosaly_hydrogels import io, materials, operators
-from rosaly_hydrogels.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft import io, materials, operators
+from fenicsoft.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
+from fenicsoft.mesh_geometries import (
 	CubeMinusCylinderGeometry,
 	CubeMinusCylinderMarker,
 	CubeMinusCylinderMeshGenerator,

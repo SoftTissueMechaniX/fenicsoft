@@ -1,4 +1,4 @@
-r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+r"""A fenicsoft demo about finding the mechanical properties of a cornea.
 
 Refer to the `README.md` file for instructions/general information.
 
@@ -14,7 +14,7 @@ from typing import Dict
 
 import dolfin
 
-import rosaly_hydrogels
+import fenicsoft
 
 # Reconfigure for importing
 
@@ -49,20 +49,20 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	k_2 = dolfin.Constant(material_parameters["k_2"])
 	kappa = dolfin.Constant(param_ratio * material_parameters["k_1"])
 
-	iso_params = rosaly_hydrogels.materials.iso.exponential.Parameters(k1=k_1, k2=k_2)
-	mat_iso = rosaly_hydrogels.materials.iso.exponential.Constitutive(
+	iso_params = fenicsoft.materials.iso.exponential.Parameters(k1=k_1, k2=k_2)
+	mat_iso = fenicsoft.materials.iso.exponential.Constitutive(
 		kinematics=problem.kinematics, parameters=iso_params, name="cornea_matrix"
 	)
 
-	vol_params = rosaly_hydrogels.materials.volumetric.VolumetricPenaltyParameters(kappa=kappa)
-	mat_vol = rosaly_hydrogels.materials.volumetric.QuadraticVolumetricPenalty(
+	vol_params = fenicsoft.materials.volumetric.VolumetricPenaltyParameters(kappa=kappa)
+	mat_vol = fenicsoft.materials.volumetric.QuadraticVolumetricPenalty(
 		kinematics=problem.kinematics, parameters=vol_params, name="volumetric_penalty"
 	)
 
 	cornea_hgo_material = mat_iso + mat_vol
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+		fenicsoft.operators.hyper_elasticity.pk1.HyperElasticity(
 			disp=problem.displacement_subsol.subfunc,
 			disp_test=problem.displacement_subsol.dsubtest,
 			material=cornea_hgo_material,

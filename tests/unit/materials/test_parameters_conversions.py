@@ -2,7 +2,7 @@
 
 import pytest
 
-from rosaly_hydrogels.materials import (
+from fenicsoft.materials import (
 	bulk_modulus_from_lame,
 	bulk_modulus_from_young_poisson,
 	c1_from_shear_modulus,

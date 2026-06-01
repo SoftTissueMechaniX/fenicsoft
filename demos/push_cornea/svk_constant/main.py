@@ -1,4 +1,4 @@
-r"""A rosaly_hydrogels demo about finding the mechanical properties of a cornea.
+r"""A fenicsoft demo about finding the mechanical properties of a cornea.
 
 Refer to the `README.md` file for instructions/general information.
 
@@ -14,7 +14,7 @@ from typing import Dict
 
 import dolfin
 
-import rosaly_hydrogels
+import fenicsoft
 
 # Reconfigure for importing
 
@@ -46,16 +46,16 @@ def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath
 	mu = dolfin.Constant(material_parameters["mu"])
 	lmbda = dolfin.Constant(param_ratio * mu)
 
-	kirchhoff_params = rosaly_hydrogels.materials.iso.kirchhoff.Parameters(
+	kirchhoff_params = fenicsoft.materials.iso.kirchhoff.Parameters(
 		lame_lambda=lmbda,
 		lame_mu=mu,
 	)
-	kirchhoff_material = rosaly_hydrogels.materials.iso.kirchhoff.Constitutive(
+	kirchhoff_material = fenicsoft.materials.iso.kirchhoff.Constitutive(
 		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
 	)
 
 	problem.add_operator(
-		rosaly_hydrogels.operators.hyper_elasticity.pk1.HyperElasticity(
+		fenicsoft.operators.hyper_elasticity.pk1.HyperElasticity(
 			disp=problem.displacement_subsol.subfunc,
 			disp_test=problem.displacement_subsol.dsubtest,
 			material=kirchhoff_material,

@@ -9,7 +9,7 @@ sys.path.insert(0, str(project_root))
 # -----------------------------------------------------------------------------
 # Project information
 # -----------------------------------------------------------------------------
-project = "rosaly_hydrogels"
+project = "fenicsoft"
 author = "Thomas Lavigne"
 copyright = "2026, Thomas Lavigne"
 
@@ -82,7 +82,7 @@ napoleon_use_rtype = True
 # -----------------------------------------------------------------------------
 autoapi_type = "python"
 autoapi_dirs = [
-	str(project_root / "src/rosaly_hydrogels"),
+	str(project_root / "src/fenicsoft"),
 	str(project_root / "tests"),
 	str(project_root / "demos")
 ]
@@ -154,7 +154,7 @@ def generate_simple_toc(app):
 		return
 
 	pillars = [
-		("rosaly_hydrogels", "Core Package"),
+		("fenicsoft", "Core Package"),
 		("demos", "Simulation Demos"),
 		("tests/integration", "Integration Tests"),
 		("tests/unit", "Unit Tests"),
@@ -219,7 +219,7 @@ def generate_simple_toc(app):
 		full_path = api_root / rel_path
 		if full_path.exists():
 			# Standardize the path for the Core Package which lives in 'src/'
-			path_in_source = f"src/{rel_path}" if rel_path == "rosaly_hydrogels" else rel_path
+			path_in_source = f"src/{rel_path}" if rel_path == "fenicsoft" else rel_path
 			ensure_index_exists(full_path, title, path_in_source)
 			valid_sections.append(f"{title} <api/{rel_path}/index>")
 

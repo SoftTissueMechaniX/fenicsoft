@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from rosaly_hydrogels.materials.iso.exponential import (
+from fenicsoft.materials.iso.exponential import (
 	Constitutive,
 	Parameters,
 )
@@ -57,7 +57,7 @@ def create_mock_kinematics(dim: int) -> MagicMock:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.exponential.law.dolfin.exp")
+@patch("fenicsoft.materials.iso.exponential.law.dolfin.exp")
 def test_constitutive_base_tensors(mock_dolfin_exp: MagicMock, base_parameters: Parameters) -> None:
 	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
 
@@ -95,7 +95,7 @@ def test_constitutive_base_tensors(mock_dolfin_exp: MagicMock, base_parameters: 
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.iso.exponential.law.dolfin.exp")
+@patch("fenicsoft.materials.iso.exponential.law.dolfin.exp")
 def test_k2_zero_division_singularity(mock_dolfin_exp: MagicMock) -> None:
 	"""Tests that a singularity (k2 = 0) correctly raises a division by zero error.
 

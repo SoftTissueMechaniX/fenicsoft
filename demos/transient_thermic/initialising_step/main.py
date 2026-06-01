@@ -49,9 +49,9 @@ import dolfin_mech
 import matplotlib
 import pandas
 
-from rosaly_hydrogels import io
-from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft import io
+from fenicsoft.debug.mesh import get_mesh_object_size_stats
+from fenicsoft.mesh_geometries import (
 	GmshKeys,
 	MeshOptions,
 	RectangleGeometry,

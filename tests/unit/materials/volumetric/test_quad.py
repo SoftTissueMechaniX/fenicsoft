@@ -6,7 +6,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.materials.volumetric import (
+from fenicsoft.materials.volumetric import (
 	QuadraticVolumetricPenalty,
 	VolumetricPenaltyParameters,
 )
@@ -37,7 +37,7 @@ def create_mock_kinematics() -> MagicMock:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.volumetric.quad.dolfin.inner")
+@patch("fenicsoft.materials.volumetric.quad.dolfin.inner")
 def test_quadratic_penalty_tensors(
 	mock_dolfin_inner: MagicMock, penalty_parameters: VolumetricPenaltyParameters
 ) -> None:

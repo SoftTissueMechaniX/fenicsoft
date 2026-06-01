@@ -1,4 +1,4 @@
-# Rosaly Hydrogels
+# `fenicsoft` 
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![FEniCS](https://img.shields.io/badge/FEniCS-v2019.2.dev0-green)
 
@@ -14,7 +14,7 @@ This repository contains the computational framework developed for the **ANR Ros
 
 The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). this library provides specialized operators for porous media, automated mesh generation for complex biological geometries, and rigorous benchmark verification. It aims in solving **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues (and collagen fibres hydrogels) as well as **Material** identification for **cornea** description. 
 
-> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `rosaly_hydrogels` operators.
+> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft` operators.
 
 > Name | Module | Version | Source / Documentation |
 >| --- | --- | --- | --- |
@@ -42,7 +42,7 @@ The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mec
 
 ## The Core Idea: Compositional Mechanics
 
-The design philosophy of `rosaly_hydrogels` is to decouple the physics of a mechanical problem into independent, reusable components. Instead of monolithic solvers, simulations are "composed" by selecting specific modules from the framework:
+The design philosophy of `fenicsoft` is to decouple the physics of a mechanical problem into independent, reusable components. Instead of monolithic solvers, simulations are "composed" by selecting specific modules from the framework:
 
 ### 0. Mesh & Geometries (`mesh_geometries/`)
 
@@ -90,7 +90,7 @@ The project follows a standard Python package structure:
 .
 ├── docker/                # Multi-stage Dockerfiles (Stable, Dev, FEniCSx)
 ├── docs/                  # Sphinx documentation & geometry resources
-├── src/rosaly_hydrogels/  # MAIN PACKAGE
+├── src/fenicsoft/  # MAIN PACKAGE
 │   ├── materials/         # Constitutive laws & parameters
 │   ├── mesh_geometries/   # Gmsh templates (Cornea, Box, Cylinder)
 │   ├── operators/         # Fluid stress, Darcy, and rate operators
@@ -116,13 +116,13 @@ The project follows a standard Python package structure:
 
 ### Docker
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `rosaly_hydrogels` depending on your need for a specific `dolfin_mech`, or `rosaly_hydrogels` version and installing pipeline.).
+FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `fenicsoft` depending on your need for a specific `dolfin_mech`, or `fenicsoft` version and installing pipeline.).
 
 1. **Build the image:**
 
-A rosaly_hydrogels project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
+A fenicsoft project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
 ```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest -f docker/rosaly_hydrogels/Dockerfile .
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .
 ```
 
 

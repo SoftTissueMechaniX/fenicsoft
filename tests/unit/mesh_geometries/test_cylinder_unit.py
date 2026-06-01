@@ -11,14 +11,14 @@ from pathlib import Path
 import gmsh
 import pytest
 
-from rosaly_hydrogels.mesh_geometries.cylinder import (
+from fenicsoft.mesh_geometries.cylinder import (
 	CenterOfMass,
 	CylinderGeometry,
 	CylinderMarker,
 	CylinderMeshGenerator,
 	NumberOfEdges,
 )
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 
 def test_cylinder_geometry_properties() -> None:

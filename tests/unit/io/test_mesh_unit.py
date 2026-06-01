@@ -11,7 +11,7 @@ import meshio
 import numpy as np
 import pytest
 
-from rosaly_hydrogels.io.mesh import convert_msh_to_xdmf, load_mesh_data
+from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 
 
 @pytest.fixture
@@ -51,7 +51,7 @@ def test_convert_msh_to_xdmf_missing_file() -> None:
 
 def test_convert_msh_to_xdmf_3d_with_pruning_warning(tmp_path: Path, caplog) -> None:  # type: ignore
 	"""Trigger warning when prune_z is attempted on a 3D mesh."""
-	caplog.set_level("WARNING", logger="rosaly_hydrogels.io.mesh")
+	caplog.set_level("WARNING", logger="fenicsoft.io.mesh")
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
 	cells = [("tetra", np.array([[0, 1, 2, 3]]))]
 	msh = meshio.Mesh(points, cells)  # type: ignore

@@ -36,13 +36,12 @@ class CompositeParameters(MaterialParameters):
 
 		.. code-block:: python
 
+	                from fenicsoft.materials import Kirchhoff
+
 	                # Define individual layers
-	                mat_bot = rosaly_hydrogels.materials.Kirchhoff(
-	                    kinematics=problem.kinematics, parameters=params_bot, name="bottom_layer"
-	                )
-	                mat_top = rosaly_hydrogels.materials.Kirchhoff(
-	                    kinematics=problem.kinematics, parameters=params_top, name="top_layer"
-	                )
+	                mat_bot = Kirchhoff(kinematics=problem.kinematics, parameters=params_bot, name="bottom_layer")
+
+	                mat_top = Kirchhoff(kinematics=problem.kinematics, parameters=params_top, name="top_layer")
 
 	                # Create a composite material (stresses are summed automatically)
 	                cornea_material = mat_bot + mat_top

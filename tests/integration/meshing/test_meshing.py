@@ -1,4 +1,4 @@
-"""Unit tests for the rosaly_hydrogels mesh generation pipeline.
+"""Unit tests for the fenicsoft mesh generation pipeline.
 
 This module validates the generation of 2D and 3D geometries, ensuring that
 Gmsh-to-XDMF conversion, physical tagging, and mesh quality statistics
@@ -11,15 +11,15 @@ from typing import Any, List, Tuple
 
 import pytest
 
-from rosaly_hydrogels.debug.mesh import (
+from fenicsoft.debug.mesh import (
 	get_mesh_object_size_stats,
 	tagging_sanity_check,
 )
-from rosaly_hydrogels.io.mesh import (
+from fenicsoft.io.mesh import (
 	convert_msh_to_xdmf,
 	load_mesh_data,
 )
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft.mesh_geometries import (
 	Bicone,
 	BoxGeometry,
 	BoxMeshGenerator,

@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.operators.cell import IsotropicDiffusion
+from fenicsoft.operators.cell import IsotropicDiffusion
 
 # =============================================================================
 # Fixtures
@@ -43,8 +43,8 @@ def mock_dolfin_objects() -> dict[str, MagicMock]:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.cell.diffusion.constant.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.diffusion.constant.dolfin.grad")
+@patch("fenicsoft.operators.cell.diffusion.constant.dolfin.dot")
+@patch("fenicsoft.operators.cell.diffusion.constant.dolfin.grad")
 def test_isotropic_diffusion_construction(
 	mock_dolfin_grad: MagicMock,
 	mock_dolfin_dot: MagicMock,
@@ -93,8 +93,8 @@ def test_isotropic_diffusion_construction(
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.cell.diffusion.constant.dolfin.dot")
-@patch("rosaly_hydrogels.operators.cell.diffusion.constant.dolfin.grad")
+@patch("fenicsoft.operators.cell.diffusion.constant.dolfin.dot")
+@patch("fenicsoft.operators.cell.diffusion.constant.dolfin.grad")
 def test_isotropic_diffusion_jacobian_singularity(
 	mock_dolfin_grad: MagicMock,
 	mock_dolfin_dot: MagicMock,

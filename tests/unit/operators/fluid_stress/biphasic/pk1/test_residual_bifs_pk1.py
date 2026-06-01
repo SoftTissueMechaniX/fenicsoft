@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.operators.fluid_stress.biphasic.pk1 import FluidStress
+from fenicsoft.operators.fluid_stress.biphasic.pk1 import FluidStress
 
 # =============================================================================
 # Fixtures
@@ -35,9 +35,9 @@ def mock_problem_objects() -> dict[str, MagicMock]:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.fluid_stress.biphasic.pk1.residual.dolfin.inv")
-@patch("rosaly_hydrogels.operators.fluid_stress.biphasic.pk1.residual.dolfin.inner")
-@patch("rosaly_hydrogels.operators.fluid_stress.biphasic.pk1.residual.dolfin.derivative")
+@patch("fenicsoft.operators.fluid_stress.biphasic.pk1.residual.dolfin.inv")
+@patch("fenicsoft.operators.fluid_stress.biphasic.pk1.residual.dolfin.inner")
+@patch("fenicsoft.operators.fluid_stress.biphasic.pk1.residual.dolfin.derivative")
 def test_fluid_stress_pk1_construction(
 	mock_dolfin_derivative: MagicMock,
 	mock_dolfin_inner: MagicMock,

@@ -20,7 +20,7 @@ SIM_ID=$(docker run -d --rm \
     --shm-size=16g \
     --mount type=bind,src=$(pwd),dst=/app \
     -w /app \
-    "rosaly_hydrogels:latest" \
+    "fenicsoft:latest" \
     sh -c "mkdir -p /app/logs/P2 && exec timeout 24h mpirun -np $REQ_CPUS python3 main_P2.py > /app/logs/P2/stdout.log 2> /app/logs/P2/stderr.log")
 
 echo "Simulation running in background (ID: ${SIM_ID:0:12})..."
@@ -36,7 +36,7 @@ if [ "$EXIT_CODE" -eq 0 ]; then
         --name "${JOB_NAME_PP}" \
         --mount type=bind,src=$(pwd),dst=/app \
         -w /app \
-        "rosaly_hydrogels:latest" \
+        "fenicsoft:latest" \
         sh -c 'timeout 2h python3 -c "from main_P2 import plot_jellyfish_qois; plot_jellyfish_qois(qoi_file_path=\"outputs_P2/results/jellyfish_contraction-qois.dat\", radius=0.003, images_dir=\"outputs_P2/images\", stem_name=\"jellyfish_contraction\")"  > /app/logs/P2/stdout_pp.log 2> /app/logs/P2/stderr_pp.log'
     echo "Post-processing container launched."
 else

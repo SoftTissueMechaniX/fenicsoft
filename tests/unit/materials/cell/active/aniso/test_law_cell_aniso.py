@@ -12,8 +12,8 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.materials.cell.active.aniso.law import Constitutive, Parameters
-from rosaly_hydrogels.materials.cell.active.iso.law import ActivePowerConfig
+from fenicsoft.materials.cell.active.aniso.law import Constitutive, Parameters
+from fenicsoft.materials.cell.active.iso.law import ActivePowerConfig
 
 # =============================================================================
 # Fixtures

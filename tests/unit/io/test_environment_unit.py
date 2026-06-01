@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import dolfin
 
-from rosaly_hydrogels.io.environment import SimulationPaths, configure_environment
+from fenicsoft.io.environment import SimulationPaths, configure_environment
 
 
 def test_simulation_paths_dataclass() -> None:

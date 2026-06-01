@@ -10,7 +10,7 @@ from pathlib import Path
 import dolfin
 import pytest
 
-from rosaly_hydrogels.debug.mesh import (
+from fenicsoft.debug.mesh import (
 	check_mesh_quality,
 	get_mesh_object_size_stats,
 	tagging_sanity_check,

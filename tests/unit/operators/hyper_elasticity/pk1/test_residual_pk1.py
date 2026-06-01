@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.operators.hyper_elasticity.pk1 import HyperElasticity
+from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
 
 # =============================================================================
 # Fixtures
@@ -45,8 +45,8 @@ def mock_dependencies() -> dict[str, MagicMock]:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.operators.hyper_elasticity.pk1.residual.dolfin.inner")
-@patch("rosaly_hydrogels.operators.hyper_elasticity.pk1.residual.dolfin.derivative")
+@patch("fenicsoft.operators.hyper_elasticity.pk1.residual.dolfin.inner")
+@patch("fenicsoft.operators.hyper_elasticity.pk1.residual.dolfin.derivative")
 def test_hyperelasticity_pk1_construction(
 	mock_derivative: MagicMock,
 	mock_inner: MagicMock,

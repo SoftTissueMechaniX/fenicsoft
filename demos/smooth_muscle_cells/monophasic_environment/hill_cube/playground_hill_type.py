@@ -26,14 +26,14 @@ import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
 # Import the new functional module
-from rosaly_hydrogels.materials import fiber_orientation
-from rosaly_hydrogels.materials.cell.active.aniso.law import ActivePowerConfig
-from rosaly_hydrogels.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
-from rosaly_hydrogels.materials.cell.active.aniso.law import Parameters as ActiveParams
-from rosaly_hydrogels.materials.iso.neo_hooke import Constitutive as NeoHookeMaterial
-from rosaly_hydrogels.materials.iso.neo_hooke import Parameters as NeoHookeParams
-from rosaly_hydrogels.materials.volumetric import QuadraticVolumetricPenalty, VolumetricPenaltyParameters
-from rosaly_hydrogels.operators.hyper_elasticity.pk1 import HyperElasticity
+from fenicsoft.materials import fiber_orientation
+from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
+from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
+from fenicsoft.materials.cell.active.aniso.law import Parameters as ActiveParams
+from fenicsoft.materials.iso.neo_hooke import Constitutive as NeoHookeMaterial
+from fenicsoft.materials.iso.neo_hooke import Parameters as NeoHookeParams
+from fenicsoft.materials.volumetric import QuadraticVolumetricPenalty, VolumetricPenaltyParameters
+from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
 
 # speed up attempt
 # dolfin.parameters["form_compiler"]["optimize"] = True

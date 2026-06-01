@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 from _pytest.logging import LogCaptureFixture
 
-from rosaly_hydrogels.io.logging import configure_logging
+from fenicsoft.io.logging import configure_logging
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,7 @@ def test_configure_logging_rank_zero() -> None:
 		logger = configure_logging(rank=0)
 
 		assert logging.getLogger().getEffectiveLevel() == logging.INFO
-		assert logger.name == "rosaly_hydrogels.io.logging"
+		assert logger.name == "fenicsoft.io.logging"
 
 
 def test_configure_logging_rank_non_zero() -> None:
@@ -56,7 +56,7 @@ def test_logger_instance_return() -> None:
 def test_logger_identity() -> None:
 	"""Ensure it's returning the specific module logger, not the root."""
 	logger = configure_logging(rank=0)
-	assert logger.name == "rosaly_hydrogels.io.logging"
+	assert logger.name == "fenicsoft.io.logging"
 
 
 def test_logging_output_on_rank_zero(caplog: LogCaptureFixture) -> None:

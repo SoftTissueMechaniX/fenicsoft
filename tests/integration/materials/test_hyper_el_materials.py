@@ -79,29 +79,29 @@ import pytest
 from dolfin_mech.operators import Operator
 
 # Material imports based on the provided project structure
-from rosaly_hydrogels import io
-from rosaly_hydrogels.materials.iso.exponential import Constitutive as ExponentialMaterial
-from rosaly_hydrogels.materials.iso.exponential import Parameters as ExponentialParameters
-from rosaly_hydrogels.materials.iso.kirchhoff import Constitutive as KirchhoffMaterial
-from rosaly_hydrogels.materials.iso.kirchhoff import Parameters as KirchhoffParameters
-from rosaly_hydrogels.materials.iso.neo_hooke import Constitutive as IsochoricNeoHookean
-from rosaly_hydrogels.materials.iso.neo_hooke import Incompressible as IncompressibleNeoHookean
-from rosaly_hydrogels.materials.iso.neo_hooke import IncompressibleParameters
-from rosaly_hydrogels.materials.iso.neo_hooke import Parameters as IsochoricParameters
-from rosaly_hydrogels.materials.volumetric import (
+from fenicsoft import io
+from fenicsoft.materials.iso.exponential import Constitutive as ExponentialMaterial
+from fenicsoft.materials.iso.exponential import Parameters as ExponentialParameters
+from fenicsoft.materials.iso.kirchhoff import Constitutive as KirchhoffMaterial
+from fenicsoft.materials.iso.kirchhoff import Parameters as KirchhoffParameters
+from fenicsoft.materials.iso.neo_hooke import Constitutive as IsochoricNeoHookean
+from fenicsoft.materials.iso.neo_hooke import Incompressible as IncompressibleNeoHookean
+from fenicsoft.materials.iso.neo_hooke import IncompressibleParameters
+from fenicsoft.materials.iso.neo_hooke import Parameters as IsochoricParameters
+from fenicsoft.materials.volumetric import (
 	LogQuadraticVolumetricPenalty,
 	OgdenVolumetricPenalty,
 	VolumetricPenaltyParameters,
 )
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft.mesh_geometries import (
 	BoxGeometry,
 	BoxMarker,
 	BoxMeshGenerator,
 	GmshKeys,
 	MeshOptions,
 )
-from rosaly_hydrogels.operators.hyper_elasticity import VolumetricConstraint
-from rosaly_hydrogels.operators.hyper_elasticity.pk1 import HyperElasticity
+from fenicsoft.operators.hyper_elasticity import VolumetricConstraint
+from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)

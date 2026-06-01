@@ -7,7 +7,7 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from rosaly_hydrogels.materials.volumetric import (
+from fenicsoft.materials.volumetric import (
 	OgdenVolumetricPenalty,
 	VolumetricPenaltyParameters,
 )
@@ -53,10 +53,12 @@ def test_ogden_assembly_exact(
 	r"""Verifies the numerical output of the Ogden law against an analytical solution.
 
 	We prescribe a uniform displacement:
+
 	.. math::
 	    \mathbf{u} = [0.1x, 0, 0]^T \implies J = 1.1
 
 	With :math:`\kappa = 1000`, the expected volumetric Cauchy stress is:
+
 	.. math::
 	    \sigma_{xx} = \frac{\kappa (J^2 - 1)}{2J} = \frac{1000 (1.21 - 1)}{2.2} \approx 95.4545
 	"""
@@ -101,7 +103,7 @@ def test_ogden_initialization(penalty_parameters: VolumetricPenaltyParameters) -
 	assert law.parameters is penalty_parameters
 
 
-@patch("rosaly_hydrogels.materials.volumetric.ogden.dolfin.ln")
+@patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
 def test_ogden_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
 	"""Tests that tensors assemble without Python errors using mocks."""
 	mock_ln_result = MagicMock()
@@ -123,7 +125,7 @@ def test_ogden_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: Volumetric
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.volumetric.ogden.dolfin.ln")
+@patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
 def test_ogden_jacobian_singularity(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
 	"""Tests that non-physical J <= 0 propagates errors via the ln() call."""
 	mock_dolfin_ln.side_effect = ValueError("math domain error: J <= 0")

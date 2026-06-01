@@ -12,8 +12,8 @@ import gmsh
 import numpy as np
 import pytest
 
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import MeshOptions
-from rosaly_hydrogels.mesh_geometries.rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
+from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
 
 
 def test_rectangle_geometry_initialization() -> None:

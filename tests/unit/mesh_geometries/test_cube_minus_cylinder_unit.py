@@ -13,12 +13,12 @@ import gmsh
 import numpy
 import pytest
 
-from rosaly_hydrogels.mesh_geometries.cube_minus_cylinder import (
+from fenicsoft.mesh_geometries.cube_minus_cylinder import (
 	CubeMinusCylinderGeometry,
 	CubeMinusCylinderMarker,
 	CubeMinusCylinderMeshGenerator,
 )
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 
 @pytest.fixture

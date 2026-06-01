@@ -10,8 +10,8 @@ import gmsh
 import numpy as np
 import pytest
 
-from rosaly_hydrogels.mesh_geometries.cornea import Bicone, CorneaGeometry, CorneaMarker, CorneaMeshGenerator
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.cornea import Bicone, CorneaGeometry, CorneaMarker, CorneaMeshGenerator
+from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 
 @pytest.fixture

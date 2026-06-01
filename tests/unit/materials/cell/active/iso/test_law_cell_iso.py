@@ -7,7 +7,7 @@ import dolfin
 import dolfin_mech
 import pytest
 
-from rosaly_hydrogels.materials.cell.active.iso import (
+from fenicsoft.materials.cell.active.iso import (
 	ActivePowerConfig,
 	Constitutive,
 	Parameters,
@@ -100,8 +100,8 @@ def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
+@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
 def test_constitutive_initialization(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
@@ -120,7 +120,7 @@ def test_constitutive_initialization(
 	assert len(law._step_managers) == 2  # type:ignore
 
 
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
 def test_constitutive_empty_configs_branch(mock_dolfin_constant: MagicMock, mock_kinematics: MagicMock) -> None:
 	"""Tests the edge case where no power configs are provided."""
 	empty_params = Parameters(
@@ -141,8 +141,8 @@ def test_constitutive_empty_configs_branch(mock_dolfin_constant: MagicMock, mock
 		pytest.fail(f"update_time crashed with empty configs: {e}")
 
 
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
+@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
 def test_constitutive_set_k_step(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
@@ -165,8 +165,8 @@ def test_constitutive_set_k_step(
 	assert law._current_manager is None  # type:ignore
 
 
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
+@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
 def test_constitutive_update_time_moch(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
@@ -195,8 +195,8 @@ def test_constitutive_update_time_moch(
 # =============================================================================
 
 
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("rosaly_hydrogels.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
+@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
 def test_constitutive_stress_tensors(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:

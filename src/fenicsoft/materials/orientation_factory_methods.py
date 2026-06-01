@@ -94,7 +94,7 @@ def from_vector(vector: VectorInputType) -> UflExpr:
 	    .. code-block:: python
 
 	        import dolfin
-	        from rosaly_hydrogels.materials import fiber_orientation
+	        from fenicsoft.materials import fiber_orientation
 
 	        mesh = dolfin.UnitCubeMesh(10, 10, 10)
 	        V = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -145,7 +145,7 @@ def from_direction_angles(
 	Examples:
 	    .. code-block:: python
 
-	        from rosaly_hydrogels.materials import fiber_orientation
+	        from fenicsoft.materials import fiber_orientation
 
 	        # Global constant orientation (angles in degrees)
 	        f0_expr = fiber_orientation.from_direction_angles(45.0, 45.0, 90.0)
@@ -201,7 +201,7 @@ def from_spherical_angles(
 	    .. code-block:: python
 
 	        import dolfin
-	        from rosaly_hydrogels.materials import fiber_orientation
+	        from fenicsoft.materials import fiber_orientation
 
 	        mesh = dolfin.UnitCubeMesh(10, 10, 10)
 	        X = dolfin.SpatialCoordinate(mesh)
@@ -249,7 +249,7 @@ def from_random_field(
 	    .. code-block:: python
 
 	        import dolfin
-	        from rosaly_hydrogels.materials import fiber_orientation
+	        from fenicsoft.materials import fiber_orientation
 
 	        mesh = dolfin.UnitCubeMesh(10, 10, 10)
 
@@ -324,7 +324,7 @@ def from_dispersed_direction(
 	Examples:
 	    .. code-block:: python
 
-	        from rosaly_hydrogels.materials import fiber_orientation
+	        from fenicsoft.materials import fiber_orientation
 
 	        # Base direction from spherical angles
 	        f0_base = fiber_orientation.from_spherical_angles(45.0, 0.0)

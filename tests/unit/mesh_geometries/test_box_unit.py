@@ -8,8 +8,8 @@ from pathlib import Path
 
 import gmsh
 
-from rosaly_hydrogels.mesh_geometries.box import BoxGeometry, BoxMarker, BoxMeshGenerator
-from rosaly_hydrogels.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.box import BoxGeometry, BoxMarker, BoxMeshGenerator
+from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 
 def test_box_geometry_dimensions() -> None:
