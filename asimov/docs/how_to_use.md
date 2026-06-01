@@ -25,9 +25,9 @@ timeout 12h abaqus job=myfile cpus=16
 Before running a job, build the image from the `Dockerfile`. Use the `-t` flag to tag the image for easy identification.
 
 ```bash
-# rosaly hydrogels: if you have git clone repo in Git, then:
-git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/hydrogels.git
-cd hydrogels
+# fenicsoft: if you have git clone repo in Git, then:
+git clone https://src.koda.cnrs.fr/lms1/jean-marc-allain/fenicsoft.git
+cd fenicsoft
 # Syntax: docker build -t <image_name>:<version> -f <dockerfile_path> <context>
 docker build   --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest   -f docker/fenicsoft/Dockerfile  .
 # test the install
@@ -63,7 +63,7 @@ mkdir -p logs
 # Launch the container once files are in place, exec allows to get errors
 REQ_CPUS=4
 REQ_MEM_GB=8
-JOB_NAME=simulation_rosaly
+JOB_NAME=simulation_fenicsoft
 
 docker run -d --rm \
     -u $(id -u):$(id -g) \
@@ -78,7 +78,7 @@ docker run -d --rm \
 
 REQ_CPUS=1
 REQ_MEM_GB=8
-JOB_NAME=simulation_rosaly_post_processing
+JOB_NAME=simulation_fenicsoft_post_processing
 
 docker run -d --rm \
     -u $(id -u):$(id -g) \
