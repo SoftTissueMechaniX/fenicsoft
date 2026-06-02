@@ -262,7 +262,7 @@ sphinx-build -d html docs/src/ ../build_docs/
 ## Authors & Funding
 
 * **Authors:** Thomas Lavigne, Jean-Marc Allain, Jules Dichamp
-* **Contributors:** Gaspard Deremble
+* **Contributors:** Gaspard Deremble, Parsa Namazian
 * **Affiliation:** LMS, École Polytechnique
 * **Funding:** ANR ROSALY
 

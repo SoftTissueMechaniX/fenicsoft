@@ -1,17 +1,59 @@
-"""Playground to test the Hill-type Anisotropic Active Stress model.
+r"""Playground to test the Hill-type Anisotropic Active Stress model.
 
-This script simulates a 1x1x1 cube clamped on one side.
-Muscle fibers are oriented at a specific angle. As the active tension
-increases from 0 to 1, the cube will deform anisotropically (shearing/twisting).
+This module simulates the active contraction of a 1x1x1 unit cube to validate
+various fiber orientation generation methods and the macroscopic Hill-type
+active stress response.
+
+Problem Description
+-------------------
+The simulation domain is a 3D cube constrained by zero-displacement boundary
+conditions on two opposing faces (Left: :math:`x=0` and Right: :math:`x=1`).
+As the active tension increases, the cube deforms anisotropically (e.g.,
+shearing or twisting), dictated solely by the prescribed fiber orientation.
+
+Constitutive Model
+------------------
+The material is defined as a passive hyperelastic matrix (Neo-Hookean + Volumetric
+penalty) embedded with active muscle cells. The active contribution to the Second
+Piola-Kirchhoff stress tensor is based on a Hill-type formulation:
+
+.. math::
+    \mathbf{S}_{act} = \frac{\phi_{c,ref}}{J} \, p_{act}(t) \, f_{FL}(\lambda_c) \, (\mathbf{f}_0 \otimes \mathbf{f}_0)
+
+where :math:`\mathbf{f}_0` is the normalized fiber direction field,
+:math:`p_{act}(t)` is the activation function, and :math:`f_{FL}` is the
+Force-Length relationship evaluated dynamically from the fiber stretch.
+
+Loading Protocol
+----------------
+The temporal activation factor :math:`p_{act}(t)` is driven in two sequential steps:
+
+1. **Ramp Phase (t = 0.0 to 0.3):** Active tension increases linearly from 0.0 to 0.75.
+2. **Sinusoidal Phase (t = 0.3 to 12.3):** Activation oscillates around 0.75 with an
+   amplitude of 0.25 (fluctuating between 0.50 and 1.0) to simulate cyclic
+   muscle twitching behavior.
+
+Fiber Orientations (CLI Arguments)
+----------------------------------
+The script accepts a command-line argument ``--orientation`` to test different
+factory methods for generating the structural fiber direction :math:`\mathbf{f}_0`:
+
+* ``spherical``: Evaluated from constant polar and azimuthal angles (90°, 45°).
+* ``direction``: Evaluated from Cartesian direction angles (45°, 45°, 90°).
+* ``random``: A spatially varying uniform random field per element.
+* ``dispersed``: A base spherical vector with a 30-degree uniform conical dispersion.
+* ``vector``: A direct raw spatial vector input (automatically normalized via UFL).
 
 Examples:
-	    .. code-block:: python
+	Execute the simulation via MPI, passing the desired orientation method:
 
-	        mpirun -n 6 python3 playground_hill_type.py --orientation spherical
-	        mpirun -n 6 python3 playground_hill_type.py --orientation direction
-	        mpirun -n 6 python3 playground_hill_type.py --orientation random
-	        mpirun -n 6 python3 playground_hill_type.py --orientation dispersed
-	        mpirun -n 6 python3 playground_hill_type.py --orientation vector
+	.. code-block:: bash
+
+		mpirun -n 6 python3 playground_hill_type.py --orientation spherical
+		mpirun -n 6 python3 playground_hill_type.py --orientation direction
+		mpirun -n 6 python3 playground_hill_type.py --orientation random
+		mpirun -n 6 python3 playground_hill_type.py --orientation dispersed
+		mpirun -n 6 python3 playground_hill_type.py --orientation vector
 
 """
 
