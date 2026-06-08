@@ -818,7 +818,7 @@ def post_processing(
 
 	"""
 	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
-		problem.mat_params.young, problem.mat_params.poisson
+		float(problem.mat_params.young), float(problem.mat_params.poisson)
 	)
 	if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
 		dolfin.info(f"Longitudinal modulus value M = {longitudinal_modulus:.4f}")

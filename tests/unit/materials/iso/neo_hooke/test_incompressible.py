@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import dolfin
 import pytest
 
 from fenicsoft.materials.iso.neo_hooke import (
@@ -14,13 +15,33 @@ from fenicsoft.materials.iso.neo_hooke import (
 # =============================================================================
 
 
+def test_parameters_float_conversion() -> None:
+	"""Verify that a float 'c1' is automatically cast to dolfin.Constant, but 'p' is untouched."""
+	mock_p = MagicMock()
+	params = IncompressibleParameters(c1=100.0, p=mock_p)
+
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == 100.0
+	assert params.p is mock_p  # La pression ne doit pas être altérée
+
+
+def test_parameters_keep_fenics_objects() -> None:
+	"""Verify that FEniCS objects (Function) passed to c1 are not overridden."""
+	mock_c1_func = MagicMock(spec=dolfin.Function)
+	mock_p = MagicMock()
+
+	params = IncompressibleParameters(c1=mock_c1_func, p=mock_p)
+
+	assert params.c1 is mock_c1_func
+	assert params.p is mock_p
+
+
 def test_incompressible_parameters_property_mu() -> None:
 	"""Tests that the mu property correctly converts from C1."""
 	mock_p = MagicMock()
 	params = IncompressibleParameters(c1=50.0, p=mock_p)
 
-	# mu is mathematically defined as 2 * C1
-	assert params.mu == 100.0
+	assert float(params.mu) == 100.0
 
 
 def test_incompressible_parameters_from_shear_modulus() -> None:
@@ -30,7 +51,8 @@ def test_incompressible_parameters_from_shear_modulus() -> None:
 
 	# C1 is mathematically defined as mu / 2
 	assert isinstance(params, IncompressibleParameters)
-	assert params.c1 == 42.0
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == 42.0
 	assert params.p is mock_p
 
 
@@ -42,7 +64,8 @@ def test_incompressible_parameters_from_young_poisson() -> None:
 	# mu = E / (2 * (1 + nu)) = 1000 / (2 * 1.5) = 333.333...
 	# c1 = mu / 2 = 166.666...
 	assert isinstance(params, IncompressibleParameters)
-	assert params.c1 == pytest.approx(166.66, rel=1e-2)
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == pytest.approx(166.66, rel=1e-2)
 	assert params.p is mock_p
 
 

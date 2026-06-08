@@ -14,6 +14,15 @@ from ...parameters_conversions import (
 )
 
 
+def _as_coefficient(
+	value: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
+) -> dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
+	"""Helper to convert a float to a dolfin.Constant, keeping FEniCS objects unchanged."""
+	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
+		return value
+	return dolfin.Constant(value)
+
+
 @dataclass(slots=True, frozen=True)
 class Parameters(MaterialParameters):
 	"""Material parameters for the Isochoric Neo-Hookean energy.
@@ -29,6 +38,11 @@ class Parameters(MaterialParameters):
 	"""
 
 	c1: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
+
+	def __post_init__(self) -> None:
+		"""Ensure c1 is strictly a UFL-compatible coefficient."""
+		object.__setattr__(self, "c1", _as_coefficient(self.c1))
+		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property
 	def mu(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
