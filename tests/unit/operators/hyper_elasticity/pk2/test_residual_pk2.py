@@ -146,3 +146,35 @@ def test_hyperelasticity_pk2_assembly_value() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
 	assert scalar_residual == pytest.approx(30.0)
+
+
+@patch.object(HyperElasticity, "__init__", return_value=None)
+def test_set_dt_with_attribute(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
+	"""Tests set_dt when the material possesses the set_dt method."""
+	op = HyperElasticity(**mock_dependencies)
+	op.material = mock_dependencies["material"]
+
+	# Explicitly mock the set_dt method
+	op.material.set_dt = MagicMock()
+
+	op.set_dt(0.05)
+
+	# Verify the dt value was correctly delegated
+	op.material.set_dt.assert_called_once_with(0.05)
+
+
+@patch.object(HyperElasticity, "__init__", return_value=None)
+def test_set_dt_without_attribute(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
+	"""Tests set_dt safely skips execution when the material lacks the set_dt method."""
+	op = HyperElasticity(**mock_dependencies)
+
+	# Use a standard object to guarantee it does not have the mock methods attached
+	class BasicMaterial:
+		pass
+
+	op.material = BasicMaterial()
+
+	try:
+		op.set_dt(0.05)
+	except AttributeError:
+		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")

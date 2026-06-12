@@ -6,6 +6,7 @@ fields used in anisotropic active stress models.
 """
 
 import math
+from unittest.mock import MagicMock, patch
 
 import dolfin
 import numpy as np
@@ -275,3 +276,433 @@ def test_dispersed_direction_x_aligned_no_seed(unit_cube_mesh: dolfin.Mesh) -> N
 
 	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
 	assert norm == pytest.approx(1.0, abs=1e-8)
+
+
+def test_dispersed_direction_radians(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies that dispersion correctly bypasses the degree conversion when in radians."""
+	base_f0 = fiber_orientation.from_spherical_angles(polar_angle=math.pi / 2, azimuth_angle=0.0, in_degrees=False)
+
+	f0_expr = fiber_orientation.from_dispersed_direction(
+		mean_direction=base_f0, mesh=unit_cube_mesh, max_angle=math.pi / 6, in_degrees=False, seed=42
+	)
+
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+	projected_field = dolfin.project(f0_expr, dg0_space)
+
+	val = np.zeros(3)
+	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	assert norm == pytest.approx(1.0, abs=1e-8)
+
+
+# =============================================================================
+# Mathematical Math Targets for Pytest
+# =============================================================================
+# Initial f0: [0.6, 0.8, 0.0]
+# Target Dir: [1.0, 0.0, 0.0]
+# alpha     : 0.5
+# Updated   : [0.6, 0.8, 0.0] + 0.5 * ([1, 0, 0] - [0.6, 0.8, 0]) = [0.8, 0.4, 0.0]
+EXPECTED_X = 0.89442719  # 0.8 / sqrt(0.8^2 + 0.4^2)
+EXPECTED_Y = 0.44721359  # 0.4 / sqrt(0.8^2 + 0.4^2)
+
+
+@pytest.fixture
+def mock_f0_function() -> dolfin.Function:
+	"""Provides a mocked dolfin.Function for f0 with two structural elements.
+
+	Element 0: Active, ready to remodel.
+	Element 1: Inactive, should trigger the stability skip logic.
+	"""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+
+	# 2 Elements, both initially starting at [0.6, 0.8, 0]
+	vec_mock.get_local.return_value = np.array(
+		[
+			0.6,
+			0.8,
+			0.0,  # Element 0
+			0.6,
+			0.8,
+			0.0,  # Element 1
+		]
+	)
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+	return func
+
+
+@pytest.fixture
+def mock_kinematics_strain() -> MagicMock:
+	"""Provides mocked kinematics with a deformation tensor C."""
+	kinematics = MagicMock()
+	kinematics.C = MagicMock()
+	return kinematics
+
+
+def apply_mocked_tensor_projection(mock_project: MagicMock, tensor_values: list[float]) -> None:
+	"""Helper to mock dolfin.project returning specific mathematical tensors."""
+	proj_func = MagicMock()
+	proj_func.vector().get_local.return_value = np.array(tensor_values)
+	mock_project.return_value = proj_func
+
+
+# =============================================================================
+# Tests: Strain Remodeling
+# =============================================================================
+
+
+def test_remodel_fibers_strain_type_error() -> None:
+	"""Tests that the strain remodeling rejects invalid f0 inputs to protect state."""
+	with pytest.raises(TypeError, match="must be a dolfin.Function"):
+		fiber_orientation.remodel_fibers_strain("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
+
+
+def test_remodel_fibers_strain_loop_type_error() -> None:
+	"""Tests that the strain loop remodeling rejects invalid f0 inputs to protect state."""
+	with pytest.raises(TypeError, match="must be a dolfin.Function"):
+		fiber_orientation.remodel_fibers_strain_loop("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_strain_loop(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests explicit Euler loop updates on fibers based on principal stretch."""
+	# Element 0: C is diag(4, 1, 1). lambda = 2.0.
+	# Element 1: C is diag(1, 1, 1). Isotropic, should be skipped.
+	tensor_data = [
+		4.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,  # Element 0
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,  # Element 1
+	]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+
+	# dt=0.25, tau=1.0, lambda=2.0 -> tau_eff=0.5 -> alpha=0.5
+	fiber_orientation.remodel_fibers_strain_loop(mock_f0_function, mock_kinematics_strain, dt=0.25, tau=1.0)
+
+	# Verify updates
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	updated_f0 = updated_arrays[0]
+
+	# Element 0 should have remodeled
+	assert updated_f0[0] == pytest.approx(EXPECTED_X)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
+
+	# Element 1 should remain untouched due to trigger_threshold
+	assert updated_f0[3] == pytest.approx(0.6)
+	assert updated_f0[4] == pytest.approx(0.8)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_strain_loop_flip(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests the 180-degree flip prevention logic in the unvectorized strain loop."""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	# Provide an initial vector that points negatively relative to the target [1, 0, 0]
+	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+
+	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+
+	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.25, tau=1.0)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	# It should have flipped the target to [-1, 0, 0] instead of [1, 0, 0]
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+
+
+@patch("dolfin.project")
+def test_remodel_fibers_strain_vectorized(
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests the vectorized NumPy implementation of strain remodeling."""
+	tensor_data = [
+		4.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,  # Element 0
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,
+		0.0,
+		0.0,
+		0.0,
+		1.0,  # Element 1
+	]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+
+	# Passing dummy space_tensor to bypass instantiation
+	dummy_space = MagicMock()
+	fiber_orientation.remodel_fibers_strain(
+		mock_f0_function, mock_kinematics_strain, dt=0.25, tau=1.0, space_tensor=dummy_space
+	)
+
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	updated_f0 = updated_arrays[0]
+
+	assert updated_f0[0] == pytest.approx(EXPECTED_X)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
+	assert updated_f0[3] == pytest.approx(0.6)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_strain_none_space(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests the vectorized strain remodeling when no TensorFunctionSpace is pre-allocated."""
+	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+
+	# Calling without space_tensor keyword triggers the internal instantiation
+	fiber_orientation.remodel_fibers_strain(mock_f0_function, mock_kinematics_strain, dt=0.25, tau=1.0)
+
+	mock_tfs.assert_called_once()
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X)
+
+
+# =============================================================================
+# Tests: Stress Remodeling
+# =============================================================================
+
+
+def test_remodel_fibers_stress_type_error() -> None:
+	"""Tests that stress remodeling guards state inputs."""
+	with pytest.raises(TypeError, match="must be a dolfin.Function"):
+		fiber_orientation.remodel_fibers_stress("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_stress_loop(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+) -> None:
+	"""Tests explicit Euler loop updates on fibers based on principal stress."""
+	# Element 0: Driving tensor is diag(9, 1, 1).
+	# Element 1: Driving tensor is isotropic, should skip.
+	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+
+	# dt=0.5, tau=1.0 (No stretch scaling!) -> alpha=0.5
+	fiber_orientation.remodel_fibers_stress_loop(mock_f0_function, dummy_driving_tensor, dt=0.5, tau=1.0)
+
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	updated_f0 = updated_arrays[0]
+
+	assert updated_f0[0] == pytest.approx(EXPECTED_X)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
+	assert updated_f0[3] == pytest.approx(0.6)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_stress_loop_flip(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+) -> None:
+	"""Tests the 180-degree flip prevention logic in the unvectorized stress loop."""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+
+	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+
+	fiber_orientation.remodel_fibers_stress_loop(func, dummy_driving_tensor, dt=0.5, tau=1.0)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+
+
+@patch("dolfin.project")
+def test_remodel_fibers_stress_vectorized(
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+) -> None:
+	"""Tests the vectorized NumPy implementation of stress remodeling."""
+	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+	dummy_space = MagicMock()
+
+	fiber_orientation.remodel_fibers_stress(
+		mock_f0_function, dummy_driving_tensor, dt=0.5, tau=1.0, space_tensor=dummy_space
+	)
+
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	updated_f0 = updated_arrays[0]
+
+	assert updated_f0[0] == pytest.approx(EXPECTED_X)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_stress_none_space(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_f0_function: dolfin.Function,
+) -> None:
+	"""Tests the vectorized stress remodeling when no TensorFunctionSpace is pre-allocated."""
+	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+
+	# Calling without space_tensor keyword triggers the internal instantiation
+	fiber_orientation.remodel_fibers_stress(mock_f0_function, dummy_driving_tensor, dt=0.5, tau=1.0)
+
+	mock_tfs.assert_called_once()
+	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
+	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X)
+
+
+# =============================================================================
+# Tests: Class Triggers
+# =============================================================================
+
+
+@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain")
+def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
+	"""Verifies that the strain trigger properly computes effective dt based on activation."""
+	mock_active_mat = MagicMock()
+	mock_active_mat.current_activation = 0.5  # Actively contracting
+	mock_active_mat.current_dt = 0.1
+
+	trigger = fiber_orientation.RemodelTriggerStrain(
+		f0_target="target_f0",  # type: ignore
+		kinematics="target_kinematics",
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,  # 0.5 > 0.2, will trigger
+		initial_dt=0.1,
+	)
+
+	result_dt = trigger(0.0)
+
+	assert result_dt == 0.1
+	mock_remodel_strain.assert_called_once_with(
+		f0_function="target_f0",
+		kinematics="target_kinematics",
+		dt=0.05,  # 0.1 * 0.5
+		tau=1.5,
+	)
+
+
+@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain")
+def test_trigger_strain_suppression(mock_remodel_strain: MagicMock) -> None:
+	"""Verifies that the strain trigger skips remodeling if activation is below the threshold."""
+	mock_active_mat = MagicMock()
+	mock_active_mat.current_activation = 0.1  # Relaxed state
+	mock_active_mat.current_dt = 0.1
+
+	trigger = fiber_orientation.RemodelTriggerStrain(
+		f0_target="target_f0",  # type: ignore
+		kinematics="target_kinematics",
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,  # 0.1 < 0.2, will NOT trigger
+		initial_dt=0.1,
+	)
+
+	result_dt = trigger(0.0)
+
+	assert result_dt == 0.1
+	mock_remodel_strain.assert_not_called()
+
+
+@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_stress")
+def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
+	"""Verifies that the stress trigger properly computes effective dt based on activation."""
+	mock_active_mat = MagicMock()
+	mock_active_mat.current_activation = 0.5  # Actively contracting
+	mock_active_mat.current_dt = 0.1
+
+	trigger = fiber_orientation.RemodelTriggerStress(
+		f0_target="target_f0",  # type: ignore
+		driving_tensor="target_tensor",  # type: ignore
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,  # 0.5 > 0.2, will trigger
+		initial_dt=0.1,
+	)
+
+	result_dt = trigger(0.0)
+
+	assert result_dt == 0.1
+	mock_remodel_stress.assert_called_once_with(
+		f0_function="target_f0",
+		driving_tensor="target_tensor",
+		dt=0.05,  # 0.1 * 0.5
+		tau=1.5,
+	)
+
+
+@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_stress")
+def test_trigger_stress_suppression(mock_remodel_stress: MagicMock) -> None:
+	"""Verifies that the trigger skips remodeling if activation is below the threshold."""
+	mock_active_mat = MagicMock()
+	mock_active_mat.current_activation = 0.1  # Relaxed state
+	mock_active_mat.current_dt = 0.1
+
+	trigger = fiber_orientation.RemodelTriggerStress(
+		f0_target="target_f0",  # type: ignore
+		driving_tensor="target_tensor",  # type: ignore
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,  # 0.1 < 0.2, will NOT trigger
+		initial_dt=0.1,
+	)
+
+	result_dt = trigger(0.0)
+
+	assert result_dt == 0.1
+	mock_remodel_stress.assert_not_called()

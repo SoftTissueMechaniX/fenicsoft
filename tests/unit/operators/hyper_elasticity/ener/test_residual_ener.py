@@ -87,3 +87,43 @@ def test_set_value_at_t_step_active_material(
 	# Verify the step ID and time were properly delegated to the material
 	mock_mat.set_k_step.assert_called_once_with(2)
 	mock_mat.update_time.assert_called_once_with(0.75)
+
+
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+def test_set_dt_with_attribute(
+	mock_dolfin_derivative: MagicMock,
+	mock_dependencies: dict[str, Any],
+) -> None:
+	"""Tests set_dt when the material possesses the set_dt method."""
+	mock_mat = mock_dependencies["material"]
+
+	# Explicitly mock the set_dt method
+	mock_mat.set_dt = MagicMock()
+
+	op = HyperElasticity(**mock_dependencies)
+	op.set_dt(0.05)
+
+	# Verify the dt value was correctly delegated
+	mock_mat.set_dt.assert_called_once_with(0.05)
+
+
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+def test_set_dt_without_attribute(
+	mock_dolfin_derivative: MagicMock,
+	mock_dependencies: dict[str, Any],
+) -> None:
+	"""Tests set_dt safely skips execution when the material lacks the set_dt method."""
+
+	# We use a standard object to guarantee it does not have the mock methods attached by default
+	class BasicMaterial:
+		def __init__(self):
+			self.ener = MagicMock()
+
+	mock_dependencies["material"] = BasicMaterial()
+
+	op = HyperElasticity(**mock_dependencies)
+
+	try:
+		op.set_dt(0.05)
+	except AttributeError:
+		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
