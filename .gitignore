@@ -81,6 +81,7 @@ slurm-*.out
 *.pvd
 *.vtm
 *.pvtm
+*.pvsm
 
 # --------------------------------------------------------------------
 # 5. Project Outputs (Aggressive Matching)
