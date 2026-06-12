@@ -98,6 +98,10 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 		"""
 		pass
 
+	def set_dt(self, dt: float) -> None:
+		"""Store the dynamic time increment provided by the integrator."""
+		self.current_dt = dt
+
 	def update_time(self, t_step: float) -> None:
 		"""Update time-dependent parameters (to be overridden by active materials).
 
@@ -195,6 +199,12 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 		"""Propagate the step update to every material in the composite."""
 		for mat in self.components:
 			mat.set_k_step(k_step)
+
+	def set_dt(self, dt: float) -> None:
+		"""Propagate the dt update to every material in the composite."""
+		for mat in self.components:
+			if hasattr(mat, "set_dt"):
+				mat.set_dt(dt)
 
 	def update_time(self, t_step: float) -> None:
 		"""Propagate the time update to every material in the composite.

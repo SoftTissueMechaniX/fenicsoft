@@ -55,3 +55,8 @@ class HyperElasticity(Operator):
 		"""Pass the time update command to the material(s)."""
 		self.material.set_k_step(self.k_step)
 		self.material.update_time(t_step)
+
+	def set_dt(self, dt: float) -> None:
+		"""Catch the dynamic dt from dolfin_mech and pass it to the material."""
+		if hasattr(self.material, "set_dt"):
+			self.material.set_dt(dt)
