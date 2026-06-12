@@ -9,7 +9,7 @@ during finite element assembly.
 """
 
 import math
-from typing import Union
+from typing import Any, Union
 
 import dolfin
 import numpy as np
@@ -21,6 +21,7 @@ ExprType = Union[
 	dolfin.Constant,
 	dolfin.Expression,
 	dolfin.Function,
+	dolfin.MultiMeshFunction,
 	UflExpr,
 ]
 
@@ -386,3 +387,477 @@ def from_dispersed_direction(
 
 	# Return with a final normalization pass to guarantee numerical stability
 	return from_vector(f_disp)
+
+
+def remodel_fibers_strain_loop(
+	f0_function: ExprType,
+	kinematics: Any,
+	dt: float,
+	tau: float = 1.0,
+	trigger_threshold: float = 1e-3,
+) -> None:
+	r"""Updates the fiber orientation field toward the principal stretch direction.
+
+	This function applies a first-order relaxation ODE to align the local
+	fiber orientation field with the direction of maximum principal stretch
+	(the dominant eigenvector of the right Cauchy-Green tensor, :math:`\mathbf{C}`). The
+	update is computed element-wise by projecting :math:`\mathbf{C}` to a DG0 space and
+	using numpy for the eigenvalue problem.
+
+	**Evolution Law:**
+
+	.. math::
+		\dot{\mathbf{f}}_0 = \frac{1}{\tau_{eff}} (\mathbf{v}_{target} - \mathbf{f}_0)
+
+	Where :math:`\mathbf{v}_{target}` is the eigenvector associated with the largest
+	eigenvalue of :math:`\mathbf{C} = \mathbf{F}^T \mathbf{F}`, and the effective time
+	constant :math:`\tau_{eff}` is scaled by the principal stretch :math:`\lambda`:
+
+	.. math::
+		\tau_{eff} = \frac{\tau}{\lambda}
+
+	Args:
+	    f0_function (dolfin.Function): The DG0 VectorFunctionSpace representing the
+	        current fibers. This MUST be a `dolfin.Function`, not a raw UFL expression.
+	    kinematics (Any): The kinematics object containing the deformation gradient :math:`\mathbf{F}`
+	        and the right Cauchy-Green tensor :math:`\mathbf{C}`.
+	    dt (float): The time step size for explicit Euler integration.
+	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+
+	Raises:
+	    TypeError: If `f0_function` is not a `dolfin.Function`.
+	"""
+	if not isinstance(f0_function, dolfin.Function):
+		raise TypeError("f0_function must be a dolfin.Function to allow state updates.")
+
+	mesh = f0_function.function_space().mesh()
+	cauchy_green = kinematics.C
+
+	# Project C to a DG0 Tensor space to evaluate it per-element
+	space_tensor = dolfin.TensorFunctionSpace(mesh, "DG", 0)
+	cauchy_green_proj = dolfin.project(cauchy_green, space_tensor, solver_type="cg", preconditioner_type="jacobi")
+
+	# Extract underlying numerical arrays
+	cauchy_green_array = cauchy_green_proj.vector().get_local().reshape(-1, 3, 3)
+	f0_array = f0_function.vector().get_local().reshape(-1, 3)
+	new_f0_array = np.copy(f0_array)
+
+	# Element-wise eigenvalue problem and ODE update
+	for i in range(len(cauchy_green_array)):
+		cauchy_green_tensor = cauchy_green_array[i]
+		f0_vec = f0_array[i]
+
+		eigenvalues, eigenvectors = np.linalg.eigh(cauchy_green_tensor)
+
+		max_eigenvalue = eigenvalues[-1]
+		min_eigenvalue = eigenvalues[0]
+
+		# STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+		if (max_eigenvalue - min_eigenvalue) < trigger_threshold:
+			continue
+
+		stretch_lambda = np.sqrt(max(max_eigenvalue, 1e-8))
+
+		# Application of the scaling
+		tau_eff = tau / stretch_lambda
+		v_target = eigenvectors[:, -1]
+
+		# Prevent 180-degree flipping artifacts
+		if np.dot(v_target, f0_vec) < 0:
+			v_target = -v_target
+
+		# Explicit Euler update with safety clamp
+		alpha = min(dt / tau_eff, 1.0)
+		f_new = f0_vec + alpha * (v_target - f0_vec)
+
+		# Normalize
+		new_f0_array[i] = f_new / np.linalg.norm(f_new)
+
+	f0_function.vector().set_local(new_f0_array.flatten())
+	f0_function.vector().apply("insert")
+
+
+def remodel_fibers_strain(
+	f0_function: ExprType,
+	kinematics: Any,
+	dt: float,
+	tau: float = 1.0,
+	space_tensor: dolfin.TensorFunctionSpace = None,  # Passed to avoid memory leaks #type: ignore
+	trigger_threshold: float = 1e-3,
+) -> None:
+	r"""Updates the fiber orientation field toward the principal stretch direction.
+
+	This function applies a first-order relaxation ODE to align the local
+	fiber orientation field with the direction of maximum principal stretch
+	(the dominant eigenvector of the right Cauchy-Green tensor, :math:`\mathbf{C}`).
+
+	**Evolution Law:**
+
+	.. math::
+		\dot{\mathbf{f}}_0 = \frac{1}{\tau_{eff}} (\mathbf{v}_{target} - \mathbf{f}_0)
+
+	Where $\mathbf{v}_{target}$ is the eigenvector associated with the largest
+	eigenvalue of $\mathbf{C} = \mathbf{F}^T \mathbf{F}$, and the effective time
+	constant $\tau_{eff}$ is scaled by the principal stretch $\lambda$:
+
+	.. math::
+		\tau_{eff} = \frac{\tau}{\lambda}
+
+	Args:
+	    f0_function (dolfin.Function): The DG0 VectorFunctionSpace representing the
+	        current fibers.
+	    kinematics (Any): The kinematics object containing the deformation gradient :math:`\mathbf{F}`
+	        and the right Cauchy-Green tensor :math:`\mathbf{C}`.
+	    dt (float): The time step size for explicit Euler integration.
+	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
+	    space_tensor (dolfin.TensorFunctionSpace, optional): Pre-allocated DG0 TensorSpace.
+	        Highly recommended to avoid memory leaks during time-stepping.
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+
+	Raises:
+	    TypeError: If `f0_function` is not a `dolfin.Function`.
+	"""
+	if not isinstance(f0_function, dolfin.Function):
+		raise TypeError("f0_function must be a dolfin.Function to allow state updates.")
+
+	mesh = f0_function.function_space().mesh()
+	cauchy_green = kinematics.C
+
+	# Prevent memory leaks by reusing the tensor space if provided
+	if space_tensor is None:
+		space_tensor = dolfin.TensorFunctionSpace(mesh, "DG", 0)
+
+	# Project C to DG0
+	cauchy_green_proj = dolfin.project(cauchy_green, space_tensor, solver_type="cg", preconditioner_type="jacobi")
+
+	# Extract underlying numerical arrays
+	cauchy_green_array = cauchy_green_proj.vector().get_local().reshape(-1, 3, 3)
+	f0_array = f0_function.vector().get_local().reshape(-1, 3)
+
+	# Vectorized Eigenvalue Decomposition
+	# np.linalg.eigh handles (N, 3, 3) arrays natively
+	eigenvalues, eigenvectors = np.linalg.eigh(cauchy_green_array)
+
+	max_eigenvalues = eigenvalues[:, -1]
+	min_eigenvalues = eigenvalues[:, 0]
+	v_targets = eigenvectors[:, :, -1]
+
+	# Stability Fix: Boolean mask for elements that are sufficiently deformed
+	active_mask = (max_eigenvalues - min_eigenvalues) >= trigger_threshold
+
+	# Vectorized Math Updates
+	stretch_lambda = np.sqrt(np.maximum(max_eigenvalues, 1e-8))
+	tau_eff = tau / stretch_lambda
+
+	# Prevent 180-degree flipping artifacts (Vectorized dot product)
+	# np.sum along axis 1 gives the element-wise dot product of shape (N,)
+	dots = np.sum(v_targets * f0_array, axis=1)
+
+	# Flip targets where the dot product is negative using boolean indexing
+	v_targets[dots < 0] *= -1
+
+	# Explicit Euler update with safety clamp
+	# Add np.newaxis to broadcast the (N,) alpha array against the (N, 3) vector arrays
+	alpha = np.minimum(dt / tau_eff, 1.0)[:, np.newaxis]
+	f_new = f0_array + alpha * (v_targets - f0_array)
+
+	# Normalize vectors
+	norms = np.linalg.norm(f_new, axis=1, keepdims=True)
+	f_new = f_new / np.maximum(norms, 1e-12)  # np.maximum prevents division by zero
+
+	# Apply updates ONLY to the active elements
+	new_f0_array = np.copy(f0_array)
+	new_f0_array[active_mask] = f_new[active_mask]
+
+	# Push data back to FEniCS
+	f0_function.vector().set_local(new_f0_array.flatten())
+	f0_function.vector().apply("insert")
+
+
+class RemodelTriggerStrain:
+	r"""A callable trigger class to handle strain-based fiber remodeling over time.
+
+	This class evaluates the current cellular activation (:math:`p_{act}`). If the cells
+	are actively contracting beyond a threshold (inelastic effect), it triggers the
+	`remodel_fibers_strain` routine, scaling the effective time step by the
+	activation level:
+
+	.. math::
+		dt_{eff} = dt_{nominal} \cdot p_{act}
+
+	Attributes:
+	    f0_target (dolfin.Function): The target fiber orientation function to be updated.
+	    kinematics (Any): The object storing current kinematic tensors.
+	    tau (float): The remodeling time constant.
+	    active_mat (Any): Reference to the active material state tracking activation.
+	"""
+
+	def __init__(
+		self,
+		f0_target: ExprType,
+		kinematics: Any,
+		tau: float,
+		active_material: Any,
+		remodel_threshold: float,
+		initial_dt: float,
+	) -> None:
+		"""Initializes the strain remodeling trigger.
+
+		Args:
+		    f0_target (dolfin.Function): Target vector function space for the fibers.
+		    kinematics (Any): Kinematics object tracking deformation.
+		    tau (float): Remodeling time constant.
+		    active_material (Any): The active material tracking cellular contraction.
+		    remodel_threshold (float): Activation level above which the cell is able to remodel.
+		    initial_dt (float): first_time_step.
+		"""
+		self.f0_target = f0_target
+		self.kinematics = kinematics
+		self.tau = tau
+		self.active_mat = active_material
+		self.remodel_threshold = remodel_threshold
+		self.initial_dt = initial_dt
+
+	def __call__(self, _: float) -> float:
+		r"""Executes the remodeling logic if cellular activation exceeds the threshold.
+
+		Currently, scaled with the current activation level:
+
+		.. math::
+			dt_{effective} = \alpha * dt
+
+		Args:
+		    _ (float): Current time or time step variable (unused parameter in standard dolfin callback).
+
+		Returns:
+		    float: The nominal time step evaluated during this trigger call.
+		"""
+		p_act = self.active_mat.current_activation
+		nominal_dt = getattr(self.active_mat, "current_dt", self.initial_dt)
+
+		if p_act > self.remodel_threshold:
+			effective_dt = nominal_dt * p_act
+			remodel_fibers_strain(
+				f0_function=self.f0_target,
+				kinematics=self.kinematics,
+				dt=effective_dt,
+				tau=self.tau,
+			)
+
+		return float(nominal_dt)
+
+
+def remodel_fibers_stress_loop(
+	f0_function: dolfin.Function, driving_tensor: UflExpr, dt: float, tau: float = 1.0, trigger_threshold: float = 1e-3
+) -> None:
+	r"""Updates the fiber orientation field toward the principal direction of a driving tensor.
+
+	Unlike strain-based remodeling, this function aligns the fibers with the maximum
+	principal direction of a specific UFL tensor (such as stress) without scaling
+	the characteristic time by stretch.
+
+	**Evolution Law:**
+
+	.. math::
+		\dot{\mathbf{f}}_0 = \frac{1}{\tau} (\mathbf{v}_{target} - \mathbf{f}_0)
+
+	Where :math:`\mathbf{v}_{target}` is the principal eigenvector of the `driving_tensor`.
+
+	Args:
+	    f0_function (dolfin.Function): The DG0 VectorFunctionSpace representing the
+	        current fibers.
+	    driving_tensor (UflExpr): The UFL expression (e.g., Cauchy stress) driving
+	        the alignment.
+	    dt (float): The time step size for explicit Euler integration.
+	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	"""
+	mesh = f0_function.function_space().mesh()
+
+	# Projection of the driving tensor to DG0
+	space_tensor = dolfin.TensorFunctionSpace(mesh, "DG", 0)
+	tensor_proj = dolfin.project(driving_tensor, space_tensor, solver_type="cg", preconditioner_type="jacobi")
+
+	tensor_array = tensor_proj.vector().get_local().reshape(-1, 3, 3)
+	f0_array = f0_function.vector().get_local().reshape(-1, 3)
+	new_f0_array = np.copy(f0_array)
+
+	# Eigenvalue resolution and ODE update, loop
+	for i in range(len(tensor_array)):
+		tensor = tensor_array[i]
+		f0_vec = f0_array[i]
+
+		eigenvalues, eigenvectors = np.linalg.eigh(tensor)
+
+		max_eigenvalue = eigenvalues[-1]
+		min_eigenvalue = eigenvalues[0]
+
+		# STABILITY FIX: Prevent updates on purely isotropic/undeformed elements
+		if (max_eigenvalue - min_eigenvalue) < trigger_threshold:
+			continue
+
+		v_target = eigenvectors[:, -1]
+
+		# Prevent 180-degree flipping artifacts
+		if np.dot(v_target, f0_vec) < 0:
+			v_target = -v_target
+
+		# Explicit Euler update
+		alpha = min(dt / tau, 1.0)
+		f_new = f0_vec + alpha * (v_target - f0_vec)
+
+		# Normalize
+		new_f0_array[i] = f_new / np.linalg.norm(f_new)
+
+	f0_function.vector().set_local(new_f0_array.flatten())
+	f0_function.vector().apply("insert")
+
+
+def remodel_fibers_stress(
+	f0_function: ExprType,
+	driving_tensor: UflExpr,
+	dt: float,
+	tau: float = 1.0,
+	space_tensor: dolfin.TensorFunctionSpace = None,  # type: ignore
+	trigger_threshold: float = 1e-3,
+) -> None:
+	r"""Updates the fiber orientation field toward the principal direction of a driving tensor.
+
+	Unlike strain-based remodeling, this function aligns the fibers with the maximum
+	principal direction of a specific UFL tensor (such as stress) without scaling
+	the characteristic time by stretch.
+
+	**Evolution Law:**
+
+	.. math::
+		\dot{\mathbf{f}}_0 = \frac{1}{\tau} (\mathbf{v}_{target} - \mathbf{f}_0)
+
+	Where :math:`\mathbf{v}_{target}` is the principal eigenvector of the `driving_tensor`.
+
+	Args:
+	    f0_function (dolfin.Function): The DG0 VectorFunctionSpace representing the
+	        current fibers.
+	    driving_tensor (UflExpr): The UFL expression (e.g., Cauchy stress) driving
+	        the alignment.
+	    dt (float): The time step size for explicit Euler integration.
+	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
+	    space_tensor (dolfin.TensorFunctionSpace, optional): Pre-allocated DG0 TensorSpace.
+	        Recommended to avoid memory leaks during time-stepping.
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	"""
+	if not isinstance(f0_function, dolfin.Function):
+		raise TypeError("f0_function must be a dolfin.Function to allow state updates.")
+
+	mesh = f0_function.function_space().mesh()
+
+	# Prevent memory leaks by reusing the tensor space if provided
+	if space_tensor is None:
+		space_tensor = dolfin.TensorFunctionSpace(mesh, "DG", 0)
+
+	# Project the driving tensor to DG0
+	tensor_proj = dolfin.project(driving_tensor, space_tensor, solver_type="cg", preconditioner_type="jacobi")
+
+	# Extract underlying numerical arrays
+	tensor_array = tensor_proj.vector().get_local().reshape(-1, 3, 3)
+	f0_array = f0_function.vector().get_local().reshape(-1, 3)
+
+	# Vectorized Eigenvalue Decomposition
+	eigenvalues, eigenvectors = np.linalg.eigh(tensor_array)
+
+	max_eigenvalues = eigenvalues[:, -1]
+	min_eigenvalues = eigenvalues[:, 0]
+	v_targets = eigenvectors[:, :, -1]
+
+	# Stability Fix: Boolean mask for elements that have a distinct principal direction
+	active_mask = (max_eigenvalues - min_eigenvalues) >= 1e-3
+
+	# Vectorized Math Updates
+	# Prevent 180-degree flipping artifacts (Vectorized dot product)
+	dots = np.sum(v_targets * f0_array, axis=1)
+	v_targets[dots < 0] *= -1
+
+	# Explicit Euler update (alpha is a scalar here, not an array like in strain!)
+	alpha = min(dt / tau, 1.0)
+	f_new = f0_array + alpha * (v_targets - f0_array)
+
+	# Normalize vectors
+	norms = np.linalg.norm(f_new, axis=1, keepdims=True)
+	f_new = f_new / np.maximum(norms, 1e-12)
+
+	# Apply updates ONLY to the active elements
+	new_f0_array = np.copy(f0_array)
+	new_f0_array[active_mask] = f_new[active_mask]
+
+	# Push data back to FEniCS
+	f0_function.vector().set_local(new_f0_array.flatten())
+	f0_function.vector().apply("insert")
+
+
+class RemodelTriggerStress:
+	"""A callable trigger class to handle stress-based fiber remodeling over time.
+
+	In active tissues anchored to boundaries, cells do not align with maximum
+	deformation, but rather with maximum mechanical resistance (the direction where
+	they experience the highest resistance to pulling).
+
+	Attributes:
+	    f0_target (dolfin.Function): The target fiber orientation function to be updated.
+	    driving_tensor (UflExpr): The UFL tensor dictating alignment (usually stress).
+	    tau (float): The remodeling time constant.
+	    active_mat (Any): Reference to the active material state tracking activation.
+	"""
+
+	def __init__(
+		self,
+		f0_target: ExprType,
+		driving_tensor: UflExpr,
+		tau: float,
+		active_material: Any,
+		remodel_threshold: float,
+		initial_dt: float,
+	) -> None:
+		"""Initializes the stress remodeling trigger.
+
+		Args:
+		    f0_target (dolfin.Function): Target vector function space for the fibers.
+		    driving_tensor (UflExpr): The stress or resistance tensor driving the alignment.
+		    tau (float): Remodeling time constant.
+		    active_material (Any): The active material tracking cellular contraction.
+		    remodel_threshold (float): Activation level above which the cell is able to remodel.
+		    initial_dt (float): first time step.
+		"""
+		self.f0_target = f0_target
+		self.driving_tensor = driving_tensor
+		self.tau = tau
+		self.active_mat = active_material
+		self.remodel_threshold = remodel_threshold
+		self.initial_dt = initial_dt
+
+	def __call__(self, _: float) -> float:
+		r"""Executes the remodeling logic if cellular activation exceeds the threshold.
+
+		Currently, scaled with the current activation level:
+
+		.. math::
+			dt_{effective} = \alpha * dt
+
+		Args:
+		    _ (float): Current time or time step variable.
+
+		Returns:
+		    float: The nominal time step evaluated during this trigger call.
+		"""
+		p_act = self.active_mat.current_activation
+		nominal_dt = getattr(self.active_mat, "current_dt", self.initial_dt)
+
+		if p_act > self.remodel_threshold:
+			effective_dt = nominal_dt * p_act
+			remodel_fibers_stress(
+				f0_function=self.f0_target,
+				driving_tensor=self.driving_tensor,
+				dt=effective_dt,
+				tau=self.tau,
+			)
+
+		return float(nominal_dt)
