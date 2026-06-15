@@ -609,7 +609,7 @@ if __name__ == "__main__":
 		help="Select whether remodeling is driven by 'strain' (kinematics) or 'stress' (PK2 tensor).",
 	)
 
-	parser.add_argument("--radius", type=float, default=1.0, help="Radius of the cylinder.")
+	parser.add_argument("--radius", type=float, default=0.5, help="Radius of the cylinder.")
 	parser.add_argument("--height", type=float, default=1.0, help="Height of the cylinder.")
 	parser.add_argument("--regenerate_mesh", type=bool, default=True, help="Regenerate Mesh.")
 
