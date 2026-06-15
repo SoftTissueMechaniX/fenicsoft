@@ -9,7 +9,7 @@ r"""Exhaustive FEniCS Playground for Hill-type Anisotropic Active Stress and Rem
 
 This module provides a comprehensive numerical laboratory to test and simulate
 Hill-type anisotropic active stress models combined with dynamic fiber remodeling.
-The simulation is executed on a standard FEniCS unit cube mesh, allowing researchers
+The simulation is executed on a cylinder mesh, allowing researchers
 to observe complex anisotropic deformations (such as shearing and twisting) as
 cellular active tension ramps up and down across multiple contraction and relaxation cycles.
 
@@ -43,19 +43,38 @@ The stress tensor is derived from a composite material model:
 Where the passive matrix is governed by a Neo-Hookean law, and the active stress
 is generated along the varying structural fiber field :math:`\mathbf{f}_0`.
 
+Cellular Distribution
+--------------------------------
+To prevent localized numerical artifacts at the clamped boundaries (top and bottom faces),
+the active cell volume fraction (:math:`\phi_c`) is distributed using a flat-top
+smoothed step function. This ensures the cylinder's core is perfectly homogeneous
+while providing a smooth mathematical drop-off to zero at the edges.
+
+.. math::
+
+    \phi_c(z) = \frac{\phi_{max}}{4} \left[1 + \tanh\left(\frac{z - L_{layer}}{\epsilon}\right)\right] \left[1 + \tanh\left(\frac{H - z - L_{layer}}{\epsilon}\right)\right]
+
+Where:
+
+* :math:`\phi_{max}` is the peak cell fraction in the core.
+* :math:`H` is the total cylinder height.
+* :math:`L_{layer}` is the thickness of the passive boundary layer (where cells are absent).
+* :math:`\epsilon` controls the sharpness of the transition zone.
+
 Boundary Conditions
 -------------------
-The model simulates a 1x1x1 cube that is bi-axially clamped on opposing faces along the X-axis:
+The model simulates a cylinder that is bi-axially clamped on opposing faces along the Z-axis:
 
-* **Left Face** (:math:`X = 0.0`): :math:`\mathbf{u} = \mathbf{0}`
-* **Right Face** (:math:`X = 1.0`): :math:`\mathbf{u} = \mathbf{0}`
+* **Top Face**: :math:`\mathbf{u} = \mathbf{0}`
+* **Bottom Face**: :math:`\mathbf{u} = \mathbf{0}`
 
 Command-Line Parameters
 -----------------------
-The script accepts several command-line arguments to dictate the initial fiber field and remodeling laws.
+The script accepts several command-line arguments to dictate the initial fiber field,
+geometry dimensions, and remodeling laws.
 
 .. list-table::
-   :widths: 25 10 15 50
+   :widths: 20 10 10 60
    :header-rows: 1
 
    * - Argument
@@ -74,6 +93,18 @@ The script accepts several command-line arguments to dictate the initial fiber f
      - ``str``
      - ``strain``
      - Determines the driving tensor for remodeling (``strain`` aligns with right Cauchy-Green tensor :math:`\mathbf{C}`, ``stress`` aligns with PK2 stress).
+   * - ``--radius``
+     - ``float``
+     - ``1.0``
+     - Radius of the generated cylinder mesh.
+   * - ``--height``
+     - ``float``
+     - ``1.0``
+     - Height of the generated cylinder mesh.
+   * - ``--regenerate-mesh``
+     - flag
+     - ``True``
+     - Forces Gmsh to regenerate the mesh, ignoring any existing cached XDMF files in the outputs directory.
 
 Analytics & Outputs
 -------------------
@@ -81,8 +112,8 @@ The simulation records both global pointwise Quantities of Interest (QoIs) and s
 
 **Quantities of Interest (QoIs):**
 
-* ``active_power``: Evaluates the current cellular activation (:math:`p_{act}`) at the cube's centroid ``[0.5, 0.5, 0.5]``.
-* ``disp_y_top_face``: Evaluates transverse displacement (:math:`u_y`) on the top boundary at ``[0.5, 1.0, 0.5]``.
+* ``active_power``: Evaluates the current cellular activation (:math:`p_{act}`) at the cylinder's centroid ``[0.0, 0.0, height/2]``.
+* ``disp_r_mid_wall``: Evaluates radial displacement (:math:`u_r`) on the lateral wall at mid-height.
 * ``remodel_trigger``: Tracks the effective time-step execution at ``[0.0, 0.0, 0.0]``.
 
 **Functions of Interest (FOIs projected to DG0/CG1 spaces):**
@@ -118,11 +149,11 @@ Examples:
 
         python3 playground_hill_type_remodel.py
 
-    MPI parallel run with random orientations:
+    MPI parallel run with random orientations on a thin, tall cylinder:
 
     .. code-block:: bash
 
-        mpirun -n 6 python3 playground_hill_type_remodel.py --orientation random
+        mpirun -n 6 python3 playground_hill_type_remodel.py --orientation random --radius 0.5 --height 3.0
 
     Enable strain-driven adaptation with dispersed starting fibers:
 
@@ -130,15 +161,15 @@ Examples:
 
         python3 playground_hill_type_remodel.py --orientation random_dispersed --enable-remodeling --driven-by strain
 
-    Enable stress-driven adaptation:
+    Enable stress-driven adaptation with forced mesh regeneration:
 
     .. code-block:: bash
 
-        python3 playground_hill_type_remodel.py --orientation spherical --enable-remodeling --driven-by stress
+        python3 playground_hill_type_remodel.py --orientation spherical --enable-remodeling --driven-by stress --regenerate-mesh
 """  # noqa: E501
 
 import argparse
-import math
+import shutil
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -149,6 +180,7 @@ import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import io
+from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 from fenicsoft.materials import fiber_orientation
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
@@ -156,6 +188,12 @@ from fenicsoft.materials.cell.active.aniso.law import Parameters as ActiveParams
 from fenicsoft.materials.iso.neo_hooke import Constitutive as NeoHookeMaterial
 from fenicsoft.materials.iso.neo_hooke import Parameters as NeoHookeParams
 from fenicsoft.materials.volumetric import QuadraticVolumetricPenalty, VolumetricPenaltyParameters
+from fenicsoft.mesh_geometries import (
+	CylinderGeometry,
+	CylinderMarker,
+	CylinderMeshGenerator,
+	MeshOptions,
+)
 from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
 
 # MPI Setup
@@ -180,11 +218,23 @@ class UserInputs:
 	enable_remodeling: bool = False
 	driven_by: str = "strain"
 
-	project_prefix: Path = Path("./active_cube_results")
-	mesh_resolution: int = 20
+	# project_prefix: Path = Path("./active_unit_cylinder_results")
+	project_prefix: Path = Path("./active_cylinder_results")
+	stem_name: str = "active_cylinder"
+	stem_mesh_name: str = "cylinder_mesh"
+
+	cylinder_radius: float = 1.0
+	cylinder_height: float = 5.0
+	mesh_min_size: float = 0.1
+	mesh_max_size: float = 0.1
+	regenerate_mesh: bool = True
 
 	young: float = 10.0
 	poisson: float = 0.3
+
+	cell_max_fraction: float = 0.2
+	cell_boundary_layer_ratio: float = 0.1
+	cell_transition_eps: float = 0.01
 
 	active_f_max: float = 40.0
 	active_lmbda_opt: float = 1.05
@@ -199,12 +249,12 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=2.0, init_dt=0.1, min_dt=0.01),  # step 0: contraction
+			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 0: contraction
 			io.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 1: hold (remodeling)
-			io.Step(duration=2.0, init_dt=0.1, min_dt=0.01),  # step 2: relaxation
-			io.Step(duration=2.0, init_dt=0.1, min_dt=0.01),  # step 3: contraction
+			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 2: relaxation
+			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 3: contraction
 			io.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 4: hold (remodeling)
-			io.Step(duration=2.0, init_dt=0.1, min_dt=0.01),  # step 5: relaxation
+			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 5: relaxation
 		]
 	)
 
@@ -230,14 +280,12 @@ class UserInputs:
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Orchestrates the active tissue simulation and post-processing.
-
-	This function coordinates the full simulation lifecycle: environment setup,
-	problem assembly, active material initialization, remodeling triggers,
-	and solving.
-	"""
+	"""Orchestrates the active tissue simulation and post-processing."""
 	suffix = f"_remodel_{user_inputs.driven_by}" if user_inputs.enable_remodeling else ""
 	output_dir = Path(f"{user_inputs.project_prefix}_{user_inputs.orientation}{suffix}")
+
+	simulation_paths = io.configure_environment(output_dir, user_inputs.stem_name)
+	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
 
 	if rank == 0:
 		output_dir.mkdir(parents=True, exist_ok=True)
@@ -246,17 +294,30 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		print("Initializing simulation...")
 		print(f"  -> orientation : {user_inputs.orientation}")
 		print(f"  -> remodeling  : {remodel_status}{drive_info}")
+		print(f"  -> aspect ratio: r={user_inputs.cylinder_radius}, h={user_inputs.cylinder_height}")
 		print(f"  -> output dir  : {output_dir}")
 
 	begin_t = time.perf_counter()
 
-	mesh = dolfin.UnitCubeMesh(user_inputs.mesh_resolution, user_inputs.mesh_resolution, user_inputs.mesh_resolution)
+	geometry = CylinderGeometry(radius=user_inputs.cylinder_radius, height=user_inputs.cylinder_height)
+	options = MeshOptions(min_size=user_inputs.mesh_min_size, max_size=user_inputs.mesh_max_size)
 
-	left_boundary = dolfin.CompiledSubDomain("near(x[0], 0.0)")
-	right_boundary = dolfin.CompiledSubDomain("near(x[0], 1.0)")
-	boundaries_mf = dolfin.MeshFunction("size_t", mesh, mesh.topology().dim() - 1, 0)
-	left_boundary.mark(boundaries_mf, 1)
-	right_boundary.mark(boundaries_mf, 2)
+	if not mesh_file_path.exists() or user_inputs.regenerate_mesh:
+		msh_file = None
+		if rank == 0:
+			if simulation_paths.mesh_folder.exists():
+				shutil.rmtree(simulation_paths.mesh_folder)
+			simulation_paths.mesh_folder.mkdir(parents=True, exist_ok=True)
+
+			with CylinderMeshGenerator(geometry, options, simulation_paths.mesh_folder) as gen:
+				msh_file = gen.generate(mesh_stem_name=user_inputs.stem_mesh_name)
+
+			convert_msh_to_xdmf(msh_file)
+
+	comm.barrier()
+
+	xdmf_base_path = Path(simulation_paths.mesh_folder / user_inputs.stem_mesh_name)
+	mesh, _domains_mf, boundaries_mf, _ = load_mesh_data(xdmf_base_path)
 
 	problem = initialise_problem(mesh, boundaries_mf, user_inputs)
 
@@ -266,13 +327,15 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	problem = set_qois_fois(problem, active_mat, material, f0_target, f0_initial, user_inputs)
 
-	success = solve_problem(problem, output_dir, user_inputs)
+	success = solve_problem(
+		problem, simulation_paths.results_base_name, simulation_paths.outputs_base_name, user_inputs
+	)
 
 	end_t = time.perf_counter()
 	if rank == 0:
 		print("\nSimulation finished!")
 		print(f"--> Total integration time: {end_t - begin_t:.3f} seconds")
-		print(f"--> Open {output_dir}/cube.xdmf in paraview.")
+		print(f"--> Open {simulation_paths.results_base_name}.xdmf in paraview.")
 
 	return success
 
@@ -324,13 +387,13 @@ def setup_materials(
 
 	# Generate base UFL expression
 	if user_inputs.orientation == "spherical":
-		f0_expr = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
+		f0_expr = fiber_orientation.from_spherical_angles(polar_angle=45.0, azimuth_angle=90.0)
 	elif user_inputs.orientation == "direction":
 		f0_expr = fiber_orientation.from_direction_angles(alpha=45.0, beta=45.0, gamma=90.0)
 	elif user_inputs.orientation == "random":
 		f0_expr = fiber_orientation.from_random_field(mesh, seed=42)
 	elif user_inputs.orientation == "random_dispersed":
-		base_f0 = fiber_orientation.from_vector((1.0, 0.0, 0.0))
+		base_f0 = fiber_orientation.from_vector((0.0, 0.0, 1.0))
 		f0_expr = fiber_orientation.from_dispersed_direction(mean_direction=base_f0, mesh=mesh, max_angle=85.0, seed=42)
 	elif user_inputs.orientation == "dispersed":
 		base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
@@ -353,8 +416,14 @@ def setup_materials(
 		f0_target = f0_expr
 		f0_initial = f0_expr
 
-	# Smooth, continuous bump of cells
-	phi_c_expr = dolfin.Expression("max_val * sin(pi * x[0])", max_val=0.2, pi=math.pi, degree=2)
+	phi_c_expr = dolfin.Expression(
+		"max_val * 0.25 * (1.0 + tanh((x[2] - layer) / eps)) * (1.0 + tanh((height - x[2] - layer) / eps))",
+		max_val=user_inputs.cell_max_fraction,
+		height=user_inputs.cylinder_height,
+		layer=user_inputs.cell_boundary_layer_ratio * user_inputs.cylinder_height,
+		eps=user_inputs.cell_transition_eps,
+		degree=2,
+	)
 	v_phi = dolfin.FunctionSpace(mesh, "DG", 0)
 	phi_c = dolfin.project(phi_c_expr, v_phi)
 	phi_c.rename("cell_fraction", "cell_fraction")
@@ -394,7 +463,7 @@ def set_weak_form_and_bcs(
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs,
 			sub_domains=boundaries_mf,
-			sub_domain_id=1,
+			sub_domain_id=CylinderMarker.BOTTOM.value,
 			val=[0.0, 0.0, 0.0],
 			k_step=step_idx,
 		)
@@ -403,7 +472,7 @@ def set_weak_form_and_bcs(
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs,
 			sub_domains=boundaries_mf,
-			sub_domain_id=2,
+			sub_domain_id=CylinderMarker.TOP.value,
 			val=[0.0, 0.0, 0.0],
 			k_step=step_idx,
 		)
@@ -427,14 +496,7 @@ def set_qois_fois(
 	problem.add_qoi(
 		name="active_power",
 		expr=get_p_active,
-		point=[0.5, 0.5, 0.5],
-		update_type="direct",
-	)
-
-	problem.add_qoi(
-		name="disp_y_top_face",
-		expr=problem.displacement_subsol.subfunc[1],
-		point=[0.5, 1.0, 0.5],
+		point=[0.0, 0.0, user_inputs.cylinder_height / 2.0],
 		update_type="direct",
 	)
 
@@ -495,7 +557,9 @@ def set_qois_fois(
 	return problem
 
 
-def solve_problem(problem: dolfin_mech.problems.Problem, output_dir: Path, user_inputs: UserInputs) -> bool:
+def solve_problem(
+	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
+) -> bool:
 	"""Executes the temporal integration of the mechanical system."""
 	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
@@ -503,16 +567,14 @@ def solve_problem(problem: dolfin_mech.problems.Problem, output_dir: Path, user_
 		write_iter=False,
 	)
 
-	base_path_str = str(output_dir / "cube")
-
 	integrator = dolfin_mech.core.TimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=user_inputs.time_integrator_param,
-		print_out=base_path_str,  # type: ignore
-		print_sta=base_path_str,  # type: ignore
-		write_qois=base_path_str + "-qois",  # type: ignore
-		write_sol=base_path_str,  # type: ignore
+		print_out=str(outputs_base_name),  # type: ignore
+		print_sta=str(outputs_base_name),  # type: ignore
+		write_qois=str(results_base_name) + "-qois",  # type: ignore
+		write_sol=str(results_base_name),  # type: ignore
 	)
 
 	success = integrator.integrate()
@@ -526,6 +588,7 @@ def solve_problem(problem: dolfin_mech.problems.Problem, output_dir: Path, user_
 # ----------------------------------- #
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser(description="Test Anisotropic Active Stress with various fiber orientations.")
+	parser.add_argument("--regenerate-mesh", action="store_true", help="Force mesh regeneration.")
 	parser.add_argument(
 		"--orientation",
 		type=str,
@@ -545,11 +608,21 @@ if __name__ == "__main__":
 		default="strain",
 		help="Select whether remodeling is driven by 'strain' (kinematics) or 'stress' (PK2 tensor).",
 	)
+
+	parser.add_argument("--radius", type=float, default=1.0, help="Radius of the cylinder.")
+	parser.add_argument("--height", type=float, default=1.0, help="Height of the cylinder.")
+	parser.add_argument("--regenerate_mesh", type=bool, default=True, help="Regenerate Mesh.")
+
 	args = parser.parse_args()
 
 	# Create frozen UserInputs dynamically overriding with CLI args
 	cli_inputs = UserInputs(
-		orientation=args.orientation, enable_remodeling=args.enable_remodeling, driven_by=args.driven_by
+		orientation=args.orientation,
+		enable_remodeling=args.enable_remodeling,
+		driven_by=args.driven_by,
+		cylinder_radius=args.radius,
+		cylinder_height=args.height,
+		regenerate_mesh=args.regenerate_mesh,
 	)
 
 	# FE Solving
