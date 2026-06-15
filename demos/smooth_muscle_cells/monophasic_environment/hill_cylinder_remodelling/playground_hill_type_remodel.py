@@ -95,7 +95,7 @@ geometry dimensions, and remodeling laws.
      - Determines the driving tensor for remodeling (``strain`` aligns with right Cauchy-Green tensor :math:`\mathbf{C}`, ``stress`` aligns with PK2 stress).
    * - ``--radius``
      - ``float``
-     - ``1.0``
+     - ``0.5``
      - Radius of the generated cylinder mesh.
    * - ``--height``
      - ``float``
@@ -336,7 +336,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 		print("\nSimulation finished!")
 		print(f"--> Total integration time: {end_t - begin_t:.3f} seconds")
 		print(f"--> Open {simulation_paths.results_base_name}.xdmf in paraview.")
-
+	comm.barrier()
 	return success
 
 
@@ -611,7 +611,6 @@ if __name__ == "__main__":
 
 	parser.add_argument("--radius", type=float, default=0.5, help="Radius of the cylinder.")
 	parser.add_argument("--height", type=float, default=1.0, help="Height of the cylinder.")
-	parser.add_argument("--regenerate_mesh", type=bool, default=True, help="Regenerate Mesh.")
 
 	args = parser.parse_args()
 
@@ -627,3 +626,17 @@ if __name__ == "__main__":
 
 	# FE Solving
 	sim_success = main(user_inputs=cli_inputs)
+
+	# Force quit since for large sims tends to get stuck
+	# deadlock for longer sims. Needs this to come back to terminal
+	import os
+	import sys
+
+	# Force print everything "on hold" in the buffer
+	sys.stdout.flush()
+	sys.stderr.flush()
+
+	if not sim_success:
+		sys.exit(1)
+
+	os._exit(0)
