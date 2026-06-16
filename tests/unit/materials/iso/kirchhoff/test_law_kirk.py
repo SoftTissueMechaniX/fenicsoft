@@ -135,11 +135,9 @@ def test_parameters_float_conversion() -> None:
 	"""Verify that float inputs are automatically cast to dolfin.Constant."""
 	params = Parameters(lame_lambda=100.0, lame_mu=50.0)
 
-	# Vérifie que les types ont été convertis
 	assert isinstance(params.lame_lambda, dolfin.Constant)
 	assert isinstance(params.lame_mu, dolfin.Constant)
 
-	# Vérifie que les valeurs ont été conservées
 	assert float(params.lame_lambda) == 100.0
 	assert float(params.lame_mu) == 50.0
 
@@ -149,9 +147,7 @@ def test_parameters_keep_fenics_objects() -> None:
 	mock_func = MagicMock(spec=dolfin.Function)
 	const = dolfin.Constant(42.0)
 
-	# lame_lambda reçoit une Function, lame_mu reçoit une Constant
 	params = Parameters(lame_lambda=mock_func, lame_mu=const)
 
-	# Les objets doivent rester strictement les mêmes (vérification d'identité avec 'is')
 	assert params.lame_lambda is mock_func
 	assert params.lame_mu is const
