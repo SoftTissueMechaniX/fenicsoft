@@ -22,7 +22,7 @@ def test_parameters_float_conversion() -> None:
 
 	assert isinstance(params.c1, dolfin.Constant)
 	assert float(params.c1) == 100.0
-	assert params.p is mock_p  # La pression ne doit pas être altérée
+	assert params.p is mock_p  # pressure should not be altered.
 
 
 def test_parameters_keep_fenics_objects() -> None:
