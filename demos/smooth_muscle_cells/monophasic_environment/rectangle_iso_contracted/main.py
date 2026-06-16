@@ -77,7 +77,7 @@ and solved in the reference configuration.
 **Momentum Balance:**
 
 .. math::
-   \mathcal{R}_u = \int_{\Omega_0} \mathbf{P} : \nabla_X (\delta \mathbf{u}) \, d\Omega_0 = 0
+   \int_{\Omega_0} \mathbf{P} : \nabla_X (\delta \mathbf{u}) \, d\Omega_0 = 0
 
 where :math:`\mathbf{P}` is the first Piola-Kirchhoff stress tensor and
 :math:`\delta \mathbf{u}` is the virtual displacement field. Both the nonlinear
