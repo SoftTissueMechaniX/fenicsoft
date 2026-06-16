@@ -23,6 +23,7 @@ Piola-Kirchhoff stress tensor is based on a Hill-type formulation:
 where :math:`\mathbf{f}_0` is the normalized fiber direction field,
 :math:`p_{act}(t)` is the activation function, and :math:`f_{FL}` is the
 Force-Length relationship evaluated dynamically from the fiber stretch.
+Please refer to the documentation of `fenicsoft.materials.cell.active.aniso.law`.
 
 Loading Protocol
 ----------------
