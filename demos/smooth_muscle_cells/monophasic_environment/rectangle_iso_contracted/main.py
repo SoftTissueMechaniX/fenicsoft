@@ -275,7 +275,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> None:
 	# Material
 	material = define_material(problem, user_inputs)
 
-	# Boundary conds (UPDATED: passing user_inputs)
+	# Boundary conds
 	problem = set_boundary_conditions(problem, boundaries_mf, user_inputs)
 
 	# Weak form
