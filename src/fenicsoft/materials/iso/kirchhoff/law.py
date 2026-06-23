@@ -5,6 +5,7 @@ This implementation does not requires the material parameters to be constants.
 
 from dataclasses import dataclass
 from functools import cached_property
+from typing import Union
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
@@ -16,6 +17,15 @@ from ...parameters_conversions import (
 	poisson_from_lame,
 	young_from_lame,
 )
+
+
+def _as_coefficient(
+	value: Union[float, dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction],
+) -> Union[dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction]:
+	"""Helper to convert a float to a dolfin.Constant, keeping FEniCS objects unchanged."""
+	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
+		return value
+	return dolfin.Constant(value)
 
 
 @dataclass(slots=True, frozen=True)
@@ -39,6 +49,11 @@ class Parameters(MaterialParameters):
 
 	lame_lambda: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
 	lame_mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
+
+	def __post_init__(self) -> None:
+		"""Ensure Lamé parameters are strictly UFL-compatible coefficients."""
+		object.__setattr__(self, "lame_lambda", _as_coefficient(self.lame_lambda))
+		object.__setattr__(self, "lame_mu", _as_coefficient(self.lame_mu))
 
 	@property
 	def young(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:

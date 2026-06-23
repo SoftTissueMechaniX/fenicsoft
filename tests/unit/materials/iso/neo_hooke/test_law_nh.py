@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import dolfin
 import pytest
 
 from fenicsoft.materials.iso.neo_hooke import (
@@ -9,9 +10,24 @@ from fenicsoft.materials.iso.neo_hooke import (
 	Parameters,
 )
 
+
 # =============================================================================
 # Tests: Parameters and Factories
 # =============================================================================
+def test_parameters_float_conversion() -> None:
+	"""Verify that float inputs are automatically cast to dolfin.Constant."""
+	params = Parameters(c1=50.0)
+
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == 50.0
+
+
+def test_parameters_keep_fenics_objects() -> None:
+	"""Verify that FEniCS objects (Function) passed to c1 are not overridden."""
+	mock_func = MagicMock(spec=dolfin.Function)
+	params = Parameters(c1=mock_func)
+
+	assert params.c1 is mock_func
 
 
 @patch("fenicsoft.materials.iso.neo_hooke.law.shear_modulus_from_c1")
@@ -23,7 +39,7 @@ def test_parameters_property_mu(mock_shear_from_c1: MagicMock) -> None:
 	mu_val = params.mu
 
 	assert mu_val == 100.0
-	mock_shear_from_c1.assert_called_once_with(50.0)
+	mock_shear_from_c1.assert_called_once_with(params.c1)
 
 
 @patch("fenicsoft.materials.iso.neo_hooke.law.c1_from_shear_modulus")
@@ -34,7 +50,8 @@ def test_parameters_from_shear_modulus(mock_c1_from_shear: MagicMock) -> None:
 	params = Parameters.from_shear_modulus(mu=84.0)
 
 	assert isinstance(params, Parameters)
-	assert params.c1 == 42.0
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == 42.0
 	mock_c1_from_shear.assert_called_once_with(84.0)
 
 
@@ -48,7 +65,8 @@ def test_parameters_from_young_poisson(mock_mu_from_young_poisson: MagicMock, mo
 	params = Parameters.from_young_poisson(young=1000.0, poisson=0.3)
 
 	assert isinstance(params, Parameters)
-	assert params.c1 == 42.0
+	assert isinstance(params.c1, dolfin.Constant)
+	assert float(params.c1) == 42.0
 	mock_mu_from_young_poisson.assert_called_once_with(1000.0, 0.3)
 	mock_c1_from_shear.assert_called_once_with(84.0)
 

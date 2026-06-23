@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+import dolfin
 import pytest
 
 from fenicsoft.materials.iso.kirchhoff import (
@@ -23,7 +24,7 @@ def test_parameters_young_property(mock_young_from_lame: MagicMock) -> None:
 	young_val = params.young
 
 	assert young_val == 210e9
-	mock_young_from_lame.assert_called_once_with(100.0, 50.0)
+	mock_young_from_lame.assert_called_once_with(params.lame_lambda, params.lame_mu)
 
 
 @patch("fenicsoft.materials.iso.kirchhoff.law.poisson_from_lame")
@@ -35,7 +36,7 @@ def test_parameters_poisson_property(mock_poisson_from_lame: MagicMock) -> None:
 	poisson_val = params.poisson
 
 	assert poisson_val == 0.3
-	mock_poisson_from_lame.assert_called_once_with(100.0, 50.0)
+	mock_poisson_from_lame.assert_called_once_with(params.lame_lambda, params.lame_mu)
 
 
 @patch("fenicsoft.materials.iso.kirchhoff.law.lame_lambda_from_young_poisson")
@@ -48,8 +49,10 @@ def test_parameters_from_young_poisson(mock_mu_from_young: MagicMock, mock_lambd
 	params = Parameters.from_young_poisson(young=210e9, poisson=0.3)
 
 	assert isinstance(params, Parameters)
-	assert params.lame_mu == 80e9
-	assert params.lame_lambda == 110e9
+	assert isinstance(params.lame_mu, dolfin.Constant)
+	assert isinstance(params.lame_lambda, dolfin.Constant)
+	assert float(params.lame_mu) == 80e9
+	assert float(params.lame_lambda) == 110e9
 
 	# Verify the conversion functions were called with the correct arguments
 	mock_mu_from_young.assert_called_once_with(210e9, 0.3)
@@ -126,3 +129,25 @@ def test_constitutive_base_tensors(
 	cauchy = law.cauchy
 	assert cauchy is not None
 	assert kin.J.called or hasattr(kin, "J")
+
+
+def test_parameters_float_conversion() -> None:
+	"""Verify that float inputs are automatically cast to dolfin.Constant."""
+	params = Parameters(lame_lambda=100.0, lame_mu=50.0)
+
+	assert isinstance(params.lame_lambda, dolfin.Constant)
+	assert isinstance(params.lame_mu, dolfin.Constant)
+
+	assert float(params.lame_lambda) == 100.0
+	assert float(params.lame_mu) == 50.0
+
+
+def test_parameters_keep_fenics_objects() -> None:
+	"""Verify that FEniCS objects (Function, Constant) are not overridden."""
+	mock_func = MagicMock(spec=dolfin.Function)
+	const = dolfin.Constant(42.0)
+
+	params = Parameters(lame_lambda=mock_func, lame_mu=const)
+
+	assert params.lame_lambda is mock_func
+	assert params.lame_mu is const

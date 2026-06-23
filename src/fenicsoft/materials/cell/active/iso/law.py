@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Callable, Sequence
+from typing import Callable, Sequence, Union
 
 import dolfin
 import dolfin_mech as dmech
@@ -10,6 +10,13 @@ from dolfin_mech.kinematics import Kinematics
 
 from .....io import Step
 from ....materials import ConstitutiveLaw, MaterialParameters
+
+
+def _as_coefficient(value: Union[float, dolfin.Constant, dolfin.Function]) -> Union[dolfin.Constant, dolfin.Function]:
+	"""Helper to convert a float to a dolfin.Constant, keeping dolfin.Function unchanged."""
+	if isinstance(value, (dolfin.Constant, dolfin.Function)):
+		return value
+	return dolfin.Constant(value)
 
 
 @dataclass(frozen=True)
@@ -24,6 +31,24 @@ class ActivePowerConfig:
 	val_ini: float | None = None
 	val_fin: float | None = None
 	func: Callable[[float], float] | None = None
+
+	def __post_init__(self) -> None:
+		"""Enforce strict mutual exclusivity rules for initialization."""
+		# Check 1: Func cannot be mixed with constants
+		if self.func is not None:
+			if any(v is not None for v in (self.val, self.val_ini, self.val_fin)):
+				raise ValueError("ActivePowerConfig cannot have both a 'func' and constant values defined.")
+
+		elif self.val is not None:
+			if self.val_ini is not None or self.val_fin is not None:
+				raise ValueError("ActivePowerConfig cannot define 'val' alongside 'val_ini' or 'val_fin'.")
+
+		elif self.val_ini is not None or self.val_fin is not None:
+			if self.val_ini is None or self.val_fin is None:
+				raise ValueError("ActivePowerConfig ramp requires both 'val_ini' and 'val_fin' to be defined.")
+
+		else:
+			raise ValueError("ActivePowerConfig must define either 'val', 'func', or a ramp ('val_ini' and 'val_fin').")
 
 	@classmethod
 	def constant(cls, k_step: int, value: float) -> "ActivePowerConfig":
@@ -57,10 +82,14 @@ class Parameters(MaterialParameters):
 	        Defaults to 50.0.
 	"""
 
-	phi_c: dolfin.Function
+	phi_c: dolfin.Function | dolfin.Constant
 	power_configs: Sequence[ActivePowerConfig]
 	simulation_steps: Sequence[Step]
 	lmbda: float | dolfin.Constant = 50.0
+
+	def __post_init__(self) -> None:
+		"""Ensure lmbda is properly cast to a UFL-compatible coefficient."""
+		object.__setattr__(self, "lmbda", _as_coefficient(self.lmbda))
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):

@@ -1,6 +1,7 @@
 """Unit tests for the active stress constitutive law and parameter configs."""
 
 import math
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import dolfin
@@ -95,6 +96,16 @@ def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
 	return dolfin_mech.kinematics.Kinematics(U=u)
 
 
+@pytest.fixture
+def empty_parameters() -> Parameters:
+	"""Provides an empty parameter set for edge case testing."""
+	return Parameters(
+		phi_c=MagicMock(),
+		power_configs=[],
+		simulation_steps=[],
+	)
+
+
 # =============================================================================
 # Tests: Constitutive Law Logic and Branching
 # =============================================================================
@@ -121,20 +132,14 @@ def test_constitutive_initialization(
 
 
 @patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
-def test_constitutive_empty_configs_branch(mock_dolfin_constant: MagicMock, mock_kinematics: MagicMock) -> None:
+def test_constitutive_empty_configs_branch(
+	mock_dolfin_constant: MagicMock, mock_kinematics: MagicMock, empty_parameters: Parameters
+) -> None:
 	"""Tests the edge case where no power configs are provided."""
-	empty_params = Parameters(
-		phi_c=MagicMock(),
-		power_configs=[],
-		simulation_steps=[],
-	)
+	law = Constitutive(mock_kinematics, empty_parameters)
 
-	law = Constitutive(mock_kinematics, empty_params)
-
-	# Manager should gracefully fallback to None
 	assert law._current_manager is None  # type:ignore
 
-	# update_time should hit the `if self._current_manager is not None:` branch and do nothing
 	try:
 		law.update_time(0.5)
 	except Exception as e:
@@ -375,3 +380,86 @@ def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.
 	cauchy_form = dolfin.inner(law.cauchy, extract_xx) * dx
 	assembled_cauchy_xx = dolfin.assemble(cauchy_form)
 	assert assembled_cauchy_xx == pytest.approx(expected_cauchy_xx, rel=1e-6)
+
+
+# ==========================================
+# Tests pour ActivePowerConfig
+# ==========================================
+
+
+def dummy_func(t: float) -> float:
+	"""Factice function."""
+	return t
+
+
+@pytest.mark.parametrize(
+	"invalid_kwargs",
+	[
+		{"func": dummy_func, "val": 5.0},
+		{"func": dummy_func, "val_ini": 0.0},
+		{"func": dummy_func, "val_fin": 5.0},
+		{"func": dummy_func, "val": 5.0, "val_ini": 0.0, "val_fin": 5.0},
+	],
+)
+def test_active_power_config_func_and_constants(invalid_kwargs: dict[str, Any]) -> None:
+	"""Verify ValueError is raised if func is mixed with constants."""
+	with pytest.raises(ValueError, match="cannot have both a 'func' and constant values defined"):
+		ActivePowerConfig(k_step=0, **invalid_kwargs)
+
+
+@pytest.mark.parametrize(
+	"invalid_kwargs",
+	[{"val": 5.0, "val_ini": 0.0}, {"val": 5.0, "val_fin": 5.0}, {"val": 5.0, "val_ini": 0.0, "val_fin": 5.0}],
+)
+def test_active_power_config_val_and_ramp(invalid_kwargs: dict[str, Any]) -> None:
+	"""Verify ValueError is raised if val is mixed with ramp values."""
+	with pytest.raises(ValueError, match="cannot define 'val' alongside 'val_ini' or 'val_fin'"):
+		ActivePowerConfig(k_step=0, **invalid_kwargs)
+
+
+@pytest.mark.parametrize("invalid_kwargs", [{"val_ini": 0.0}, {"val_fin": 5.0}])
+def test_active_power_config_incomplete_ramp(invalid_kwargs: dict[str, Any]) -> None:
+	"""Verify ValueError is raised if a ramp is missing either ini or fin."""
+	with pytest.raises(ValueError, match="ramp requires both 'val_ini' and 'val_fin' to be defined"):
+		ActivePowerConfig(k_step=0, **invalid_kwargs)
+
+
+# ==========================================
+# Tests pour Parameters
+# ==========================================
+@pytest.fixture
+def base_parameters_kwargs() -> dict[str, Any]:
+	"""Fixture providing common baseline arguments for Parameters initialization."""
+	return {"phi_c": dolfin.Constant(0.2), "power_configs": [], "simulation_steps": []}
+
+
+def test_parameters_lmbda_conversion_from_float(base_parameters_kwargs: dict[str, Any]) -> None:
+	"""Verify that a float lmbda is properly converted to a dolfin.Constant."""
+	params = Parameters(**base_parameters_kwargs, lmbda=20.0)
+
+	assert isinstance(params.lmbda, dolfin.Constant)
+	assert float(params.lmbda) == 20.0
+
+
+def test_parameters_lmbda_conversion_from_constant(base_parameters_kwargs: dict[str, Any]) -> None:
+	"""Verify that a dolfin.Constant lmbda remains unchanged."""
+	const = dolfin.Constant(30.0)
+	params = Parameters(**base_parameters_kwargs, lmbda=const)
+
+	assert isinstance(params.lmbda, dolfin.Constant)
+	assert float(params.lmbda) == 30.0
+
+
+def test_parameters_lmbda_conversion_with_function(base_parameters_kwargs: dict[str, Any]) -> None:
+	"""Verify that lmbda accepts a dolfin.Function without altering it."""
+	mock_function = MagicMock(spec=dolfin.Function)
+
+	params = Parameters(**base_parameters_kwargs, lmbda=mock_function)
+
+	assert params.lmbda is mock_function
+
+
+def test_active_power_config_empty() -> None:
+	"""Verify ValueError is raised if nothing is defined (covers the final else branch)."""
+	with pytest.raises(ValueError, match="must define either 'val', 'func', or a ramp"):
+		ActivePowerConfig(k_step=0)
