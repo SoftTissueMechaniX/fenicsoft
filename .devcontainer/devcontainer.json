@@ -1,5 +1,5 @@
 {
-	"name": "Rosaly hydrogels Dev",
+	"name": "fenicsoft Dev",
 	"image": "dolfin:v2019.2.0.dev0",
 	"remoteUser": "fenics_user",
 	"containerUser": "fenics_user",
