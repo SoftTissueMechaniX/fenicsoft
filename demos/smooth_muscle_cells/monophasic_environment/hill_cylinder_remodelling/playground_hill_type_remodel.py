@@ -344,7 +344,9 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	problem = initialise_problem(mesh, boundaries_mf, user_inputs)
 
-	material, active_mat, f0_target, f0_initial = setup_materials(problem, mesh, user_inputs)
+	f0_target, f0_initial = setup_fiber_field(mesh, user_inputs)
+
+	material, active_mat = setup_materials(problem, mesh, f0_target, user_inputs)
 
 	problem = set_weak_form_and_bcs(problem, material, boundaries_mf)
 
@@ -395,20 +397,33 @@ def initialise_problem(
 	return problem
 
 
-def setup_materials(
-	problem: dolfin_mech.problems.Problem, mesh: dolfin.Mesh, user_inputs: UserInputs
-) -> tuple[Any, Any, Any, Any]:
-	"""Configures the passive hydrogel and active fiber composite material."""
-	mu = parameters_conversions.lame_mu_from_young_poisson(user_inputs.young, user_inputs.poisson)
+def setup_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> tuple[Any, Any]:
+	r"""Builds the reference (:math:`\mathbf{f}_0`) and initial fiber orientation fields.
 
-	passive_params = NeoHookeParams.from_shear_modulus(mu=mu)
-	vol_params = VolumetricPenaltyParameters.from_young_poisson(young=user_inputs.young, poisson=user_inputs.poisson)
+	The base UFL expression is selected according to ``user_inputs.orientation``
+	(``spherical``, ``direction``, ``random``, ``random_dispersed``, ``dispersed``
+	or ``vector``), using the corresponding ``orientation_*`` scenario parameters
+	from :class:`UserInputs`.
 
-	passive_mat = NeoHookeMaterial(problem.kinematics, passive_params, name="matrix") + QuadraticVolumetricPenalty(
-		kinematics=problem.kinematics, parameters=vol_params, name="hydrogel_volumetric"
-	)
+	If ``user_inputs.enable_remodeling`` is ``True``, the expression is projected
+	onto a DG0 vector space so that ``f0_target`` can later be updated in place by
+	the remodeling law, while ``f0_initial`` is kept as a frozen copy of the
+	starting state. Otherwise both returned objects alias the same UFL expression.
 
-	# Generate base UFL expression
+	Args:
+		mesh: The computational mesh on which spatially-varying scenarios
+			(``random``, ``random_dispersed``, ``dispersed``) are evaluated.
+		user_inputs: Configuration holding the ``orientation`` scenario name and
+			its associated parameters.
+
+	Returns:
+		A tuple ``(f0_target, f0_initial)`` where ``f0_target`` is the
+		(possibly remodeling) reference fiber field and ``f0_initial`` is its
+		immutable starting state.
+
+	Raises:
+		ValueError: If ``user_inputs.orientation`` is not a recognized scenario.
+	"""
 	if user_inputs.orientation == "spherical":
 		f0_expr = fiber_orientation.from_spherical_angles(
 			polar_angle=user_inputs.orientation_spherical_polar_angle,
@@ -459,6 +474,35 @@ def setup_materials(
 		f0_target = f0_expr
 		f0_initial = f0_expr
 
+	return f0_target, f0_initial
+
+
+def setup_materials(
+	problem: dolfin_mech.problems.Problem, mesh: dolfin.Mesh, f0_target: Any, user_inputs: UserInputs
+) -> tuple[Any, Any]:
+	"""Configures the passive hydrogel and active fiber composite material.
+
+	Args:
+		problem: The mechanical problem, used for its kinematics and time steps.
+		mesh: The computational mesh, used to define the DG0 cell-fraction field.
+		f0_target: The reference fiber orientation field, as returned by
+			:func:`setup_fiber_field`.
+		user_inputs: Configuration holding material and cell-distribution parameters.
+
+	Returns:
+		A tuple ``(material, active_mat)`` where ``material`` is the composite
+		(active + passive) constitutive law and ``active_mat`` is the active
+		fiber component alone (needed downstream for QOI/FOI bookkeeping).
+	"""
+	mu = parameters_conversions.lame_mu_from_young_poisson(user_inputs.young, user_inputs.poisson)
+
+	passive_params = NeoHookeParams.from_shear_modulus(mu=mu)
+	vol_params = VolumetricPenaltyParameters.from_young_poisson(young=user_inputs.young, poisson=user_inputs.poisson)
+
+	passive_mat = NeoHookeMaterial(problem.kinematics, passive_params, name="matrix") + QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=vol_params, name="hydrogel_volumetric"
+	)
+
 	phi_c_expr = dolfin.Expression(
 		"max_val * 0.25 * (1.0 + tanh((x[2] - layer) / eps)) * (1.0 + tanh((height - x[2] - layer) / eps))",
 		max_val=user_inputs.cell_max_fraction,
@@ -484,7 +528,7 @@ def setup_materials(
 	active_mat = ActiveMaterial(problem.kinematics, active_params, name="fibers")
 	material = active_mat + passive_mat
 
-	return material, active_mat, f0_target, f0_initial
+	return material, active_mat
 
 
 def set_weak_form_and_bcs(
