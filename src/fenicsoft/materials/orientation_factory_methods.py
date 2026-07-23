@@ -423,7 +423,8 @@ def remodel_fibers_strain_loop(
 	        and the right Cauchy-Green tensor :math:`\mathbf{C}`.
 	    dt (float): The time step size for explicit Euler integration.
 	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
-	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling. Defaults to 1e-3.
+
 
 	Raises:
 	    TypeError: If `f0_function` is not a `dolfin.Function`.
