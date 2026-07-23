@@ -114,16 +114,16 @@ def test_set_dt_without_attribute(
 ) -> None:
 	"""Tests set_dt safely skips execution when the material lacks the set_dt method."""
 
-	# We use a standard object to guarantee it does not have the mock methods attached by default
+	# We use a standard object (not a MagicMock) to guarantee it does not expose a
+	# `set_dt` attribute by default, unlike a MagicMock which would auto-create one.
 	class BasicMaterial:
-		def __init__(self):
+		def __init__(self) -> None:
 			self.ener = MagicMock()
 
 	mock_dependencies["material"] = BasicMaterial()
 
 	op = HyperElasticity(**mock_dependencies)
 
-	try:
-		op.set_dt(0.05)
-	except AttributeError:
-		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
+	# No assertion needed: if the `hasattr` guard in `set_dt` were missing or broken,
+	# this call would itself raise AttributeError and fail the test.
+	op.set_dt(0.05)

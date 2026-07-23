@@ -243,7 +243,7 @@ class UserInputs:
 	stem_name: str = "active_cylinder"
 	stem_mesh_name: str = "cylinder_mesh"
 
-	cylinder_radius: float = 1.0
+	cylinder_radius: float = 0.5
 	cylinder_height: float = 5.0
 	mesh_min_size: float = 0.05
 	mesh_max_size: float = 0.05
