@@ -606,6 +606,144 @@ def test_remodel_fibers_stress_none_space(
 
 
 # =============================================================================
+# Tests: Loop vs. Vectorized Cross-Validation
+# =============================================================================
+# `remodel_fibers_strain_loop` / `remodel_fibers_stress_loop` are kept as
+# readable, per-element reference implementations of the ODE update, while
+# `remodel_fibers_strain` / `remodel_fibers_stress` are the vectorized NumPy
+# versions actually used by `RemodelTriggerStrain` / `RemodelTriggerStress` in
+# production (see set_qois_fois in the Hill-cylinder remodeling demo). The
+# tests below assert both implementations are numerically equivalent on the
+# same input, so the duplication remains intentional and self-documenting
+# rather than silent dead code.
+
+
+def _make_mock_f0_function(initial_vectors: np.ndarray) -> MagicMock:
+	"""Builds a mocked `dolfin.Function` seeded with a fixed flattened fiber array.
+
+	Args:
+	    initial_vectors: Array of shape (n_elements, 3) with the starting f0
+	        vector for each element.
+
+	Returns:
+	    MagicMock: A mock exposing `.vector().get_local()` / `.set_local()`
+	        and `.function_space().mesh()`, matching the `dolfin.Function` API
+	        surface used by the remodeling functions.
+	"""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = initial_vectors.flatten().copy()
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+	return func
+
+
+def _random_symmetric_tensors(rng: np.random.Generator, eigenvalue_sets: list[np.ndarray]) -> np.ndarray:
+	"""Builds symmetric 3x3 tensors with prescribed eigenvalues but random eigenvectors.
+
+	Args:
+	    rng: A seeded NumPy random generator, for reproducible rotations.
+	    eigenvalue_sets: One length-3 eigenvalue array per element.
+
+	Returns:
+	    np.ndarray: Array of shape (n_elements, 3, 3) of symmetric tensors.
+	"""
+	tensors = []
+	for eigenvalues in eigenvalue_sets:
+		q_matrix, _ = np.linalg.qr(rng.normal(size=(3, 3)))
+		tensors.append(q_matrix @ np.diag(eigenvalues) @ q_matrix.T)
+	return np.array(tensors)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_strain_loop_matches_vectorized(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+) -> None:
+	"""Cross-validates the loop and vectorized strain remodeling on identical input.
+
+	Uses six elements: one isotropic (exercises the stability skip in both
+	implementations identically) and five anisotropic elements with distinct,
+	randomly-oriented eigenvectors (exercising the general update and, for at
+	least one element, the 180-degree flip-prevention branch).
+	"""
+	rng = np.random.default_rng(1234)
+	n_elements = 6
+
+	eigenvalue_sets = [np.array([1.0, 1.0, 1.0])] + [np.array([5.0, 2.0, 0.5]) for _ in range(n_elements - 1)]
+	tensors = _random_symmetric_tensors(rng, eigenvalue_sets)
+
+	# Force a flip on element 1 by aligning f0 opposite to its dominant eigenvector.
+	_, eigenvectors = np.linalg.eigh(tensors[1])
+	f0_initial = rng.normal(size=(n_elements, 3))
+	f0_initial[1] = -eigenvectors[:, -1]
+	f0_initial /= np.linalg.norm(f0_initial, axis=1, keepdims=True)
+
+	tensor_data = tensors.flatten().tolist()
+	kinematics = MagicMock()
+	kinematics.C = MagicMock()
+
+	func_loop = _make_mock_f0_function(f0_initial)
+	func_vectorized = _make_mock_f0_function(f0_initial)
+
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	fiber_orientation.remodel_fibers_strain_loop(func_loop, kinematics, dt=0.37, tau=0.8)
+	loop_result = func_loop.vector().set_local.call_args[0][0]
+
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_space = MagicMock()
+	fiber_orientation.remodel_fibers_strain(func_vectorized, kinematics, dt=0.37, tau=0.8, space_tensor=dummy_space)
+	vectorized_result = func_vectorized.vector().set_local.call_args[0][0]
+
+	np.testing.assert_allclose(loop_result, vectorized_result, atol=1e-10)
+	# Sanity check: the isotropic element must indeed have been skipped by both.
+	np.testing.assert_allclose(loop_result[:3], f0_initial[0], atol=1e-10)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_stress_loop_matches_vectorized(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+) -> None:
+	"""Cross-validates the loop and vectorized stress remodeling on identical input.
+
+	Mirrors `test_remodel_fibers_strain_loop_matches_vectorized`, but drives
+	the remodeling from an arbitrary tensor (e.g. PK2 stress) instead of the
+	right Cauchy-Green tensor, and without the stretch-scaled tau_eff.
+	"""
+	rng = np.random.default_rng(4321)
+	n_elements = 6
+
+	eigenvalue_sets = [np.array([2.0, 2.0, 2.0])] + [np.array([9.0, 3.0, 1.0]) for _ in range(n_elements - 1)]
+	tensors = _random_symmetric_tensors(rng, eigenvalue_sets)
+
+	_, eigenvectors = np.linalg.eigh(tensors[2])
+	f0_initial = rng.normal(size=(n_elements, 3))
+	f0_initial[2] = -eigenvectors[:, -1]
+	f0_initial /= np.linalg.norm(f0_initial, axis=1, keepdims=True)
+
+	tensor_data = tensors.flatten().tolist()
+	driving_tensor = MagicMock()
+
+	func_loop = _make_mock_f0_function(f0_initial)
+	func_vectorized = _make_mock_f0_function(f0_initial)
+
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	fiber_orientation.remodel_fibers_stress_loop(func_loop, driving_tensor, dt=0.6, tau=1.2)
+	loop_result = func_loop.vector().set_local.call_args[0][0]
+
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_space = MagicMock()
+	fiber_orientation.remodel_fibers_stress(func_vectorized, driving_tensor, dt=0.6, tau=1.2, space_tensor=dummy_space)
+	vectorized_result = func_vectorized.vector().set_local.call_args[0][0]
+
+	np.testing.assert_allclose(loop_result, vectorized_result, atol=1e-10)
+	np.testing.assert_allclose(loop_result[:3], f0_initial[0], atol=1e-10)
+
+
+# =============================================================================
 # Tests: Class Triggers
 # =============================================================================
 
