@@ -441,6 +441,36 @@ def test_remodel_fibers_strain_loop_flip(
 
 
 @patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_strain_loop_norm_eps_skip(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests the norm_eps stability guard when the update collapses to near-zero.
+
+	With `dt=0.0`, the explicit Euler update leaves `f_new` exactly equal to the
+	(degenerate, near-zero) starting vector, so normalizing it would divide by
+	(approximately) zero. The element must be skipped instead of updated.
+	"""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+
+	# Anisotropic tensor so the element is not skipped by the trigger_threshold check.
+	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+
+	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.0, tau=1.0)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	# The degenerate (zero-norm) element must be left untouched, not normalized.
+	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
+
+
+@patch("dolfin.project")
 def test_remodel_fibers_strain_vectorized(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
@@ -561,6 +591,34 @@ def test_remodel_fibers_stress_loop_flip(
 	updated_arrays, _ = func.vector().set_local.call_args
 	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
 	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+
+
+@patch("dolfin.project")
+@patch("dolfin.TensorFunctionSpace")
+def test_remodel_fibers_stress_loop_norm_eps_skip(
+	mock_tfs: MagicMock,
+	mock_project: MagicMock,
+) -> None:
+	"""Tests the norm_eps stability guard when the update collapses to near-zero.
+
+	Mirrors `test_remodel_fibers_strain_loop_norm_eps_skip`: with `dt=0.0`, the
+	explicit Euler update leaves `f_new` equal to the degenerate (zero-norm)
+	starting vector, so the element must be skipped rather than normalized.
+	"""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+
+	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+
+	fiber_orientation.remodel_fibers_stress_loop(func, dummy_driving_tensor, dt=0.0, tau=1.0)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
 
 
 @patch("dolfin.project")
