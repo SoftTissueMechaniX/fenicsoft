@@ -218,15 +218,14 @@ class UserInputs:
 	enable_remodeling: bool = False
 	driven_by: str = "strain"
 
-	# project_prefix: Path = Path("./active_unit_cylinder_results")
 	project_prefix: Path = Path("./active_cylinder_results")
 	stem_name: str = "active_cylinder"
 	stem_mesh_name: str = "cylinder_mesh"
 
 	cylinder_radius: float = 1.0
 	cylinder_height: float = 5.0
-	mesh_min_size: float = 0.1
-	mesh_max_size: float = 0.1
+	mesh_min_size: float = 0.05
+	mesh_max_size: float = 0.05
 	regenerate_mesh: bool = True
 
 	young: float = 10.0
@@ -234,7 +233,7 @@ class UserInputs:
 
 	cell_max_fraction: float = 0.2
 	cell_boundary_layer_ratio: float = 0.1
-	cell_transition_eps: float = 0.01
+	cell_transition_eps: float = 0.05
 
 	active_f_max: float = 40.0
 	active_lmbda_opt: float = 1.05
