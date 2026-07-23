@@ -181,7 +181,7 @@ from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import io
 from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
-from fenicsoft.materials import fiber_orientation
+from fenicsoft.materials import fiber_orientation, parameters_conversions
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
 from fenicsoft.materials.cell.active.aniso.law import Parameters as ActiveParams
@@ -378,7 +378,7 @@ def setup_materials(
 	problem: dolfin_mech.problems.Problem, mesh: dolfin.Mesh, user_inputs: UserInputs
 ) -> tuple[Any, Any, Any, Any]:
 	"""Configures the passive hydrogel and active fiber composite material."""
-	mu = user_inputs.young / (2.0 * (1.0 + user_inputs.poisson))
+	mu = parameters_conversions.lame_mu_from_young_poisson(user_inputs.young, user_inputs.poisson)
 
 	passive_params = NeoHookeParams.from_shear_modulus(mu=mu)
 	vol_params = VolumetricPenaltyParameters.from_young_poisson(young=user_inputs.young, poisson=user_inputs.poisson)
