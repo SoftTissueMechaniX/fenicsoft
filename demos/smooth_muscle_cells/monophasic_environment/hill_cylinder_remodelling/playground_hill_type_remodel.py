@@ -277,6 +277,9 @@ class UserInputs:
 		}
 	)
 
+	element_type: str = "CG"
+	disp_name: str = "displacement"
+
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	"""Orchestrates the active tissue simulation and post-processing."""
@@ -355,7 +358,7 @@ def initialise_problem(
 	problem.set_measures(boundaries=boundaries_mf)
 
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="displacement", family="CG", degree=user_inputs.displacement_degree
+		name=user_inputs.disp_name, family=user_inputs.element_type, degree=user_inputs.displacement_degree
 	)
 
 	problem.set_solution_finite_element()
