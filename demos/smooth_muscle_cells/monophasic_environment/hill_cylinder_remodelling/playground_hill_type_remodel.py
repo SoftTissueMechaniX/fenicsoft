@@ -614,6 +614,8 @@ def set_qois_fois(
 				remodel_threshold=0.3,
 				initial_dt=initial_dt,
 			)
+		else:
+			raise ValueError(f"Unknown driven_by method: {user_inputs.driven_by!r}. Expected 'strain' or 'stress'.")
 
 		problem.add_qoi(
 			name="remodel_trigger",
