@@ -395,6 +395,7 @@ def remodel_fibers_strain_loop(
 	dt: float,
 	tau: float = 1.0,
 	trigger_threshold: float = 1e-3,
+	norm_eps: float = 1e-12,
 ) -> None:
 	r"""Updates the fiber orientation field toward the principal stretch direction.
 
@@ -423,8 +424,12 @@ def remodel_fibers_strain_loop(
 	        and the right Cauchy-Green tensor :math:`\mathbf{C}`.
 	    dt (float): The time step size for explicit Euler integration.
 	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
-	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling. Defaults to 1e-3.
-
+	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or
+	        isotropic, skip remodeling. Defaults to 1e-3.
+	    norm_eps (float, optional): STABILITY FIX: Minimum admissible norm of the unnormalized
+	        update vector. If the update collapses below this norm (degenerate direction),
+	        the element is left untouched rather than normalized, which would otherwise
+	        amplify numerical noise by a factor up to ``1 / norm_eps``. Defaults to 1e-12.
 
 	Raises:
 	    TypeError: If `f0_function` is not a `dolfin.Function`.
@@ -472,8 +477,14 @@ def remodel_fibers_strain_loop(
 		alpha = min(dt / tau_eff, 1.0)
 		f_new = f0_vec + alpha * (v_target - f0_vec)
 
-		# Normalize
-		new_f0_array[i] = f_new / np.linalg.norm(f_new)
+		# STABILITY FIX: Skip normalization (and the update) if the direction has
+		# collapsed to near-zero, instead of dividing by a clamped epsilon that
+		# could blow up the resulting vector.
+		norm = np.linalg.norm(f_new)
+		if norm <= norm_eps:
+			continue
+
+		new_f0_array[i] = f_new / norm
 
 	f0_function.vector().set_local(new_f0_array.flatten())
 	f0_function.vector().apply("insert")
@@ -486,6 +497,7 @@ def remodel_fibers_strain(
 	tau: float = 1.0,
 	space_tensor: dolfin.TensorFunctionSpace = None,  # Passed to avoid memory leaks #type: ignore
 	trigger_threshold: float = 1e-3,
+	norm_eps: float = 1e-12,
 ) -> None:
 	r"""Updates the fiber orientation field toward the principal stretch direction.
 
@@ -515,6 +527,11 @@ def remodel_fibers_strain(
 	    space_tensor (dolfin.TensorFunctionSpace, optional): Pre-allocated DG0 TensorSpace.
 	        Highly recommended to avoid memory leaks during time-stepping.
 	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	    norm_eps (float, optional): STABILITY FIX: Minimum admissible norm of the unnormalized
+	        update vector. Elements whose update collapses below this norm (degenerate
+	        direction) are excluded from the update instead of being normalized, which
+	        would otherwise amplify numerical noise by a factor up to ``1 / norm_eps``.
+	        Defaults to 1e-12.
 
 	Raises:
 	    TypeError: If `f0_function` is not a `dolfin.Function`.
@@ -563,13 +580,16 @@ def remodel_fibers_strain(
 	alpha = np.minimum(dt / tau_eff, 1.0)[:, np.newaxis]
 	f_new = f0_array + alpha * (v_targets - f0_array)
 
-	# Normalize vectors
+	# STABILITY FIX: Exclude degenerate (near-zero norm) updates from the active
+	# mask instead of dividing by a clamped epsilon, which could otherwise blow
+	# up the resulting vector by a factor up to `1 / norm_eps`.
 	norms = np.linalg.norm(f_new, axis=1, keepdims=True)
-	f_new = f_new / np.maximum(norms, 1e-12)  # np.maximum prevents division by zero
+	well_posed_mask = active_mask & (norms[:, 0] > norm_eps)
+	f_new_normalized = np.divide(f_new, norms, out=np.zeros_like(f_new), where=norms > norm_eps)
 
-	# Apply updates ONLY to the active elements
+	# Apply updates ONLY to the active, well-posed elements
 	new_f0_array = np.copy(f0_array)
-	new_f0_array[active_mask] = f_new[active_mask]
+	new_f0_array[well_posed_mask] = f_new_normalized[well_posed_mask]
 
 	# Push data back to FEniCS
 	f0_function.vector().set_local(new_f0_array.flatten())
@@ -650,7 +670,12 @@ class RemodelTriggerStrain:
 
 
 def remodel_fibers_stress_loop(
-	f0_function: dolfin.Function, driving_tensor: UflExpr, dt: float, tau: float = 1.0, trigger_threshold: float = 1e-3
+	f0_function: dolfin.Function,
+	driving_tensor: UflExpr,
+	dt: float,
+	tau: float = 1.0,
+	trigger_threshold: float = 1e-3,
+	norm_eps: float = 1e-12,
 ) -> None:
 	r"""Updates the fiber orientation field toward the principal direction of a driving tensor.
 
@@ -673,6 +698,10 @@ def remodel_fibers_stress_loop(
 	    dt (float): The time step size for explicit Euler integration.
 	    tau (float, optional): The characteristic remodeling time constant. Defaults to 1.0.
 	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	    norm_eps (float, optional): STABILITY FIX: Minimum admissible norm of the unnormalized
+	        update vector. If the update collapses below this norm (degenerate direction),
+	        the element is left untouched rather than normalized, which would otherwise
+	        amplify numerical noise by a factor up to ``1 / norm_eps``. Defaults to 1e-12.
 	"""
 	mesh = f0_function.function_space().mesh()
 
@@ -708,8 +737,14 @@ def remodel_fibers_stress_loop(
 		alpha = min(dt / tau, 1.0)
 		f_new = f0_vec + alpha * (v_target - f0_vec)
 
-		# Normalize
-		new_f0_array[i] = f_new / np.linalg.norm(f_new)
+		# STABILITY FIX: Skip normalization (and the update) if the direction has
+		# collapsed to near-zero, instead of dividing by a clamped epsilon that
+		# could blow up the resulting vector.
+		norm = np.linalg.norm(f_new)
+		if norm <= norm_eps:
+			continue
+
+		new_f0_array[i] = f_new / norm
 
 	f0_function.vector().set_local(new_f0_array.flatten())
 	f0_function.vector().apply("insert")
@@ -722,6 +757,7 @@ def remodel_fibers_stress(
 	tau: float = 1.0,
 	space_tensor: dolfin.TensorFunctionSpace = None,  # type: ignore
 	trigger_threshold: float = 1e-3,
+	norm_eps: float = 1e-12,
 ) -> None:
 	r"""Updates the fiber orientation field toward the principal direction of a driving tensor.
 
@@ -746,6 +782,11 @@ def remodel_fibers_stress(
 	    space_tensor (dolfin.TensorFunctionSpace, optional): Pre-allocated DG0 TensorSpace.
 	        Recommended to avoid memory leaks during time-stepping.
 	    trigger_threshold (float, optional): STABILITY FIX: If the element is undeformed or isotropic, skip remodeling.
+	    norm_eps (float, optional): STABILITY FIX: Minimum admissible norm of the unnormalized
+	        update vector. Elements whose update collapses below this norm (degenerate
+	        direction) are excluded from the update instead of being normalized, which
+	        would otherwise amplify numerical noise by a factor up to ``1 / norm_eps``.
+	        Defaults to 1e-12.
 	"""
 	if not isinstance(f0_function, dolfin.Function):
 		raise TypeError("f0_function must be a dolfin.Function to allow state updates.")
@@ -771,7 +812,7 @@ def remodel_fibers_stress(
 	v_targets = eigenvectors[:, :, -1]
 
 	# Stability Fix: Boolean mask for elements that have a distinct principal direction
-	active_mask = (max_eigenvalues - min_eigenvalues) >= 1e-3
+	active_mask = (max_eigenvalues - min_eigenvalues) >= trigger_threshold
 
 	# Vectorized Math Updates
 	# Prevent 180-degree flipping artifacts (Vectorized dot product)
@@ -782,13 +823,16 @@ def remodel_fibers_stress(
 	alpha = min(dt / tau, 1.0)
 	f_new = f0_array + alpha * (v_targets - f0_array)
 
-	# Normalize vectors
+	# STABILITY FIX: Exclude degenerate (near-zero norm) updates from the active
+	# mask instead of dividing by a clamped epsilon, which could otherwise blow
+	# up the resulting vector by a factor up to `1 / norm_eps`.
 	norms = np.linalg.norm(f_new, axis=1, keepdims=True)
-	f_new = f_new / np.maximum(norms, 1e-12)
+	well_posed_mask = active_mask & (norms[:, 0] > norm_eps)
+	f_new_normalized = np.divide(f_new, norms, out=np.zeros_like(f_new), where=norms > norm_eps)
 
-	# Apply updates ONLY to the active elements
+	# Apply updates ONLY to the active, well-posed elements
 	new_f0_array = np.copy(f0_array)
-	new_f0_array[active_mask] = f_new[active_mask]
+	new_f0_array[well_posed_mask] = f_new_normalized[well_posed_mask]
 
 	# Push data back to FEniCS
 	f0_function.vector().set_local(new_f0_array.flatten())
