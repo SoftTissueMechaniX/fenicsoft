@@ -218,6 +218,27 @@ class UserInputs:
 	enable_remodeling: bool = False
 	driven_by: str = "strain"
 
+	# --- Orientation scenario parameters ---
+	orientation_spherical_polar_angle: float = 45.0
+	orientation_spherical_azimuth_angle: float = 90.0
+
+	orientation_direction_alpha: float = 45.0
+	orientation_direction_beta: float = 45.0
+	orientation_direction_gamma: float = 90.0
+
+	orientation_random_seed: int = 42
+
+	orientation_random_dispersed_base_vector: tuple[float, float, float] = (0.0, 0.0, 1.0)
+	orientation_random_dispersed_max_angle: float = 85.0
+	orientation_random_dispersed_seed: int = 42
+
+	orientation_dispersed_base_polar_angle: float = 90.0
+	orientation_dispersed_base_azimuth_angle: float = 45.0
+	orientation_dispersed_max_angle: float = 30.0
+	orientation_dispersed_seed: int = 42
+
+	orientation_vector: tuple[float, float, float] = (1.0, 1.0, 0.0)
+
 	project_prefix: Path = Path("./active_cylinder_results")
 	stem_name: str = "active_cylinder"
 	stem_mesh_name: str = "cylinder_mesh"
@@ -389,19 +410,39 @@ def setup_materials(
 
 	# Generate base UFL expression
 	if user_inputs.orientation == "spherical":
-		f0_expr = fiber_orientation.from_spherical_angles(polar_angle=45.0, azimuth_angle=90.0)
+		f0_expr = fiber_orientation.from_spherical_angles(
+			polar_angle=user_inputs.orientation_spherical_polar_angle,
+			azimuth_angle=user_inputs.orientation_spherical_azimuth_angle,
+		)
 	elif user_inputs.orientation == "direction":
-		f0_expr = fiber_orientation.from_direction_angles(alpha=45.0, beta=45.0, gamma=90.0)
+		f0_expr = fiber_orientation.from_direction_angles(
+			alpha=user_inputs.orientation_direction_alpha,
+			beta=user_inputs.orientation_direction_beta,
+			gamma=user_inputs.orientation_direction_gamma,
+		)
 	elif user_inputs.orientation == "random":
-		f0_expr = fiber_orientation.from_random_field(mesh, seed=42)
+		f0_expr = fiber_orientation.from_random_field(mesh, seed=user_inputs.orientation_random_seed)
 	elif user_inputs.orientation == "random_dispersed":
-		base_f0 = fiber_orientation.from_vector((0.0, 0.0, 1.0))
-		f0_expr = fiber_orientation.from_dispersed_direction(mean_direction=base_f0, mesh=mesh, max_angle=85.0, seed=42)
+		base_f0 = fiber_orientation.from_vector(user_inputs.orientation_random_dispersed_base_vector)
+		f0_expr = fiber_orientation.from_dispersed_direction(
+			mean_direction=base_f0,
+			mesh=mesh,
+			max_angle=user_inputs.orientation_random_dispersed_max_angle,
+			seed=user_inputs.orientation_random_dispersed_seed,
+		)
 	elif user_inputs.orientation == "dispersed":
-		base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
-		f0_expr = fiber_orientation.from_dispersed_direction(mean_direction=base_f0, mesh=mesh, max_angle=30.0, seed=42)
+		base_f0 = fiber_orientation.from_spherical_angles(
+			polar_angle=user_inputs.orientation_dispersed_base_polar_angle,
+			azimuth_angle=user_inputs.orientation_dispersed_base_azimuth_angle,
+		)
+		f0_expr = fiber_orientation.from_dispersed_direction(
+			mean_direction=base_f0,
+			mesh=mesh,
+			max_angle=user_inputs.orientation_dispersed_max_angle,
+			seed=user_inputs.orientation_dispersed_seed,
+		)
 	elif user_inputs.orientation == "vector":
-		f0_expr = fiber_orientation.from_vector((1.0, 1.0, 0.0))
+		f0_expr = fiber_orientation.from_vector(user_inputs.orientation_vector)
 	else:
 		raise ValueError(f"Unknown orientation method: {user_inputs.orientation}")
 
