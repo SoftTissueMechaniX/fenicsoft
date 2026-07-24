@@ -463,11 +463,21 @@ def test_remodel_fibers_strain_loop_norm_eps_skip(
 	mock_project: MagicMock,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Tests the norm_eps stability guard when the update collapses to near-zero.
+	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
 
-	With `dt=0.0`, the explicit Euler update leaves `f_new` exactly equal to the
-	(degenerate, near-zero) starting vector, so normalizing it would divide by
-	(approximately) zero. The element must be skipped instead of updated.
+	This is a defensive/regression test, not a path exercised by the normal
+	simulation pipeline: given a properly unit-normalized `f0` (as produced by
+	every `fiber_orientation.from_*` factory) and the 180-degree flip guard
+	(which enforces `dot(v_target, f0) >= 0`), `f_new = f0 + alpha * (v_target
+	- f0)` can be shown to never drop below `norm ~= 0.707` for any `alpha` in
+	`[0, 1]` -- nowhere near `norm_eps`. The only way to reach the guard is if
+	`f0` was already degenerate *before* this call (e.g. a corrupted/zeroed
+	field from a misconfigured `orientation_vector`, or a future code path
+	that feeds in an unnormalized state). We simulate that directly here with
+	`f0 = [0, 0, 0]` and `dt=0.0` (so `f_new` stays exactly `f0`), to prove the
+	guard added in response to the earlier "1 / 1e-12 blow-up" review comment
+	actually fires and leaves the element untouched instead of amplifying the
+	degenerate state.
 	"""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
@@ -615,11 +625,16 @@ def test_remodel_fibers_stress_loop_norm_eps_skip(
 	mock_tfs: MagicMock,
 	mock_project: MagicMock,
 ) -> None:
-	"""Tests the norm_eps stability guard when the update collapses to near-zero.
+	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
 
-	Mirrors `test_remodel_fibers_strain_loop_norm_eps_skip`: with `dt=0.0`, the
-	explicit Euler update leaves `f_new` equal to the degenerate (zero-norm)
-	starting vector, so the element must be skipped rather than normalized.
+	Mirrors `test_remodel_fibers_strain_loop_norm_eps_skip` (see its docstring
+	for the derivation): a legitimate, unit-normalized `f0` combined with the
+	flip guard can never produce a near-zero `f_new` on its own, so this is a
+	defensive/regression test for an already-degenerate `f0` (e.g. corrupted
+	state or a misconfigured, unnormalized fiber field) rather than a path hit
+	by the normal simulation pipeline. `dt=0.0` keeps `f_new` exactly equal to
+	the degenerate `f0 = [0, 0, 0]`, and the guard must skip it instead of
+	normalizing.
 	"""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
