@@ -219,7 +219,7 @@ def test_random_field_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
 	val = np.zeros(3)
 	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
 
-	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	norm = np.linalg.norm(val)
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
@@ -233,7 +233,7 @@ def test_random_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
 	val = np.zeros(3)
 	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
 
-	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	norm = np.linalg.norm(val)
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
@@ -251,7 +251,7 @@ def test_dispersed_direction_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
 	val = np.zeros(3)
 	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
 
-	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	norm = np.linalg.norm(val)
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
@@ -274,7 +274,7 @@ def test_dispersed_direction_x_aligned_no_seed(unit_cube_mesh: dolfin.Mesh) -> N
 	val = np.zeros(3)
 	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
 
-	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	norm = np.linalg.norm(val)
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
@@ -292,7 +292,7 @@ def test_dispersed_direction_radians(unit_cube_mesh: dolfin.Mesh) -> None:
 	val = np.zeros(3)
 	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
 
-	norm = math.sqrt(val[0] ** 2 + val[1] ** 2 + val[2] ** 2)
+	norm = np.linalg.norm(val)
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
