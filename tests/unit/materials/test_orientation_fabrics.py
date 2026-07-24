@@ -6,6 +6,7 @@ fields used in anisotropic active stress models.
 """
 
 import math
+from typing import Sequence
 from unittest.mock import MagicMock, patch
 
 import dolfin
@@ -348,6 +349,24 @@ def apply_mocked_tensor_projection(mock_project: MagicMock, tensor_values: list[
 	mock_project.return_value = proj_func
 
 
+def _diag_tensors(*diagonals: Sequence[float]) -> list[float]:
+	"""Builds a flat, row-major list of stacked 3x3 diagonal tensors, one per element.
+
+	Building the flat array from `np.diag` (instead of a hand-typed list of 9*N
+	numbers) keeps each tensor's mathematical structure directly visible at the
+	call site, so it stays in sync with any explanatory "diag(...)" comment.
+
+	Args:
+	    *diagonals: One length-3 sequence of diagonal entries per element.
+
+	Returns:
+	    list[float]: The flattened per-element tensors, as consumed by
+	        `apply_mocked_tensor_projection` (matches the `.reshape(-1, 3, 3)`
+	        performed on the mocked projection inside the remodeling functions).
+	"""
+	return np.concatenate([np.diag(diagonal).flatten() for diagonal in diagonals]).tolist()
+
+
 # =============================================================================
 # Tests: Strain Remodeling
 # =============================================================================
@@ -373,29 +392,25 @@ def test_remodel_fibers_strain_loop(
 	mock_f0_function: dolfin.Function,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Tests explicit Euler loop updates on fibers based on principal stretch."""
-	# Element 0: C is diag(4, 1, 1). lambda = 2.0.
-	# Element 1: C is diag(1, 1, 1). Isotropic, should be skipped.
-	tensor_data = [
-		4.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,  # Element 0
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,  # Element 1
-	]
+	r"""Tests explicit Euler loop updates on fibers based on principal stretch.
+
+	Two elements are used to exercise both branches of the `trigger_threshold`
+	stability guard in a single test:
+
+	- Element 0: `C = diag(4, 1, 1)`, anisotropic. The eigenvalue gap
+	  (4 - 1 = 3) is well above `trigger_threshold`, so this element should
+	  remodel toward the dominant eigenvector `[1, 0, 0]`. The maximum
+	  eigenvalue (4) is a perfect square, so the stretch
+	  :math:`\lambda = \sqrt{4} = 2.0` gives a round
+	  :math:`\tau_{eff} = \tau / \lambda = 0.5` and
+	  :math:`\alpha = dt / \tau_{eff} = 0.5` -- exact, hand-computable values
+	  that produce the `EXPECTED_X` / `EXPECTED_Y` constants defined above.
+	- Element 1: `C = diag(1, 1, 1)`, isotropic (zero eigenvalue gap). With no
+	  distinct principal stretch direction, `eigh`'s eigenvectors are
+	  numerically arbitrary for a repeated eigenvalue, so the guard must skip
+	  this element instead of remodeling toward an ill-defined direction.
+	"""
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
 	# dt=0.25, tau=1.0, lambda=2.0 -> tau_eff=0.5 -> alpha=0.5
@@ -429,7 +444,8 @@ def test_remodel_fibers_strain_loop_flip(
 	func.vector.return_value = vec_mock
 	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# C = diag(4, 1, 1) -> dominant eigenvector along x.
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
 	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.25, tau=1.0)
@@ -459,8 +475,9 @@ def test_remodel_fibers_strain_loop_norm_eps_skip(
 	func.vector.return_value = vec_mock
 	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	# Anisotropic tensor so the element is not skipped by the trigger_threshold check.
-	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Anisotropic tensor (C = diag(4, 1, 1)) so the element is not skipped by the
+	# trigger_threshold check.
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
 	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.0, tau=1.0)
@@ -477,26 +494,10 @@ def test_remodel_fibers_strain_vectorized(
 	mock_kinematics_strain: MagicMock,
 ) -> None:
 	"""Tests the vectorized NumPy implementation of strain remodeling."""
-	tensor_data = [
-		4.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,  # Element 0
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,
-		0.0,
-		0.0,
-		0.0,
-		1.0,  # Element 1
-	]
+	# Same two-element rationale as test_remodel_fibers_strain_loop: element 0
+	# (C = diag(4, 1, 1)) is anisotropic and should remodel, element 1
+	# (C = diag(1, 1, 1)) is isotropic and should be skipped.
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
 	# Passing dummy space_tensor to bypass instantiation
@@ -522,7 +523,8 @@ def test_remodel_fibers_strain_none_space(
 	mock_kinematics_strain: MagicMock,
 ) -> None:
 	"""Tests the vectorized strain remodeling when no TensorFunctionSpace is pre-allocated."""
-	tensor_data = [4.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Same two-element rationale as test_remodel_fibers_strain_loop.
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
 	# Calling without space_tensor keyword triggers the internal instantiation
@@ -551,10 +553,23 @@ def test_remodel_fibers_stress_loop(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
 ) -> None:
-	"""Tests explicit Euler loop updates on fibers based on principal stress."""
-	# Element 0: Driving tensor is diag(9, 1, 1).
-	# Element 1: Driving tensor is isotropic, should skip.
-	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	r"""Tests explicit Euler loop updates on fibers based on principal stress.
+
+	Same two-element rationale as `test_remodel_fibers_strain_loop`, adapted to
+	the stress-driven law (no stretch scaling of :math:`\tau`):
+
+	- Element 0: driving tensor = `diag(9, 1, 1)`, anisotropic. The eigenvalue
+	  gap (9 - 1 = 8) is well above `trigger_threshold`, so this element should
+	  remodel toward `[1, 0, 0]`. Unlike the strain law, the update here does
+	  not scale :math:`\tau` by the eigenvalue, so the value 9 (as opposed to
+	  4 in the strain test) only needs to be comfortably larger than 1 to keep
+	  the dominant eigenvector unambiguous; it is chosen distinct from the
+	  strain test's `diag(4, 1, 1)` purely to avoid confusing the two tensors
+	  when reading the two test suites side by side.
+	- Element 1: driving tensor = `diag(1, 1, 1)`, isotropic (zero eigenvalue
+	  gap) -> must be skipped, for the same reason as in the strain test.
+	"""
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
 
@@ -582,7 +597,8 @@ def test_remodel_fibers_stress_loop_flip(
 	func.vector.return_value = vec_mock
 	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Driving tensor = diag(9, 1, 1), anisotropic.
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
 
@@ -611,7 +627,9 @@ def test_remodel_fibers_stress_loop_norm_eps_skip(
 	func.vector.return_value = vec_mock
 	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Anisotropic driving tensor (diag(9, 1, 1)) so the element is not skipped by
+	# the trigger_threshold check.
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
 
@@ -627,7 +645,8 @@ def test_remodel_fibers_stress_vectorized(
 	mock_f0_function: dolfin.Function,
 ) -> None:
 	"""Tests the vectorized NumPy implementation of stress remodeling."""
-	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Same two-element rationale as test_remodel_fibers_stress_loop.
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
 	dummy_space = MagicMock()
@@ -651,7 +670,8 @@ def test_remodel_fibers_stress_none_space(
 	mock_f0_function: dolfin.Function,
 ) -> None:
 	"""Tests the vectorized stress remodeling when no TensorFunctionSpace is pre-allocated."""
-	tensor_data = [9.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]
+	# Same two-element rationale as test_remodel_fibers_stress_loop.
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
 
