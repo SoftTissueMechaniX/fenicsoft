@@ -378,21 +378,13 @@ def test_remodel_fibers_strain_type_error() -> None:
 		fiber_orientation.remodel_fibers_strain("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
 
 
-def test_remodel_fibers_strain_loop_type_error() -> None:
-	"""Tests that the strain loop remodeling rejects invalid f0 inputs to protect state."""
-	with pytest.raises(TypeError, match="must be a dolfin.Function"):
-		fiber_orientation.remodel_fibers_strain_loop("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
-
-
 @patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_strain_loop(
-	mock_tfs: MagicMock,
+def test_remodel_fibers_strain_vectorized(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	r"""Tests explicit Euler loop updates on fibers based on principal stretch.
+	r"""Tests the vectorized NumPy implementation of strain remodeling.
 
 	Two elements are used to exercise both branches of the `trigger_threshold`
 	stability guard in a single test:
@@ -410,103 +402,6 @@ def test_remodel_fibers_strain_loop(
 	  numerically arbitrary for a repeated eigenvalue, so the guard must skip
 	  this element instead of remodeling toward an ill-defined direction.
 	"""
-	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-
-	# dt=0.25, tau=1.0, lambda=2.0 -> tau_eff=0.5 -> alpha=0.5
-	fiber_orientation.remodel_fibers_strain_loop(mock_f0_function, mock_kinematics_strain, dt=0.25, tau=1.0)
-
-	# Verify updates
-	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
-	updated_f0 = updated_arrays[0]
-
-	# Element 0 should have remodeled
-	assert updated_f0[0] == pytest.approx(EXPECTED_X)
-	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
-
-	# Element 1 should remain untouched due to trigger_threshold
-	assert updated_f0[3] == pytest.approx(0.6)
-	assert updated_f0[4] == pytest.approx(0.8)
-
-
-@patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_strain_loop_flip(
-	mock_tfs: MagicMock,
-	mock_project: MagicMock,
-	mock_kinematics_strain: MagicMock,
-) -> None:
-	"""Tests the 180-degree flip prevention logic in the unvectorized strain loop."""
-	func = MagicMock(spec=dolfin.Function)
-	vec_mock = MagicMock()
-	# Provide an initial vector that points negatively relative to the target [1, 0, 0]
-	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
-	func.vector.return_value = vec_mock
-	func.function_space.return_value.mesh.return_value = MagicMock()
-
-	# C = diag(4, 1, 1) -> dominant eigenvector along x.
-	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-
-	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.25, tau=1.0)
-
-	updated_arrays, _ = func.vector().set_local.call_args
-	# It should have flipped the target to [-1, 0, 0] instead of [1, 0, 0]
-	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
-	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
-
-
-@patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_strain_loop_norm_eps_skip(
-	mock_tfs: MagicMock,
-	mock_project: MagicMock,
-	mock_kinematics_strain: MagicMock,
-) -> None:
-	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
-
-	This is a defensive/regression test, not a path exercised by the normal
-	simulation pipeline: given a properly unit-normalized `f0` (as produced by
-	every `fiber_orientation.from_*` factory) and the 180-degree flip guard
-	(which enforces `dot(v_target, f0) >= 0`), `f_new = f0 + alpha * (v_target
-	- f0)` can be shown to never drop below `norm ~= 0.707` for any `alpha` in
-	`[0, 1]` -- nowhere near `norm_eps`. The only way to reach the guard is if
-	`f0` was already degenerate *before* this call (e.g. a corrupted/zeroed
-	field from a misconfigured `orientation_vector`, or a future code path
-	that feeds in an unnormalized state). We simulate that directly here with
-	`f0 = [0, 0, 0]` and `dt=0.0` (so `f_new` stays exactly `f0`), to prove the
-	guard added in response to the earlier "1 / 1e-12 blow-up" review comment
-	actually fires and leaves the element untouched instead of amplifying the
-	degenerate state.
-	"""
-	func = MagicMock(spec=dolfin.Function)
-	vec_mock = MagicMock()
-	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
-	func.vector.return_value = vec_mock
-	func.function_space.return_value.mesh.return_value = MagicMock()
-
-	# Anisotropic tensor (C = diag(4, 1, 1)) so the element is not skipped by the
-	# trigger_threshold check.
-	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-
-	fiber_orientation.remodel_fibers_strain_loop(func, mock_kinematics_strain, dt=0.0, tau=1.0)
-
-	updated_arrays, _ = func.vector().set_local.call_args
-	# The degenerate (zero-norm) element must be left untouched, not normalized.
-	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
-
-
-@patch("dolfin.project")
-def test_remodel_fibers_strain_vectorized(
-	mock_project: MagicMock,
-	mock_f0_function: dolfin.Function,
-	mock_kinematics_strain: MagicMock,
-) -> None:
-	"""Tests the vectorized NumPy implementation of strain remodeling."""
-	# Same two-element rationale as test_remodel_fibers_strain_loop: element 0
-	# (C = diag(4, 1, 1)) is anisotropic and should remodel, element 1
-	# (C = diag(1, 1, 1)) is isotropic and should be skipped.
 	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
@@ -533,7 +428,7 @@ def test_remodel_fibers_strain_none_space(
 	mock_kinematics_strain: MagicMock,
 ) -> None:
 	"""Tests the vectorized strain remodeling when no TensorFunctionSpace is pre-allocated."""
-	# Same two-element rationale as test_remodel_fibers_strain_loop.
+	# Same two-element rationale as test_remodel_fibers_strain_vectorized.
 	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 
@@ -557,16 +452,14 @@ def test_remodel_fibers_stress_type_error() -> None:
 
 
 @patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_stress_loop(
-	mock_tfs: MagicMock,
+def test_remodel_fibers_stress_vectorized(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
 ) -> None:
-	r"""Tests explicit Euler loop updates on fibers based on principal stress.
+	r"""Tests the vectorized NumPy implementation of stress remodeling.
 
-	Same two-element rationale as `test_remodel_fibers_strain_loop`, adapted to
-	the stress-driven law (no stretch scaling of :math:`\tau`):
+	Same two-element rationale as `test_remodel_fibers_strain_vectorized`,
+	adapted to the stress-driven law (no stretch scaling of :math:`\tau`):
 
 	- Element 0: driving tensor = `diag(9, 1, 1)`, anisotropic. The eigenvalue
 	  gap (9 - 1 = 8) is well above `trigger_threshold`, so this element should
@@ -579,88 +472,6 @@ def test_remodel_fibers_stress_loop(
 	- Element 1: driving tensor = `diag(1, 1, 1)`, isotropic (zero eigenvalue
 	  gap) -> must be skipped, for the same reason as in the strain test.
 	"""
-	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-	dummy_driving_tensor = MagicMock()
-
-	# dt=0.5, tau=1.0 (No stretch scaling!) -> alpha=0.5
-	fiber_orientation.remodel_fibers_stress_loop(mock_f0_function, dummy_driving_tensor, dt=0.5, tau=1.0)
-
-	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
-	updated_f0 = updated_arrays[0]
-
-	assert updated_f0[0] == pytest.approx(EXPECTED_X)
-	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
-	assert updated_f0[3] == pytest.approx(0.6)
-
-
-@patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_stress_loop_flip(
-	mock_tfs: MagicMock,
-	mock_project: MagicMock,
-) -> None:
-	"""Tests the 180-degree flip prevention logic in the unvectorized stress loop."""
-	func = MagicMock(spec=dolfin.Function)
-	vec_mock = MagicMock()
-	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
-	func.vector.return_value = vec_mock
-	func.function_space.return_value.mesh.return_value = MagicMock()
-
-	# Driving tensor = diag(9, 1, 1), anisotropic.
-	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-	dummy_driving_tensor = MagicMock()
-
-	fiber_orientation.remodel_fibers_stress_loop(func, dummy_driving_tensor, dt=0.5, tau=1.0)
-
-	updated_arrays, _ = func.vector().set_local.call_args
-	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
-	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
-
-
-@patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_stress_loop_norm_eps_skip(
-	mock_tfs: MagicMock,
-	mock_project: MagicMock,
-) -> None:
-	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
-
-	Mirrors `test_remodel_fibers_strain_loop_norm_eps_skip` (see its docstring
-	for the derivation): a legitimate, unit-normalized `f0` combined with the
-	flip guard can never produce a near-zero `f_new` on its own, so this is a
-	defensive/regression test for an already-degenerate `f0` (e.g. corrupted
-	state or a misconfigured, unnormalized fiber field) rather than a path hit
-	by the normal simulation pipeline. `dt=0.0` keeps `f_new` exactly equal to
-	the degenerate `f0 = [0, 0, 0]`, and the guard must skip it instead of
-	normalizing.
-	"""
-	func = MagicMock(spec=dolfin.Function)
-	vec_mock = MagicMock()
-	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
-	func.vector.return_value = vec_mock
-	func.function_space.return_value.mesh.return_value = MagicMock()
-
-	# Anisotropic driving tensor (diag(9, 1, 1)) so the element is not skipped by
-	# the trigger_threshold check.
-	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
-	apply_mocked_tensor_projection(mock_project, tensor_data)
-	dummy_driving_tensor = MagicMock()
-
-	fiber_orientation.remodel_fibers_stress_loop(func, dummy_driving_tensor, dt=0.0, tau=1.0)
-
-	updated_arrays, _ = func.vector().set_local.call_args
-	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
-
-
-@patch("dolfin.project")
-def test_remodel_fibers_stress_vectorized(
-	mock_project: MagicMock,
-	mock_f0_function: dolfin.Function,
-) -> None:
-	"""Tests the vectorized NumPy implementation of stress remodeling."""
-	# Same two-element rationale as test_remodel_fibers_stress_loop.
 	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
@@ -685,7 +496,7 @@ def test_remodel_fibers_stress_none_space(
 	mock_f0_function: dolfin.Function,
 ) -> None:
 	"""Tests the vectorized stress remodeling when no TensorFunctionSpace is pre-allocated."""
-	# Same two-element rationale as test_remodel_fibers_stress_loop.
+	# Same two-element rationale as test_remodel_fibers_stress_vectorized.
 	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
@@ -699,141 +510,122 @@ def test_remodel_fibers_stress_none_space(
 
 
 # =============================================================================
-# Tests: Loop vs. Vectorized Cross-Validation
+# Tests: Vectorized Stability Guards (flip / degenerate norm)
 # =============================================================================
-# `remodel_fibers_strain_loop` / `remodel_fibers_stress_loop` are kept as
-# readable, per-element reference implementations of the ODE update, while
-# `remodel_fibers_strain` / `remodel_fibers_stress` are the vectorized NumPy
-# versions actually used by `RemodelTriggerStrain` / `RemodelTriggerStress` in
-# production (see set_qois_fois in the Hill-cylinder remodeling demo). The
-# tests below assert both implementations are numerically equivalent on the
-# same input, so the duplication remains intentional and self-documenting
-# rather than silent dead code.
+# The per-element reference (loop) implementations were removed: they were
+# never called by RemodelTriggerStrain / RemodelTriggerStress in production,
+# and coverage/correctness for the vectorized functions below doesn't depend
+# on them. These tests exercise the flip and norm_eps guards directly against
+# the vectorized functions that are actually used.
 
 
-def _make_mock_f0_function(initial_vectors: np.ndarray) -> MagicMock:
-	"""Builds a mocked `dolfin.Function` seeded with a fixed flattened fiber array.
+@patch("dolfin.project")
+def test_remodel_fibers_strain_vectorized_flip(
+	mock_project: MagicMock,
+	mock_kinematics_strain: MagicMock,
+) -> None:
+	"""Tests the 180-degree flip prevention logic in the vectorized strain update.
 
-	Args:
-	    initial_vectors: Array of shape (n_elements, 3) with the starting f0
-	        vector for each element.
-
-	Returns:
-	    MagicMock: A mock exposing `.vector().get_local()` / `.set_local()`
-	        and `.function_space().mesh()`, matching the `dolfin.Function` API
-	        surface used by the remodeling functions.
+	`f0 = [-0.6, 0.8, 0.0]` starts in the opposite half-space from the dominant
+	eigenvector `[1, 0, 0]` of `C = diag(4, 1, 1)` (`dot < 0`), so the
+	vectorized flip mask must negate the target before blending, producing an
+	update toward `[-1, 0, 0]` instead of `[1, 0, 0]`.
 	"""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
-	vec_mock.get_local.return_value = initial_vectors.flatten().copy()
+	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
 	func.vector.return_value = vec_mock
 	func.function_space.return_value.mesh.return_value = MagicMock()
-	return func
 
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
+	apply_mocked_tensor_projection(mock_project, tensor_data)
 
-def _random_symmetric_tensors(rng: np.random.Generator, eigenvalue_sets: list[np.ndarray]) -> np.ndarray:
-	"""Builds symmetric 3x3 tensors with prescribed eigenvalues but random eigenvectors.
+	dummy_space = MagicMock()
+	fiber_orientation.remodel_fibers_strain(func, mock_kinematics_strain, dt=0.25, tau=1.0, space_tensor=dummy_space)
 
-	Args:
-	    rng: A seeded NumPy random generator, for reproducible rotations.
-	    eigenvalue_sets: One length-3 eigenvalue array per element.
-
-	Returns:
-	    np.ndarray: Array of shape (n_elements, 3, 3) of symmetric tensors.
-	"""
-	tensors = []
-	for eigenvalues in eigenvalue_sets:
-		q_matrix, _ = np.linalg.qr(rng.normal(size=(3, 3)))
-		tensors.append(q_matrix @ np.diag(eigenvalues) @ q_matrix.T)
-	return np.array(tensors)
+	updated_arrays, _ = func.vector().set_local.call_args
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
 
 
 @patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_strain_loop_matches_vectorized(
-	mock_tfs: MagicMock,
+def test_remodel_fibers_strain_vectorized_norm_eps_skip(
 	mock_project: MagicMock,
+	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Cross-validates the loop and vectorized strain remodeling on identical input.
+	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
 
-	Uses six elements: one isotropic (exercises the stability skip in both
-	implementations identically) and five anisotropic elements with distinct,
-	randomly-oriented eigenvectors (exercising the general update and, for at
-	least one element, the 180-degree flip-prevention branch).
+	This is a defensive/regression test for the guard added in response to a
+	review comment about dividing by a clamped epsilon (`f_new / max(norm,
+	1e-12)`) potentially amplifying numerical noise: it does not represent a
+	state the normal simulation pipeline can reach on its own (see the
+	discussion on the associated MR comment for the derivation showing that a
+	properly unit-normalized `f0` combined with the flip guard can never
+	collapse to near-zero norm by itself). `dt=0.0` keeps `f_new` exactly
+	equal to the degenerate `f0 = [0, 0, 0]`, and the guard must exclude this
+	element from the update instead of dividing by a near-zero norm.
 	"""
-	rng = np.random.default_rng(1234)
-	n_elements = 6
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	eigenvalue_sets = [np.array([1.0, 1.0, 1.0])] + [np.array([5.0, 2.0, 0.5]) for _ in range(n_elements - 1)]
-	tensors = _random_symmetric_tensors(rng, eigenvalue_sets)
-
-	# Force a flip on element 1 by aligning f0 opposite to its dominant eigenvector.
-	_, eigenvectors = np.linalg.eigh(tensors[1])
-	f0_initial = rng.normal(size=(n_elements, 3))
-	f0_initial[1] = -eigenvectors[:, -1]
-	f0_initial /= np.linalg.norm(f0_initial, axis=1, keepdims=True)
-
-	tensor_data = tensors.flatten().tolist()
-	kinematics = MagicMock()
-	kinematics.C = MagicMock()
-
-	func_loop = _make_mock_f0_function(f0_initial)
-	func_vectorized = _make_mock_f0_function(f0_initial)
-
+	# Anisotropic tensor (C = diag(4, 1, 1)) so the element is not excluded by
+	# the trigger_threshold mask instead.
+	tensor_data = _diag_tensors([4.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
-	fiber_orientation.remodel_fibers_strain_loop(func_loop, kinematics, dt=0.37, tau=0.8)
-	loop_result = func_loop.vector().set_local.call_args[0][0]
 
-	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_space = MagicMock()
-	fiber_orientation.remodel_fibers_strain(func_vectorized, kinematics, dt=0.37, tau=0.8, space_tensor=dummy_space)
-	vectorized_result = func_vectorized.vector().set_local.call_args[0][0]
+	fiber_orientation.remodel_fibers_strain(func, mock_kinematics_strain, dt=0.0, tau=1.0, space_tensor=dummy_space)
 
-	np.testing.assert_allclose(loop_result, vectorized_result, atol=1e-10)
-	# Sanity check: the isotropic element must indeed have been skipped by both.
-	np.testing.assert_allclose(loop_result[:3], f0_initial[0], atol=1e-10)
+	updated_arrays, _ = func.vector().set_local.call_args
+	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
 
 
 @patch("dolfin.project")
-@patch("dolfin.TensorFunctionSpace")
-def test_remodel_fibers_stress_loop_matches_vectorized(
-	mock_tfs: MagicMock,
-	mock_project: MagicMock,
-) -> None:
-	"""Cross-validates the loop and vectorized stress remodeling on identical input.
+def test_remodel_fibers_stress_vectorized_flip(mock_project: MagicMock) -> None:
+	"""Tests the 180-degree flip prevention logic in the vectorized stress update."""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
 
-	Mirrors `test_remodel_fibers_strain_loop_matches_vectorized`, but drives
-	the remodeling from an arbitrary tensor (e.g. PK2 stress) instead of the
-	right Cauchy-Green tensor, and without the stretch-scaled tau_eff.
-	"""
-	rng = np.random.default_rng(4321)
-	n_elements = 6
-
-	eigenvalue_sets = [np.array([2.0, 2.0, 2.0])] + [np.array([9.0, 3.0, 1.0]) for _ in range(n_elements - 1)]
-	tensors = _random_symmetric_tensors(rng, eigenvalue_sets)
-
-	_, eigenvectors = np.linalg.eigh(tensors[2])
-	f0_initial = rng.normal(size=(n_elements, 3))
-	f0_initial[2] = -eigenvectors[:, -1]
-	f0_initial /= np.linalg.norm(f0_initial, axis=1, keepdims=True)
-
-	tensor_data = tensors.flatten().tolist()
-	driving_tensor = MagicMock()
-
-	func_loop = _make_mock_f0_function(f0_initial)
-	func_vectorized = _make_mock_f0_function(f0_initial)
-
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
-	fiber_orientation.remodel_fibers_stress_loop(func_loop, driving_tensor, dt=0.6, tau=1.2)
-	loop_result = func_loop.vector().set_local.call_args[0][0]
-
-	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
 	dummy_space = MagicMock()
-	fiber_orientation.remodel_fibers_stress(func_vectorized, driving_tensor, dt=0.6, tau=1.2, space_tensor=dummy_space)
-	vectorized_result = func_vectorized.vector().set_local.call_args[0][0]
 
-	np.testing.assert_allclose(loop_result, vectorized_result, atol=1e-10)
-	np.testing.assert_allclose(loop_result[:3], f0_initial[0], atol=1e-10)
+	fiber_orientation.remodel_fibers_stress(func, dummy_driving_tensor, dt=0.5, tau=1.0, space_tensor=dummy_space)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+
+
+@patch("dolfin.project")
+def test_remodel_fibers_stress_vectorized_norm_eps_skip(mock_project: MagicMock) -> None:
+	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
+
+	Mirrors `test_remodel_fibers_strain_vectorized_norm_eps_skip` (see its
+	docstring for the derivation of why this doesn't occur organically).
+	"""
+	func = MagicMock(spec=dolfin.Function)
+	vec_mock = MagicMock()
+	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
+	func.vector.return_value = vec_mock
+	func.function_space.return_value.mesh.return_value = MagicMock()
+
+	tensor_data = _diag_tensors([9.0, 1.0, 1.0])
+	apply_mocked_tensor_projection(mock_project, tensor_data)
+	dummy_driving_tensor = MagicMock()
+	dummy_space = MagicMock()
+
+	fiber_orientation.remodel_fibers_stress(func, dummy_driving_tensor, dt=0.0, tau=1.0, space_tensor=dummy_space)
+
+	updated_arrays, _ = func.vector().set_local.call_args
+	np.testing.assert_array_equal(updated_arrays[0], np.array([0.0, 0.0, 0.0]))
 
 
 # =============================================================================
