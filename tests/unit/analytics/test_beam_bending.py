@@ -99,7 +99,7 @@ def test_from_target_end_rotation_scales_linearly_with_target() -> None:
 
 
 def test_from_target_end_rotation_stays_reasonable_for_the_demo_defaults() -> None:
-	"""Guards against the regression that motivated this factory: P=1.0 gave |theta(0)| ~5.3 rad.
+	"""Guards against the regression that motivated this factory: P=1.0 gave abs(theta(0)) ~5.3 rad.
 
 	Reproduces the demo's actual default geometry (radius=0.5, height=5.0,
 	load_span_ratio=0.3, young=10.0) and checks that targeting a 5 degree
@@ -323,7 +323,7 @@ def test_rigid_point_displacement_reduces_to_small_angle_approximation(
 def test_rigid_point_displacement_preserves_distance_to_rotation_center(
 	config: beam_bending.FourPointBendingConfig,
 ) -> None:
-	"""A genuinely rigid rotation must keep |offset| = |y| for every bending coordinate and station.
+	"""A genuinely rigid rotation must keep abs(offset) equal to abs(y) for every bending coordinate and station.
 
 	This is the key invariant the earlier small-angle linearization violated:
 	imposing it at many neighboring points with no elastic slack to absorb the
