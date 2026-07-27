@@ -801,7 +801,15 @@ def fiber_reorientation_angle(
 
 	if signed:
 		normal = from_vector(in_plane_normal)
-		rotation_sense = dolfin.sign(dolfin.inner(dolfin.cross(f_ref, f_curr), normal))
+		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/`acos`/
+		# `conditional`, which are all used elsewhere in this function): reimplemented
+		# via `conditional`, matching the clamping pattern above. Returns +1.0 rather
+		# than the mathematically exact 0.0 at a perfectly in-plane-normal cross
+		# product (f_current exactly anti/parallel to f_reference within the plane);
+		# theta itself is 0 or pi there, so the arbitrary sign choice does not affect
+		# the resulting product.
+		triple_product = dolfin.inner(dolfin.cross(f_ref, f_curr), normal)
+		rotation_sense = dolfin.conditional(triple_product < 0.0, -1.0, 1.0)
 		theta = rotation_sense * theta
 
 	if in_degrees:
