@@ -53,7 +53,9 @@ def initialize_default_problem(
 	problem.set_measures(domains=domains, boundaries=boundaries, points=points)
 
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="U", family="CG", degree=user_inputs.displacement_degree
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=user_inputs.displacement_degree,
 	)
 
 	problem.set_solution_finite_element()

@@ -55,7 +55,9 @@ def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Funct
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
 	problem.set_measures(domains=domains, boundaries=boundaries, points=points)
 
-	gradient_subsol = problem.add_scalar_subsol(name="LinearGradient", family="CG", degree=2)
+	gradient_subsol = problem.add_scalar_subsol(
+		name=user_inputs.gradient_name, family=user_inputs.gradient_family, degree=2
+	)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()

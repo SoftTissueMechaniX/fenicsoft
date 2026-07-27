@@ -1,6 +1,8 @@
 """Demo about a cube following the HGO material law being pressed."""
 
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Dict, Tuple
 
 import dolfin
 import dolfin_mech
@@ -9,46 +11,132 @@ import fenicsoft
 from fenicsoft.mesh_geometries import BoxGeometry, BoxMarker, BoxMeshGenerator, GmshKeys, MeshOptions
 
 
+@dataclass(slots=True, frozen=True)
+class UserInputs:
+	"""Configuration parameters for the HGO cube demo.
+
+	Attributes:
+		project_prefix (Path): Root directory for simulation outputs.
+		stem_name (str): Base filename for output files.
+		stem_mesh_name (str): Base name for the generated mesh files.
+
+		length (float): Box dimension along X in meters.
+		width (float): Box dimension along Y in meters.
+		height (float): Box dimension along Z in meters.
+		mesh_min_size (float): Minimum element size for the mesh.
+		mesh_max_size (float): Maximum element size for the mesh.
+
+		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
+		displacement_name (str): Name given to the displacement subsol.
+		displacement_degree (int): Polynomial degree for the displacement field.
+		foi_degree (int): Polynomial degree for the fields of interests (foi).
+		quadrature_degree (int): Polynomial degree for the quadrature.
+
+		k1 (float): First isochoric exponential material parameter.
+		k2 (float): Second isochoric exponential material parameter.
+		kappa (float): Volumetric penalty bulk modulus.
+
+		nb_steps (float): Number of substeps (Deltat) for the single loading step.
+		dt_ini (float): Initial pseudo-time increment for the loading step.
+		bc_bottom_val (Tuple[float, float, float]): Prescribed displacement on the bottom face.
+		pressure_ini (float): Initial value of the applied surface pressure.
+		pressure_fin (float): Final value of the applied surface pressure.
+		qoi_point (Tuple[float, float, float]): Point at which the apex displacement QOI is evaluated.
+
+		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
+		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
+	"""
+
+	project_prefix: Path = Path("./outputs")
+	stem_name: str = "box"
+	stem_mesh_name: str = "cornea_mesh"
+
+	length: float = 1.0
+	width: float = 1.0
+	height: float = 1.0
+	mesh_min_size: float = 0.05
+	mesh_max_size: float = 0.10
+
+	displacement_family: str = "CG"
+	displacement_name: str = "U"
+	displacement_degree: int = 2
+	foi_degree: int = 0
+	quadrature_degree: int = 4
+
+	k1: float = 2.0
+	k2: float = 0.5
+	kappa: float = 1.0e3
+
+	nb_steps: float = 10.0
+	dt_ini: float = 1.0
+	bc_bottom_val: Tuple[float, float, float] = (0.0, 0.0, 0.0)
+	pressure_ini: float = 0.0
+	pressure_fin: float = 1.0
+	qoi_point: Tuple[float, float, float] = (0.0, 0.0, 1.0)
+
+	solver_parameters: Dict[str, Any] = field(
+		default_factory=lambda: {
+			"sol_tol": [1e-6],
+			"n_iter_max": 32,
+		}
+	)
+
+	integrator_parameters: Dict[str, Any] = field(
+		default_factory=lambda: {
+			"n_iter_for_accel": 4,
+			"n_iter_for_decel": 16,
+			"accel_coeff": 1.5,
+			"decel_coeff": 1.5,
+		}
+	)
+
+
 def main():
 	"""Main function."""
+	user_inputs = UserInputs()
+
 	geometry = BoxGeometry(
-		length=1.0,
-		width=1.0,
-		height=1.0,
+		length=user_inputs.length,
+		width=user_inputs.width,
+		height=user_inputs.height,
 	)
 
 	mesh_options = MeshOptions(
-		min_size=0.05,
-		max_size=0.10,
+		min_size=user_inputs.mesh_min_size,
+		max_size=user_inputs.mesh_max_size,
 		extra_opts={
 			GmshKeys.OPTIMIZE_NETGEN: 1,
 		},
 	)
 
-	simulation_paths = fenicsoft.io.configure_environment(Path("./outputs"), "box")
-
-	mesh_stem_name = "cornea_mesh"
+	simulation_paths = fenicsoft.io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 
 	with BoxMeshGenerator(geometry, mesh_options, simulation_paths.mesh_folder) as generator:
-		msh_file = generator.generate(mesh_stem_name)
+		msh_file = generator.generate(user_inputs.stem_mesh_name)
 
 	fenicsoft.io.convert_msh_to_xdmf(msh_file)
 
-	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(simulation_paths.mesh_folder / mesh_stem_name)
+	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(
+		simulation_paths.mesh_folder / user_inputs.stem_mesh_name
+	)
 
 	problem = dolfin_mech.problems.Problem()
 
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
 	problem.set_measures(domains=domains, boundaries=boundaries, points=points)
 
-	problem.displacement_subsol = problem.add_vector_subsol(name="U", family="CG", degree=2)
+	problem.displacement_subsol = problem.add_vector_subsol(
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=user_inputs.displacement_degree,
+	)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
 
-	problem.set_quadrature_degree(4)
-	problem.set_foi_finite_elements_DG(0)
+	problem.set_quadrature_degree(user_inputs.quadrature_degree)
+	problem.set_foi_finite_elements_DG(user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
@@ -59,9 +147,9 @@ def main():
 	problem.add_foi(expr=problem.kinematics.C, fs=problem.mfoi_fs, name="C")
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
 
-	k_1 = dolfin.Constant(2.0)
-	k_2 = dolfin.Constant(0.5)
-	kappa = dolfin.Constant(1.0e3)
+	k_1 = dolfin.Constant(user_inputs.k1)
+	k_2 = dolfin.Constant(user_inputs.k2)
+	kappa = dolfin.Constant(user_inputs.kappa)
 
 	iso_params = fenicsoft.materials.iso.exponential.Parameters(k1=k_1, k2=k_2)
 	mat_iso = fenicsoft.materials.iso.exponential.Constitutive(
@@ -85,21 +173,21 @@ def main():
 	)
 
 	step = problem.add_step(
-		Deltat=10.0,
-		dt_ini=1.0,
+		Deltat=user_inputs.nb_steps,
+		dt_ini=user_inputs.dt_ini,
 	)
 
 	problem.add_constraint(
 		V=problem.displacement_subsol.fs,
 		sub_domains=boundaries,
 		sub_domain_id=BoxMarker.BOTTOM,
-		val=[0.0, 0.0, 0.0],
+		val=list(user_inputs.bc_bottom_val),
 	)
 
 	pressure_operator = problem.add_surface_pressure_loading_operator(
 		measure=problem.dS(int(BoxMarker.TOP)),
-		P_ini=0.0,
-		P_fin=1.0,
+		P_ini=user_inputs.pressure_ini,
+		P_fin=user_inputs.pressure_fin,
 		k_step=step,
 	)
 
@@ -108,7 +196,7 @@ def main():
 	problem.add_qoi(
 		name="apex_displacement",
 		expr=problem.displacement_subsol.subfunc[2],
-		point=[0, 0, 1.0],
+		point=list(user_inputs.qoi_point),
 		update_type="direct",
 	)
 
@@ -122,17 +210,9 @@ def main():
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(
 			problem=problem,
-			parameters={
-				"sol_tol": [1e-6],
-				"n_iter_max": 32,
-			},
+			parameters=user_inputs.solver_parameters,
 		),
-		parameters={
-			"n_iter_for_accel": 4,
-			"n_iter_for_decel": 16,
-			"accel_coeff": 1.5,
-			"decel_coeff": 1.5,
-		},
+		parameters=user_inputs.integrator_parameters,
 		print_sta=str(simulation_paths.outputs_base_name),  # type:ignore
 		write_qois=str(simulation_paths.results_base_name),  # type:ignore
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore

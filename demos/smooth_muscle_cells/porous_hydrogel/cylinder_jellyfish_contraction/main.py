@@ -164,6 +164,12 @@ class UserInputs:
 		n_iter_max (int): Max Newton-Raphson iterations.
 		sol_tol (list[float]): Solver tolerances for sub-solutions.
 		time_integrator_param (dict[str, int]): Adaptive stepping parameters.
+		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
+		displacement_name (str): Name given to the displacement subsol.
+		pressure_family (str): Finite element family (e.g. "CG", "DG") for the liquid pressure subsol.
+		pressure_name (str): Name given to the liquid pressure subsol.
+		cell_fraction_family (str): Finite element family (e.g. "CG", "DG") for the cell fraction subsol.
+		cell_fraction_name (str): Name given to the cell fraction subsol.
 	"""
 
 	# --- File System & IO ---
@@ -231,6 +237,13 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 	n_iter_max: int = 10
+
+	displacement_family: str = "CG"
+	displacement_name: str = "displacement"
+	pressure_family: str = "CG"
+	pressure_name: str = "liquid_pressure"
+	cell_fraction_family: str = "CG"
+	cell_fraction_name: str = "cell_fraction"
 
 	sol_tol: list[float] = field(default_factory=lambda: [1e-6, 1e-6, 1e-6, 1e-6])
 
@@ -482,13 +495,15 @@ def initialise_problem(
 
 	problem.displacement_degree = user_inputs.function_degree
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="displacement", family="CG", degree=problem.displacement_degree
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=problem.displacement_degree,
 	)
 
 	problem.pressure_degree = problem.displacement_degree - 1
 	problem.pl_subsol = problem.add_scalar_subsol(
-		name="liquid_pressure",
-		family="CG",
+		name=user_inputs.pressure_name,
+		family=user_inputs.pressure_family,
 		degree=problem.pressure_degree,
 		init_val=0.0,
 	)
@@ -501,8 +516,8 @@ def initialise_problem(
 	phi_c_init_expr = dolfin.Expression(gradient_cpp, degree=user_inputs.function_degree)
 
 	problem.phic_subsol = problem.add_scalar_subsol(
-		name="cell_fraction",
-		family="CG",
+		name=user_inputs.cell_fraction_name,
+		family=user_inputs.cell_fraction_family,
 		degree=problem.cell_fraction_degree,
 	)
 

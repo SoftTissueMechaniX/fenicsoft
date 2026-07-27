@@ -60,6 +60,13 @@ class UserInputs:
 	    n_iter_max: Maximum number of nonlinear solver iterations.
 	    sol_tol: Tolerances for the solver (1 single unknown: Phi_c).
 	    time_integrator_param: Parameters for the time integrator.
+	    cell_fraction_family: Finite element family (e.g. "CG", "DG") for the cell fraction subsol.
+	    cell_fraction_name: Name given to the cell fraction subsol.
+	    cell_fraction_degree: Polynomial degree for the cell fraction subsol.
+	    dummy_displacement_family: Finite element family (e.g. "CG", "DG") for the dummy (zero)
+	        displacement function used to build the kinematics.
+	    dummy_displacement_name: Name given to the dummy (zero) displacement function.
+	    dummy_displacement_degree: Polynomial degree for the dummy (zero) displacement function.
 	"""
 
 	project_prefix: Path = Path("./outputs_cells_playground")
@@ -91,6 +98,14 @@ class UserInputs:
 
 	quadrature_degree: int = 4
 	n_iter_max: int = 10
+
+	cell_fraction_family: str = "CG"
+	cell_fraction_name: str = "cell_fraction"
+	cell_fraction_degree: int = 1
+	dummy_displacement_family: str = "CG"
+	dummy_displacement_name: str = "zero_displacement"
+	dummy_displacement_degree: int = 1
+
 	sol_tol: list[float] = field(default_factory=lambda: [1e-6])
 	time_integrator_param: dict[str, int] = field(
 		default_factory=lambda: {
@@ -151,14 +166,20 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	problem.set_measures(domains=domains_mf)
 	problem.set_quadrature_degree(quadrature_degree=user_inputs.quadrature_degree)
 
-	problem.phic_subsol = problem.add_scalar_subsol(name="cell_fraction", family="CG", degree=1)
+	problem.phic_subsol = problem.add_scalar_subsol(
+		name=user_inputs.cell_fraction_name,
+		family=user_inputs.cell_fraction_family,
+		degree=user_inputs.cell_fraction_degree,
+	)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
 
-	fs_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
-	u_dummy = dolfin.Function(fs_vec, name="zero_displacement")
+	fs_vec = dolfin.VectorFunctionSpace(
+		mesh, user_inputs.dummy_displacement_family, user_inputs.dummy_displacement_degree
+	)
+	u_dummy = dolfin.Function(fs_vec, name=user_inputs.dummy_displacement_name)
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(U=u_dummy, U_old=u_dummy)
 
 	for element in user_inputs.steps:
