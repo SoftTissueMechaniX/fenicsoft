@@ -94,7 +94,7 @@ class Parameters(MaterialParameters):
 	    W: Width parameter :math:`W` of the Gaussian force-length curve. Defaults to 0.3.
 	"""
 
-	phi_c: dolfin.Function | dolfin.Constant
+	phi_c: dolfin.Function | dolfin.Constant | dolfin.MultiMeshFunction
 	f0: UflExpr
 	activation_configs: Sequence[ActivePowerConfig]
 	f_max: float | dolfin.Constant

@@ -228,6 +228,31 @@ def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
 			generator.generate("fail_test")
 
 
+def test_mesh_generator_unrecognized_identifier_falls_through(tmp_path: Path) -> None:
+	"""Trigger the match-statement fallthrough for an identifier type handled by no case.
+
+	`Identifier` is a `Union` of `BoundingBox`, `CenterOfMass`, `NumberOfEdges`,
+	`Everything` and `InBoundingBox`, but nothing prevents a caller from
+	constructing a `Tagger` with some other object at runtime. When that
+	happens, none of the `match`/`case` branches (including the final
+	`case Everything():`) match, so control falls straight through to the
+	"couldn't match" check with an empty `group_map` entry.
+	"""
+	options = MeshOptions(min_size=0.1, max_size=0.1)
+
+	class UnknownIdentifier:
+		"""A stand-in identifier type that is not part of the `Identifier` union."""
+
+	class BrokenGeometry(MockGeometry):
+		@property
+		def identifiers(self) -> Sequence[Tagger]:  # type: ignore
+			return [Tagger(MockMarker.DOMAIN, 2, UnknownIdentifier())]  # type: ignore
+
+	with MockGenerator(BrokenGeometry(), options, tmp_path) as generator:
+		with pytest.raises(ValueError, match="Couldn't match the identifier"):
+			generator.generate("fail_test")
+
+
 def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> None:  # type: ignore
 	"""Trigger warning for unused refinement zones."""
 	import logging

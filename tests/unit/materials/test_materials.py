@@ -231,3 +231,62 @@ def test_composite_stress_summation(kinematics: MockKinematics, params: DummyPar
 	assert composite.pk2 == 5
 	assert composite.pk1 == 5
 	assert composite.cauchy == 5
+
+
+def test_constitutive_law_set_k_step(kinematics: MockKinematics, params: DummyParameters) -> None:
+	"""Tests that base set_k_step does nothing and raises no errors."""
+	law = DummyLaw(kinematics, params, name="test")
+	try:
+		law.set_k_step(5)
+	except Exception as e:
+		pytest.fail(f"set_k_step raised an unexpected exception: {e}")
+
+
+def test_constitutive_law_set_dt(kinematics: MockKinematics, params: DummyParameters) -> None:
+	"""Tests that set_dt correctly stores the time increment on the instance."""
+	law = DummyLaw(kinematics, params, name="test")
+	law.set_dt(0.01)
+
+	assert hasattr(law, "current_dt")
+	assert law.current_dt == 0.01
+
+
+def test_composite_set_k_step(kinematics: MockKinematics, params: DummyParameters) -> None:
+	"""Tests that a composite propagates the set_k_step call to its children."""
+	law1 = DummyLaw(kinematics, params, name="law1")
+	law2 = DummyLaw(kinematics, params, name="law2")
+
+	law1.set_k_step = MagicMock()  # type: ignore
+	law2.set_k_step = MagicMock()  # type: ignore
+
+	composite = law1 + law2
+	composite.set_k_step(10)
+
+	law1.set_k_step.assert_called_once_with(10)
+	law2.set_k_step.assert_called_once_with(10)
+
+
+def test_composite_set_dt_propagation_and_safety(kinematics: MockKinematics, params: DummyParameters) -> None:
+	"""Tests that set_dt propagates only to children that possess the set_dt attribute."""
+	law1 = DummyLaw(kinematics, params, name="law1")
+	law1.set_dt = MagicMock()  # type: ignore
+
+	# Create a mock material that explicitly lacks the 'set_dt' attribute
+	# to test the 'hasattr(mat, "set_dt")' conditional branch in your source code.
+	law2 = MagicMock(spec=ConstitutiveLaw)
+	del law2.set_dt
+	law2._kinematics = kinematics
+	law2.name = "law2"
+	law2.parameters = params
+	law2.components = (law2,)  # Required for the __add__ flattening logic
+
+	# Summing a real DummyLaw with the mocked one
+	composite = law1 + law2
+
+	try:
+		composite.set_dt(0.05)
+	except AttributeError:
+		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
+
+	# law1 should be called; law2 should be safely skipped
+	law1.set_dt.assert_called_once_with(0.05)
