@@ -201,6 +201,10 @@ class UserInputs:
 	    sol_tol (List[float]): Convergence tolerances for [displacement, pressure].
 	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
 	    foi_degree (int): Finite element degree for Fields of Interest (FOI).
+	    displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
+	    displacement_name (str): Name given to the displacement subsol.
+	    pressure_family (str): Finite element family (e.g. "CG", "DG") for the liquid pressure subsol.
+	    pressure_name (str): Name given to the liquid pressure subsol.
 	    steps (Sequence[dict]): List of temporal phases, each containing `duration`,
 	        `dt_ini`, and `dt_min`.
 	    hydraulic_resistance_cell (float): Hydraulic resistance :math:`R_{cell}` of the
@@ -257,6 +261,11 @@ class UserInputs:
 	sol_tol: Any = field(default_factory=lambda: [1e-10, 1e-10])
 	function_degree: int = 2
 	foi_degree: int = 0
+
+	displacement_family: str = "CG"
+	displacement_name: str = "displacement"
+	pressure_family: str = "CG"
+	pressure_name: str = "liquid_pressure"
 
 	steps: Sequence[Any] = field(
 		default_factory=lambda: [
@@ -503,13 +512,15 @@ def initialise_problem(
 
 	problem.displacement_degree = user_inputs.function_degree
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="displacement", family="CG", degree=problem.displacement_degree
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=problem.displacement_degree,
 	)
 
 	problem.pressure_degree = problem.displacement_degree - 1
 	problem.pl_subsol = problem.add_scalar_subsol(
-		name="liquid_pressure",
-		family="CG",
+		name=user_inputs.pressure_name,
+		family=user_inputs.pressure_family,
 		degree=problem.pressure_degree,
 		init_val=user_inputs.initial_pressure,
 	)

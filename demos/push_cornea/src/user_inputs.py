@@ -63,6 +63,12 @@ class UserInputs:
 		quadrature_degree (int): Polynomial degree for the quadrature.
 		foi_degree (int): Polynomial degree for the fields of interests (foi).
 
+		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
+		displacement_name (str): Name given to the displacement subsol.
+		gradient_family (str): Finite element family (e.g. "CG", "DG") used for the auxiliary Laplacian gradient
+			subsol computed in :func:`demos.push_cornea.src.gradient.compute_gradient`.
+		gradient_name (str): Name given to the auxiliary Laplacian gradient subsol.
+
 		problem_constructor (ProblemConstructor): Function to create the problem.
 		material_parameters: List[MaterialParameter]: List of material parameters required for this problems.
 			These are the parameters to be optimized.
@@ -113,6 +119,11 @@ class UserInputs:
 	displacement_degree: int = 2
 	quadrature_degree: int = 4
 	foi_degree: int = 0
+
+	displacement_family: str = "CG"
+	displacement_name: str = "U"
+	gradient_family: str = "CG"
+	gradient_name: str = "LinearGradient"
 
 	nb_steps: int = 15
 	pressure_final: float = 1.5e-2

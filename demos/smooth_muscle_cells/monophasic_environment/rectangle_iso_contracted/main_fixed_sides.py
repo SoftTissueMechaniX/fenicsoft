@@ -168,6 +168,14 @@ class UserInputs:
 			Cell interaction parameter regulating active stress.
 		P_active : float
 			Maximum magnitude of the active isotropic contraction stress in Pascals (Pa).
+		displacement_family : str
+			Finite element family (e.g. "CG", "DG") for the displacement subsol.
+		displacement_name : str
+			Name given to the displacement subsol.
+		displacement_degree : int
+			Polynomial degree for the displacement field.
+		foi_degree : int
+			Polynomial degree for the fields of interests (foi).
 	"""
 
 	# File system
@@ -191,6 +199,12 @@ class UserInputs:
 	phi_c: float = 0.8
 	cil_coeff: float = 50.0
 	P_active: float = 5000.0  # Pa
+
+	# Function spaces
+	displacement_family: str = "CG"
+	displacement_name: str = "displacement"
+	displacement_degree: int = 2
+	foi_degree: int = 0
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> None:
@@ -256,7 +270,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> None:
 	problem = set_weak_form(problem, material, user_inputs)
 
 	# FOIs
-	problem = set_qois_fois(problem, material)
+	problem = set_qois_fois(problem, material, user_inputs)
 
 	# Solve
 	solver = dolfin_mech.core.NonlinearSolver(
@@ -314,9 +328,9 @@ def initialise_problem(
 	problem.set_measures(domains=domains_mf, boundaries=boundaries_mf, points=points_mf)
 
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="displacement",
-		family="CG",
-		degree=2,
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=user_inputs.displacement_degree,
 	)
 
 	problem.set_solution_finite_element()
@@ -455,7 +469,9 @@ def set_weak_form(
 	return problem
 
 
-def set_qois_fois(problem: dolfin_mech.problems.Problem, material: Any) -> dolfin_mech.problems.Problem:
+def set_qois_fois(
+	problem: dolfin_mech.problems.Problem, material: Any, user_inputs: UserInputs
+) -> dolfin_mech.problems.Problem:
 	r"""Configures Fields of Interest (FOIs) for postprocessing.
 
 	Calculates the Cauchy stress tensor :math:`\boldsymbol{\sigma}`, extracts
@@ -468,12 +484,14 @@ def set_qois_fois(problem: dolfin_mech.problems.Problem, material: Any) -> dolfi
 			The mechanical problem object to attach the FOI to.
 		material : Any (Constitutive)
 			The material model used to extract the Cauchy stress tensor.
+		user_inputs : UserInputs
+			Dataclass containing simulation configurations.
 
 	Returns:
 		dolfin_mech.problems.Problem
 			The updated problem object containing the projection expression.
 	"""
-	problem.set_foi_finite_elements_DG(degree=0)
+	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
 	sigma = material.cauchy

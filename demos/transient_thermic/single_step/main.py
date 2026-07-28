@@ -120,6 +120,9 @@ class UserInputs:
 
 	n_iter_max: int = 32
 
+	temperature_family: str = "CG"
+	temperature_name: str = "temperature"
+
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	"""Orchestrates the thermal FEM simulation and post-processing."""
@@ -195,8 +198,8 @@ def initialise_problem(
 	problem.set_quadrature_degree(quadrature_degree=user_inputs.quadrature_degree)
 
 	problem.temp_subsol = problem.add_scalar_subsol(
-		name="temperature",
-		family="CG",
+		name=user_inputs.temperature_name,
+		family=user_inputs.temperature_family,
 		degree=user_inputs.function_degree,
 		init_val=user_inputs.initial_temperature,
 	)

@@ -301,6 +301,15 @@ class UserInputs:
 	element_type: str = "CG"
 	disp_name: str = "displacement"
 
+	fiber_family: str = "DG"
+	fiber_degree: int = 0
+	fiber_name: str = "reference_fiber"
+	fiber_initial_name: str = "initial_fiber"
+
+	cell_fraction_family: str = "DG"
+	cell_fraction_degree: int = 0
+	cell_fraction_name: str = "cell_fraction"
+
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	"""Orchestrates the active tissue simulation and post-processing."""
@@ -463,13 +472,13 @@ def setup_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> tuple[Any, 
 
 	if user_inputs.enable_remodeling:
 		# Project into DG0 state variable so it can be updated
-		v_fibers = dolfin.VectorFunctionSpace(mesh, "DG", 0)
+		v_fibers = dolfin.VectorFunctionSpace(mesh, user_inputs.fiber_family, user_inputs.fiber_degree)
 		f0_target = dolfin.project(f0_expr, v_fibers, solver_type="cg", preconditioner_type="jacobi")
-		f0_target.rename("reference_fiber", "reference_fiber")
+		f0_target.rename(user_inputs.fiber_name, user_inputs.fiber_name)
 
 		f0_initial = dolfin.Function(v_fibers)
 		f0_initial.assign(f0_target)
-		f0_initial.rename("initial_fiber", "initial_fiber")
+		f0_initial.rename(user_inputs.fiber_initial_name, user_inputs.fiber_initial_name)
 	else:
 		f0_target = f0_expr
 		f0_initial = f0_expr
@@ -511,9 +520,9 @@ def setup_materials(
 		eps=user_inputs.cell_transition_eps,
 		degree=2,
 	)
-	v_phi = dolfin.FunctionSpace(mesh, "DG", 0)
+	v_phi = dolfin.FunctionSpace(mesh, user_inputs.cell_fraction_family, user_inputs.cell_fraction_degree)
 	phi_c = dolfin.project(phi_c_expr, v_phi)
-	phi_c.rename("cell_fraction", "cell_fraction")
+	phi_c.rename(user_inputs.cell_fraction_name, user_inputs.cell_fraction_name)
 
 	active_params = ActiveParams(
 		phi_c=phi_c,
