@@ -471,9 +471,20 @@ def setup_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> tuple[Any, 
 		raise ValueError(f"Unknown orientation method: {user_inputs.orientation}")
 
 	if user_inputs.enable_remodeling:
-		# Project into DG0 state variable so it can be updated
+		# Project into DG0 state variable so it can be updated. Routed through
+		# ``project_and_normalize`` rather than a plain ``dolfin.project``: with
+		# today's scenario configs (constant angles, or DG0-native random
+		# noise via `_scalar_random_field`'s own default) this is a no-op
+		# renormalization, but it guards against silent norm loss if a future
+		# scenario feeds a spatially-varying angle/mean-direction expression
+		# into "spherical"/"direction"/"dispersed" (all explicitly supported
+		# by their own docstrings) -- see the discussion on
+		# `from_random_planar_field`'s DG0 projection for why that combination
+		# is otherwise unsafe.
 		v_fibers = dolfin.VectorFunctionSpace(mesh, user_inputs.fiber_family, user_inputs.fiber_degree)
-		f0_target = dolfin.project(f0_expr, v_fibers, solver_type="cg", preconditioner_type="jacobi")
+		f0_target = fiber_orientation.project_and_normalize(
+			f0_expr, v_fibers, solver_type="cg", preconditioner_type="jacobi"
+		)
 		f0_target.rename(user_inputs.fiber_name, user_inputs.fiber_name)
 
 		f0_initial = dolfin.Function(v_fibers)

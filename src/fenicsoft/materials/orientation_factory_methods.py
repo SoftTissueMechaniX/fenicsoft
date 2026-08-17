@@ -57,6 +57,8 @@ def _scalar_random_field(
 	min_val: float,
 	max_val: float,
 	seed: int | None = None,
+	family: str = "DG",
+	degree: int = 0,
 ) -> dolfin.Function:
 	"""Generate a uniform scalar random field for UFL coordinate mapping.
 
@@ -65,14 +67,27 @@ def _scalar_random_field(
 	    min_val: Minimum value of the uniform distribution.
 	    max_val: Maximum value of the uniform distribution.
 	    seed: Optional numpy random seed.
+	    family: The finite element family for the underlying random DOFs.
+	        Defaults to "DG" (one independent random value per element, no
+	        spatial correlation), matching every pre-existing caller of this
+	        helper. Passing a continuous family (e.g. "CG") instead assigns
+	        one independent random value per *node*; since a continuous space
+	        interpolates linearly between its nodal values within each
+	        element, this yields a genuinely spatially-correlated field
+	        (correlation length on the order of the local element size)
+	        rather than an uncorrelated per-element "salt and pepper" pattern
+	        -- see :func:`from_random_planar_field`, which relies on this.
+	    degree: The finite element degree paired with ``family``. Defaults to
+	        0 (matching "DG" above).
 
 	Returns:
-	    dolfin.Function: A DG0 function populated with random scalar values.
+	    dolfin.Function: A function on the requested space, populated with
+	    random scalar values at each of its (local) degrees of freedom.
 	"""
 	if seed is not None:
 		np.random.seed(seed)
 
-	space = dolfin.FunctionSpace(mesh, "DG", 0)
+	space = dolfin.FunctionSpace(mesh, family, degree)
 	f_rand = dolfin.Function(space)
 
 	local_size = f_rand.vector().local_size()
@@ -284,6 +299,115 @@ def from_random_field(
 
 	# Delegate to from_vector to apply the UFL normalization constraint
 	return from_vector(f_rand)
+
+
+def from_random_planar_field(
+	mesh: dolfin.Mesh,
+	normal_axis: int = 2,
+	family: str = "CG",
+	degree: int = 1,
+	seed: int | None = None,
+) -> UflExpr:
+	r"""Generate a spatially varying, in-plane-isotropic random fiber orientation field.
+
+	Unlike :func:`from_random_field` (which samples each of the 3 Cartesian
+	components independently, giving a fully 3D-isotropic distribution over
+	the unit sphere), this function draws a single random *in-plane* angle
+	and confines the resulting fiber strictly to the plane orthogonal to
+	``normal_axis`` -- appropriate for a thin monolayer-like tissue slab
+	(thickness along ``normal_axis`` much smaller than its in-plane extent),
+	where cells physically spread and orient within the plane rather than
+	through the thickness.
+
+	Maths:
+		Let :math:`(\mathbf{e}_1, \mathbf{e}_2)` be the two Cartesian axes
+		orthogonal to ``normal_axis``. A random angle is drawn per degree of
+		freedom of the underlying scalar space,
+
+		.. math::
+		   \theta \sim \mathcal{U}(0,\, 2\pi),
+
+		and the fiber orientation is
+
+		.. math::
+		   \mathbf{f}_0 = \cos(\theta)\,\mathbf{e}_1 + \sin(\theta)\,\mathbf{e}_2.
+
+		By construction :math:`\mathbf{f}_0 \cdot \mathbf{e}_{\text{normal}} = 0`
+		and :math:`\lVert \mathbf{f}_0 \rVert = 1` everywhere, with
+		:math:`\theta` uniformly distributed -- i.e. genuinely isotropic
+		*within the plane*, with no preferred in-plane direction, rather than
+		isotropic over the full sphere.
+
+	Physical/literature motivation:
+		Modeled after the biaxially-constrained ("BMT") reference state of
+		Mostert et al. (2026), *Restoration of structural organization in
+		engineered cardiac microtissues is promoted by cardiomyocyte
+		beating*, Commun Biol, https://doi.org/10.1038/s42003-026-10121-2,
+		whose own abstract frames biaxial constraint as producing a
+		disorganized/**isotropic** tissue and uniaxial release (plus
+		cardiomyocyte-contraction-driven collagen prestretch) as what
+		subsequently establishes **anisotropy** -- i.e. the *un-released*
+		starting state this function targets is explicitly isotropic, not
+		aligned along any particular axis, which rules out
+		:func:`from_dispersed_direction` (which requires a preferred mean
+		direction to disperse around -- the wrong shape of randomness for a
+		reference state that has none). The in-plane restriction reflects the
+		geometry of the microtissue itself (a gel slab whose thickness,
+		:attr:`UserInputs.gel_thickness_z` in
+		``demos/smooth_muscle_cells/monophasic_environment/microtissue_pillars``,
+		is an order of magnitude smaller than its in-plane footprint), not a
+		claim made explicitly in the paper's (paywalled) methods section --
+		this function's full text could not be retrieved to confirm the
+		exact distribution used there; treat this as a physically motivated,
+		literature-consistent modeling choice rather than a direct
+		reproduction of the paper's own fiber-seeding procedure.
+
+	Args:
+	    mesh: The dolfin mesh to project the underlying random angle field onto.
+	    normal_axis: Index (0, 1, or 2) of the Cartesian axis orthogonal to the
+	        plane fibers are confined to (the tissue's thickness direction).
+	        Defaults to 2 (z), matching this project's convention of
+	        extruding gel/pillar geometries along z with the tissue's
+	        in-plane footprint in x-y.
+	    family: Finite element family for the underlying random angle field
+	        :math:`\theta`. Defaults to "CG" (continuous): unlike a
+	        discontinuous ("DG") space, a continuous space's degrees of
+	        freedom are shared at nodes, so linear interpolation *within*
+	        each element blends between independently-drawn neighboring
+	        nodal values -- giving :math:`\theta` (and hence :math:`\mathbf{f}_0`)
+	        a genuine spatial correlation length (on the order of the local
+	        element size) instead of the uncorrelated, element-by-element
+	        "salt and pepper" pattern that sampling directly on a DG0 space
+	        would produce. Whatever space the *consuming* material actually
+	        needs (e.g. DG0, see
+	        ``demos/.../microtissue_pillars/playground_biaxial.build_fiber_field``)
+	        is applied afterward via a separate ``dolfin.project`` call by the
+	        caller -- this parameter only controls the smoothness of the
+	        randomness itself, before that final projection.
+	    degree: Finite element degree paired with ``family``. Defaults to 1
+	        (matching "CG").
+	    seed: Optional numpy random seed for reproducibility. Defaults to None.
+
+	Returns:
+	    UflExpr: The normalized, in-plane random 3D unit vector expression
+	    for UFL forms.
+	"""
+	axes = [0, 1, 2]
+	if normal_axis not in axes:
+		raise ValueError(f"normal_axis must be 0, 1, or 2; got {normal_axis}.")
+	axes.remove(normal_axis)
+	in_plane_axis_1, in_plane_axis_2 = axes
+
+	theta = _scalar_random_field(mesh, 0.0, 2.0 * math.pi, seed, family=family, degree=degree)
+
+	components: list[ExprType] = [dolfin.Constant(0.0), dolfin.Constant(0.0), dolfin.Constant(0.0)]
+	components[in_plane_axis_1] = dolfin.cos(theta)  # type: ignore
+	components[in_plane_axis_2] = dolfin.sin(theta)  # type: ignore
+
+	# cos(theta)^2 + sin(theta)^2 == 1 already, but routing through
+	# from_vector keeps this function consistent with every other factory
+	# method's normalization convention and stays robust to future edits.
+	return from_vector(tuple(components))  # type: ignore
 
 
 def from_dispersed_direction(
@@ -724,3 +848,64 @@ class RemodelTriggerStress:
 			)
 
 		return float(nominal_dt)
+
+
+def project_and_normalize(
+	expr: UflExpr,
+	target_space: dolfin.FunctionSpace,
+	norm_eps: float = 1e-12,
+	**project_kwargs: Any,
+) -> dolfin.Function:
+	r"""Project a fiber-orientation UFL expression onto a discrete space, then renormalize it exactly, per DOF.
+
+	A plain ``dolfin.project`` does not preserve pointwise unit norm when
+	``expr``'s direction varies non-linearly within an element (e.g. any
+	direction-varying expression projected onto DG0, or a CG space whose
+	nodal values differ). Rather than renormalizing via a second L2
+	projection (exact only for DG0, and prone to overshoot/undershoot on
+	other spaces -- an L2 mass-matrix fit is not a convex combination), this
+	renormalizes the *discrete DOF vector itself*: for any Lagrange-family
+	``VectorFunctionSpace`` (CG or DG, any degree), dolfin blocks each node's
+	``dim`` components consecutively, so each DOF-block IS the function's
+	exact nodal value -- dividing it by its own norm is a pointwise, exact
+	operation, not an approximation, matching the technique
+	:func:`remodel_fibers_strain`/:func:`remodel_fibers_stress` already use
+	for their own in-place updates.
+
+	.. note::
+	    **Exact at every node, not at every point of the domain.** For a
+	    continuous (CG, degree >= 1) target space, the interpolation
+	    *between* nodes of several exactly-unit but differently-oriented
+	    nodal vectors is not itself unit-norm in general (the same
+	    unavoidable "average of unit vectors is not a unit vector" effect,
+	    just deferred from projection-time to interpolation-time). For DG0,
+	    where each nodal value already equals the entire cell's value, this
+	    distinction vanishes: the field is exactly unit norm everywhere.
+
+	Args:
+	    expr (UflExpr): The (typically direction-varying) fiber orientation
+	        UFL expression to discretize.
+	    target_space (dolfin.FunctionSpace): The discrete Lagrange-family
+	        VectorFunctionSpace to project onto (CG or DG, any degree).
+	    norm_eps (float, optional): Minimum admissible DOF-block norm;
+	        blocks at or below this are left unnormalized rather than
+	        dividing by ~0. Defaults to 1e-12.
+	    **project_kwargs (Any): Extra keyword arguments forwarded to
+	        ``dolfin.project`` (e.g. ``solver_type``, ``preconditioner_type``).
+
+	Returns:
+	    dolfin.Function: The discretized field on ``target_space``, with
+	    every DOF-block (nodal vector) exactly unit norm.
+	"""
+	raw: dolfin.Function = dolfin.project(expr, target_space, **project_kwargs)  # type: ignore
+
+	value_dim = target_space.num_sub_spaces()
+	local_array = raw.vector().get_local().reshape(-1, value_dim)
+
+	norms = np.linalg.norm(local_array, axis=1, keepdims=True)
+	normalized = np.divide(local_array, norms, out=np.copy(local_array), where=norms > norm_eps)
+
+	raw.vector().set_local(normalized.flatten())
+	raw.vector().apply("insert")
+
+	return raw
