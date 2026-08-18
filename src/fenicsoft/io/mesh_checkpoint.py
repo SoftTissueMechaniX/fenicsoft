@@ -34,16 +34,6 @@ freshly-partitioned mesh does, via the same code path already trusted
 elsewhere in this codebase. The actual (expensive) nonlinear solve is the
 part that runs in parallel; the one-time mesh surgery stays serial.
 
-.. warning::
-    **Not yet verified against the actual devcontainer.** Unlike
-    :mod:`fenicsoft.io.mesh_transfer` (whose unit tests have been run against
-    the real dolfin 2019.2.0.dev0 build), this module's ``write_checkpoint``/
-    ``read_checkpoint`` round-trip has only been written against documented
-    dolfin XDMF I/O conventions and this codebase's own
-    ``fenicsoft.io.mesh.load_mesh_data`` file-naming convention -- it has not
-    yet been executed. Run this module's own unit tests
-    (``tests/unit/io/test_mesh_checkpoint_unit.py``) first, in isolation,
-    before wiring a demo's Stage A -> Stage B pipeline around it.
 """
 
 from pathlib import Path
