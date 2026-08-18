@@ -160,6 +160,66 @@ def test_time_update_with_function(
 	assert law.current_activation == pytest.approx(0.6)
 
 
+def test_f_force_length_floors_non_positive_inv4(
+	unit_cube_kinematics: Kinematics,
+	dummy_simulation_steps: list[MagicMock],
+) -> None:
+	r"""Verifies f_force_length floors I4 instead of propagating an unguarded sqrt.
+
+	Prescribes a degenerate displacement field that makes the fiber-direction
+	stretch invariant :math:`I_4 = \mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0`
+	come out to exactly 0 -- below the :math:`10^{-6}` floor in
+	:attr:`Constitutive.f_force_length` -- reproducing, as a single deterministic
+	evaluation, the kind of at-or-below-zero :math:`I_4` a not-yet-converged Newton
+	trial iterate can transiently produce (see that property's own ``.. warning::``
+	for the real devcontainer crash -- ``Warning! Residual is NaN!``, both in a
+	Stage A force ramp and a Stage B release step -- this floor fixes; a plain
+	``inv4 + dolfin.DOLFIN_EPS`` guard reproduced the identical crash and was
+	replaced by this floor).
+
+	.. math::
+	    \mathbf{u}(x, y, z) = [-x, 0, 0]^T \implies F_{xx} = 1 + \partial u_x/\partial x = 0
+
+	With fibers aligned along x (:math:`\mathbf{f}_0 = [1,0,0]^T`):
+
+	.. math::
+	    I_4 = C_{xx} = F_{xx}^2 = 0
+
+	Floored to :math:`10^{-6}`, giving :math:`\lambda_c = \sqrt{10^{-6}} = 10^{-3}`
+	-- a finite, well-defined value -- rather than an unguarded ``sqrt(0)`` (whose
+	*derivative*, not its value, is singular at 0; the floor exists precisely
+	because a not-yet-converged Newton trial iterate can push the raw argument to a
+	genuinely *negative* value elsewhere in the mesh, where the pre-floor expression
+	would be invalid, not merely non-differentiable).
+	"""
+	mesh = unit_cube_kinematics.U.function_space().mesh()
+	u_expr = dolfin.Expression(("-1.0*x[0]", "0.0", "0.0"), degree=1)
+	unit_cube_kinematics.U.assign(dolfin.interpolate(u_expr, unit_cube_kinematics.U.function_space()))
+
+	cfg = ActivePowerConfig.constant(k_step=0, value=1.0)
+	params = Parameters(
+		phi_c=dolfin.Constant(0.2),
+		f0=dolfin.Constant((1.0, 0.0, 0.0)),
+		activation_configs=[cfg],
+		f_max=50.0,
+		simulation_steps=dummy_simulation_steps,
+		use_force_length=True,
+		lmbda_opt=1.05,
+		W=0.2,
+	)
+
+	law = Constitutive(kinematics=unit_cube_kinematics, parameters=params)
+
+	dx = dolfin.dx(domain=mesh)
+	assembled_f_fl = dolfin.assemble(law.f_force_length * dx)
+
+	floored_lmbda_c = math.sqrt(1.0e-6)
+	expected_f_fl = math.exp(-(((floored_lmbda_c - 1.05) / 0.2) ** 2))
+
+	assert math.isfinite(assembled_f_fl)
+	assert assembled_f_fl == pytest.approx(expected_f_fl, rel=1e-6)
+
+
 def test_f_force_length_disabled(
 	unit_cube_kinematics: Kinematics,
 	dummy_simulation_steps: list[MagicMock],
