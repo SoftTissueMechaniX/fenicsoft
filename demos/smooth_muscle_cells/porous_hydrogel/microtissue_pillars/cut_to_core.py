@@ -97,8 +97,8 @@ _DEMO_DIR = Path(__file__).resolve().parent
 if str(_DEMO_DIR) not in sys.path:
 	sys.path.insert(0, str(_DEMO_DIR))
 
-import playground_biaxial as stage_a  # noqa: E402
-import playground_uniaxial_release as stage_b  # noqa: E402
+import playground_porous_biaxial as stage_a  # noqa: E402
+import playground_porous_uniaxial_release as stage_b  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 
