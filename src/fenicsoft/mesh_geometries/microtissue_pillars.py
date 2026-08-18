@@ -67,17 +67,7 @@ two **side** regions each carrying a pillar row that is released when going
 from the biaxially constrained ("BMT") to the uniaxially constrained
 ("BUMT") configuration.
 
-.. note::
-    **Prior version used the domain-length thirds directly** (:math:`L_x/3`,
-    :math:`2 L_x/3` for the front/back posts, :math:`W/3`, :math:`2W/3` for
-    the left/right posts), ignoring the margin :math:`m` already consumed by
-    the corner posts. This produced visibly uneven spacing along an edge
-    (e.g. a 181.7 :math:`\mu m` gap next to a corner post vs. a
-    291.7 :math:`\mu m` gap between the two middle posts, for this module's
-    default dimensions) -- caught by inspecting a render of the mesh. The
-    :math:`m + s,\ L - m - s` formulation above fixes this by measuring the
-    three gaps from the *already margin-inset* corner posts, not from the
-    domain's own corners.
+
 
 2. Micropillars: through-holes with an anchoring lid
 --------------------------------------------------------
@@ -114,35 +104,8 @@ buffer volume around it (see the note below on why not).
     **Unconfirmed placeholder: lid thickness.** The manuscript gives the
     lid's *diameter* but not its thickness along :math:`z`; :attr:`
     MicrotissuePillarsGeometry.lid_thickness` is a geometric placeholder
-    (thin relative to :math:`h_p`), flagged here and in
-    ``ISSUE_64_description.md``.
+    (thin relative to :math:`h_p`).
 
-.. note::
-    **Cell exclusion near pillars is a material property, not a geometric
-    one.** An earlier version of this module modeled "no cells near a
-    pillar" by carving out a second, separately tagged, purely-passive OCC
-    volume (a ``*_QUIESCENT`` marker) around each pillar's axis. This was
-    dropped for two reasons, raised directly by the project's own domain
-    expert after inspecting a render: (1) the resulting buffer shell was, in
-    places, thinner than the mesh's own minimum element size (e.g. the
-    annulus between the lid radius and the buffer radius), producing badly
-    degenerate/inverted tetrahedra and a diverging (NaN-residual) solve --
-    confirmed against a real Gmsh/dolfin run; and (2) architecturally, the
-    eventual triphasic upgrade (see
-    ``demos/smooth_muscle_cells/porous_hydrogel``) makes the cellular volume
-    fraction :math:`\phi_c` a *solved* PDE field, not a prescribed constant --
-    a hard-coded geometric on/off switch has no natural analogue once
-    :math:`\phi_c` is itself an unknown, whereas a smooth, purely
-    *prescribed* function of position (used only as an initial condition, or
-    directly in the monophasic simplification) generalizes cleanly. Cell
-    exclusion near pillars is now handled entirely in the *material* layer,
-    as a spatially varying :math:`\phi_c(\mathbf{x})` built from this
-    geometry's own :meth:`pillar_centers` via
-    :func:`fenicsoft.materials.cell_fraction_factory_methods.from_distance_to_points`
-    (mirroring the smoothed flat-top :math:`\phi_c(z)` pattern already used in
-    ``demos/smooth_muscle_cells/monophasic_environment/hill_cylinder_remodelling``)
-    -- see ``demos/.../playground_biaxial.py``'s module docstring for how it
-    is wired into the active material.
 
 3. Physical group tagging
 --------------------------
@@ -150,8 +113,7 @@ Because every volume (gel patch, pillar) is built as a genuine, disjoint OCC
 solid (mutually touching, never overlapping) and then run through a single
 :func:`gmsh.model.occ.fragment` call, they remain distinct, independently
 taggable volumes while sharing conformal mesh nodes at every interface — the
-property the "Stage A to Stage B" solution-transfer step (see
-``ISSUE_64_description.md``) depends on.
+property the "Stage A to Stage B" solution-transfer step depends on.
 
 Since a gel patch's own bounding box coincides with the *entire* original
 patch box (removing four small pillar holes from a box does not change its
