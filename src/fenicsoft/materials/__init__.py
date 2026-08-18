@@ -13,6 +13,7 @@ Date:
 """
 
 from . import cell, iso, volumetric
+from . import cell_fraction_factory_methods as cell_fraction
 from . import orientation_factory_methods as fiber_orientation
 from . import orientation_factory_methods_theta as fiber_orientation_theta
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
@@ -33,6 +34,7 @@ __all__ = [
 	"bulk_modulus_from_young_poisson",
 	"c1_from_shear_modulus",
 	"cell",
+	"cell_fraction",
 	"CompositeParameters",
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
