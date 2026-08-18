@@ -222,6 +222,41 @@ class InBoundingBox:
 
 
 @dataclass(slots=True, frozen=True)
+class InBoundingBoxExcludingClaimed:
+	r"""Identify entities within a bounding box, excluding those already tagged by an earlier Tagger.
+
+	This is the "remainder" counterpart to :class:`InBoundingBox`: for a
+	geometry whose interior region is defined as "everything left over once
+	the small, precisely-identifiable sub-features (a set of localized
+	buffers, holes, etc.) have been tagged", the remainder's own bounding box
+	is often indistinguishable from the *whole* region's bounding box (an
+	interior notch does not change a solid's outer extent), so a plain
+	:class:`InBoundingBox` query on the whole region would incorrectly also
+	match those smaller sub-features. This identifier instead performs the
+	same spatial query as :class:`InBoundingBox` and then filters out any
+	entity tag that a *previously processed* ``Tagger`` of the same
+	dimension already claimed.
+
+	Because entity ordering matters here, every ``Tagger`` using this
+	identifier must be listed *after* the taggers for the sub-features it
+	should exclude, in :attr:`Geometry.identifiers`'s returned sequence
+	(:meth:`MeshGenerator._apply_physical_groups` processes taggers of a
+	given dimension in list order, accumulating claimed tags as it goes).
+
+	Args:
+	    x_min, y_min, z_min (float): Lower-bound coordinates of the search volume.
+	    x_max, y_max, z_max (float): Upper-bound coordinates of the search volume.
+	"""
+
+	x_min: float
+	y_min: float
+	z_min: float
+	x_max: float
+	y_max: float
+	z_max: float
+
+
+@dataclass(slots=True, frozen=True)
 class CenterOfMass:
 	"""Represent the center of mass of a geometric entity.
 
@@ -270,7 +305,7 @@ class Everything:
 	pass
 
 
-Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox]
+Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox, InBoundingBoxExcludingClaimed]
 """General identifier type."""
 
 
@@ -421,6 +456,19 @@ class MeshGenerator(ABC):
 							ref.x_min, ref.y_min, ref.z_min, ref.x_max, ref.y_max, ref.z_max, dim
 						)
 						group_map[marker].extend([t[1] for t in tags_in_box])
+
+					case InBoundingBoxExcludingClaimed():
+						# Same spatial lookup as InBoundingBox, but excluding any tag
+						# already claimed by an earlier Tagger of this dimension --
+						# see the identifier's own docstring for why this is needed
+						# (a "remainder" region's own bounding box coincides with a
+						# larger region's, so a plain InBoundingBox query would also
+						# match the smaller, already-tagged sub-features within it).
+						tags_in_box = gmsh.model.occ.getEntitiesInBoundingBox(
+							ref.x_min, ref.y_min, ref.z_min, ref.x_max, ref.y_max, ref.z_max, dim
+						)
+						already_claimed = {tag for tags in group_map.values() for tag in tags}
+						group_map[marker].extend([t[1] for t in tags_in_box if t[1] not in already_claimed])
 
 					case BoundingBox():
 						for _, tag in entities:
