@@ -25,15 +25,43 @@ from .mesh import (
 	convert_msh_to_xdmf,
 	load_mesh_data,
 )
+from .mesh_checkpoint import (
+	read_function_checkpoint,
+	write_function_checkpoint,
+	write_submesh_to_xdmf,
+)
+from .mesh_transfer import (
+	GatherMap,
+	build_dg0_gather_map,
+	build_indicator_meshfunction,
+	build_p1_gather_map,
+	extract_submesh_by_tags,
+	project_facet_tags,
+	transfer_dg0_field,
+	transfer_field_by_interpolation,
+	transfer_p1_field,
+)
 from .step import Step
 
 __all__ = [
+	"GatherMap",
 	"SimulationPaths",
+	"build_dg0_gather_map",
+	"build_indicator_meshfunction",
+	"build_p1_gather_map",
 	"configure_environment",
 	"configure_logging",
 	"convert_msh_to_xdmf",
 	"export_to_csv",
+	"extract_submesh_by_tags",
 	"load_mesh_data",
+	"project_facet_tags",
+	"read_function_checkpoint",
 	"Step",
+	"transfer_dg0_field",
+	"transfer_field_by_interpolation",
+	"transfer_p1_field",
 	"transpose_csv",
+	"write_function_checkpoint",
+	"write_submesh_to_xdmf",
 ]
