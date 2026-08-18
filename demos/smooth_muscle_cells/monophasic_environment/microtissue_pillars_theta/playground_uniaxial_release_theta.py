@@ -72,6 +72,7 @@ if str(_MONOPHASIC_DEMO_DIR) not in sys.path:
 import playground_biaxial_theta as stage_a  # noqa: E402
 
 import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -389,7 +390,7 @@ def set_weak_form_and_bcs(
 	for step_idx in range(len(problem.steps)):
 		for marker in (MicrotissuePillarsMarker.GEL_CORE, MicrotissuePillarsMarker.PILLAR_CORE):
 			problem.add_operator(
-				theta_mod.ThetaRelaxation(
+				theta_op.ThetaRelaxation(
 					theta=problem.theta_subsol.subfunc,
 					theta_old=problem.theta_subsol.func_old,
 					test=problem.theta_subsol.dsubtest,

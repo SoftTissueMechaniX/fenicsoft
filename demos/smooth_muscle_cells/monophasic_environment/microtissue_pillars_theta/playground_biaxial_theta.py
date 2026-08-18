@@ -54,6 +54,7 @@ if str(_MONOPHASIC_DEMO_DIR) not in sys.path:
 import playground_biaxial as base  # noqa: E402 # type: ignore
 
 import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 
@@ -414,7 +415,7 @@ def set_weak_form_and_bcs(
 		# everywhere -- see this function's own docstring.
 		for marker in (*base._GEL_MARKERS, *base._PILLAR_MARKERS):
 			problem.add_operator(
-				theta_mod.ThetaRelaxation(
+				theta_op.ThetaRelaxation(
 					theta=problem.theta_subsol.subfunc,
 					theta_old=problem.theta_subsol.func_old,
 					test=problem.theta_subsol.dsubtest,

@@ -92,6 +92,7 @@ if str(_DEMO_DIR) not in sys.path:
 import playground_porous_biaxial_theta as stage_a  # noqa: E402
 
 import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -412,7 +413,7 @@ def set_weak_form_and_bcs(
 		# playground_biaxial_theta.set_weak_form_and_bcs's identical wiring. ---
 		for marker in (MicrotissuePillarsMarker.GEL_CORE, MicrotissuePillarsMarker.PILLAR_CORE):
 			problem.add_operator(
-				theta_mod.ThetaRelaxation(
+				theta_op.ThetaRelaxation(
 					theta=problem.theta_subsol.subfunc,
 					theta_old=problem.theta_subsol.func_old,
 					test=problem.theta_subsol.dsubtest,
