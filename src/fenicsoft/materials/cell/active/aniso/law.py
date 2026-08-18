@@ -24,7 +24,11 @@ Mathematical Formulation:
         f_{FL}(\lambda_c) = \exp\left(-\left(\frac{\lambda_c - \lambda_{opt}}{W}\right)^2\right)
 
     With :math:`\lambda_c = \sqrt{I_4} = \sqrt{\mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0}`
-    being the fiber stretch.
+    being the fiber stretch. :math:`I_4` is floored at :math:`10^{-6}` before the
+    square root (see :attr:`Constitutive.f_force_length`'s own ``.. warning::`` for
+    the real-run crash this floor fixes) -- analytically :math:`I_4 > 0` always, but
+    a not-yet-converged Newton trial iterate can transiently evaluate it at or below
+    zero, which an unguarded/epsilon-only ``sqrt`` propagates as ``NaN``.
 
 Example:
     .. code-block:: python
@@ -92,6 +96,11 @@ class Parameters(MaterialParameters):
 	        Defaults to True.
 	    lmbda_opt: Optimal stretch :math:`\lambda_{opt}` for maximum active force. Defaults to 1.05.
 	    W: Width parameter :math:`W` of the Gaussian force-length curve. Defaults to 0.3.
+	    inv4_floor: A strictly positive numerical lower bound applied to the :math:`I_4`
+	        invariant before computing its square root. Safeguards the Newton solver from
+	        evaluating NaN during transient, non-converged steps. Defaults to 1e-6.
+	    default_force_length: The constant fallback value returned when `use_force_length`
+	        is disabled (typically 1.0, representing unscaled activation). Defaults to 1.0.
 	"""
 
 	phi_c: dolfin.Function | dolfin.Constant | dolfin.MultiMeshFunction
@@ -102,6 +111,8 @@ class Parameters(MaterialParameters):
 	use_force_length: bool = True
 	lmbda_opt: float | dolfin.Constant = 1.05
 	W: float | dolfin.Constant = 0.3
+	inv4_floor: float = 1e-6
+	default_force_length: float = 1.0
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):
@@ -113,13 +124,18 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	Hill-type macroscopic model.
 	"""
 
-	def __init__(self, kinematics: Kinematics, parameters: Parameters, name: str | None = None) -> None:
+	def __init__(
+		self,
+		kinematics: Kinematics,
+		parameters: Parameters,
+		name: str | None = None,
+	) -> None:
 		"""Initialize the anisotropic active constitutive law.
 
 		Args:
-		    kinematics: The kinematics object derived from the displacement field.
-		    parameters: The typed parameters defining the active law properties.
-		    name: Optional custom name for this constitutive block.
+			kinematics: The kinematics object derived from the displacement field.
+			parameters: The typed parameters defining the active law properties.
+			name: Optional custom name for this constitutive block.
 		"""
 		super().__init__(kinematics, parameters, name=name)
 
@@ -181,17 +197,35 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 		Returns:
 		    The UFL expression for the force-length modulation factor.
+
+		.. warning::
+		    **Real-run fix: epsilon-only guard replaced with a genuine floor.**
+		    :math:`I_4 = \mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0` is
+		    mathematically guaranteed strictly positive for any unit
+		    :math:`\mathbf{f}_0` and any genuinely admissible (SPD)
+		    :math:`\mathbf{C} = \mathbf{F}^T\mathbf{F}` -- but only *at* a valid
+		    mechanical state. During a large, not-yet-converged Newton trial
+		    iterate (especially with no line-search/relaxation damping, i.e.
+		    ``relax`` fixed at 1.0), :math:`\mathbf{F}` can be transiently
+		    near-singular or otherwise far from any admissible deformation at
+		    some quadrature points, so the *discretely evaluated* :math:`I_4`
+		    can come out at or below zero there, even though it is analytically
+		    non-negative for any true deformation gradient. Since
+		    :math:`d\sqrt{x}/dx = 1/(2\sqrt{x}) \to \infty` as :math:`x \to 0`,
+		    the previous guard -- a plain epsilon shift,
+		    ``dolfin.sqrt(inv4 + dolfin.DOLFIN_EPS)`` -- might be not enough: it only
+		    nudges the argument away from *exact* zero, and does nothing once
+		    :math:`I_4` is genuinely negative.
 		"""
 		if not self._parameters.use_force_length:
-			return dolfin.Constant(1.0)
+			return dolfin.Constant(self._parameters.default_force_length)
 
 		kin = self._kinematics
 		f0 = self._parameters.f0
 
-		# Invariant I4: squared stretch in the f0 direction
 		inv4 = dolfin.inner(kin.C * f0, f0)
-		# numerical stabilising using an epsilon to avoid derivative denum to 0 in large def
-		lmbda_c = dolfin.sqrt(inv4 + dolfin.DOLFIN_EPS)
+		safe_inv4 = dolfin.conditional(inv4 > self._parameters.inv4_floor, inv4, self._parameters.inv4_floor)
+		lmbda_c = dolfin.sqrt(safe_inv4)
 
 		# Gaussian model for Force-Length relationship
 		opt = self._parameters.lmbda_opt
