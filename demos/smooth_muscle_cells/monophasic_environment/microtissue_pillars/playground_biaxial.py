@@ -10,7 +10,7 @@ tissue mechanically restrained.
 
 1. Scope: monophasic mechanics, with cellular fibers and remodeling
 ---------------------------------------------------------------------
-This is the *monophasic* environment mentioned in ``ISSUE_64_description.md``:
+This is the *monophasic* environment:
 the only *solved* unknown is the solid displacement :math:`\mathbf{u}_s` —
 there is still no interstitial pressure :math:`p_l`, and the cellular volume
 fraction :math:`\phi_c` is a *prescribed*, spatially varying field (built by
@@ -569,7 +569,7 @@ class UserInputs:
 	              hundreds of seconds of hold) rather than a single anomalous
 	              step -- so reducing ``dt`` delays but does not, by itself,
 	              structurally remove the failure mode; see the historical
-	              note in ``ISSUE_64_description.md`` for the full post-mortem
+	              note for the full post-mortem
 	              and the discarded/not-yet-implemented alternatives
 	              considered (a ``max_effective_dt`` cap inside
 	              :class:`~fenicsoft.materials.orientation_factory_methods.RemodelTriggerStrain`,
@@ -609,9 +609,7 @@ class UserInputs:
 	        direct-QOI probe reporting ``max(f0.C.f0)`` (the same invariant as
 	        ``fenicsoft.materials.cell.active.aniso.law.Constitutive``'s own
 	        ``inv4``) over the whole mesh, at the last converged step. Mirrors
-	        the identical probe added to the theta variant's own Stage A/B
-	        (see ``demos/smooth_muscle_cells/monophasic_environment/
-	        microtissue_pillars_theta/DESIGN.md``, section 14) to check whether
+	        the identical probe added to the theta variant's own Stage A/B to check whether
 	        the same pillar-hole-edge stress concentration found there (a
 	        genuine, geometry-driven effect -- gel/pillar stiffness contrast at
 	        a curved boundary -- unrelated to fiber remodeling specifically) is
@@ -859,8 +857,7 @@ def build_mesh(user_inputs: UserInputs) -> fenicsoft.io.SimulationPaths:
 	reported ``badmax`` hit Netgen's own degenerate-element sentinel magnitude
 	(~1e24-1e36) -- a known Netgen/OCC robustness limitation, not something
 	fixable from this side. Gmsh's own native optimizer (left on) plus a few
-	extra ``Mesh.Smoothing`` passes are used instead (see the inline comment
-	in this function and ``ISSUE_64_description.md`` for the full trail).
+	extra ``Mesh.Smoothing`` passes are used instead.
 
 	``Geometry.Tolerance`` is also raised to ``1e-6`` (matching
 	:attr:`~fenicsoft.mesh_geometries.microtissue_pillars.MicrotissuePillarsGeometry.epsilon`'s
@@ -880,7 +877,7 @@ def build_mesh(user_inputs: UserInputs) -> fenicsoft.io.SimulationPaths:
 	producing the segment/facet crossing. ``Mesh.Algorithm`` is therefore
 	forced to ``1`` (MeshAdapt) for every surface, matching the algorithm Gmsh
 	itself already falls back to (successfully) on the worst-affected
-	surfaces -- see ``ISSUE_64_description.md`` for the full diagnostic trail.
+	surfaces.
 
 	Args:
 	    user_inputs (UserInputs): Simulation configuration.
@@ -1225,7 +1222,7 @@ def build_materials(
 
 	The pillars remain purely passive: no active term, no fibers, no cells --
 	they stay rigid PDMS supports with :math:`\mathbf{u}_s` as their only
-	unknown, exactly as scoped in ``ISSUE_64_description.md``.
+	unknown.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The problem providing the
