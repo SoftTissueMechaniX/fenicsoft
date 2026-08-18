@@ -99,14 +99,15 @@ _POROUS_DEMO_DIR = _DEMO_DIR.parent / "microtissue_pillars"
 if str(_POROUS_DEMO_DIR) not in sys.path:
 	sys.path.insert(0, str(_POROUS_DEMO_DIR))
 
-import orientation_factory_methods_theta as theta_mod  # noqa: E402
-import playground_biaxial as base  # noqa: E402
+import playground_porous_biaxial as base  # noqa: E402 #type: ignore
+
+import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 
 
 @dataclass(slots=True, frozen=True)
-class UserInputs(base.UserInputs):
+class UserInputs(base.UserInputs):  # type: ignore
 	"""Configuration for the theta variant of the porous Stage A.
 
 	Re-declared as its own dataclass, mirroring

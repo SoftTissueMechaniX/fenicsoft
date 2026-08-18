@@ -89,8 +89,9 @@ _DEMO_DIR = Path(__file__).resolve().parent
 if str(_DEMO_DIR) not in sys.path:
 	sys.path.insert(0, str(_DEMO_DIR))
 
-import orientation_factory_methods_theta as theta_mod  # noqa: E402
-import playground_biaxial_theta as stage_a  # noqa: E402
+import playground_porous_biaxial_theta as stage_a  # noqa: E402
+
+import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
