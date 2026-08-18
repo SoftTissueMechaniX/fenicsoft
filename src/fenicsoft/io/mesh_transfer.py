@@ -1,13 +1,12 @@
 r"""Exact, non-point-wise solution transfer between a parent mesh and a tagged submesh.
 
-This module implements the "Stage A to Stage B" solution-transfer step
-sketched in ``ISSUE_64_description.md``: carrying a converged solution from
+This module implements the "Stage A to Stage B" solution-transfer step:
+carrying a converged solution from
 the full 3-patch microtissue mesh (:mod:`fenicsoft.mesh_geometries.
 microtissue_pillars`, all pillars clamped) onto the reduced, ``CORE``-only
 mesh used once the side patches are released — without a per-vertex Python
 evaluation loop, which is the exact pattern that already caused a "multi-hour
-ordeal" once tried for boundary-condition assembly at fine mesh resolution
-elsewhere in this codebase (see ``MR_63_description.md``, section 3).
+ordeal" once tried for boundary-condition assembly at fine mesh resolution.
 
 1. Two transfer strategies
 ---------------------------
