@@ -13,19 +13,6 @@ section 2, for why cell exclusion near pillars is now a material-layer
 concern, not a geometric one), mirroring the conventions of
 ``test_box_unit.py`` and ``test_cube_minus_cylinder_unit.py``.
 
-.. warning::
-    This module's ``gmsh``-executing tests (:func:`test_mesh_generation_flow`,
-    :func:`test_conformal_fragmentation_preserves_volume`) have not yet been
-    run against a real Gmsh installation (unavailable in the sandbox this
-    module was written in -- see ``ISSUE_64_description.md``). A prior,
-    quiescent-buffer-based version of this geometry *was* run for real and
-    surfaced two genuine GMSH/OCC bugs (a ``copy()``-triggered tag-binding
-    failure, and an ``epsilon``-vs-OCC-tolerance tagging failure), both
-    fixed and documented in ``ISSUE_64_description.md`` -- but the
-    subsequent simplification (dropping the quiescent buffer, fixing the
-    pillar spacing) has not itself been re-run yet. Run these tests first,
-    in isolation, in the devcontainer before trusting the rest of the
-    microtissue pipeline against the new geometry.
 """
 
 import math
@@ -83,9 +70,8 @@ def test_geometry_dimensions_and_ref_lengths(sample_geom: MicrotissuePillarsGeom
 	assert sample_geom.gel_thickness_z == THICKNESS
 	assert sample_geom.total_length_x == pytest.approx(2 * SIDE + CORE)
 	assert sample_geom.shaft_height == pytest.approx(PILLAR_HEIGHT - LID_THICKNESS)
-	assert sample_geom.pillar_base_z == pytest.approx(THICKNESS - PILLAR_HEIGHT)
-	# The gel is nested within each pillar's z-span (pillar_height > gel_thickness_z),
-	# so the assembly's total z-extent equals pillar_height exactly.
+
+	assert sample_geom.pillar_base_z == pytest.approx(THICKNESS - sample_geom.shaft_height)
 	assert sample_geom.ref_lengths == (
 		pytest.approx(2 * SIDE + CORE),
 		pytest.approx(WIDTH),
@@ -246,7 +232,7 @@ def test_quiescent_markers_no_longer_exist() -> None:
 
 
 def test_pillar_base_identifiers_sit_at_pillar_bottom(sample_geom: MicrotissuePillarsGeometry) -> None:
-	"""Verify the pillar-base bounding boxes are located at z = pillar_base_z = T - h_p."""
+	"""Verify the pillar-base bounding boxes are located at z = pillar_base_z."""
 	ids = {t.marker: t.identifier for t in sample_geom.identifiers}
 
 	base = ids[MicrotissuePillarsMarker.PILLAR_BASE_CORE]
@@ -255,19 +241,21 @@ def test_pillar_base_identifiers_sit_at_pillar_bottom(sample_geom: MicrotissuePi
 
 	pillar_vol = ids[MicrotissuePillarsMarker.PILLAR_CORE]
 	assert pillar_vol.z_min == pytest.approx(sample_geom.pillar_base_z - sample_geom.epsilon)
-	assert pillar_vol.z_max == pytest.approx(THICKNESS + sample_geom.epsilon)
+
+	eff_top_z = THICKNESS + LID_THICKNESS if sample_geom.create_lids else THICKNESS
+	assert pillar_vol.z_max == pytest.approx(eff_top_z + sample_geom.epsilon)
 
 
 def test_pillar_lid_top_identifiers_sit_at_gel_top(sample_geom: MicrotissuePillarsGeometry) -> None:
-	"""Verify the lid-top bounding boxes sit at z = gel_thickness_z, padded by pillar_lid_radius."""
+	"""Verify the lid-top bounding boxes sit at top z, padded properly."""
 	ids = {t.marker: t.identifier for t in sample_geom.identifiers}
 
 	lid_top = ids[MicrotissuePillarsMarker.PILLAR_LID_TOP_CORE]
-	assert lid_top.z_min == pytest.approx(THICKNESS - sample_geom.epsilon)
-	assert lid_top.z_max == pytest.approx(THICKNESS + sample_geom.epsilon)
 
-	# Footprint padded by the *lid* radius (wider than the shaft radius used
-	# for PILLAR_BASE_*), since the tagged face is the lid's own top disc.
+	eff_top_z = THICKNESS + LID_THICKNESS if sample_geom.create_lids else THICKNESS
+	assert lid_top.z_min == pytest.approx(eff_top_z - sample_geom.epsilon)
+	assert lid_top.z_max == pytest.approx(eff_top_z + sample_geom.epsilon)
+
 	core_pillar_xs = sorted(
 		{x for x, _, marker in sample_geom.pillar_centers() if marker == MicrotissuePillarsMarker.PILLAR_CORE}
 	)
@@ -421,20 +409,7 @@ def test_mesh_generation_flow(tmp_path: Path) -> None:
 
 
 def test_conformal_fragmentation_preserves_volume(tmp_path: Path) -> None:
-	r"""Verify the fragment operation preserves the total (gel + pillar-leg) volume.
-
-	Each of the 12 pillars genuinely displaces gel material over
-	:math:`z \in [0, T]` (its footprint there is cut away, becoming part of
-	the pillar volume, not the gel). Only the portion of each pillar's shaft
-	*below* the gel (:math:`z \in [T - h_p, 0]`, length :math:`h_p - T`, at
-	the plain shaft radius :math:`r_p` -- the lid sits entirely above
-	:math:`z = 0`) adds genuinely new material outside the original patch
-	boxes. So the expected total is::
-
-	    V = V_gel_boxes + 12 * (pi * r_p ^ 2 * (h_p - T))
-
-	not ``V_gel_boxes + 12 * full_pillar_volume``.
-	"""
+	r"""Verify the fragment operation preserves the total (gel + pillar-leg + lid) volume."""
 	geom = MicrotissuePillarsGeometry(**_kwargs())
 	opts = MeshOptions(min_size=PILLAR_RADIUS, max_size=4 * PILLAR_RADIUS)
 	generator = MicrotissuePillarsMeshGenerator(geom, opts, tmp_path)
@@ -444,17 +419,20 @@ def test_conformal_fragmentation_preserves_volume(tmp_path: Path) -> None:
 		gmsh.model.occ.synchronize()
 
 		vols = gmsh.model.occ.getEntities(dim=3)
-		# 3 gel patches + 12 pillars = 15 distinct volume entities,
-		# collapsing into 6 physical groups (see test_mesh_generation_flow)
-		# since each patch's 4 pillars share one marker.
 		assert len(vols) == 15
 
 		total_volume = sum(gmsh.model.occ.getMass(v[0], v[1]) for v in vols)
 
 		expected_gel_volume = geom.total_length_x * geom.width_y * geom.gel_thickness_z
-		leg_length = geom.pillar_height - geom.gel_thickness_z
+
+		leg_length = -geom.pillar_base_z
 		expected_leg_volume = 12 * math.pi * PILLAR_RADIUS**2 * leg_length
-		expected_volume = expected_gel_volume + expected_leg_volume
+
+		expected_lid_volume = 0.0
+		if geom.create_lids:
+			expected_lid_volume = 12 * math.pi * PILLAR_LID_RADIUS**2 * geom.lid_thickness
+
+		expected_volume = expected_gel_volume + expected_leg_volume + expected_lid_volume
 
 		assert total_volume == pytest.approx(expected_volume, rel=1e-3)
 
@@ -466,3 +444,38 @@ def test_deform_placeholder(tmp_path: Path) -> None:
 	generator = MicrotissuePillarsMeshGenerator(geom, opts, tmp_path)
 
 	generator.deform()
+
+
+def test_no_lids_properties() -> None:
+	"""Verify geometry bounds and parameters fallback correctly when create_lids=False."""
+	geom = MicrotissuePillarsGeometry(**_kwargs(create_lids=False))
+
+	# The shaft becomes the full pillar height
+	assert geom.shaft_height == PILLAR_HEIGHT
+	assert geom.pillar_base_z == THICKNESS - PILLAR_HEIGHT
+
+	# Identifiers should adapt to the standard radius, not the lid radius
+	ids = {t.marker: t.identifier for t in geom.identifiers}
+	pillar_vol = ids[MicrotissuePillarsMarker.PILLAR_CORE]
+
+	core_pillar_xs = sorted(
+		{x for x, _, marker in geom.pillar_centers() if marker == MicrotissuePillarsMarker.PILLAR_CORE}
+	)
+	expected_x_max = max(core_pillar_xs) + PILLAR_RADIUS + geom.epsilon
+
+	assert pillar_vol.x_max == pytest.approx(expected_x_max)
+	assert pillar_vol.z_max == pytest.approx(THICKNESS + geom.epsilon)
+
+
+def test_mesh_generation_flow_without_lids(tmp_path: Path) -> None:
+	"""Ensure mesh generation flow works properly (hitting the correct OCC branch) when create_lids is False."""
+	geom = MicrotissuePillarsGeometry(**_kwargs(create_lids=False))
+	opts = MeshOptions(min_size=PILLAR_RADIUS, max_size=4 * PILLAR_RADIUS)
+	generator = MicrotissuePillarsMeshGenerator(geom, opts, tmp_path)
+
+	with generator:
+		generator.initialize()
+		gmsh.model.occ.synchronize()
+		vols = gmsh.model.occ.getEntities(dim=3)
+		# Should still output 15 distinct OCC volumes prior to fragment
+		assert len(vols) == 15

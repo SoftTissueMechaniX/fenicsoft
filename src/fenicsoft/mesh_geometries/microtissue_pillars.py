@@ -293,8 +293,8 @@ class MicrotissuePillarsGeometry(Geometry):
 	        magnitude (a previous default, ``1e-7``) could be entirely
 	        cancelled out, leaving :func:`gmsh.model.occ.getEntitiesInBoundingBox`
 	        unable to confirm containment and raising "Couldn't match the
-	        identifier" -- see ``ISSUE_64_description.md`` for the full
-	        diagnostic trail.
+	        identifier".
+	    create_lids (bool): Create the lids or not. Deafults to True.
 
 	Raises:
 	    ValueError: If any length is not strictly positive, if ``pillar_edge_margin``
@@ -322,6 +322,7 @@ class MicrotissuePillarsGeometry(Geometry):
 	pillar_height: float
 	pillar_edge_margin: float
 	epsilon: float = 1e-6
+	create_lids: bool = True
 
 	def __post_init__(self) -> None:
 		"""Validate the geometry parameters upon initialization."""
@@ -413,12 +414,14 @@ class MicrotissuePillarsGeometry(Geometry):
 	@property
 	def shaft_height(self) -> float:
 		"""Length of each pillar's cylindrical shaft, excluding its lid: :math:`h_p - t_l`."""
-		return self.pillar_height - self.lid_thickness
+		if self.create_lids:
+			return self.pillar_height - self.lid_thickness
+		return self.pillar_height
 
 	@property
 	def pillar_base_z(self) -> float:
 		"""The :math:`z` coordinate of each pillar's clamped base: :math:`T - h_p`."""
-		return self.gel_thickness_z - self.pillar_height
+		return self.gel_thickness_z - self.shaft_height
 
 	def patch_x_bounds(self) -> Dict[MicrotissuePillarsMarker, Tuple[float, float]]:
 		"""Return the :math:`(x_{min}, x_{max})` extent of each gel patch.
@@ -533,6 +536,9 @@ class MicrotissuePillarsGeometry(Geometry):
 
 		patch_pillars = self.patch_pillar_centers()
 
+		eff_radius = self.pillar_lid_radius if self.create_lids else self.pillar_radius
+		eff_top_z = self.gel_thickness_z + self.lid_thickness if self.create_lids else self.gel_thickness_z
+
 		for gel_marker, (x0, x1) in self.patch_x_bounds().items():
 			points = patch_pillars[gel_marker]
 			xs = [p[0] for p in points]
@@ -542,15 +548,22 @@ class MicrotissuePillarsGeometry(Geometry):
 			pillar_marker = _PILLAR_VOLUME_FOR_PATCH[gel_marker]
 			base_marker = _PILLAR_BASE_FOR_VOLUME[pillar_marker]
 
-			px_min = min(xs) - self.pillar_lid_radius - eps
-			px_max = max(xs) + self.pillar_lid_radius + eps
-			py_min = min(ys) - self.pillar_lid_radius - eps
-			py_max = max(ys) + self.pillar_lid_radius + eps
+			px_min = min(xs) - eff_radius - eps
+			px_max = max(xs) + eff_radius + eps
+			py_min = min(ys) - eff_radius - eps
+			py_max = max(ys) + eff_radius + eps
 			localized_ids.append(
 				Tagger(
 					pillar_marker,
 					3,
-					InBoundingBox(px_min, py_min, self.pillar_base_z - eps, px_max, py_max, self.gel_thickness_z + eps),
+					InBoundingBox(
+						px_min,
+						py_min,
+						self.pillar_base_z - eps,
+						px_max,
+						py_max,
+						eff_top_z + eps,
+					),
 				)
 			)
 
@@ -577,10 +590,10 @@ class MicrotissuePillarsGeometry(Geometry):
 			# shaft radius): a purely local mesh-refinement target, never a BC or
 			# constraint (see the module docstring, section 2, and _PILLAR_LID_TOP_FOR_VOLUME).
 			lid_top_marker = _PILLAR_LID_TOP_FOR_VOLUME[pillar_marker]
-			lid_px_min = min(xs) - self.pillar_lid_radius - eps
-			lid_px_max = max(xs) + self.pillar_lid_radius + eps
-			lid_py_min = min(ys) - self.pillar_lid_radius - eps
-			lid_py_max = max(ys) + self.pillar_lid_radius + eps
+			lid_px_min = min(xs) - eff_radius - eps
+			lid_px_max = max(xs) + eff_radius + eps
+			lid_py_min = min(ys) - eff_radius - eps
+			lid_py_max = max(ys) + eff_radius + eps
 			localized_ids.append(
 				Tagger(
 					lid_top_marker,
@@ -588,10 +601,10 @@ class MicrotissuePillarsGeometry(Geometry):
 					InBoundingBox(
 						lid_px_min,
 						lid_py_min,
-						self.gel_thickness_z - eps,
+						eff_top_z - eps,
 						lid_px_max,
 						lid_py_max,
-						self.gel_thickness_z + eps,
+						eff_top_z + eps,
 					),
 				)
 			)
@@ -665,17 +678,20 @@ class MicrotissuePillarsMeshGenerator(MeshGenerator):
 				shaft = gmsh.model.occ.addCylinder(
 					x, y, geom.pillar_base_z, 0.0, 0.0, geom.shaft_height, geom.pillar_radius
 				)
-				lid = gmsh.model.occ.addCylinder(
-					x,
-					y,
-					geom.gel_thickness_z - geom.lid_thickness,
-					0.0,
-					0.0,
-					geom.lid_thickness,
-					geom.pillar_lid_radius,
-				)
-				pillar_fused, _ = gmsh.model.occ.fuse([(3, shaft)], [(3, lid)], removeObject=True, removeTool=True)
-				pillar_tag = pillar_fused[0][1]
+				if geom.create_lids:
+					lid = gmsh.model.occ.addCylinder(
+						x,
+						y,
+						geom.gel_thickness_z,
+						0.0,
+						0.0,
+						geom.lid_thickness,
+						geom.pillar_lid_radius,
+					)
+					pillar_fused, _ = gmsh.model.occ.fuse([(3, shaft)], [(3, lid)], removeObject=True, removeTool=True)
+					pillar_tag = pillar_fused[0][1]
+				else:
+					pillar_tag = shaft
 
 				after_cut, _ = gmsh.model.occ.cut(
 					[(3, patch_box)], [(3, pillar_tag)], removeObject=True, removeTool=False
