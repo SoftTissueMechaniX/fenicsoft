@@ -1,62 +1,55 @@
-r"""Serial-only mesh cut (theta variant, design draft): Stage A's full mesh -> Stage B's CORE submesh.
+r"""Serial-only mesh cut: Stage A's full mesh -> Stage B's CORE-only submesh.
 
-**Design draft -- see this folder's ``DESIGN.md`` for the full rationale.** Structural
-sibling of
-``demos/smooth_muscle_cells/monophasic_environment/microtissue_pillars/cut_to_core.py``
-(the real, production middle stage of the three-script pipeline), differing only in
-which fiber-orientation field is transferred:
+This script is the middle stage of the theta-based microtissue pipeline:
 
-- ``cut_to_core.py`` transfers the vector ``f0`` (DG0, 3 components, unit-norm
-  constrained) via :func:`fenicsoft.io.build_dg0_gather_map` /
-  :func:`fenicsoft.io.transfer_dg0_field`.
-- **This script** transfers the scalar ``theta`` (DG0, 1 component, no constraint)
-  via the exact same two utilities -- :func:`fenicsoft.io.build_dg0_gather_map` and
-  :func:`fenicsoft.io.transfer_dg0_field` already generically support scalar *or*
-  vector-valued DG0 fields (confirmed by reading their docstrings in
-  ``src/fenicsoft/io/mesh_transfer.py``), so no new ``io`` utility is needed here --
-  only a ``FunctionSpace`` instead of a ``VectorFunctionSpace``.
+1. ``playground_biaxial_theta.py`` (run under ``mpirun``, any rank count) --
+   Stage A: solves the biaxially-clamped (BMT) problem on the full 3-patch
+   mesh, then checkpoints the converged displacement :math:`\mathbf{u}_s`
+   and scalar fiber angle :math:`\theta` to XDMF.
+2. **This script** (run as plain ``python cut_to_core_theta.py`` -- **never**
+   under ``mpirun``) -- reloads Stage A's mesh and checkpointed fields,
+   extracts the ``CORE``-only submesh, projects its facet tags, transfers
+   :math:`\mathbf{u}_s`/:math:`\theta` onto it, and writes the result
+   back to XDMF for Stage B to load.
+3. ``playground_uniaxial_release_theta.py`` (run under ``mpirun``, any rank count)
+   -- Stage B: loads the CORE submesh and transferred fields written by this
+   script (both via ordinary, already-parallel-safe dolfin XDMF I/O) and
+   continues the simulation with the side patches released.
 
-Everything else (serial-only execution requirement, ``dolfin.SubMesh`` extraction of
-the ``CORE`` tags, displacement transfer via interpolation, facet-tag projection,
-Stage B path setup) is a direct, unmodified mirror of ``cut_to_core.py`` -- see that
-module's own docstring for the full rationale on why this cut is its own always-serial
-script (``dolfin.SubMesh``'s per-rank-local partition mismatch under MPI) and why
-XDMF/HDF5 checkpointing is the mechanism used to move fields between the two stages
-without gathering a distributed mesh in memory.
+Why the cut must be its own, always-serial script
+----------------------------------------------------
+``dolfin.SubMesh`` (dolfin 2019.2.0.dev0, legacy) is documented to have
+parent/child partition mismatches under MPI domain decomposition: when a
+``dolfin.Mesh`` is distributed across ranks, each rank only holds its local
+partition, and ``dolfin.SubMesh``'s cut is a *per-rank-local* operation with
+no cross-rank consistency guarantee.
+
+This script sidesteps the problem entirely instead of solving it: dolfin's
+own XDMF/HDF5 I/O is **partition-agnostic** (a mesh or checkpointed Function
+written from ``P`` MPI ranks can be read back on ``Q`` ranks, ``P != Q``).
+So instead of gathering a distributed mesh to rank 0 in memory, this script
+simply *is* a rank-0-only process: run without ``mpirun`` (or with
+``mpirun -n 1``), dolfin's ``MPI.comm_world`` has size 1, so the mesh loaded
+by :func:`fenicsoft.io.load_mesh_data` is a genuine non-distributed serial
+mesh -- and ``dolfin.SubMesh`` is unconditionally safe in serial.
 
 .. warning::
-    **Run this script without ``mpirun``**, exactly like ``cut_to_core.py``. ``main``
-    asserts ``dolfin.MPI.size(dolfin.MPI.comm_world) == 1`` and raises
-    ``RuntimeError`` otherwise.
 
-.. warning::
-    **Design draft, not yet run against a real devcontainer** (dolfin 2019.2.0.dev0).
-    Depends on ``playground_biaxial_theta.py`` (Stage A) having actually produced a
-    ``checkpoint_theta_name`` checkpoint first -- itself unverified. See this folder's
-    ``DESIGN.md``, section 6, for the full list of open questions this draft leaves
-    unresolved.
+	**Run this script without ``mpirun``.** ``main`` asserts
+	``dolfin.MPI.size(dolfin.MPI.comm_world) == 1`` and raises
+	``RuntimeError`` otherwise, specifically to catch an accidental
+	``mpirun -n P cut_to_core_theta.py`` invocation early.
 """
 
 import logging
-import sys
-from pathlib import Path
 from typing import Optional, Tuple
 
 import dolfin
+import playground_biaxial_theta as stage_a  # noqa: E402
+import playground_uniaxial_release_theta as stage_b  # noqa: E402
 
 import fenicsoft
 from fenicsoft.mesh_geometries import MicrotissuePillarsMarker
-
-_DEMO_DIR = Path(__file__).resolve().parent
-if str(_DEMO_DIR) not in sys.path:
-	sys.path.insert(0, str(_DEMO_DIR))
-
-_MONOPHASIC_DEMO_DIR = _DEMO_DIR.parent / "microtissue_pillars"
-if str(_MONOPHASIC_DEMO_DIR) not in sys.path:
-	sys.path.insert(0, str(_MONOPHASIC_DEMO_DIR))
-
-import playground_biaxial_theta as stage_a  # noqa: E402
-import playground_uniaxial_release_theta as stage_b  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 
@@ -69,12 +62,13 @@ _CORE_TAGS: Tuple[int, int] = (
 def _assert_serial_execution() -> None:
 	"""Raise if this process is one of several MPI ranks.
 
-	Identical check to ``cut_to_core._assert_serial_execution`` -- see that
-	function's own docstring for the full rationale.
+	dolfin.SubMesh operations are only safe in serial due to partition
+	mismatches across ranks. This ensures the script stops immediately
+	if accidentally launched with mpirun.
 
 	Raises:
-	    RuntimeError: If ``dolfin.MPI.size(dolfin.MPI.comm_world) != 1`` --
-	        i.e. this script was launched with ``mpirun -n P`` for ``P > 1``.
+		RuntimeError: If ``dolfin.MPI.size(dolfin.MPI.comm_world) != 1`` --
+			i.e. this script was launched with ``mpirun -n P`` for ``P > 1``.
 	"""
 	size = dolfin.MPI.size(comm)
 	if size != 1:
@@ -88,19 +82,19 @@ def _assert_serial_execution() -> None:
 def _stage_paths_without_cleanup(user_inputs: stage_a.UserInputs) -> fenicsoft.io.SimulationPaths:
 	"""Reconstruct a stage's output path bundle without re-running its cleanup.
 
-	Identical in structure to ``cut_to_core._stage_paths_without_cleanup`` -- see
-	that function's own docstring for why :func:`fenicsoft.io.configure_environment`
-	cannot be reused directly here (it deletes ``results_folder``/``images_folder``,
-	which would destroy Stage A's already-written checkpoints).
+	:func:`fenicsoft.io.configure_environment` unconditionally deletes
+	``results_folder``/``images_folder`` on rank 0 before returning. This
+	script needs to read Stage A's already-written checkpoint files out of
+	``results_folder`` without deleting them first.
 
 	Args:
-	    user_inputs (playground_biaxial_theta.UserInputs): The stage's own
-	        configuration (``project_prefix``/``stem_name`` determine the paths).
+		user_inputs (playground_biaxial_theta.UserInputs): The stage's own
+			configuration (``project_prefix``/``stem_name`` determine the paths).
 
 	Returns:
-	    fenicsoft.io.SimulationPaths: The same path bundle
-	    :func:`fenicsoft.io.configure_environment` would have returned, built
-	    directly with no filesystem side effects.
+		fenicsoft.io.SimulationPaths:
+			The same path bundle :func:`fenicsoft.io.configure_environment` would
+			have returned, built directly with no filesystem side effects.
 	"""
 	project_prefix = user_inputs.project_prefix
 	results_folder = project_prefix / "results"
@@ -120,28 +114,24 @@ def load_stage_a_solution(
 
 	Must run in serial (see the module docstring): reads Stage A's mesh fresh via
 	:func:`fenicsoft.io.load_mesh_data`, which, run without ``mpirun``, yields a
-	genuine non-distributed ``dolfin.Mesh``. Mirrors
-	``cut_to_core.load_stage_a_solution`` exactly, except the second checkpointed
-	field is the scalar ``theta`` (read into a plain ``dolfin.FunctionSpace``)
-	rather than the vector ``f0`` (a ``dolfin.VectorFunctionSpace``).
+	genuine non-distributed ``dolfin.Mesh``.
 
 	Args:
-	    stage_a_inputs (playground_biaxial_theta.UserInputs): Stage A's own
-	        configuration (must match the run that produced the files on disk:
-	        same ``project_prefix``, ``stem_mesh_name``, displacement and theta
-	        family/degree, and checkpoint file stems).
+		stage_a_inputs (playground_biaxial_theta.UserInputs): Stage A's own
+			configuration (must match the run that produced the files on disk:
+			same ``project_prefix``, ``stem_mesh_name``, displacement and theta
+			family/degree, and checkpoint file stems).
 
 	Returns:
-	    Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction,
-	    dolfin.Function, dolfin.Function]: ``(mesh, domains_mf, boundaries_mf,
-	    u_s, theta)`` -- the full mesh, its cell/facet tags, and Stage A's
-	    converged displacement and (possibly remodeled) scalar fiber-angle
-	    fields, all defined on ``mesh``.
+		Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.Function, dolfin.Function]:
+			``(mesh, domains_mf, boundaries_mf, u_s, theta)`` -- the full mesh, its cell/facet tags, and
+			Stage A's converged displacement and (possibly remodeled) scalar fiber-angle fields, all defined
+			on ``mesh``.
 
 	Raises:
-	    FileNotFoundError: If Stage A's mesh or checkpoint files are missing
-	        (i.e. ``playground_biaxial_theta.py`` has not been run yet, or was
-	        pointed at a different ``project_prefix``).
+		FileNotFoundError: If Stage A's mesh or checkpoint files are missing
+			(i.e. ``playground_biaxial_theta.py`` has not been run yet, or was
+			pointed at a different ``project_prefix``).
 	"""
 	stage_a_paths = _stage_paths_without_cleanup(stage_a_inputs)
 
@@ -179,26 +169,21 @@ def build_core_submesh(
 ) -> Tuple[dolfin.SubMesh, dolfin.MeshFunction, dolfin.MeshFunction]:
 	"""Extract the CORE-only submesh and project the domain/boundary tags onto it.
 
-	Byte-for-byte identical to ``cut_to_core.build_core_submesh`` (the cut itself
-	has nothing to do with which fiber representation is in use) -- duplicated
-	here rather than imported so this script has no runtime dependency on the
-	non-theta ``cut_to_core.py`` module.
-
 	Only ever safe to call in serial (see the module docstring) -- this is the
 	one place in the whole three-script pipeline where ``dolfin.SubMesh`` is
 	actually constructed.
 
 	Args:
-	    mesh (dolfin.Mesh): Stage A's full mesh (serial, loaded by
-	        :func:`load_stage_a_solution`).
-	    domains_mf (dolfin.MeshFunction): Stage A's cell-valued domain tags.
-	    boundaries_mf (dolfin.MeshFunction): Stage A's facet-valued boundary tags.
+		mesh (dolfin.Mesh): Stage A's full mesh (serial, loaded by
+			:func:`load_stage_a_solution`).
+		domains_mf (dolfin.MeshFunction): Stage A's cell-valued domain tags.
+		boundaries_mf (dolfin.MeshFunction): Stage A's facet-valued boundary tags.
 
 	Returns:
-	    Tuple[dolfin.SubMesh, dolfin.MeshFunction, dolfin.MeshFunction]: The
-	    ``CORE``-only submesh, its projected domain tags (still distinguishing
-	    ``GEL_CORE``/``PILLAR_CORE``) and its projected boundary tags (still
-	    carrying ``PILLAR_BASE_CORE``).
+		Tuple[dolfin.SubMesh, dolfin.MeshFunction, dolfin.MeshFunction]:
+			The ``CORE``-only submesh, its projected domain tags (still distinguishing
+			``GEL_CORE``/``PILLAR_CORE``), and its projected boundary tags (still carrying
+			``PILLAR_BASE_CORE``).
 	"""
 	submesh, sub_domains_mf = fenicsoft.io.extract_submesh_by_tags(mesh, domains_mf, tags=_CORE_TAGS)
 	sub_boundaries_mf = fenicsoft.io.project_facet_tags(submesh, boundaries_mf)
@@ -212,20 +197,16 @@ def transfer_displacement(
 ) -> dolfin.Function:
 	"""Interpolate Stage A's converged displacement onto the CORE submesh.
 
-	Byte-for-byte identical to ``cut_to_core.transfer_displacement`` (displacement
-	is untouched by the theta reparametrization) -- duplicated here for the same
-	no-cross-import reason as :func:`build_core_submesh`.
-
 	Args:
-	    submesh (dolfin.SubMesh): The extracted ``CORE``-only submesh.
-	    stage_a_displacement (dolfin.Function): Stage A's converged displacement
-	        field, defined on the full mesh.
-	    stage_a_inputs (playground_biaxial_theta.UserInputs): Configuration
-	        dataclass (for the displacement field's own family/degree).
+		submesh (dolfin.SubMesh): The extracted ``CORE``-only submesh.
+		stage_a_displacement (dolfin.Function): Stage A's converged displacement
+			field, defined on the full mesh.
+		stage_a_inputs (playground_biaxial_theta.UserInputs): Configuration
+			dataclass (for the displacement field's own family/degree).
 
 	Returns:
-	    dolfin.Function: The transferred field, on a standalone
-	    ``VectorFunctionSpace`` over ``submesh``.
+		dolfin.Function:
+			The transferred field, on a standalone ``VectorFunctionSpace`` over ``submesh``.
 	"""
 	transfer_space = dolfin.VectorFunctionSpace(
 		submesh, stage_a_inputs.displacement_family, stage_a_inputs.displacement_degree
@@ -247,26 +228,19 @@ def transfer_theta_field(
 	:func:`fenicsoft.io.transfer_dg0_field`), **not**
 	:func:`fenicsoft.io.transfer_field_by_interpolation`: :math:`\theta` is
 	piecewise-constant per cell, not a coordinate-sampled field, so the exact
-	index gather is both the correct *and* the efficient choice -- exactly
-	mirroring ``cut_to_core.transfer_fiber_field``'s own reasoning for the vector
-	:math:`\mathbf{f}_0`. The only difference is the function space: a scalar
-	``FunctionSpace`` here instead of a ``VectorFunctionSpace``, since
-	:func:`fenicsoft.io.build_dg0_gather_map`/:func:`fenicsoft.io.transfer_dg0_field`
-	already generically support either (confirmed against their docstrings in
-	``src/fenicsoft/io/mesh_transfer.py`` -- no new ``io`` code needed for this
-	theta variant).
+	index gather is both the correct *and* the efficient choice.
 
 	Args:
-	    submesh (dolfin.SubMesh): The extracted ``CORE``-only submesh.
-	    stage_a_theta (dolfin.Function): Stage A's scalar fiber-angle field, on
-	        the full mesh, after Stage A's solve (and thus after any monolithic
-	        remodeling that occurred during it).
-	    stage_a_inputs (playground_biaxial_theta.UserInputs): Configuration
-	        dataclass (for the theta field's own family/degree/name).
+		submesh (dolfin.SubMesh): The extracted ``CORE``-only submesh.
+		stage_a_theta (dolfin.Function): Stage A's scalar fiber-angle field, on
+			the full mesh, after Stage A's solve (and thus after any monolithic
+			remodeling that occurred during it).
+		stage_a_inputs (playground_biaxial_theta.UserInputs): Configuration
+			dataclass (for the theta field's own family/degree/name).
 
 	Returns:
-	    dolfin.Function: The transferred field, on a standalone DG0
-	    ``FunctionSpace`` over ``submesh``.
+		dolfin.Function:
+			The transferred field, on a standalone DG0 ``FunctionSpace`` over ``submesh``.
 	"""
 	parent_space = stage_a_theta.function_space()
 	sub_space = dolfin.FunctionSpace(submesh, stage_a_inputs.theta_family, stage_a_inputs.theta_degree)
@@ -284,21 +258,18 @@ def cut(
 ) -> None:
 	"""Run the full serial cut: load Stage A's solution, extract CORE, write Stage B's inputs.
 
-	Mirrors ``cut_to_core.cut`` exactly, substituting :func:`transfer_theta_field`
-	for ``cut_to_core.transfer_fiber_field``.
-
 	Args:
-	    stage_a_inputs (playground_biaxial_theta.UserInputs): Stage A's
-	        configuration (must match the completed Stage A run).
-	    stage_b_inputs (playground_uniaxial_release_theta.UserInputs): Stage B's
-	        configuration (determines where the cut mesh/checkpoints are
-	        written). Defaults to a standard
-	        ``playground_uniaxial_release_theta.UserInputs`` instance.
+		stage_a_inputs (playground_biaxial_theta.UserInputs): Stage A's
+			configuration (must match the completed Stage A run).
+		stage_b_inputs (playground_uniaxial_release_theta.UserInputs): Stage B's
+			configuration (determines where the cut mesh/checkpoints are
+			written). Defaults to a standard
+			``playground_uniaxial_release_theta.UserInputs`` instance.
 
 	Raises:
-	    RuntimeError: If this process is one of several MPI ranks (see the
-	        module docstring).
-	    FileNotFoundError: If Stage A's outputs are missing.
+		RuntimeError: If this process is one of several MPI ranks (see the
+			module docstring).
+		FileNotFoundError: If Stage A's outputs are missing.
 	"""
 	if stage_b_inputs is None:
 		stage_b_inputs = stage_b.UserInputs()
@@ -311,10 +282,6 @@ def cut(
 	transferred_u_s = transfer_displacement(submesh, u_s, stage_a_inputs)
 	transferred_theta = transfer_theta_field(submesh, theta, stage_a_inputs)
 
-	# configure_environment (re)creates stage_b's mesh/results/images folders; it
-	# deletes results_folder/images_folder, but never mesh_folder's existing
-	# contents (see fenicsoft.io.environment.configure_environment) -- safe to
-	# call here since Stage B has not run yet, mirroring cut_to_core.cut exactly.
 	stage_b_paths = fenicsoft.io.configure_environment(stage_b_inputs.project_prefix, stage_b_inputs.stem_name)
 
 	fenicsoft.io.write_submesh_to_xdmf(
