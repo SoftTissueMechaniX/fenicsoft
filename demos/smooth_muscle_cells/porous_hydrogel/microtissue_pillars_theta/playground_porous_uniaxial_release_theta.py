@@ -419,7 +419,7 @@ def set_weak_form_and_bcs(
 					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
-					activation=dolfin.Constant(1.0),  # TODO: see the module docstring's warning.
+					activation=active_material.p_act,  # TODO: see the module docstring's warning.
 					dx=problem.dV(int(marker)),
 				),
 				k_step=step_idx,
