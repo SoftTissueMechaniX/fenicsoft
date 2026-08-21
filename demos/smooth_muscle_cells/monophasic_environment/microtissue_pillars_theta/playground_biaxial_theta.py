@@ -230,6 +230,7 @@ from typing import Any, Dict, Sequence, Tuple
 
 import dolfin
 import dolfin_mech
+import numpy as np
 
 import fenicsoft
 import fenicsoft.materials.orientation_factory_methods_theta as theta_mod
@@ -525,8 +526,8 @@ class UserInputs:
 	fiber_projection_preconditioner_type: str = "jacobi"
 
 	cell_fraction_max: float = 0.15
-	cell_boundary_margin: float = pillar_edge_margin + pillar_lid_radius
-	cell_transition_eps: float = 10e-6
+	cell_boundary_margin: float = pillar_edge_margin - 0.8 * pillar_edge_margin
+	cell_transition_eps: float = 20e-6
 	cell_fraction_family: str = "DG"
 	cell_fraction_degree: int = 0
 	cell_fraction_name: str = "cell_fraction"
@@ -627,6 +628,41 @@ def _build_geometry(user_inputs: UserInputs) -> MicrotissuePillarsGeometry:
 		pillar_height=user_inputs.pillar_height,
 		pillar_edge_margin=user_inputs.pillar_edge_margin,
 	)
+
+
+def mask_field_to_domains(
+	field: dolfin.Function,
+	domains_mf: dolfin.MeshFunction,
+	keep_markers: Sequence[int],
+	fill_value: float = 0.0,
+) -> dolfin.Function:
+	"""Zero (or fill) a DG0 field's dofs on every cell not tagged with a marker in ``keep_markers``.
+
+	Vectorized: builds the boolean mask and the list of cells-to-mask with numpy,
+	then resolves all their dofs in a single ``entity_dofs`` call instead of one
+	``cell_dofs`` call per cell. MPI-safe for the same reason as the per-cell loop:
+	each process only ever touches its own local cells/dofs, and ``apply("insert")``
+	is deterministic on any shared/ghost entries since the written value never
+	depends on rank.
+	"""
+	space = field.function_space()
+	mesh = space.mesh()
+	dofmap = space.dofmap()
+	tdim = mesh.topology().dim()
+
+	keep = set(int(m) for m in keep_markers)
+	tags = domains_mf.array()  # local cell markers, one entry per local cell
+	mask_out = np.array([t not in keep for t in tags])
+
+	cells_to_mask = np.where(mask_out)[0].astype(np.uintp)
+	if cells_to_mask.size > 0:
+		dofs_to_zero = dofmap.entity_dofs(mesh, tdim, cells_to_mask)
+		local_vec = field.vector().get_local()
+		local_vec[dofs_to_zero] = fill_value
+		field.vector().set_local(local_vec)
+
+	field.vector().apply("insert")
+	return field
 
 
 def build_mesh(user_inputs: UserInputs) -> fenicsoft.io.SimulationPaths:
@@ -777,7 +813,9 @@ def build_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> Tuple[dolfi
 	return f0, f0_initial
 
 
-def build_cell_fraction_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> dolfin.Function:
+def build_cell_fraction_field(
+	mesh: dolfin.Mesh, user_inputs: UserInputs, domains_mf: dolfin.MeshFunction
+) -> dolfin.Function:
 	r"""Build the spatially varying cellular volume fraction field :math:`\phi_c(\mathbf{x})`.
 
 	Constructed via
@@ -800,6 +838,8 @@ def build_cell_fraction_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> dol
 	    user_inputs (UserInputs):
 	        Configuration dataclass with the :math:`\phi_c(\mathbf{x})` profile parameters and
 	        the geometry's own dimensions (needed to recompute the interior rectangle's bounds).
+	    domains_mf (dolfin.MeshFunction):
+	        identifiers to zero (or fill) a DG0 field's dofs on every cell not tagged with a marker in ``keep_markers``.
 
 	Returns:
 	    dolfin.Function:
@@ -822,6 +862,8 @@ def build_cell_fraction_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> dol
 		family=user_inputs.cell_fraction_family,
 		degree=user_inputs.cell_fraction_degree,
 	)
+	gel_marker_values = [int(m) for m in _GEL_MARKERS]
+	phi_c = mask_field_to_domains(phi_c, domains_mf, keep_markers=gel_marker_values, fill_value=0.0)
 	phi_c.rename(user_inputs.cell_fraction_name, user_inputs.cell_fraction_name)
 	return phi_c
 
@@ -947,7 +989,7 @@ def initialise_problem(
 	for step in user_inputs.steps:
 		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt)
 
-	problem.cell_fraction = build_cell_fraction_field(mesh, user_inputs)
+	problem.cell_fraction = build_cell_fraction_field(mesh, user_inputs, domains_mf)
 
 	return problem
 

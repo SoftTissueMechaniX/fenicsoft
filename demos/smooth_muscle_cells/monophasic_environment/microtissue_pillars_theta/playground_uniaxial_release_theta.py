@@ -168,7 +168,7 @@ def initialise_problem(
 	for step in user_inputs.steps:
 		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt)
 
-	problem.cell_fraction = stage_a.build_cell_fraction_field(submesh, user_inputs)
+	problem.cell_fraction = stage_a.build_cell_fraction_field(submesh, user_inputs, sub_domains_mf)
 
 	return problem
 
