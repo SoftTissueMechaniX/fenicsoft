@@ -491,8 +491,8 @@ class UserInputs:
 	stem_mesh_name: str = "microtissue_pillars_mesh"
 	regenerate_mesh: bool = True
 
-	side_length_x: float = 200e-6
-	core_length_x: float = 475e-6
+	side_length_x: float = 250e-6
+	core_length_x: float = 375e-6
 	width_y: float = 875e-6
 	gel_thickness_z: float = 50e-6
 	pillar_radius: float = 37.5e-6
@@ -525,13 +525,13 @@ class UserInputs:
 	fiber_projection_solver_type: str = "cg"
 	fiber_projection_preconditioner_type: str = "jacobi"
 
-	cell_fraction_max: float = 0.15
+	cell_fraction_max: float = 0.05
 	cell_boundary_margin: float = pillar_edge_margin - 0.8 * pillar_edge_margin
 	cell_transition_eps: float = 20e-6
 	cell_fraction_family: str = "DG"
 	cell_fraction_degree: int = 0
 	cell_fraction_name: str = "cell_fraction"
-	active_f_max: float = 10e3
+	active_f_max: float = 100e3
 	active_lmbda_opt: float = 1.05
 	active_width: float = 0.3
 	activation_ini: float = 0.0
@@ -552,10 +552,10 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
-			# io.Step(duration=42000.0, init_dt=1000.0, min_dt=20.0),
-			io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
+			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
+			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
 		)
 	)
 

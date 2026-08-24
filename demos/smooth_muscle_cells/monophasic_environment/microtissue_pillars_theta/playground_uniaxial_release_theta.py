@@ -85,18 +85,16 @@ class UserInputs(stage_a.UserInputs):
 	foi_jacobian_name: str = "jacobian_field"
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			# io.Step(duration=10.0, init_dt=2.0, min_dt=0.5),  # step 0: release transient, 10 s
-			io.Step(duration=2.0, init_dt=2.0, min_dt=0.5),  # debug
-			# step 1: uniaxial hold
-			# io.Step(duration=42000.0, init_dt=1000.0, min_dt=20.0),
-			io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
+			# step 0: uniaxial hold
+			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
 		)
 	)
 
 	activation_configs: Sequence[Any] = field(
 		default_factory=lambda: [
 			stage_a.ActivePowerConfig.constant(k_step=step_idx, value=stage_a.UserInputs().activation_fin)
-			for step_idx in range(2)
+			for step_idx in range(1)
 		]
 	)
 
