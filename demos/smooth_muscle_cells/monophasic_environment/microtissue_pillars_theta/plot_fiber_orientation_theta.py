@@ -369,5 +369,97 @@ def main() -> None:
 			print(f"Cross-check vs. reconstructed f0(theta): max discrepancy = {max_discrepancy:.6f} degrees")
 
 
+def _read_mesh_centroids(xdmf_path: Path) -> NDArray[np.float64]:
+	"""Extracts geometry and topology to compute the centroid of each cell."""
+	root = ET.parse(xdmf_path).getroot()
+	topology_node = root.find(".//Topology")
+	geometry_node = root.find(".//Geometry")
+
+	# Read connectivity (cells)
+	top_data = topology_node.find("DataItem").text.strip().partition(":")
+	cells = _read_field_at_step(xdmf_path, top_data[0], top_data[2]).astype(int)
+
+	# Read coordinates (nodes)
+	geom_data = geometry_node.find("DataItem").text.strip().partition(":")
+	points = _read_field_at_step(xdmf_path, geom_data[0], geom_data[2])
+
+	# Average vertex coordinates for each cell = centroid
+	return points[cells].mean(axis=1)
+
+
+def cross_check_reconstructed_f0_masked(
+	xdmf_path: Path,
+	theta_degrees_last: NDArray[np.float64],
+	mask: NDArray[np.bool_],
+	vector_field_name: str = "fiber_orientation",
+) -> Optional[float]:
+	"""Version of the cross-check that accounts for the spatial mask."""
+	steps = _iter_time_step_grids(xdmf_path)
+	_, grid_last = steps[-1]
+	ref = _find_field_dataset(grid_last, vector_field_name)
+	if ref is None:
+		return None
+
+	vector_values = _read_field_at_step(xdmf_path, *ref)[mask]
+	reconstructed_degrees = np.degrees(np.mod(np.arctan2(vector_values[:, 1], vector_values[:, 0]), np.pi))
+
+	diff = (reconstructed_degrees - theta_degrees_last + 90.0) % 180.0 - 90.0
+	return float(np.max(np.abs(diff)))
+
+
+def main_masked() -> None:
+	"""CLI entry point with restriction to the central 130 µm square."""
+	parser = argparse.ArgumentParser(description=__doc__)
+	parser.add_argument("--stage", choices=("a", "b"), default="a")
+	parser.add_argument("--results-xdmf", type=Path, default=None)
+	parser.add_argument("--field-name", default="fiber_angle_theta")
+	parser.add_argument("--bins", type=int, default=36)
+	parser.add_argument("--output", type=Path, default=None)
+	parser.add_argument("--skip-cross-check", action="store_true")
+	args = parser.parse_args()
+
+	xdmf_path = args.results_xdmf or _default_results_xdmf(args.stage)
+	output_path = args.output or (_DEMO_DIR / f"fiber_orientation_theta_{args.stage}_core_130um.png")
+
+	# 1. Get centroids and build the mask
+	centroids = _read_mesh_centroids(xdmf_path)
+	cx, cy = 437.5e-6, 437.5e-6
+	half_side = 130e-6 / 2.0
+	mask = (np.abs(centroids[:, 0] - cx) <= half_side) & (np.abs(centroids[:, 1] - cy) <= half_side)
+
+	# 2. Load the full values
+	t_first, values_first, t_last, values_last = load_first_and_last_step(xdmf_path, args.field_name)
+
+	# 3. Filter with the mask
+	values_first = values_first[mask]
+	values_last = values_last[mask]
+
+	angles_first = theta_field_to_angle_degrees(values_first)
+	angles_last = theta_field_to_angle_degrees(values_last)
+
+	plot_orientation_comparison(
+		t_first,
+		angles_first,
+		t_last,
+		angles_last,
+		output_path,
+		title=f"Fiber orientation (Central 130µm) -- Stage {args.stage.upper()}",
+		bins=args.bins,
+	)
+
+	print(f"Read {xdmf_path} (Filtered {np.sum(mask)} cells out of {len(centroids)})")
+	print(f"  t = {t_first:.1f} s: n = {len(angles_first)}, S = {nematic_order_parameter(angles_first):.4f}")
+	print(f"  t = {t_last:.1f} s: n = {len(angles_last)}, S = {nematic_order_parameter(angles_last):.4f}")
+	print(f"Saved {output_path}")
+
+	if not args.skip_cross_check:
+		max_discrepancy = cross_check_reconstructed_f0_masked(xdmf_path, angles_last, mask)
+		if max_discrepancy is None:
+			print("Cross-check skipped: no 'fiber_orientation' vector FOI found.")
+		else:
+			print(f"Cross-check vs. reconstructed f0(theta): max discrepancy = {max_discrepancy:.6f} degrees")
+
+
 if __name__ == "__main__":
 	main()
+	main_masked()
