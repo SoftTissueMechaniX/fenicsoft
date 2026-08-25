@@ -531,7 +531,7 @@ class UserInputs:
 	cell_fraction_family: str = "DG"
 	cell_fraction_degree: int = 0
 	cell_fraction_name: str = "cell_fraction"
-	active_f_max: float = 100e3
+	active_f_max: float = 20e3
 	active_lmbda_opt: float = 1.05
 	active_width: float = 0.3
 	activation_ini: float = 0.0
