@@ -18,11 +18,29 @@ the reconstructed ``"fiber_orientation"`` vector FOI when present and reports th
 largest discrepancy between ``atan2(f0_y, f0_x) mod pi`` and ``theta mod pi`` at
 the last step.
 
+**Region-of-interest (ROI) filtering.** ``theta`` lives on a DG0 (cell-wise
+constant) space, so it can be spatially filtered by computing each cell's
+centroid from the same ``.xdmf``/HDF5 time series (reading the ``Topology``
+and ``Geometry`` datasets, no ``dolfin`` needed) and keeping only cells whose
+centroid falls inside an axis-aligned square in the (x, y) plane. This
+reproduces the reference paper's practice of reporting fiber-orientation
+statistics only within a small central patch, away from the pillars/clamps,
+so Stage A (BMT, full core strip) and Stage B (uniaxial release, core-only
+submesh) become directly comparable and edge effects near the clamped/pillar
+regions are excluded. The default ROI is a 130 um square centered on
+``(side_length_x + core_length_x / 2, width_y / 2)`` -- i.e. exactly the same
+point as ``playground_biaxial_theta.UserInputs.core_top_center_point`` (with
+``side_length_x=250e-6``, ``core_length_x=375e-6``, ``width_y=875e-6`` m,
+giving a center at (437.5, 437.5) um) -- which is well inside the CORE patch
+for both stages and therefore usable unmodified for Stage B's core-only mesh.
+
 Usage::
 
 	python3 plot_fiber_orientation_theta.py
 	python3 plot_fiber_orientation_theta.py --stage b
 	python3 plot_fiber_orientation_theta.py --results-xdmf /path/to/custom_results.xdmf
+	python3 plot_fiber_orientation_theta.py --box-side-um 130 --center-x-um 437.5 --center-y-um 437.5
+	python3 plot_fiber_orientation_theta.py --whole-domain   # disable ROI filtering (old behavior)
 """
 
 import argparse
@@ -39,6 +57,15 @@ import numpy as np  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
 
 _DEMO_DIR = Path(__file__).resolve().parent
+
+# Default ROI, matching playground_biaxial_theta.UserInputs's own geometry
+# (side_length_x=250e-6, core_length_x=375e-6, width_y=875e-6 m), i.e. the
+# same (x, y) point as UserInputs.core_top_center_point. Kept as module
+# constants (rather than importing the dolfin-dependent module) so this
+# script stays runnable with no dolfin install.
+_DEFAULT_CENTER_X_UM: float = 437.5
+_DEFAULT_CENTER_Y_UM: float = 437.5
+_DEFAULT_BOX_SIDE_UM: float = 130.0
 
 
 def _default_results_xdmf(stage: str) -> Path:
@@ -125,6 +152,34 @@ def _find_field_dataset(grid: ET.Element, field_name: str) -> Optional[Tuple[str
 	return None
 
 
+def _find_element_dataset(grid: ET.Element, tag_name: str) -> Optional[Tuple[str, str]]:
+	"""Find a ``<Topology>`` or ``<Geometry>`` element's HDF5 dataset reference in a ``Grid``.
+
+	Mirrors :func:`_find_field_dataset`, but for the mesh-defining elements
+	(``"Topology"`` = cell-vertex connectivity, ``"Geometry"`` = vertex coordinates)
+	rather than a named ``<Attribute>``. ``dolfin.XDMFFile`` writes both directly as
+	children of each time step's own ``<Grid>``, pointing at the same static HDF5
+	datasets across every step (the mesh itself does not change over the time series),
+	so this can safely be called on any one ``Grid`` in the file.
+
+	Args:
+		grid (ET.Element): One time step's ``<Grid>`` element.
+		tag_name (str): Either ``"Topology"`` or ``"Geometry"``.
+
+	Returns:
+		Optional[Tuple[str, str]]: ``(h5_filename, dataset_path)``, or ``None`` if
+		``tag_name`` has no such child (or no nested ``<DataItem>``) in this ``Grid``.
+	"""
+	element = grid.find(tag_name)
+	if element is None:
+		return None
+	data_item = element.find("DataItem")
+	if data_item is None or not data_item.text:
+		return None
+	h5_ref, _, dataset_path = data_item.text.strip().partition(":")
+	return h5_ref, dataset_path
+
+
 def _read_field_at_step(xdmf_path: Path, h5_filename: str, dataset_path: str) -> NDArray[np.float64]:
 	"""Load one field's raw array for one time step from its HDF5 sibling file.
 
@@ -139,6 +194,96 @@ def _read_field_at_step(xdmf_path: Path, h5_filename: str, dataset_path: str) ->
 	h5_path = xdmf_path.parent / h5_filename
 	with h5py.File(h5_path, "r") as h5_file:
 		return np.asarray(h5_file[dataset_path], dtype=np.float64)
+
+
+def _read_raw_dataset(xdmf_path: Path, h5_filename: str, dataset_path: str) -> NDArray:  # type: ignore
+	"""Load one dataset's raw array, keeping its native HDF5 dtype.
+
+	Used for mesh connectivity, where forcing ``float64`` (as :func:`_read_field_at_step`
+	does for field values) would risk precision loss on large vertex indices before
+	they are used to index the coordinate array.
+
+	Args:
+		xdmf_path (Path): The ``.xdmf`` file being read.
+		h5_filename (str): The HDF5 file name referenced by the ``<DataItem>``.
+		dataset_path (str): The internal HDF5 dataset path.
+
+	Returns:
+		NDArray: The raw array for this dataset, in its own native dtype.
+	"""
+	h5_path = xdmf_path.parent / h5_filename
+	with h5py.File(h5_path, "r") as h5_file:
+		return np.asarray(h5_file[dataset_path])
+
+
+def load_cell_centroids(xdmf_path: Path, grid: ET.Element) -> NDArray[np.float64]:
+	"""Compute every cell's centroid ``(x, y, z)`` from a ``Grid``'s own Topology/Geometry.
+
+	Reads the cell-vertex connectivity (``Topology``) and vertex coordinates
+	(``Geometry``) straight from the same HDF5 sibling file used for field values,
+	then averages each cell's own vertex coordinates. This is what lets a DG0
+	field's per-cell dof array be spatially masked with no ``dolfin`` import: DG0
+	dof ordering matches ``Topology``'s own cell ordering, since ``dolfin.XDMFFile``
+	writes cell-centered ``Attribute`` data aligned with the ``Topology`` it wrote
+	for that same ``Grid``.
+
+	Args:
+		xdmf_path (Path): The results ``.xdmf`` file.
+		grid (ET.Element): Any one time step's ``<Grid>`` element (the mesh is
+			assumed static across the whole time series, i.e. no remeshing/AMR).
+
+	Returns:
+		NDArray[np.float64]: Shape ``(n_cells, 3)``, each row the ``(x, y, z)``
+		centroid of one cell, in ``Topology`` cell order.
+
+	Raises:
+		ValueError: If this ``Grid`` has no ``Topology`` and/or ``Geometry`` element,
+			e.g. because the results file predates this script's expectations or was
+			written with a non-``dolfin`` XDMF writer.
+	"""
+	topology_ref = _find_element_dataset(grid, "Topology")
+	geometry_ref = _find_element_dataset(grid, "Geometry")
+	if topology_ref is None or geometry_ref is None:
+		raise ValueError(
+			"No <Topology>/<Geometry> found in this Grid -- cannot compute cell centroids for "
+			"ROI filtering. Pass --whole-domain to skip spatial filtering, or check that "
+			"results-xdmf was written by dolfin.XDMFFile with the mesh included per time step."
+		)
+	connectivity = _read_raw_dataset(xdmf_path, *topology_ref).astype(np.int64)
+	coordinates = _read_field_at_step(xdmf_path, *geometry_ref)
+	# connectivity: (n_cells, nodes_per_cell) local vertex indices into coordinates.
+	cell_vertex_coords = coordinates[connectivity]  # (n_cells, nodes_per_cell, 3)
+	return cell_vertex_coords.mean(axis=1)
+
+
+def central_square_roi_mask(
+	centroids: NDArray[np.float64],
+	center_x: float,
+	center_y: float,
+	box_side: float,
+) -> NDArray[np.bool_]:
+	"""Boolean mask selecting cells whose centroid falls in an axis-aligned (x, y) square.
+
+	Filters only on the in-plane (x, y) footprint, ignoring z (the gel's thickness):
+	the ROI is meant to exclude pillar/clamp edge effects in-plane, the same way the
+	reference paper restricts its own fiber-orientation statistics to a small central
+	patch, not to select a sub-slab of the gel's thickness.
+
+	Args:
+		centroids (NDArray[np.float64]): Shape ``(n_cells, 3)``, from
+			:func:`load_cell_centroids`.
+		center_x (float): ROI square's center x-coordinate, in the same length units
+			as ``centroids`` (meters, if read straight from the results file).
+		center_y (float): ROI square's center y-coordinate, same units.
+		box_side (float): ROI square's full side length, same units.
+
+	Returns:
+		NDArray[np.bool_]: Shape ``(n_cells,)``, ``True`` for cells kept.
+	"""
+	half_side = box_side / 2.0
+	dx = np.abs(centroids[:, 0] - center_x)
+	dy = np.abs(centroids[:, 1] - center_y)
+	return (dx <= half_side) & (dy <= half_side)
 
 
 def load_first_and_last_step(xdmf_path: Path, field_name: str) -> Tuple[float, NDArray, float, NDArray]:  # type: ignore
@@ -178,6 +323,34 @@ def load_first_and_last_step(xdmf_path: Path, field_name: str) -> Tuple[float, N
 	values_first = _read_field_at_step(xdmf_path, *first_ref)
 	values_last = _read_field_at_step(xdmf_path, *last_ref)
 	return t_first, values_first, t_last, values_last
+
+
+def load_first_and_last_step_roi_mask(
+	xdmf_path: Path,
+	center_x: float,
+	center_y: float,
+	box_side: float,
+) -> NDArray[np.bool_]:
+	"""Compute the ROI mask once, from the first step's own mesh.
+
+	The mesh is assumed static across the time series (no remeshing/AMR between
+	the first and last converged steps), so computing centroids/mask once and
+	reusing it for both steps is both correct and cheaper than recomputing per step.
+
+	Args:
+		xdmf_path (Path): The results ``.xdmf`` file.
+		center_x (float): ROI square's center x-coordinate (meters).
+		center_y (float): ROI square's center y-coordinate (meters).
+		box_side (float): ROI square's full side length (meters).
+
+	Returns:
+		NDArray[np.bool_]: Shape ``(n_cells,)``, ``True`` for cells kept, in the same
+		cell order as every DG0 field's own dof array (e.g. ``theta``).
+	"""
+	steps = _iter_time_step_grids(xdmf_path)
+	_, grid_first = steps[0]
+	centroids = load_cell_centroids(xdmf_path, grid_first)
+	return central_square_roi_mask(centroids, center_x, center_y, box_side)
 
 
 def theta_field_to_angle_degrees(values: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -229,6 +402,10 @@ def cross_check_reconstructed_f0(
 	returns the largest absolute discrepancy against ``theta_degrees_last`` (accounting
 	for the mod-180 wraparound). A large value here would flag a real bug in
 	``f0_from_theta`` or the FOI wiring, not just floating-point noise.
+
+	Note: this cross-check always runs over the *whole* mesh (it ignores any ROI
+	filtering applied to ``theta_degrees_last`` for the plot/order-parameter, so
+	``theta_degrees_last`` must be the unfiltered, whole-mesh array when calling this).
 
 	Args:
 		xdmf_path (Path): The results ``.xdmf`` file already used for ``theta``.
@@ -284,7 +461,7 @@ def plot_orientation_comparison(
 		bins=bin_edges,
 		alpha=0.5,
 		density=True,
-		label=f"t = {t_first:.1f} s  (S = {s_first:.3f})",
+		label=f"t = {t_first:.1f} s  (S = {s_first:.3f}, n = {len(angles_first_degrees)})",
 		color="tab:blue",
 	)
 	ax.hist(
@@ -292,7 +469,7 @@ def plot_orientation_comparison(
 		bins=bin_edges,
 		alpha=0.5,
 		density=True,
-		label=f"t = {t_last:.1f} s  (S = {s_last:.3f})",
+		label=f"t = {t_last:.1f} s  (S = {s_last:.3f}, n = {len(angles_last_degrees)})",
 		color="tab:orange",
 	)
 	ax.set_xlabel("Fiber angle theta (degrees, mod 180)")
@@ -306,8 +483,8 @@ def plot_orientation_comparison(
 
 
 def main() -> None:
-	"""CLI entry point: load, compare, plot, print a numeric summary, and cross-check f0(theta)."""
-	parser = argparse.ArgumentParser(description=__doc__)
+	"""CLI entry point: load, ROI-filter, plot, print a numeric summary, and cross-check f0(theta)."""
+	parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 	parser.add_argument(
 		"--stage",
 		choices=("a", "b"),
@@ -337,14 +514,69 @@ def main() -> None:
 		action="store_true",
 		help="Skip the f0_from_theta reconstruction sanity check against the vector FOI.",
 	)
+	parser.add_argument(
+		"--whole-domain",
+		action="store_true",
+		help="Disable ROI filtering and use every cell in the mesh (old, pre-ROI behavior).",
+	)
+	parser.add_argument(
+		"--box-side-um",
+		type=float,
+		default=_DEFAULT_BOX_SIDE_UM,
+		help=f"ROI square's full side length, in micrometers (default: {_DEFAULT_BOX_SIDE_UM}, "
+		"matching the reference paper's central patch).",
+	)
+	parser.add_argument(
+		"--center-x-um",
+		type=float,
+		default=_DEFAULT_CENTER_X_UM,
+		help="ROI square's center x-coordinate, in micrometers (default: "
+		f"{_DEFAULT_CENTER_X_UM}, i.e. side_length_x + core_length_x/2 for the default geometry -- "
+		"same point as UserInputs.core_top_center_point).",
+	)
+	parser.add_argument(
+		"--center-y-um",
+		type=float,
+		default=_DEFAULT_CENTER_Y_UM,
+		help=f"ROI square's center y-coordinate, in micrometers (default: {_DEFAULT_CENTER_Y_UM}, "
+		"i.e. width_y/2 for the default geometry).",
+	)
 	args = parser.parse_args()
 
 	xdmf_path = args.results_xdmf or _default_results_xdmf(args.stage)
-	output_path = args.output or (_DEMO_DIR / f"fiber_orientation_theta_{args.stage}.png")
+	output_path = args.output or (
+		_DEMO_DIR / f"fiber_orientation_theta_{args.stage}{'_whole' if args.whole_domain else '_roi'}.png"
+	)
 
 	t_first, values_first, t_last, values_last = load_first_and_last_step(xdmf_path, args.field_name)
-	angles_first = theta_field_to_angle_degrees(values_first)
-	angles_last = theta_field_to_angle_degrees(values_last)
+	angles_first_full = theta_field_to_angle_degrees(values_first)
+	angles_last_full = theta_field_to_angle_degrees(values_last)
+
+	if args.whole_domain:
+		angles_first, angles_last = angles_first_full, angles_last_full
+		roi_note = "whole domain (no ROI filtering)"
+	else:
+		# Convert um -> m to match the results file's own (SI) length units.
+		center_x_m = args.center_x_um * 1e-6
+		center_y_m = args.center_y_um * 1e-6
+		box_side_m = args.box_side_um * 1e-6
+		roi_mask = load_first_and_last_step_roi_mask(xdmf_path, center_x_m, center_y_m, box_side_m)
+		if roi_mask.shape[0] != angles_first_full.shape[0]:
+			raise ValueError(
+				f"ROI mask has {roi_mask.shape[0]} entries but the field has "
+				f"{angles_first_full.shape[0]} -- mesh/field cell-count mismatch. Check that "
+				f"{args.field_name!r} really is a DG0 (cell-centered) field, or pass --whole-domain."
+			)
+		if not roi_mask.any():
+			raise ValueError(
+				f"ROI square (center=({args.center_x_um}, {args.center_y_um}) um, "
+				f"side={args.box_side_um} um) contains no cells -- check --center-x-um/"
+				"--center-y-um/--box-side-um, or pass --whole-domain."
+			)
+		angles_first, angles_last = angles_first_full[roi_mask], angles_last_full[roi_mask]
+		roi_note = (
+			f"{args.box_side_um:.0f} um central square, centered at ({args.center_x_um:.1f}, {args.center_y_um:.1f}) um"
+		)
 
 	plot_orientation_comparison(
 		t_first,
@@ -352,114 +584,31 @@ def main() -> None:
 		t_last,
 		angles_last,
 		output_path,
-		title=f"Fiber orientation distribution -- theta case, Stage {args.stage.upper()}",
+		title=f"Fiber orientation distribution -- theta case, Stage {args.stage.upper()}\n({roi_note})",
 		bins=args.bins,
 	)
 
 	print(f"Read {xdmf_path}")
-	print(f"  t = {t_first:.1f} s: n = {len(angles_first)}, S = {nematic_order_parameter(angles_first):.4f}")
-	print(f"  t = {t_last:.1f} s: n = {len(angles_last)}, S = {nematic_order_parameter(angles_last):.4f}")
+	print(f"ROI: {roi_note}")
+	print(
+		f"  t = {t_first:.1f} s: n = {len(angles_first)} / {len(angles_first_full)} cells, "
+		f"S = {nematic_order_parameter(angles_first):.4f}"
+	)
+	print(
+		f"  t = {t_last:.1f} s: n = {len(angles_last)} / {len(angles_last_full)} cells, "
+		f"S = {nematic_order_parameter(angles_last):.4f}"
+	)
 	print(f"Saved {output_path}")
 
 	if not args.skip_cross_check:
-		max_discrepancy = cross_check_reconstructed_f0(xdmf_path, angles_last)
+		# Always cross-checked over the whole mesh, since it validates the FOI wiring
+		# itself, not the ROI's own statistics.
+		max_discrepancy = cross_check_reconstructed_f0(xdmf_path, angles_last_full)
 		if max_discrepancy is None:
 			print("Cross-check skipped: no 'fiber_orientation' vector FOI found at the last step.")
 		else:
 			print(f"Cross-check vs. reconstructed f0(theta): max discrepancy = {max_discrepancy:.6f} degrees")
 
 
-def _read_mesh_centroids(xdmf_path: Path) -> NDArray[np.float64]:
-	"""Extracts geometry and topology to compute the centroid of each cell."""
-	root = ET.parse(xdmf_path).getroot()
-	topology_node = root.find(".//Topology")
-	geometry_node = root.find(".//Geometry")
-
-	# Read connectivity (cells)
-	top_data = topology_node.find("DataItem").text.strip().partition(":")
-	cells = _read_field_at_step(xdmf_path, top_data[0], top_data[2]).astype(int)
-
-	# Read coordinates (nodes)
-	geom_data = geometry_node.find("DataItem").text.strip().partition(":")
-	points = _read_field_at_step(xdmf_path, geom_data[0], geom_data[2])
-
-	# Average vertex coordinates for each cell = centroid
-	return points[cells].mean(axis=1)
-
-
-def cross_check_reconstructed_f0_masked(
-	xdmf_path: Path,
-	theta_degrees_last: NDArray[np.float64],
-	mask: NDArray[np.bool_],
-	vector_field_name: str = "fiber_orientation",
-) -> Optional[float]:
-	"""Version of the cross-check that accounts for the spatial mask."""
-	steps = _iter_time_step_grids(xdmf_path)
-	_, grid_last = steps[-1]
-	ref = _find_field_dataset(grid_last, vector_field_name)
-	if ref is None:
-		return None
-
-	vector_values = _read_field_at_step(xdmf_path, *ref)[mask]
-	reconstructed_degrees = np.degrees(np.mod(np.arctan2(vector_values[:, 1], vector_values[:, 0]), np.pi))
-
-	diff = (reconstructed_degrees - theta_degrees_last + 90.0) % 180.0 - 90.0
-	return float(np.max(np.abs(diff)))
-
-
-def main_masked() -> None:
-	"""CLI entry point with restriction to the central 130 µm square."""
-	parser = argparse.ArgumentParser(description=__doc__)
-	parser.add_argument("--stage", choices=("a", "b"), default="a")
-	parser.add_argument("--results-xdmf", type=Path, default=None)
-	parser.add_argument("--field-name", default="fiber_angle_theta")
-	parser.add_argument("--bins", type=int, default=36)
-	parser.add_argument("--output", type=Path, default=None)
-	parser.add_argument("--skip-cross-check", action="store_true")
-	args = parser.parse_args()
-
-	xdmf_path = args.results_xdmf or _default_results_xdmf(args.stage)
-	output_path = args.output or (_DEMO_DIR / f"fiber_orientation_theta_{args.stage}_core_130um.png")
-
-	# 1. Get centroids and build the mask
-	centroids = _read_mesh_centroids(xdmf_path)
-	cx, cy = 437.5e-6, 437.5e-6
-	half_side = 130e-6 / 2.0
-	mask = (np.abs(centroids[:, 0] - cx) <= half_side) & (np.abs(centroids[:, 1] - cy) <= half_side)
-
-	# 2. Load the full values
-	t_first, values_first, t_last, values_last = load_first_and_last_step(xdmf_path, args.field_name)
-
-	# 3. Filter with the mask
-	values_first = values_first[mask]
-	values_last = values_last[mask]
-
-	angles_first = theta_field_to_angle_degrees(values_first)
-	angles_last = theta_field_to_angle_degrees(values_last)
-
-	plot_orientation_comparison(
-		t_first,
-		angles_first,
-		t_last,
-		angles_last,
-		output_path,
-		title=f"Fiber orientation (Central 130µm) -- Stage {args.stage.upper()}",
-		bins=args.bins,
-	)
-
-	print(f"Read {xdmf_path} (Filtered {np.sum(mask)} cells out of {len(centroids)})")
-	print(f"  t = {t_first:.1f} s: n = {len(angles_first)}, S = {nematic_order_parameter(angles_first):.4f}")
-	print(f"  t = {t_last:.1f} s: n = {len(angles_last)}, S = {nematic_order_parameter(angles_last):.4f}")
-	print(f"Saved {output_path}")
-
-	if not args.skip_cross_check:
-		max_discrepancy = cross_check_reconstructed_f0_masked(xdmf_path, angles_last, mask)
-		if max_discrepancy is None:
-			print("Cross-check skipped: no 'fiber_orientation' vector FOI found.")
-		else:
-			print(f"Cross-check vs. reconstructed f0(theta): max discrepancy = {max_discrepancy:.6f} degrees")
-
-
 if __name__ == "__main__":
 	main()
-	main_masked()

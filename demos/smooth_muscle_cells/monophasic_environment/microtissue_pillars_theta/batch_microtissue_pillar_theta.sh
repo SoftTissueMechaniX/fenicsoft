@@ -64,14 +64,20 @@ run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_theta.py"
 echo "=== Pipeline complete: Stage A -> cut_to_core -> Stage B all succeeded. ==="
 
 # 2. Run post-processing for both Stage A and Stage B (cross-check enabled by default)
-echo "Starting Post-Processing for Stage A and Stage B..."
+echo "Starting Post-Processing for Stage A and Stage B (ROI + whole-domain)..."
 PP_ID=$(docker run -d --rm \
     -u "$(id -u):$(id -g)" \
     --name "${JOB_NAME_PP}" \
     --mount type=bind,src="$(pwd)",dst=/app \
     -w /app \
     "fenicsoft:latest" \
-    sh -c 'timeout 2h sh -c "python3 plot_fiber_orientation_theta.py --stage a && python3 plot_fiber_orientation_theta.py --stage b" > /app/'"${LOG_DIR}"'/stdout_pp.log 2> /app/'"${LOG_DIR}"'/stderr_pp.log')
+    sh -c 'timeout 2h sh -c "
+        set -e &&
+        python3 plot_fiber_orientation_theta.py --stage a &&
+        python3 plot_fiber_orientation_theta.py --stage a --whole-domain &&
+        python3 plot_fiber_orientation_theta.py --stage b &&
+        python3 plot_fiber_orientation_theta.py --stage b --whole-domain
+    " > /app/'"${LOG_DIR}"'/stdout_pp.log 2> /app/'"${LOG_DIR}"'/stderr_pp.log')
 
 echo "Post-processing container running in background (ID: ${PP_ID:0:12})..."
 PP_EXIT=$(docker wait "${JOB_NAME_PP}")
