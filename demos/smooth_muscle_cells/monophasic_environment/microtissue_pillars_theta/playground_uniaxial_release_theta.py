@@ -453,6 +453,6 @@ if __name__ == "__main__":
 	sys.stderr.flush()
 
 	if not sim_success:
-		sys.exit(1)
+		os._exit(1)
 
 	os._exit(0)
