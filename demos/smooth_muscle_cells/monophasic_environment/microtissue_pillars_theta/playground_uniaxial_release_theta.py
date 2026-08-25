@@ -428,9 +428,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	problem = set_weak_form_and_bcs(problem, sub_boundaries_mf, user_inputs)
 
 	success = stage_a.solve_problem(problem, simulation_paths, user_inputs)
-	assert success, "Stage B (uniaxial release, theta variant) integration failed. Aborting."
+	if not success and rank == 0:
+		import logging
 
-	if rank == 0:
+		logging.getLogger(__name__).error("Stage B (uniaxial release, theta variant) integration failed.")
+
+	if success and rank == 0:
 		import logging
 
 		logging.getLogger(__name__).info(
