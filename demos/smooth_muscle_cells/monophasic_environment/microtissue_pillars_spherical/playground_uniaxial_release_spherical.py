@@ -87,8 +87,8 @@ class UserInputs(stage_a.UserInputs):
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
 			# step 0: uniaxial hold
-			# io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
+			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
 		)
 	)
 
@@ -268,10 +268,11 @@ def set_weak_form_and_bcs(
 	)
 
 	def _max_alignment_potential(_: float) -> float:
-		q_expr = spherical_op.build_alignment_potential_spherical(
-			problem.theta_subsol.func, problem.phi_subsol.func, problem.kinematics.C
+		"""Direct-QOI probe: max of f0.C.f0 over the whole mesh."""
+		alignment_potential, _dq_dtheta, _dq_dphi = spherical_op.build_alignment_potential_spherical(
+			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
 		)
-		q_dg0 = dolfin.project(q_expr, problem.sfoi_fs)
+		q_dg0 = dolfin.project(alignment_potential, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
 
 	def _min_jacobian(_: float) -> float:
@@ -291,11 +292,13 @@ def set_weak_form_and_bcs(
 		update_type="direct",
 	)
 
+	q_expr_foi, _, _ = spherical_op.build_alignment_potential_spherical(
+		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
+	)
+
 	problem.add_foi(
 		name=user_inputs.foi_alignment_potential_name,
-		expr=spherical_op.build_alignment_potential_spherical(
-			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
-		),
+		expr=q_expr_foi,
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
