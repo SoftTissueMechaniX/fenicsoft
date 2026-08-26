@@ -48,9 +48,9 @@ def default_results_xdmf(demo_dir: Path, stage: str) -> Path:
 		ValueError: If ``stage`` is neither ``"a"`` nor ``"b"``.
 	"""
 	if stage == "a":
-		project_prefix, stem_name = "outputs_biaxial_theta", "microtissue_biaxial_theta"
+		project_prefix, stem_name = "outputs_biaxial_spherical", "microtissue_biaxial_spherical"
 	elif stage == "b":
-		project_prefix, stem_name = "outputs_uniaxial_release_theta", "microtissue_uniaxial_release_theta"
+		project_prefix, stem_name = "outputs_uniaxial_release_spherical", "microtissue_uniaxial_release_spherical"
 	else:
 		raise ValueError(f"stage must be 'a' or 'b', got {stage!r}.")
 	return demo_dir / project_prefix / "results" / f"{stem_name}.xdmf"
