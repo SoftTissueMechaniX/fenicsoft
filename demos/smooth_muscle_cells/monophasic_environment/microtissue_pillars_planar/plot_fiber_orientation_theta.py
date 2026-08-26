@@ -278,7 +278,7 @@ def central_square_roi_mask(
 		box_side (float): ROI square's full side length, same units.
 
 	Returns:
-		NDArray[np.bool_]: Shape ``(n_cells,)``, ``True`` for cells kept.
+		NDArray[bool]: Shape ``(n_cells,)``, ``True`` for cells kept.
 	"""
 	half_side = box_side / 2.0
 	dx = np.abs(centroids[:, 0] - center_x)
@@ -344,7 +344,7 @@ def load_first_and_last_step_roi_mask(
 		box_side (float): ROI square's full side length (meters).
 
 	Returns:
-		NDArray[np.bool_]: Shape ``(n_cells,)``, ``True`` for cells kept, in the same
+		NDArray[bool]: Shape ``(n_cells,)``, ``True`` for cells kept, in the same
 		cell order as every DG0 field's own dof array (e.g. ``theta``).
 	"""
 	steps = _iter_time_step_grids(xdmf_path)
