@@ -88,7 +88,11 @@ def test_f0_from_theta_phi_accepts_dolfin_function() -> None:
 	theta_fun.vector()[:] = 0.4
 	phi_fun.vector()[:] = 1.1
 	f0_expr = f0_from_theta_phi(theta_fun, phi_fun)
-	vector_space = dolfin.VectorFunctionSpace(mesh, "DG", 0)
+	# NOTE: on a 1D mesh, dolfin.VectorFunctionSpace defaults its value dimension to
+	# the mesh's geometric dimension (1 here), not 3 -- f0_expr is a genuine 3-vector
+	# regardless of the mesh it's evaluated on, so dim=3 must be requested explicitly
+	# or projection fails with a UFL shape mismatch.
+	vector_space = dolfin.VectorFunctionSpace(mesh, "DG", 0, dim=3)
 	f0_projected = dolfin.project(f0_expr, vector_space)
 	expected = np.array([math.cos(0.4) * math.sin(1.1), math.sin(0.4) * math.sin(1.1), math.cos(1.1)])
 	np.testing.assert_allclose(f0_projected.vector().get_local()[:3], expected, atol=1e-8)
