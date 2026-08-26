@@ -7,35 +7,41 @@ Biol, https://doi.org/10.1038/s42003-026-10121-2 -- the full 3-patch gel slab
 (:class:`MicrotissuePillarsGeometry`) with all twelve supporting micropillars
 clamped at their base, i.e. every side of the tissue mechanically restrained.
 
-This demo represents the cellular fiber orientation field as a single scalar
-angle :math:`\theta` (a genuine, monolithically-coupled DG0 finite-element
-subsol) rather than as a three-component unit vector. Section 3 below gives
-the full rationale; in short, this both sidesteps the unit-norm-preservation
-bookkeeping a vector representation needs and lets fiber remodeling be
-expressed as an ordinary relaxation PDE contributing directly to the coupled
-residual/Jacobian, instead of a separately-triggered, staggered update.
+This demo represents the cellular fiber orientation field as **two** scalar
+angles, :math:`(\theta, \phi)` (a genuine, monolithically-coupled pair of
+DG0 finite-element subsols) rather than as a three-component unit vector --
+the full 3D generalization of the single-angle, in-plane-only
+``playground_biaxial_theta.py`` demo (which represents :math:`\mathbf{f}_0`
+with a single azimuthal angle :math:`\theta` and an implicit, un-solved
+:math:`\phi = \pi/2`). Section 3 below gives the full rationale; in short,
+this both sidesteps the unit-norm-preservation bookkeeping a vector
+representation needs and lets fiber remodeling be expressed as an ordinary
+relaxation PDE contributing directly to the coupled residual/Jacobian,
+instead of a separately-triggered, staggered update.
 
 1. Scope: monophasic mechanics, with cellular fibers and remodeling
 ---------------------------------------------------------------------
 This is the *monophasic* environment: the only *solved* unknowns are the
-solid displacement :math:`\mathbf{u}_s` and the scalar fiber angle
-:math:`\theta` -- there is still no interstitial pressure :math:`p_l`, and
-the cellular volume fraction :math:`\phi_c` is a *prescribed*, spatially
-varying field (built by :func:`build_cell_fraction_field`) rather than a
-solved PDE field (both remain deferred to a triphasic follow-up).
+solid displacement :math:`\mathbf{u}_s` and the two scalar fiber angles
+:math:`(\theta, \phi)` -- there is still no interstitial pressure
+:math:`p_l`, and the cellular volume fraction :math:`\phi_c` is a
+*prescribed*, spatially varying field (built by
+:func:`build_cell_fraction_field`) rather than a solved PDE field (both
+remain deferred to a triphasic follow-up).
 
 Within that constraint, this demo *does* include the paper's actual cellular
 physics: each gel patch carries an anisotropic Hill-type active fiber term
 (:mod:`fenicsoft.materials.cell.active.aniso`) on top of the passive
 isotropic matrix, driven by the fiber orientation reconstructed from
-:math:`\theta` via :func:`orientation_factory_methods_theta.f0_from_theta`
-(:math:`\mathbf{f}_0 = (\cos\theta, \sin\theta, 0)`, a genuine unit vector by
-construction, with no separate renormalization step needed anywhere it is
-consumed). :math:`\theta` itself dynamically **remodels** during the solve
-via a monolithic :class:`orientation_factory_methods_theta.ThetaRelaxation`
-operator (see section 3). The pillars remain purely passive PDMS supports --
-no fibers, no cells, :math:`\mathbf{u}_s` only -- exactly as originally
-scoped.
+:math:`(\theta, \phi)` via
+:func:`orientation_factory_methods_spherical.f0_from_theta_phi`
+(:math:`\mathbf{f}_0 = (\cos\theta\sin\phi,\ \sin\theta\sin\phi,\ \cos\phi)`,
+a genuine 3D unit vector by construction, with no separate renormalization
+step needed anywhere it is consumed). :math:`(\theta, \phi)` themselves
+dynamically **remodel** during the solve via a monolithic
+:class:`spherical_relaxation.SphericalRelaxation` operator (see section 3).
+The pillars remain purely passive PDMS supports -- no fibers, no cells,
+:math:`\mathbf{u}_s` only -- exactly as originally scoped.
 
 Every gel sub-volume shares the same passive matrix and the same composite
 (passive + active) material; the pillars are a distinct, much stiffer,
@@ -77,10 +83,10 @@ dolfin_mech's own multi-material convention
 **Dirichlet:** :math:`\mathbf{u}_s = \mathbf{0}` on all twelve pillar bases
 (``PILLAR_BASE_SIDE_LEFT``, ``PILLAR_BASE_CORE``, ``PILLAR_BASE_SIDE_RIGHT``,
 four pillars per group) -- the "all sides clamped" biaxial configuration.
-:math:`\theta` carries no Dirichlet condition of its own: it is a genuine
-subsol defined and solved for over the *whole* mesh (gel and pillars alike,
-see section 3), so it needs a well-posed governing equation everywhere but
-no boundary constraint.
+Neither :math:`\theta` nor :math:`\phi` carries a Dirichlet condition of its
+own: both are genuine subsols defined and solved for over the *whole* mesh
+(gel and pillars alike, see section 3), so they need a well-posed governing
+equation everywhere but no boundary constraint.
 
 **Loading:** there is no external Neumann load. The only driving mechanism
 is the active fiber material's own contraction (section 3), scheduled over
@@ -95,7 +101,7 @@ manuscript itself uses. The resulting internal contractile stress in the
 cell zone, reacted against the clamped pillar bases, produces the pillar
 deflection -- this is what the paper's cells actually do.
 
-3. Cellular fibers, active stress and remodeling via a scalar angle
+3. Cellular fibers, active stress and remodeling via two scalar angles
 ------------------------------------------------------------------------
 Every gel operator uses a composite material: the passive isotropic law
 from section 1, plus an anisotropic Hill-type active stress term
@@ -113,21 +119,15 @@ from section 1, plus an anisotropic Hill-type active stress term
   cells along the tissue's entire clamped perimeter, not merely in small
   disks around each individual pillar. This single field is shared by all
   three gel operators;
-* :func:`build_fiber_field` -- used only to seed :math:`\theta`'s *initial
-  condition*: it builds an initial fiber orientation field
-  :math:`\mathbf{f}_0` as a genuine ``dolfin.Function`` on a DG0 vector
-  space (one unit vector per cell) via
-  :func:`fenicsoft.materials.fiber_orientation.from_random_planar_field`,
-  in-plane-isotropic and spatially correlated (drawn on a continuous space
-  before the final DG0 projection) -- a physically motivated proxy for the
-  paper's own (paywalled) pre-release angle distribution, grounded in the
-  manuscript's own framing of the un-released BMT state as isotropic rather
-  than aligned along any axis. That vector field is then converted to its
-  scalar angle via :func:`orientation_factory_methods_theta.theta_from_planar_vector`
-  and projected onto the :math:`\theta` subsol's own DG0 space
-  (:func:`initialise_problem`) -- so :math:`\theta`'s starting distribution
-  is the exact same physical one a vector-``f0`` formulation of this same
-  problem would start from, only re-expressed as an angle;
+* :math:`(\theta, \phi)`'s own *initial condition*, seeded directly and
+  isotropically over the sphere via
+  :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`
+  -- one independent, per-cell isotropic draw for each subsol, with no
+  intermediate vector-field construction needed (see that function's own
+  docstring, and ``orientation_factory_methods_spherical``'s module
+  docstring section 4, for why the direct route is preferred here, unlike
+  the single-angle 2D demo's own "build a vector field, then take its angle"
+  seeding);
 * a two-step activation schedule (:attr:`UserInputs.steps`), in real
   physical seconds: a ramp (:attr:`UserInputs.activation_ini` /
   :attr:`UserInputs.activation_fin`) over 600 s (10 min, load step 0), then a
@@ -135,63 +135,66 @@ from section 1, plus an anisotropic Hill-type active stress term
   the schedule (load step 1) -- the simulation's sole driving load
   (section 2).
 
-**Why a scalar angle instead of a unit vector.** :math:`\mathbf{f}_0` only
-ever needs to encode an in-plane *direction*; a full 3-component vector
+**Why two scalar angles instead of a unit vector.** :math:`\mathbf{f}_0`
+only ever needs to encode a 3D *direction*; a full 3-component vector
 carries one redundant degree of freedom per element (the unit-norm
 constraint) that has to be actively preserved every time the field is
-projected, averaged, or updated -- see e.g. the renormalization step
-:func:`build_fiber_field` itself needs after projecting a direction-varying
-CG expression down onto a piecewise-constant DG0 space. A scalar
-:math:`\theta` has no such constraint: reconstructing
-:math:`\mathbf{f}_0 = (\cos\theta, \sin\theta, 0)` via
-:func:`orientation_factory_methods_theta.f0_from_theta` (a plain UFL
+projected, averaged, or updated. Two scalars :math:`(\theta, \phi)` have no
+such constraint: reconstructing
+:math:`\mathbf{f}_0 = (\cos\theta\sin\phi, \sin\theta\sin\phi, \cos\phi)` via
+:func:`orientation_factory_methods_spherical.f0_from_theta_phi` (a plain UFL
 expression, consumed directly wherever :class:`ActiveParams` expects an
 :math:`\mathbf{f}_0`, since ``Parameters.f0`` is already typed ``UflExpr``
 rather than requiring a ``dolfin.Function``) is unit-norm by construction, at
 every point, with no projection or renormalization needed at all.
 
-**Monolithic remodeling.** :math:`\theta` is registered as a genuine scalar
-DG0 subsol (:func:`initialise_problem`'s ``problem.theta_subsol``), and its
-own relaxation-ODE dynamics are contributed to the coupled weak form via a
-:class:`orientation_factory_methods_theta.ThetaRelaxation` operator -- one
-instance per (physical-group marker, load step) pair, registered over the
-*whole* mesh (gel and pillar markers alike, see :func:`set_weak_form_and_bcs`),
+**Monolithic remodeling.** :math:`\theta` and :math:`\phi` are each
+registered as a genuine scalar DG0 subsol (:func:`initialise_problem`'s
+``problem.theta_subsol``/``problem.phi_subsol``), and their *coupled*
+relaxation-ODE dynamics are contributed to the coupled weak form via a
+:class:`spherical_relaxation.SphericalRelaxation` operator -- one instance
+per (physical-group marker, load step) pair, registered over the *whole*
+mesh (gel and pillar markers alike, see :func:`set_weak_form_and_bcs`),
 exactly like the ``HyperElasticity`` operators driving :math:`\mathbf{u}_s`.
-Both unknowns are therefore advanced by the *same* Newton solve, in lockstep,
-every nonlinear iteration -- unlike a staggered scheme in which the fiber
-field is only updated once a displacement increment has already fully
-converged, and which then leaves that converged increment briefly
-out-of-equilibrium with respect to the just-updated fiber direction until
-the next iteration. :attr:`UserInputs.remodel_tau` controls the same
-characteristic relaxation time constant either representation would use.
+All three unknowns (:math:`\mathbf{u}_s`, :math:`\theta`, :math:`\phi`) are
+therefore advanced by the *same* Newton solve, in lockstep, every nonlinear
+iteration -- unlike a staggered scheme in which the fiber field is only
+updated once a displacement increment has already fully converged, and
+which then leaves that converged increment briefly out-of-equilibrium with
+respect to the just-updated fiber direction until the next iteration.
+:attr:`UserInputs.remodel_tau` controls the same characteristic relaxation
+time constant a vector representation would use, shared by both angles (see
+``SphericalRelaxation``'s own docstring for why there is no physical reason
+for :math:`\theta` and :math:`\phi` to relax at different rates).
 
 .. warning::
-    **Diagnostics.** Because :math:`\theta` is only defined modulo :math:`\pi`
-    for a nematic (headless) director -- :math:`\theta` and :math:`\theta + \pi`
-    describe the same physical fiber axis -- the raw subsol value is not
-    directly interpretable in ParaView: two neighbouring elements whose true
-    orientations agree can differ by close to :math:`\pi` in their raw
-    :math:`\theta` value, giving a mottled appearance with no visible large-scale
-    pattern even when the underlying, properly-wrapped orientation field is
-    smooth. :func:`set_weak_form_and_bcs` therefore also exports
-    :func:`orientation_factory_methods_theta.wrapped_theta_degrees` (a
-    branch-collapsed, degrees-valued display angle, with its own remaining
-    single cut at 0/180 degrees) plus :math:`\cos(2\theta)` and
-    :math:`\sin(2\theta)` FOIs -- together an unambiguous Cartesian encoding of
-    the nematic director with no branch cut anywhere in their own range,
-    recommended whenever the 0/180-degree cut happens to land inside the region
-    of interest.
+    **Diagnostics.** Because :math:`(\theta, \phi)` is only defined modulo
+    the head/tail (nematic) symmetry
+    :math:`\mathbf{f}_0(\theta,\phi) = -\mathbf{f}_0(\theta+\pi, \pi-\phi)`
+    (``orientation_factory_methods_spherical``'s module docstring, section
+    2), the raw subsol values are not directly interpretable in ParaView:
+    two neighbouring elements whose true orientations agree can differ
+    substantially in their raw :math:`(\theta, \phi)` values, giving a
+    mottled appearance with no visible large-scale pattern even when the
+    underlying, properly-wrapped orientation field is smooth.
+    :func:`set_weak_form_and_bcs` therefore also exports
+    :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`
+    (a branch-collapsed, degrees-valued display angle pair, with its own
+    remaining single branch cut at the equator -- see that function's own
+    docstring) as the ``theta_disp_degrees``/``phi_disp_degrees`` FOIs,
+    recommended whenever that cut happens to land inside the region of
+    interest.
 
 4. MPI-safe handoff to Stage B
 ---------------------------------
 This script only runs Stage A; it does **not** perform the mesh cut itself.
 After the solve converges, :func:`checkpoint_solution` writes
-:math:`\mathbf{u}_s` and :math:`\theta` to XDMF via
+:math:`\mathbf{u}_s`, :math:`\theta`, and :math:`\phi` to XDMF via
 :func:`fenicsoft.io.write_function_checkpoint` -- an ordinary, MPI-collective
 dolfin checkpoint write, safe to call from a genuinely parallel (``mpirun``)
-run. :math:`\theta` is a scalar DG0 field -- genuinely *simpler* to
-checkpoint/transfer than an equivalent vector :math:`\mathbf{f}_0` (a single
-scalar per element, with no unit-norm constraint to preserve across the
+run. :math:`\theta`/:math:`\phi` are scalar DG0 fields -- genuinely *simpler*
+to checkpoint/transfer than an equivalent vector :math:`\mathbf{f}_0` (two
+scalars per element, with no unit-norm constraint to preserve across the
 transfer). The actual geometric cut (``dolfin.SubMesh`` extraction,
 facet-tag projection, and field transfer onto the reduced mesh) happens in a
 **separate, deliberately serial** script, ``cut_to_core_theta.py`` -- see its
@@ -233,8 +236,8 @@ import dolfin_mech
 import numpy as np
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_theta as theta_mod
-import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op
+import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod
+import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op
 from fenicsoft import io
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
@@ -339,23 +342,19 @@ class UserInputs:
 	    pillar_kappa (float): Micropillar (PDMS) bulk modulus, in Pa (Suppl. Table 2).
 	    pillar_shear_modulus (float): Micropillar (PDMS) shear modulus, in Pa (Suppl. Table 2).
 
-	    fiber_family (str):
-	        Finite element family for the seed fiber orientation field built by
-	        :func:`build_fiber_field` (must be a cell-wise constant space).
-	    fiber_degree (int): Polynomial degree for that seed field (0 for DG0).
 	    fiber_name (str):
-	        Name given to the reconstructed :math:`\mathbf{f}_0(\theta)` FOI and to
-	        :func:`build_fiber_field`'s own seed ``dolfin.Function``.
+	        Name given to the reconstructed :math:`\mathbf{f}_0(\theta, \phi)` FOI and to
+	        the (unused-after-seeding) live fiber field.
 	    fiber_initial_name (str):
-	        Name given to the frozen copy of the seed field's starting state and to the
-	        reconstructed :math:`\mathbf{f}_0(\theta_{initial})` FOI.
-	    fiber_random_seed (int):
-	        Numpy random seed for the initial, in-plane-isotropic fiber distribution built by
-	        :func:`fenicsoft.materials.fiber_orientation.from_random_planar_field`.
-	    fiber_projection_solver_type (str):
-	        Linear solver used to project the initial fiber field onto its DG0 space (see
-	        :func:`build_fiber_field`).
-	    fiber_projection_preconditioner_type (str): Preconditioner used for that same projection.
+	        Name given to the reconstructed :math:`\mathbf{f}_0(\theta_{initial}, \phi_{initial})`
+	        FOI, for a before/after comparison against ``fiber_name`` in ParaView.
+	    orientation_random_seed (int):
+	        Base seed passed to
+	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`
+	        for the shared ``(theta, phi)`` initial-condition draw. Controls
+	        reproducibility only -- see that function's own docstring for why its
+	        per-cell, global-index-keyed draws make the resulting field independent
+	        of the mesh's MPI partitioning for any fixed seed.
 
 	    cell_fraction_max (float):
 	        The cellular volume fraction :math:`\phi_c` deep in the tissue's interior (monophasic
@@ -390,6 +389,11 @@ class UserInputs:
 	        cell-contraction PDE term.
 	    activation_fin (float): Final value of the cellular activation ramp.
 
+	    activation_configs (Sequence[Any]):
+	        Active material's per-step ``ActivePowerConfig`` schedule: Stage A's own two-step
+	        ramp (:attr:`activation_ini` -> :attr:`activation_fin` over step 0) then hold
+	        (constant :attr:`activation_fin` over step 1) schedule.
+
 	    gel_isochoric_name (str):
 	        Name given to the gel's isochoric Neo-Hookean constitutive-law component.
 	    gel_volumetric_name (str):
@@ -403,13 +407,15 @@ class UserInputs:
 
 	    remodel_tau (float):
 	        Characteristic time constant :math:`\tau` (seconds) of the fiber-remodeling relaxation ODE
-	        contributed by :class:`orientation_factory_methods_theta.ThetaRelaxation`. Set to 3600 s
-	        (1 hour), grounded in the mechanobiology literature on smooth-muscle/stress-fiber
-	        realignment under sustained mechanical stimulus: actin stress fibers reorient within
-	        ~15 minutes, and the *majority* of cells complete body-axis reorientation within 1-3
-	        hours of stretch (see e.g. Hayakawa, Sato & Obinata (2001), *J Cell Biol*, on A10
-	        smooth-muscle-derived cells). A first-order relaxation with :math:`\tau` = 1 h reaches ~63%
-	        alignment after 1 h, ~86% after 2 h, and ~95% after 3 h -- consistent with that reported window.
+	        contributed by :class:`spherical_relaxation.SphericalRelaxation`, shared by both ``theta``
+	        and ``phi`` (see that class's own docstring for why there is no physical reason for them to
+	        relax at different rates). Set to 3600 s (1 hour), grounded in the mechanobiology
+	        literature on smooth-muscle/stress-fiber realignment under sustained mechanical
+	        stimulus: actin stress fibers reorient within ~15 minutes, and the *majority* of cells
+	        complete body-axis reorientation within 1-3 hours of stretch (see e.g. Hayakawa, Sato &
+	        Obinata (2001), *J Cell Biol*, on A10 smooth-muscle-derived cells). A first-order
+	        relaxation with :math:`\tau` = 1 h reaches ~63% alignment after 1 h, ~86% after 2 h, and
+	        ~95% after 3 h -- consistent with that reported window.
 
 	    steps (Sequence[fenicsoft.io.Step]):
 	        The two dolfin_mech load steps driving Stage A, in real physical seconds.
@@ -418,60 +424,8 @@ class UserInputs:
 	        giving fiber remodeling a physical window comparable to the one the manuscript itself
 	        uses before its own release step.
 
-	    activation_configs (Sequence[Any]):
-	        Active material's per-step ``ActivePowerConfig`` schedule. Defaults to None, which
-	        builds Stage A's own two-step ramp (:attr:`UserInputs.activation_ini` ->
-	        :attr:`UserInputs.activation_fin` over step 0) then hold (constant
-	        :attr:`UserInputs.activation_fin` over step 1) schedule.
-
-	    theta_name (str): Name given to the scalar fiber-angle subsol and its FOI.
-	    theta_family (str):
-	        Finite element family for ``theta`` (must be a cell-wise constant space, matching
-	        :math:`\mathbf{f}_0`'s own DG0 space -- see ``orientation_factory_methods_theta``'s
-	        module docstring).
-	    theta_degree (int): Polynomial degree for ``theta`` (0 for DG0).
-	    theta_initial_name (str):
-	        Name given to the persistent, never-mutated copy of ``theta``'s own seeded initial condition,
-	        kept only for FOI comparison against the converged/remodeled ``theta``.
-	    theta_degrees_name (str):
-	        Name given to the branch-collapsed, degrees-valued display angle FOI (see the module docstring,
-	        section 3, "Diagnostics").
-	    theta_initial_degrees_name (str):
-	        Same branch-collapsed, degrees-valued conversion applied to ``problem.theta_initial`` instead of
-	        the live subsol, for a fair before/after comparison in ParaView.
-	    cos_2theta_name (str):
-	        Name given to the ``cos(2*theta)`` FOI -- smooth and completely free of the ``theta`` vs.
-	        ``theta + pi`` branch ambiguity (see the module docstring, section 3, "Diagnostics").
-	    cos_2theta_initial_name (str):
-	        Same as ``cos_2theta_name``, applied to ``problem.theta_initial``.
-	    sin_2theta_name (str):
-	        Name given to the ``sin(2*theta)`` FOI -- companion to ``cos_2theta_name`` (together, an
-	        unambiguous Cartesian encoding of the nematic director).
-	    sin_2theta_initial_name (str):
-	        Same as ``sin_2theta_name``, applied to ``problem.theta_initial``.
-
 	    qoi_disp_z_name (str): Name given to the core-top-center vertical displacement QOI.
 	    qoi_cellular_activation_name (str): Name given to the cellular-activation QOI.
-
-	    checkpoint_displacement_name (str):
-	        File stem (no ``.xdmf`` suffix) for the converged displacement field's exact-restart
-	        checkpoint, written by :func:`checkpoint_solution` into ``simulation_paths.results_folder``
-	        (Stage A) or ``simulation_paths.mesh_folder`` (Stage B, post-cut -- see
-	        ``cut_to_core_theta.py``). Read back by :func:`fenicsoft.io.read_function_checkpoint`.
-	    checkpoint_theta_name (str):
-	        File stem for the (possibly remodeled) fiber-angle field's exact-restart checkpoint,
-	        written/read the same way as ``checkpoint_displacement_name``.
-
-	    solver_parameters (Dict[str, Any]):
-	        ``dolfin_mech`` Newton solver parameters. ``"sol_tol"`` is indexed **once per subsol**, in
-	        registration order (``displacement_subsol`` first, ``theta_subsol`` second, see
-	        :func:`initialise_problem`), so this problem's two-subsol solution space needs a two-entry
-	        list -- currently just reusing displacement's own ``1e-6`` value for ``theta`` as an
-	        untuned placeholder (``theta`` is a dimensionless angle in radians, not a length in
-	        meters, so the "right" tolerance is not necessarily the same order of magnitude; revisit
-	        once real Newton convergence behavior for this two-subsol problem is observed).
-	    integrator_parameters (Dict[str, Any]): dolfin_mech adaptive time-stepping parameters.
-
 	    qoi_max_alignment_potential_name (str):
 	        Name given to the direct-QOI probe tracking the maximum alignment potential (i.e., maximum
 	        fiber stretch squared, :math:`\mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0`) across
@@ -484,6 +438,72 @@ class UserInputs:
 	        Name given to the active cellular Cauchy stress tensor FOI.
 	    gel_cauchy_name (str):
 	        Name given to the gel's total composite (passive matrix + active fiber) Cauchy stress tensor FOI.
+
+	    checkpoint_displacement_name (str):
+	        File stem (no ``.xdmf`` suffix) for the converged displacement field's exact-restart
+	        checkpoint, written by :func:`checkpoint_solution` into ``simulation_paths.results_folder``
+	        (Stage A) or ``simulation_paths.mesh_folder`` (Stage B, post-cut -- see
+	        ``cut_to_core_theta.py``). Read back by :func:`fenicsoft.io.read_function_checkpoint`.
+
+	    theta_name (str): Name given to the azimuthal fiber-angle subsol and its FOI.
+	    theta_family (str):
+	        Finite element family for ``theta`` (must be a cell-wise constant space, matching
+	        ``phi_family`` and :math:`\mathbf{f}_0`'s own DG0 space -- see
+	        ``orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0``, which seeds
+	        both angles on the *same* function space, and :func:`initialise_problem`'s own
+	        consistency assertion between the two).
+	    theta_degree (int): Polynomial degree for ``theta`` (0 for DG0). Must match ``phi_degree``.
+	    checkpoint_theta_name (str):
+	        File stem for the (possibly remodeled) azimuthal-angle field's exact-restart
+	        checkpoint, written/read the same way as ``checkpoint_displacement_name``.
+	    theta_initial_name (str):
+	        Name given to the persistent, never-mutated copy of ``theta``'s own seeded initial
+	        condition, kept only for FOI comparison against the converged/remodeled ``theta``.
+	    theta_degrees_name (str):
+	        Name given to the raw (not branch-collapsed) ``theta``, converted to degrees, FOI.
+	    theta_initial_degrees_name (str):
+	        Same raw-degrees conversion applied to ``problem.theta_initial`` instead of the live
+	        subsol, for a fair before/after comparison in ParaView.
+
+	    phi_name (str): Name given to the polar fiber-angle subsol and its FOI.
+	    phi_family (str):
+	        Finite element family for ``phi``. Must match ``theta_family`` -- see
+	        :attr:`theta_family`'s own docstring for why.
+	    phi_degree (int): Polynomial degree for ``phi`` (0 for DG0). Must match ``theta_degree``.
+	    checkpoint_phi_name (str):
+	        File stem for the (possibly remodeled) polar-angle field's exact-restart checkpoint,
+	        written/read the same way as ``checkpoint_theta_name`` (into its own, distinct file --
+	        see :func:`checkpoint_solution`).
+	    phi_initial_name (str):
+	        Name given to the persistent, never-mutated copy of ``phi``'s own seeded initial
+	        condition, kept only for FOI comparison against the converged/remodeled ``phi``.
+
+	    theta_disp_degrees_name (str):
+	        Name given to the branch-collapsed, degrees-valued display azimuthal angle FOI (see
+	        the module docstring, section 3, "Diagnostics"), from
+	        :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`.
+	    phi_disp_degrees_name (str):
+	        Name given to the branch-collapsed, degrees-valued display polar angle FOI (companion
+	        to ``theta_disp_degrees_name``, same source function).
+	    theta_disp_degrees_initial_name (str):
+	        Same branch-collapsed, degrees-valued conversion applied to ``problem.theta_initial``
+	        instead of the live subsol, for a fair before/after comparison in ParaView.
+	    phi_disp_degrees_initial_name (str):
+	        Same as ``theta_disp_degrees_initial_name``, applied to ``problem.phi_initial``.
+
+	    foi_jacobian_name (str):
+	        Name given to the deformation-gradient-determinant (:math:`J = \det(\mathbf{F})`) FOI.
+
+	    solver_parameters (Dict[str, Any]):
+	        ``dolfin_mech`` Newton solver parameters. ``"sol_tol"`` is indexed **once per subsol**, in
+	        registration order (``displacement_subsol`` first, ``theta_subsol`` second, ``phi_subsol``
+	        third, see :func:`initialise_problem`), so this problem's three-subsol solution space
+	        needs a three-entry list -- currently just reusing displacement's own ``1e-6`` value for
+	        ``theta``/``phi`` as an untuned placeholder (both are dimensionless angles in radians, not
+	        a length in meters, so the "right" tolerance is not necessarily the same order of
+	        magnitude; revisit once real Newton convergence behavior for this three-subsol problem is
+	        observed).
+	    integrator_parameters (Dict[str, Any]): dolfin_mech adaptive time-stepping parameters.
 	"""
 
 	project_prefix: Path = Path("./outputs_biaxial_theta")
@@ -517,13 +537,9 @@ class UserInputs:
 	pillar_kappa: float = 833.0e3
 	pillar_shear_modulus: float = 385.0e3
 
-	fiber_family: str = "DG"
-	fiber_degree: int = 0
 	fiber_name: str = "fiber_orientation"
 	fiber_initial_name: str = "fiber_orientation_initial"
-	fiber_random_seed: int = 42
-	fiber_projection_solver_type: str = "cg"
-	fiber_projection_preconditioner_type: str = "jacobi"
+	orientation_random_seed: int = 0
 
 	cell_fraction_max: float = 0.05
 	cell_boundary_margin: float = pillar_edge_margin - 0.8 * pillar_edge_margin
@@ -552,10 +568,10 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
-			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			# io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
+			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
+			# io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
 		)
 	)
 
@@ -575,15 +591,24 @@ class UserInputs:
 	theta_initial_name: str = "fiber_angle_theta_initial"
 	theta_degrees_name: str = "fiber_angle_theta_deg"
 	theta_initial_degrees_name: str = "fiber_angle_theta_initial_deg"
-	cos_2theta_name: str = "cos_2theta"
-	cos_2theta_initial_name: str = "cos_2theta_initial"
-	sin_2theta_name: str = "sin_2theta"
-	sin_2theta_initial_name: str = "sin_2theta_initial"
+
+	phi_name: str = "fiber_angle_phi"
+	phi_family: str = "DG"
+	phi_degree: int = 0
+	checkpoint_phi_name: str = "checkpoint_phi"
+	phi_initial_name: str = "fiber_angle_phi_initial"
+
+	theta_disp_degrees_name: str = "fiber_angle_theta_display_deg"
+	phi_disp_degrees_name: str = "fiber_angle_phi_display_deg"
+	theta_disp_degrees_initial_name: str = "fiber_angle_theta_display_deg_initial"
+	phi_disp_degrees_initial_name: str = "fiber_angle_phi_display_deg_initial"
+
+	foi_jacobian_name: str = "jacobian_field"
 
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
-			"sol_tol": [1e-6, 1e-6],  # theta entry untuned -- see class docstring.
-			"n_iter_max": 32,
+			"sol_tol": [1e-6, 1e-6, 1e-6],  # theta & phi entries untuned.
+			"n_iter_max": 10,
 		}
 	)
 
@@ -756,63 +781,6 @@ def build_mesh(user_inputs: UserInputs) -> fenicsoft.io.SimulationPaths:
 	return simulation_paths
 
 
-def build_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> Tuple[dolfin.Function, dolfin.Function]:
-	r"""Build a fresh, randomised initial fiber orientation field on a DG0 space.
-
-	Serves as a proxy for the paper's biaxially-constrained ("BMT") starting
-	configuration -- see
-	:func:`fenicsoft.materials.orientation_factory_methods.from_random_planar_field`,
-	whose own docstring gives the full mathematical and literature
-	grounding. In short: Mostert et al. (2026), *Restoration of structural
-	organization in engineered cardiac microtissues is promoted by
-	cardiomyocyte beating*, Commun Biol,
-	https://doi.org/10.1038/s42003-026-10121-2, frames biaxial constraint
-	(this stage) as producing a disorganized, **isotropic** tissue, with
-	anisotropy only established later by uniaxial release plus
-	cardiomyocyte-contraction-driven collagen prestretch (Stage B, see
-	``playground_uniaxial_release_theta.py``) -- so this function must *not* seed a
-	preferred mean orientation (ruling out
-	:func:`~fenicsoft.materials.orientation_factory_methods.from_dispersed_direction`,
-	which requires one), and should confine fibers to the tissue's own plane
-	(the gel slab's in-plane footprint is an order of magnitude larger than
-	its thickness :attr:`UserInputs.gel_thickness_z`, so cells physically
-	spread and orient in-plane, not through the thickness) rather than
-	sampling isotropically over the full 3D sphere the way the earlier
-	:func:`~fenicsoft.materials.orientation_factory_methods.from_random_field`
-	implementation did. Still a placeholder in the sense that the exact
-	angular distribution (uniform in-plane) is a physically motivated
-	modeling choice, not a literal reproduction of the paper's own
-	(paywalled) fiber-seeding procedure -- see
-	``from_random_planar_field``'s docstring for that caveat in full.
-
-	Args:
-	    mesh (dolfin.Mesh): The full Stage A mesh.
-	    user_inputs (UserInputs):
-	        Configuration dataclass with the fiber field's family/degree/name and random seed.
-
-	Returns:
-	    Tuple[dolfin.Function, dolfin.Function]:
-	        ``(f0, f0_initial)`` -- the (mutable) reference fiber field handed to the active material,
-	        and an immutable copy of its starting state, kept only for FOI comparison.
-	"""
-	f0_expr = fenicsoft.materials.fiber_orientation.from_random_planar_field(mesh, seed=user_inputs.fiber_random_seed)
-
-	fiber_space = dolfin.VectorFunctionSpace(mesh, user_inputs.fiber_family, user_inputs.fiber_degree)
-	f0: dolfin.Function = fenicsoft.materials.fiber_orientation.project_and_normalize(
-		f0_expr,
-		fiber_space,
-		solver_type=user_inputs.fiber_projection_solver_type,
-		preconditioner_type=user_inputs.fiber_projection_preconditioner_type,
-	)
-	f0.rename(user_inputs.fiber_name, user_inputs.fiber_name)
-
-	f0_initial = dolfin.Function(fiber_space)
-	f0_initial.assign(f0)
-	f0_initial.rename(user_inputs.fiber_initial_name, user_inputs.fiber_initial_name)
-
-	return f0, f0_initial
-
-
 def build_cell_fraction_field(
 	mesh: dolfin.Mesh, user_inputs: UserInputs, domains_mf: dolfin.MeshFunction
 ) -> dolfin.Function:
@@ -920,18 +888,16 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Initialize the problem, with ``theta`` registered as a genuine scalar subsol.
+	r"""Initialize the problem, with ``theta`` and ``phi`` registered as genuine scalar subsols.
 
-	Builds two subsols on the mixed function space -- the vector
-	``displacement_subsol`` and the scalar ``theta_subsol`` -- plus the known
-	(not solved) ``cell_fraction`` field consumed by the active material. The
-	``theta_subsol``'s own initial condition is seeded from a fresh random
-	planar vector field (:func:`build_fiber_field`), converted to its angle via
-	:func:`orientation_factory_methods_theta.theta_from_planar_vector` and
-	projected onto ``theta``'s own DG0 space -- see the module docstring,
-	section 3, for why this two-step construction (build a vector, then take
-	its angle) is used to seed a scalar unknown, rather than sampling angles
-	directly.
+	Builds three subsols on the mixed function space -- the vector
+	``displacement_subsol`` and the two scalar ``theta_subsol``/``phi_subsol``
+	-- plus the known (not solved) ``cell_fraction`` field consumed by the
+	active material. Both angle subsols' own initial conditions are seeded
+	together from a single isotropic-on-the-sphere draw
+	(:func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`)
+	-- see the module docstring, section 3, for why this direct route is
+	preferred over building a vector field and taking its angle.
 
 	Args:
 	    mesh (dolfin.Mesh): The computational domain mesh (from ``build_mesh``).
@@ -942,11 +908,26 @@ def initialise_problem(
 
 	Returns:
 	    dolfin_mech.problems.Problem:
-	        An initialized problem with **two** subsols (displacement, theta), the known
-	        ``cell_fraction`` field, and a persistent, never-mutated ``problem.theta_initial``
-	        snapshot (for FOI comparison against the converged/remodeled ``theta``), ready for
-	        :func:`build_materials_theta`/:func:`set_weak_form_and_bcs`.
+	        An initialized problem with **three** subsols (displacement, theta, phi), the known
+	        ``cell_fraction`` field, and persistent, never-mutated ``problem.theta_initial``/
+	        ``problem.phi_initial`` snapshots (for FOI comparison against the converged/remodeled
+	        angles), ready for :func:`build_materials_theta`/:func:`set_weak_form_and_bcs`.
+
+	Raises:
+	    AssertionError: If ``user_inputs.phi_family``/``phi_degree`` don't match
+	        ``theta_family``/``theta_degree``.
+	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0` seeds
+	        both angles on one shared function space in a single call, so the two subsols'
+	        configured spaces must agree, or the seeded ``init_fun`` handed to
+	        ``add_scalar_subsol`` would silently mismatch the space that subsol is actually built
+	        on.
 	"""
+	assert (user_inputs.phi_family, user_inputs.phi_degree) == (user_inputs.theta_family, user_inputs.theta_degree), (
+		"phi_family/phi_degree must match theta_family/theta_degree: "
+		"sample_isotropic_theta_phi_dg0 seeds both angles on the same shared DG0 function space "
+		"in a single call, so the two subsols cannot be configured with different spaces."
+	)
+
 	problem = dolfin_mech.problems.Problem()
 
 	problem.set_mesh(mesh=mesh, define_facet_normals=True)
@@ -958,10 +939,9 @@ def initialise_problem(
 		degree=user_inputs.displacement_degree,
 	)
 
-	f0_initial_vector, _ = build_fiber_field(mesh, user_inputs)
-	theta_init_expr = theta_mod.theta_from_planar_vector(f0_initial_vector)
-	theta_space = dolfin.FunctionSpace(mesh, user_inputs.theta_family, user_inputs.theta_degree)
-	theta_init_fun = dolfin.project(theta_init_expr, theta_space)
+	theta_init_fun, phi_init_fun = spherical_mod.sample_isotropic_theta_phi_dg0(
+		mesh, seed=user_inputs.orientation_random_seed, family=user_inputs.theta_family, degree=user_inputs.theta_degree
+	)
 
 	problem.theta_subsol = problem.add_scalar_subsol(
 		name=user_inputs.theta_name,
@@ -969,10 +949,20 @@ def initialise_problem(
 		degree=user_inputs.theta_degree,
 		init_fun=theta_init_fun,
 	)
+	problem.phi_subsol = problem.add_scalar_subsol(
+		name=user_inputs.phi_name,
+		family=user_inputs.phi_family,
+		degree=user_inputs.phi_degree,
+		init_fun=phi_init_fun,
+	)
 
-	problem.theta_initial = dolfin.Function(theta_space)
+	problem.theta_initial = dolfin.Function(theta_init_fun.function_space())
 	problem.theta_initial.assign(theta_init_fun)
 	problem.theta_initial.rename(user_inputs.theta_initial_name, user_inputs.theta_initial_name)
+
+	problem.phi_initial = dolfin.Function(phi_init_fun.function_space())
+	problem.phi_initial.assign(phi_init_fun)
+	problem.phi_initial.rename(user_inputs.phi_initial_name, user_inputs.phi_initial_name)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
@@ -1002,7 +992,7 @@ def build_materials_theta(
 	fenicsoft.materials.CompositeConstitutiveLaw,
 	ActiveMaterial,
 ]:
-	r"""Build the gel/pillar hyperelastic constitutive laws, with ``f0`` sourced from ``theta``.
+	r"""Build the gel/pillar hyperelastic constitutive laws, with ``f0`` sourced from ``(theta, phi)``.
 
 	The passive Neo-Hookean isochoric law plus a quadratic volumetric penalty
 	(parametrized directly from the (kappa, shear modulus) pairs reported in
@@ -1010,8 +1000,8 @@ def build_materials_theta(
 	sub-volume -- plus an anisotropic Hill-type active fiber term
 	(:mod:`fenicsoft.materials.cell.active.aniso`), built with
 	``ActiveParams.f0`` set to
-	``orientation_factory_methods_theta.f0_from_theta(problem.theta_subsol.subfunc)``
-	-- a UFL expression built directly from the solved ``theta`` subsol, unit-norm
+	``spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc)``
+	-- a UFL expression built directly from the solved ``(theta, phi)`` subsols, unit-norm
 	by construction (see the module docstring, section 3). No change to
 	:mod:`fenicsoft.materials.cell.active.aniso.law` itself is needed for this:
 	its ``Parameters.f0`` is already typed ``UflExpr`` rather than requiring a
@@ -1032,7 +1022,7 @@ def build_materials_theta(
 	        explicitly (not merely embedded inside ``gel_material``) so callers can still read its
 	        diagnostic ``current_activation`` state (see ``playground_uniaxial_release_theta.set_weak_form_and_bcs``'s
 	        ``_current_cellular_activation`` QOI probe), even though remodeling itself does not run
-	        through this object at all -- it is the ``ThetaRelaxation`` operator built directly in
+	        through this object at all -- it is the ``SphericalRelaxation`` operator built directly in
 	        :func:`set_weak_form_and_bcs`.
 	"""
 	gel_iso_params = fenicsoft.materials.iso.neo_hooke.Parameters.from_shear_modulus(mu=user_inputs.gel_shear_modulus)
@@ -1043,7 +1033,7 @@ def build_materials_theta(
 		kinematics=problem.kinematics, parameters=gel_vol_params, name=user_inputs.gel_volumetric_name
 	)
 
-	f0_expr = theta_mod.f0_from_theta(problem.theta_subsol.subfunc)
+	f0_expr = spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc)
 	active_params = ActiveParams(
 		phi_c=problem.cell_fraction,
 		f0=f0_expr,
@@ -1076,19 +1066,20 @@ def set_weak_form_and_bcs(
 	boundaries_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	r"""Assemble the weak form: hyperelasticity + the monolithic ``ThetaRelaxation`` operator.
+	r"""Assemble the weak form: hyperelasticity + the monolithic ``SphericalRelaxation`` operator.
 
 	Registers one ``HyperElasticity`` operator per (gel/pillar physical-group
 	marker, load step) pair -- mirroring dolfin_mech's own multi-material,
 	multi-step operator-registration convention (see the module docstring,
 	section 1) -- and the all-pillars-clamped Dirichlet BC (section 2). Fiber
 	remodeling is contributed by a
-	:class:`orientation_factory_methods_theta.ThetaRelaxation` operator,
-	registered per (marker, step) exactly like the ``HyperElasticity``
-	operators -- ``theta`` is a genuine subsol defined over the *whole* mesh, so
-	it needs a well-posed equation everywhere, including inside the (purely
+	:class:`spherical_relaxation.SphericalRelaxation` operator, registered per
+	(marker, step) exactly like the ``HyperElasticity`` operators -- ``theta``
+	and ``phi`` are genuine subsols defined over the *whole* mesh, so they need
+	a well-posed coupled equation everywhere, including inside the (purely
 	passive, otherwise fiber-oblivious) pillar elements, not only where the
-	active material actually reads the reconstructed :math:`\mathbf{f}_0(\theta)`.
+	active material actually reads the reconstructed
+	:math:`\mathbf{f}_0(\theta, \phi)`.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The problem to populate.
@@ -1097,7 +1088,7 @@ def set_weak_form_and_bcs(
 
 	Returns:
 	    dolfin_mech.problems.Problem:
-	        The problem with all material operators, the monolithic ``ThetaRelaxation`` operator,
+	        The problem with all material operators, the monolithic ``SphericalRelaxation`` operator,
 	        and the Stage A Dirichlet clamp registered.
 	"""
 	gel_material, pillar_material, _active_material = build_materials_theta(problem, user_inputs)
@@ -1126,15 +1117,18 @@ def set_weak_form_and_bcs(
 				k_step=step_idx,
 			)
 
-		# Monolithic remodeling: one ThetaRelaxation operator per (marker, step),
-		# covering the whole mesh (gel + pillar markers) since theta is defined
+		# Monolithic remodeling: one SphericalRelaxation operator per (marker, step),
+		# covering the whole mesh (gel + pillar markers) since theta/phi are defined
 		# everywhere -- see this function's own docstring.
 		for marker in (*_GEL_MARKERS, *_PILLAR_MARKERS):
 			problem.add_operator(
-				theta_op.ThetaRelaxation(
+				spherical_op.SphericalRelaxation(
 					theta=problem.theta_subsol.subfunc,
+					phi=problem.phi_subsol.subfunc,
 					theta_old=problem.theta_subsol.func_old,
-					test=problem.theta_subsol.dsubtest,
+					phi_old=problem.phi_subsol.func_old,
+					theta_test=problem.theta_subsol.dsubtest,
+					phi_test=problem.phi_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=_active_material.p_act,
@@ -1154,6 +1148,13 @@ def set_weak_form_and_bcs(
 			)
 
 	problem.add_foi(
+		name=user_inputs.foi_jacobian_name,
+		expr=problem.kinematics.J,
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+
+	problem.add_foi(
 		name=user_inputs.theta_name, expr=problem.theta_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
@@ -1161,50 +1162,43 @@ def set_weak_form_and_bcs(
 	)
 
 	problem.add_foi(
-		name=user_inputs.theta_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		name=user_inputs.phi_name, expr=problem.phi_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.phi_initial_name, expr=problem.phi_initial, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	theta_disp_deg, phi_disp_deg = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc
+	)
+	theta_disp_deg_ini, phi_disp_deg_ini = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_initial, problem.phi_initial
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_name, expr=theta_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.phi_disp_degrees_name, expr=phi_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_initial_name,
+		expr=theta_disp_deg_ini,
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
-		name=user_inputs.theta_initial_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_initial),
-		fs=problem.sfoi_fs,
-		update_type="project",
+		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
 	)
-	problem.add_foi(
-		name=user_inputs.cos_2theta_name,
-		expr=dolfin.cos(2.0 * problem.theta_subsol.subfunc),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
-	problem.add_foi(
-		name=user_inputs.cos_2theta_initial_name,
-		expr=dolfin.cos(2.0 * problem.theta_initial),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
-	problem.add_foi(
-		name=user_inputs.sin_2theta_name,
-		expr=dolfin.sin(2.0 * problem.theta_subsol.subfunc),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
-	problem.add_foi(
-		name=user_inputs.sin_2theta_initial_name,
-		expr=dolfin.sin(2.0 * problem.theta_initial),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
+
 	problem.add_foi(
 		name=user_inputs.fiber_name,
-		expr=theta_mod.f0_from_theta(problem.theta_subsol.subfunc),
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
 		name=user_inputs.fiber_initial_name,
-		expr=theta_mod.f0_from_theta(problem.theta_initial),
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_initial, problem.phi_initial),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
@@ -1233,11 +1227,10 @@ def set_weak_form_and_bcs(
 
 	def _max_alignment_potential(_: float) -> float:
 		"""Direct-QOI probe: max of f0.C.f0 over the whole mesh."""
-		q_expr = dolfin.inner(
-			dolfin.dot(problem.kinematics.C, theta_mod.f0_from_theta(problem.theta_subsol.func)),
-			theta_mod.f0_from_theta(problem.theta_subsol.func),
+		alignment_potential, _dq_dtheta, _dq_dphi = spherical_op.build_alignment_potential_spherical(
+			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
 		)
-		q_dg0 = dolfin.project(q_expr, problem.sfoi_fs)
+		q_dg0 = dolfin.project(alignment_potential, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
 
 	def _min_jacobian(_: float) -> float:
@@ -1274,13 +1267,15 @@ def checkpoint_solution(
 	simulation_paths: fenicsoft.io.SimulationPaths,
 	user_inputs: UserInputs,
 ) -> None:
-	r"""Write the converged displacement and ``theta`` (not a vector ``f0``) to XDMF.
+	r"""Write the converged displacement, ``theta``, and ``phi`` (not a vector ``f0``) to XDMF.
 
-	``theta`` is a scalar DG0 field -- genuinely *simpler* to checkpoint/transfer
-	than the existing vector ``f0`` (a single scalar per element instead of three
-	components with a unit-norm constraint to preserve across the transfer). See
-	``cut_to_core_theta.py`` for the Stage A -> Stage B transfer this checkpoint
-	feeds.
+	``theta``/``phi`` are scalar DG0 fields -- genuinely *simpler* to
+	checkpoint/transfer than an equivalent vector ``f0`` (two scalars per
+	element instead of three components with a unit-norm constraint to
+	preserve across the transfer). Each field is written to its own,
+	distinct file (``checkpoint_displacement_name``, ``checkpoint_theta_name``,
+	``checkpoint_phi_name``) -- see ``cut_to_core_theta.py`` for the Stage A ->
+	Stage B transfer this checkpoint feeds.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The converged Stage A problem.
@@ -1288,20 +1283,20 @@ def checkpoint_solution(
 	    user_inputs (UserInputs): Configuration dataclass.
 
 	.. warning::
-	    With **two** subsols packed into one mixed
-	    ``dolfin_mech`` solution space (``displacement_subsol`` + ``theta_subsol``,
-	    since this problem has two subsols packed into one mixed function space), ``subsol.subfunc`` is a UFL
-	    *split view* into the mixed function (a ``ListTensor`` for the vector
-	    displacement, an ``Indexed`` scalar for ``theta``) -- not a standalone,
-	    assignable ``dolfin.Function``. A real devcontainer run confirmed this:
+	    With **three** subsols packed into one mixed
+	    ``dolfin_mech`` solution space (``displacement_subsol`` + ``theta_subsol`` +
+	    ``phi_subsol``), ``subsol.subfunc`` is a UFL *split view* into the mixed
+	    function (a ``ListTensor`` for the vector displacement, an ``Indexed``
+	    scalar for ``theta``/``phi``) -- not a standalone, assignable
+	    ``dolfin.Function``. A real devcontainer run confirmed this:
 	    ``fenicsoft.io.write_function_checkpoint`` calls ``function.rename(...)``,
 	    which raised ``AttributeError: 'ListTensor' object has no attribute
 	    'rename'``.
 
 	    ``dolfin_mech``'s own ``Problem.py`` (see
-	    ``set_solution_functions``) builds a *third*, separate attribute per
+	    ``set_solution_functions``) builds a *fourth*, separate attribute per
 	    subsol: ``subsol.func`` -- a genuine, standalone ``dolfin.Function``
-	    distinct from both ``subfunc`` (the live UFL split view).
+	    distinct from ``subfunc`` (the live UFL split view).
 	"""
 	displacement_copy = problem.displacement_subsol.func.copy(deepcopy=True)
 	fenicsoft.io.write_function_checkpoint(
@@ -1317,13 +1312,20 @@ def checkpoint_solution(
 		name=user_inputs.theta_name,
 	)
 
+	phi_copy = problem.phi_subsol.func.copy(deepcopy=True)
+	fenicsoft.io.write_function_checkpoint(
+		phi_copy,
+		simulation_paths.results_folder / f"{user_inputs.checkpoint_phi_name}.xdmf",
+		name=user_inputs.phi_name,
+	)
+
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	"""Run the Stage A (BMT, all-clamped) monophasic microtissue simulation.
 
-	Builds (or reuses) the mesh, initializes the problem (two subsols:
-	displacement and theta), assembles the weak form (hyperelasticity +
-	monolithic fiber-angle remodeling + the Dirichlet clamp), runs the
+	Builds (or reuses) the mesh, initializes the problem (three subsols:
+	displacement, theta, phi), assembles the weak form (hyperelasticity +
+	monolithic coupled fiber-angle remodeling + the Dirichlet clamp), runs the
 	Newton/adaptive-stepping solve, and checkpoints the converged state for a
 	later Stage A -> Stage B handoff.
 
