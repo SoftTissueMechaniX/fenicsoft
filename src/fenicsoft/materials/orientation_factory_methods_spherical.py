@@ -242,6 +242,30 @@ def sample_isotropic_theta_phi_dg0(
 	return theta_fun, phi_fun
 
 
+def _wrap_to_0_2pi(angle: ExprType) -> Any:
+	r"""Wraps an arbitrary real UFL angle expression into :math:`[0, 2\pi)`, without ``floor``.
+
+	Neither ``dolfin`` nor this project's pinned ``ufl_legacy`` re-exports a ``floor``
+	function (unlike, say, ``numpy`` or plain Python's ``math``), so the usual
+	``x - 2*pi*floor(x/(2*pi))`` reduction isn't available here. Instead this uses the
+	same ``atan2(sin, cos)`` trick already relied on elsewhere in this module (see
+	:func:`theta_phi_from_vector`'s own use of ``ufl_legacy.atan_2``): ``atan2`` returns
+	the principal value of its inputs' angle in :math:`(-\pi, \pi]` for *any* real
+	input, however large, since it only ever depends on ``angle`` through
+	:math:`(\cos(angle), \sin(angle))` -- both exactly :math:`2\pi`-periodic. Shifting
+	that principal value up by :math:`2\pi` whenever it's negative then lands in
+	:math:`[0, 2\pi)`, exactly matching what a ``floor``-based reduction would give.
+
+	Args:
+	    angle (ExprType): Raw (possibly unwrapped, arbitrarily large) angle, radians.
+
+	Returns:
+	    Any: UFL scalar expression, in :math:`[0, 2\pi)`.
+	"""
+	principal = ufl_legacy.atan_2(dolfin.sin(angle), dolfin.cos(angle))  # in (-pi, pi]
+	return dolfin.conditional(principal < 0.0, principal + 2.0 * math.pi, principal)
+
+
 def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	r"""Branch-collapsed :math:`(\theta, \phi)` representative.
 
@@ -260,6 +284,12 @@ def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	built the same way: as a genuine UFL expression (via ``dolfin.conditional``), so it
 	can be registered as its own FOI pair and inspected directly in ParaView, with no
 	post-processing step.
+
+	Uses :func:`_wrap_to_0_2pi` (an ``atan2``-based reduction) rather than an explicit
+	``floor``-based one for the :math:`2\pi` periodicity reductions below: neither
+	``dolfin`` nor this project's pinned ``ufl_legacy`` exposes a ``floor`` function at
+	all -- see :func:`_wrap_to_0_2pi`'s own docstring for why the ``atan2`` route is an
+	exact, floor-free substitute for any real input.
 
 	Args:
 	    theta (ExprType): Raw (possibly unwrapped) azimuthal angle, radians.
@@ -282,21 +312,30 @@ def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	"""
 	two_pi = 2.0 * math.pi
 
-	# First reduce phi into [0, 2*pi), then fold into a "principal" [0, pi] range
-	# using the ordinary phi -> 2*pi - phi reflection (this alone does NOT yet resolve
-	# the f0 <-> -f0 symmetry, only removes the additive 2*pi periodicity of phi as a
-	# raw unwrapped angle).
-	phi_mod = phi - two_pi * dolfin.floor(phi / two_pi)  # in [0, 2*pi)
-	phi_principal = dolfin.conditional(phi_mod > math.pi, two_pi - phi_mod, phi_mod)  # in [0, pi]
+	# First reduce phi into [0, 2*pi) (an exact identity: cos/sin are 2*pi-periodic, so
+	# this never changes f0). Then fold into a "principal" [0, pi] range using the
+	# identity f0(theta, phi_mod) == f0(theta + pi, 2*pi - phi_mod) for phi_mod > pi
+	# (check: cos(2*pi-phi)=cos(phi) but sin(2*pi-phi)=-sin(phi), and that sign flip is
+	# exactly cancelled by cos(theta+pi)=-cos(theta), sin(theta+pi)=-sin(theta)). This
+	# is also an EXACT identity (same physical vector, not merely up to sign) -- so the
+	# phi reflection alone is not enough, theta must be shifted by pi in lockstep
+	# whenever phi_mod is reflected, or the two angles' physical vector changes.
+	phi_mod = _wrap_to_0_2pi(phi)  # in [0, 2*pi)
+	phi_needs_reflection = phi_mod > math.pi
+	phi_principal = dolfin.conditional(phi_needs_reflection, two_pi - phi_mod, phi_mod)  # in [0, pi]
 
-	theta_mod = theta - two_pi * dolfin.floor(theta / two_pi)  # in [0, 2*pi)
+	theta_mod = _wrap_to_0_2pi(theta)  # in [0, 2*pi)
+	theta_principal = dolfin.conditional(phi_needs_reflection, theta_mod + math.pi, theta_mod)
 
 	# Antipodal flip theta -> theta + pi, phi -> pi - phi whenever phi_principal > pi/2,
-	# to land in the upper hemisphere phi_disp in [0, pi/2].
+	# to land in the upper hemisphere phi_disp in [0, pi/2]. Unlike the step above, this
+	# one is the genuine head/tail symmetry f0(theta,phi) == -f0(theta+pi, pi-phi), so it
+	# deliberately flips the overall sign of f0 -- allowed, since +/-f0 are physically
+	# identical.
 	in_lower_hemisphere = phi_principal > (math.pi / 2.0)
 	phi_disp = dolfin.conditional(in_lower_hemisphere, math.pi - phi_principal, phi_principal)
-	theta_shifted = dolfin.conditional(in_lower_hemisphere, theta_mod + math.pi, theta_mod)
-	theta_disp = theta_shifted - two_pi * dolfin.floor(theta_shifted / two_pi)  # re-wrap into [0, 2*pi)
+	theta_shifted = dolfin.conditional(in_lower_hemisphere, theta_principal + math.pi, theta_principal)
+	theta_disp = _wrap_to_0_2pi(theta_shifted)  # re-wrap into [0, 2*pi)
 
 	return theta_disp, phi_disp
 
