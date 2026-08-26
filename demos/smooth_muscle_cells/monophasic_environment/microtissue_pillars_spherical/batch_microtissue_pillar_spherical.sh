@@ -1,15 +1,15 @@
 #!/bin/bash
 #
 # Usage:
-#   chmod +x batch_microtissue_pillar_theta.sh
-#   nohup ./batch_microtissue_pillar_theta.sh > pipeline.log 2>&1 &
+#   chmod +x batch_microtissue_pillar_spherical.sh
+#   nohup ./batch_microtissue_pillar_spherical.sh > pipeline.log 2>&1 &
 
 # Exit immediately if any command returns a non-zero status
 set -e
 
 # Resources
 REQ_CPUS=20
-REQ_MEM_GB=170
+REQ_MEM_GB=64
 SHM_SIZE=32g
 
 JOB_STAGE_A=microtissue_stage_a
@@ -57,9 +57,9 @@ run_stage() {
 }
 
 # 1. Run the main 3-stage pipeline (using theta scripts)
-run_stage "${JOB_STAGE_A}" "${REQ_CPUS}" "playground_biaxial_theta.py"
-run_stage "${JOB_CUT}" 1 "cut_to_core_theta.py"
-run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_theta.py"
+run_stage "${JOB_STAGE_A}" "${REQ_CPUS}" "playground_biaxial_spherical.py"
+run_stage "${JOB_CUT}" 1 "cut_to_core_spherical.py"
+run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_spherical.py"
 
 echo "=== Pipeline complete: Stage A -> cut_to_core -> Stage B all succeeded. ==="
 
@@ -73,10 +73,10 @@ PP_ID=$(docker run -d --rm \
     "fenicsoft:latest" \
     sh -c 'timeout 2h sh -c "
         set -e &&
-        python3 plot_fiber_orientation_theta.py --stage a &&
-        python3 plot_fiber_orientation_theta.py --stage a --whole-domain &&
-        python3 plot_fiber_orientation_theta.py --stage b &&
-        python3 plot_fiber_orientation_theta.py --stage b --whole-domain
+        python3 post_processing_spherical.py --stage a &&
+        python3 post_processing_spherical.py --stage a --whole-domain &&
+        python3 post_processing_spherical.py --stage b &&
+        python3 post_processing_spherical.py --stage b --whole-domain
     " > /app/'"${LOG_DIR}"'/stdout_pp.log 2> /app/'"${LOG_DIR}"'/stderr_pp.log')
 
 echo "Post-processing container running in background (ID: ${PP_ID:0:12})..."
