@@ -1,25 +1,26 @@
-r"""Stage B (theta variant): pillar release with monolithic fiber remodeling.
+r"""Stage B (spherical variant): pillar release with monolithic fiber remodeling.
 
 Reproduces the "biaxial-to-uniaxial" pillar release of the microtissue pipeline,
-utilizing a scalar fiber-angle :math:`\theta` formulation: starting from the
-converged Stage A (BMT, all pillars clamped) solution computed by
-``playground_biaxial_theta.py``, this script discards the two side patches
+utilizing a two-angle spherical fiber-angle :math:`(\theta, \phi)` formulation:
+starting from the converged Stage A (BMT, all pillars clamped) solution computed by
+``playground_biaxial_spherical.py``, this script discards the two side patches
 and re-solves on the reduced, ``CORE``-only mesh.
 
 1. Three-script, MPI-safe pipeline
 -------------------------------------
-This demo is the final stage of the three-script theta pipeline:
+This demo is the final stage of the three-script spherical pipeline:
 
-1. ``playground_biaxial_theta.py`` (``mpirun -n P ...``) -- Stage A: solves the
+1. ``playground_biaxial_spherical.py`` (``mpirun -n P ...``) -- Stage A: solves the
    full, all-clamped BMT problem, then checkpoints :math:`\mathbf{u}_s` and
-   the scalar angle :math:`\theta` to XDMF.
-2. ``cut_to_core_theta.py`` (``python cut_to_core_theta.py`` -- **never** under
+   the spherical angles :math:`\theta` and :math:`\phi` to XDMF.
+2. ``cut_to_core_spherical.py`` (``python cut_to_core_spherical.py`` -- **never** under
    ``mpirun``) -- reloads Stage A's mesh, extracts the ``CORE``-only submesh,
-   transfers :math:`\mathbf{u}_s`/:math:`\theta` onto it, and writes to XDMF.
-3. **This script** (``mpirun -n Q python playground_uniaxial_release_theta.py``)
+   transfers :math:`\mathbf{u}_s`, :math:`\theta`, and :math:`\phi` onto it,
+   and writes to XDMF.
+3. **This script** (``mpirun -n Q python playground_uniaxial_release_spherical.py``)
    -- Stage B: loads the CORE mesh and transferred fields written by the cut
    script, builds a new problem with the reduced Dirichlet clamp (only
-   ``PILLAR_BASE_CORE``), seeds :math:`\mathbf{u}_s`/:math:`\theta` from the
+   ``PILLAR_BASE_CORE``), seeds :math:`\mathbf{u}_s`/:math:`\theta`/:math:`\phi` from the
    loaded checkpoints, and continues the monolithic simulation.
 
 2. What "prestate" means here
@@ -27,9 +28,9 @@ This demo is the final stage of the three-script theta pipeline:
 For the hyperelastic material used, the stress is an algebraic function of the
 deformation gradient and the current fiber direction. If fibers were fixed,
 transferring :math:`\mathbf{u}_s` alone would be sufficient. However, because
-fiber orientation :math:`\theta` dynamically remodels, it is a genuine persistent
-state variable. Skipping its transfer would silently discard Stage A's entire
-reorientation history. Therefore, both fields are seeded.
+fiber orientations :math:`\theta` and :math:`\phi` dynamically remodel, they are
+genuine persistent state variables. Skipping their transfer would silently discard
+Stage A's entire reorientation history. Therefore, all three fields are seeded.
 
 The cellular volume fraction :math:`\phi_c(\mathbf{x})` needs no such transfer:
 it is a prescribed spatial profile. Stage B simply rebuilds it directly on the
@@ -43,11 +44,11 @@ from typing import Any, Sequence, Tuple
 
 import dolfin
 import dolfin_mech
-import playground_biaxial_theta as stage_a  # noqa: E402
+import playground_biaxial_spherical as stage_a  # noqa: E402
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
-import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op  # noqa: E402
+import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op  # noqa: E402
 from fenicsoft import io
 from fenicsoft.mesh_geometries import MicrotissuePillarsMarker
 
@@ -57,28 +58,28 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(slots=True, frozen=True)
 class UserInputs(stage_a.UserInputs):
-	"""Configuration parameters for the Stage B (theta variant, core-only) simulation.
+	"""Configuration parameters for the Stage B (spherical variant, core-only) simulation.
 
-	Every field is inherited unchanged from :class:`playground_biaxial_theta.UserInputs`
-	(including ``theta_name``, family, and degree) except the output naming and the
+	Every field is inherited unchanged from :class:`playground_biaxial_spherical.UserInputs`
+	(including family, degree, and output names) except the output naming and the
 	step schedule below, which models a release transient followed by a uniaxial hold.
 
 	Attributes:
-		project_prefix (Path): Root directory for this variant's own outputs.
-		stem_name (str): Base filename for this variant's own output files.
-		qoi_max_alignment_potential_name (str): Diagnostic direct-QOI probe reporting
-			``max(Q(theta))`` over the whole submesh.
-		qoi_min_jacobian_name (str): Diagnostic direct-QOI probe reporting ``min(J)``
-			(``J = det(F)``) over the whole submesh.
-		foi_alignment_potential_name (str): Diagnostic spatial FOI exporting ``Q(theta)``.
-		foi_jacobian_name (str): Diagnostic spatial FOI exporting ``J = det(F)``.
-		steps (Sequence[fenicsoft.io.Step]): Defines the load schedule. Step 0 is a
-			short 10 s release transient; Step 1 is the extended uniaxial hold.
-		activation_configs (Sequence[Any]): Active material's per-step ``ActivePowerConfig`` schedule.
+	    project_prefix (Path): Root directory for this variant's own outputs.
+	    stem_name (str): Base filename for this variant's own output files.
+	    qoi_max_alignment_potential_name (str): Diagnostic direct-QOI probe reporting
+	        ``max(Q(theta, phi))`` over the whole submesh.
+	    qoi_min_jacobian_name (str): Diagnostic direct-QOI probe reporting ``min(J)``
+	        (``J = det(F)``) over the whole submesh.
+	    foi_alignment_potential_name (str): Diagnostic spatial FOI exporting ``Q(theta, phi)``.
+	    foi_jacobian_name (str): Diagnostic spatial FOI exporting ``J = det(F)``.
+	    steps (Sequence[fenicsoft.io.Step]): Defines the load schedule. Step 0 is a
+	        short 10 s release transient; Step 1 is the extended uniaxial hold.
+	    activation_configs (Sequence[Any]): Active material's per-step ``ActivePowerConfig`` schedule.
 	"""
 
-	project_prefix: Path = Path("./outputs_uniaxial_release_theta")
-	stem_name: str = "microtissue_uniaxial_release_theta"
+	project_prefix: Path = Path("./outputs_uniaxial_release_spherical")
+	stem_name: str = "microtissue_uniaxial_release_spherical"
 	qoi_max_alignment_potential_name: str = "max_alignment_potential"
 	qoi_min_jacobian_name: str = "min_jacobian"
 	foi_alignment_potential_name: str = "alignment_potential_field"
@@ -86,8 +87,8 @@ class UserInputs(stage_a.UserInputs):
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
 			# step 0: uniaxial hold
-			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			# io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
+			# io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
 		)
 	)
 
@@ -105,24 +106,27 @@ def initialise_problem(
 	sub_boundaries_mf: dolfin.MeshFunction,
 	initial_displacement: dolfin.Function,
 	initial_theta: dolfin.Function,
+	initial_phi: dolfin.Function,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Initialize Stage B's problem, seeding displacement and ``theta`` subsols.
+	"""Initialize Stage B's problem, seeding displacement, ``theta``, and ``phi`` subsols.
 
 	Args:
-		submesh (dolfin.Mesh): The ``CORE``-only submesh, reloaded safely under MPI.
-		sub_domains_mf (dolfin.MeshFunction): The submesh's projected domain tags.
-		sub_boundaries_mf (dolfin.MeshFunction): The submesh's projected boundary tags.
-		initial_displacement (dolfin.Function): Stage A's displacement field,
-			transferred onto the CORE submesh.
-		initial_theta (dolfin.Function): Stage A's (possibly remodeled) scalar
-			fiber-angle field, transferred onto the CORE submesh.
-		user_inputs (UserInputs): Configuration dataclass.
+	    submesh (dolfin.Mesh): The ``CORE``-only submesh, reloaded safely under MPI.
+	    sub_domains_mf (dolfin.MeshFunction): The submesh's projected domain tags.
+	    sub_boundaries_mf (dolfin.MeshFunction): The submesh's projected boundary tags.
+	    initial_displacement (dolfin.Function): Stage A's displacement field,
+	        transferred onto the CORE submesh.
+	    initial_theta (dolfin.Function): Stage A's (possibly remodeled) polar
+	        fiber-angle field, transferred onto the CORE submesh.
+	    initial_phi (dolfin.Function): Stage A's (possibly remodeled) azimuthal
+	        fiber-angle field, transferred onto the CORE submesh.
+	    user_inputs (UserInputs): Configuration dataclass.
 
 	Returns:
-		dolfin_mech.problems.Problem: An initialized problem with two subsols
-		(displacement, theta) seeded from Stage A's transferred prestate, and
-		the known ``cell_fraction`` field rebuilt directly on ``submesh``.
+	    dolfin_mech.problems.Problem: An initialized problem with three subsols
+	    (displacement, theta, phi) seeded from Stage A's transferred prestate, and
+	    the known ``cell_fraction`` field rebuilt directly on ``submesh``.
 	"""
 	problem = dolfin_mech.problems.Problem()
 
@@ -147,9 +151,20 @@ def initialise_problem(
 		init_fun=initial_theta,
 	)
 
+	problem.phi_subsol = problem.add_scalar_subsol(
+		name=user_inputs.phi_name,
+		family=user_inputs.phi_family,
+		degree=user_inputs.phi_degree,
+		init_fun=initial_phi,
+	)
+
 	problem.theta_initial = dolfin.Function(initial_theta.function_space())
 	problem.theta_initial.assign(initial_theta)
 	problem.theta_initial.rename(user_inputs.theta_initial_name, user_inputs.theta_initial_name)
+
+	problem.phi_initial = dolfin.Function(initial_phi.function_space())
+	problem.phi_initial.assign(initial_phi)
+	problem.phi_initial.rename(user_inputs.phi_initial_name, user_inputs.phi_initial_name)
 
 	problem.set_solution_finite_element()
 	problem.set_solution_function_space()
@@ -176,19 +191,19 @@ def set_weak_form_and_bcs(
 	sub_boundaries_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Assemble the single-gel/single-pillar weak form, ``ThetaRelaxation``, and release clamp.
+	"""Assemble the single-gel/single-pillar weak form, ``SphericalRelaxation``, and release clamp.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem to populate.
-		sub_boundaries_mf (dolfin.MeshFunction): The submesh's projected boundary tags.
-		user_inputs (UserInputs): Configuration dataclass.
+	    problem (dolfin_mech.problems.Problem): The problem to populate.
+	    sub_boundaries_mf (dolfin.MeshFunction): The submesh's projected boundary tags.
+	    user_inputs (UserInputs): Configuration dataclass.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem with all material operators, the
-		monolithic ``ThetaRelaxation`` operator, the core-pillar-only Dirichlet
-		constraint, and diagnostic QOIs/FOIs registered.
+	    dolfin_mech.problems.Problem: The problem with all material operators, the
+	    monolithic ``SphericalRelaxation`` operator, the core-pillar-only Dirichlet
+	    constraint, and diagnostic QOIs/FOIs registered.
 	"""
-	gel_material, pillar_material, active_material = stage_a.build_materials_theta(
+	gel_material, pillar_material, active_material = stage_a.build_materials_spherical(
 		problem,
 		user_inputs,
 	)
@@ -227,10 +242,13 @@ def set_weak_form_and_bcs(
 	for step_idx in range(len(problem.steps)):
 		for marker in (MicrotissuePillarsMarker.GEL_CORE, MicrotissuePillarsMarker.PILLAR_CORE):
 			problem.add_operator(
-				theta_op.ThetaRelaxation(
+				spherical_op.SphericalRelaxation(
 					theta=problem.theta_subsol.subfunc,
+					phi=problem.phi_subsol.subfunc,
 					theta_old=problem.theta_subsol.func_old,
-					test=problem.theta_subsol.dsubtest,
+					phi_old=problem.phi_subsol.func_old,
+					theta_test=problem.theta_subsol.dsubtest,
+					phi_test=problem.phi_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=active_material.p_act,
@@ -250,8 +268,9 @@ def set_weak_form_and_bcs(
 	)
 
 	def _max_alignment_potential(_: float) -> float:
-		f0_expr = theta_mod.f0_from_theta(problem.theta_subsol.func)
-		q_expr = dolfin.inner(dolfin.dot(problem.kinematics.C, f0_expr), f0_expr)
+		q_expr = spherical_op.build_alignment_potential_spherical(
+			problem.theta_subsol.func, problem.phi_subsol.func, problem.kinematics.C
+		)
 		q_dg0 = dolfin.project(q_expr, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
 
@@ -274,9 +293,8 @@ def set_weak_form_and_bcs(
 
 	problem.add_foi(
 		name=user_inputs.foi_alignment_potential_name,
-		expr=dolfin.inner(
-			dolfin.dot(problem.kinematics.C, theta_mod.f0_from_theta(problem.theta_subsol.subfunc)),
-			theta_mod.f0_from_theta(problem.theta_subsol.subfunc),
+		expr=spherical_op.build_alignment_potential_spherical(
+			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
 		),
 		fs=problem.sfoi_fs,
 		update_type="project",
@@ -296,65 +314,70 @@ def set_weak_form_and_bcs(
 		update_type="direct",
 	)
 
+	# Core fiber angle variables FOIs
 	problem.add_foi(
 		name=user_inputs.theta_name, expr=problem.theta_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
 		name=user_inputs.theta_initial_name, expr=problem.theta_initial, fs=problem.sfoi_fs, update_type="project"
 	)
+	problem.add_foi(
+		name=user_inputs.phi_name, expr=problem.phi_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.phi_initial_name, expr=problem.phi_initial, fs=problem.sfoi_fs, update_type="project"
+	)
 
+	# Diagnostic canonical/wrapped degrees
+	canon_theta, canon_phi = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc
+	)
 	problem.add_foi(
-		name=user_inputs.theta_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		name=user_inputs.theta_disp_degrees_name,
+		expr=canon_theta,
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
-		name=user_inputs.theta_initial_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_initial),
+		name=user_inputs.phi_disp_degrees_name,
+		expr=canon_phi,
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+
+	canon_theta_init, canon_phi_init = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_initial, problem.phi_initial
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_initial_name,
+		expr=canon_theta_init,
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
-		name=user_inputs.cos_2theta_name,
-		expr=dolfin.cos(2.0 * problem.theta_subsol.subfunc),
+		name=user_inputs.phi_disp_degrees_initial_name,
+		expr=canon_phi_init,
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
-	problem.add_foi(
-		name=user_inputs.cos_2theta_initial_name,
-		expr=dolfin.cos(2.0 * problem.theta_initial),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
-	problem.add_foi(
-		name=user_inputs.sin_2theta_name,
-		expr=dolfin.sin(2.0 * problem.theta_subsol.subfunc),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
-	problem.add_foi(
-		name=user_inputs.sin_2theta_initial_name,
-		expr=dolfin.sin(2.0 * problem.theta_initial),
-		fs=problem.sfoi_fs,
-		update_type="project",
-	)
+
+	# 3D Vector field FOIs
 	problem.add_foi(
 		name=user_inputs.fiber_name,
-		expr=theta_mod.f0_from_theta(problem.theta_subsol.subfunc),
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
 		name=user_inputs.fiber_initial_name,
-		expr=theta_mod.f0_from_theta(problem.theta_initial),
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_initial, problem.phi_initial),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
+
 	problem.add_foi(
 		name=user_inputs.cell_fraction_name, expr=problem.cell_fraction, fs=problem.sfoi_fs, update_type="project"
 	)
-
 	problem.add_foi(
 		name=user_inputs.cell_cauchy_name, expr=active_material.cauchy, fs=problem.mfoi_fs, update_type="project"
 	)
@@ -368,19 +391,19 @@ def set_weak_form_and_bcs(
 def load_core_submesh_and_prestate(
 	simulation_paths: fenicsoft.io.SimulationPaths,
 	user_inputs: UserInputs,
-) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.Function, dolfin.Function]:
-	"""Load the CORE submesh and its transferred prestate, written by ``cut_to_core_theta.py``.
+) -> Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.Function, dolfin.Function, dolfin.Function]:
+	"""Load the CORE submesh and its transferred prestate, written by ``cut_to_core_spherical.py``.
 
 	Args:
-		simulation_paths (fenicsoft.io.SimulationPaths): Stage B's own output path bundle.
-		user_inputs (UserInputs): Stage B configuration.
+	    simulation_paths (fenicsoft.io.SimulationPaths): Stage B's own output path bundle.
+	    user_inputs (UserInputs): Stage B configuration.
 
 	Returns:
-		Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.Function, dolfin.Function]:
-		``(submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta)``.
+	    Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction, dolfin.Function, dolfin.Function, dolfin.Function]:
+	    ``(submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta, initial_phi)``.
 
 	Raises:
-		FileNotFoundError: If ``cut_to_core_theta.py`` has not been run yet.
+	    FileNotFoundError: If ``cut_to_core_spherical.py`` has not been run yet.
 	"""
 	mesh_base_path = simulation_paths.mesh_folder / user_inputs.stem_mesh_name
 
@@ -391,7 +414,7 @@ def load_core_submesh_and_prestate(
 	displacement_checkpoint = simulation_paths.mesh_folder / f"{user_inputs.checkpoint_displacement_name}.xdmf"
 	if not displacement_checkpoint.exists():
 		raise FileNotFoundError(
-			f"CORE displacement checkpoint not found: {displacement_checkpoint}. Run cut_to_core_theta.py first."
+			f"CORE displacement checkpoint not found: {displacement_checkpoint}. Run cut_to_core_spherical.py first."
 		)
 	fenicsoft.io.read_function_checkpoint(
 		initial_displacement, displacement_checkpoint, name=user_inputs.displacement_name
@@ -401,29 +424,39 @@ def load_core_submesh_and_prestate(
 	initial_theta = dolfin.Function(theta_space)
 	theta_checkpoint = simulation_paths.mesh_folder / f"{user_inputs.checkpoint_theta_name}.xdmf"
 	if not theta_checkpoint.exists():
-		raise FileNotFoundError(f"CORE theta checkpoint not found: {theta_checkpoint}. Run cut_to_core_theta.py first.")
+		raise FileNotFoundError(
+			f"CORE theta checkpoint not found: {theta_checkpoint}. Run cut_to_core_spherical.py first."
+		)
 	fenicsoft.io.read_function_checkpoint(initial_theta, theta_checkpoint, name=user_inputs.theta_name)
 	initial_theta.rename(user_inputs.theta_name, user_inputs.theta_name)
 
-	return submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta
+	phi_space = dolfin.FunctionSpace(submesh, user_inputs.phi_family, user_inputs.phi_degree)
+	initial_phi = dolfin.Function(phi_space)
+	phi_checkpoint = simulation_paths.mesh_folder / f"{user_inputs.checkpoint_phi_name}.xdmf"
+	if not phi_checkpoint.exists():
+		raise FileNotFoundError(f"CORE phi checkpoint not found: {phi_checkpoint}. Run cut_to_core_spherical.py first.")
+	fenicsoft.io.read_function_checkpoint(initial_phi, phi_checkpoint, name=user_inputs.phi_name)
+	initial_phi.rename(user_inputs.phi_name, user_inputs.phi_name)
+
+	return submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta, initial_phi
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Load the CORE submesh + transferred prestate and run Stage B (theta variant) to convergence.
+	"""Load the CORE submesh + transferred prestate and run Stage B (spherical variant) to convergence.
 
 	Args:
-		user_inputs (UserInputs): Stage B configuration.
+	    user_inputs (UserInputs): Stage B configuration.
 
 	Returns:
-		bool: True if Stage B's integration converged successfully.
+	    bool: True if Stage B's integration converged successfully.
 	"""
 	simulation_paths = fenicsoft.io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
-	submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta = load_core_submesh_and_prestate(
-		simulation_paths, user_inputs
+	submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta, initial_phi = (
+		load_core_submesh_and_prestate(simulation_paths, user_inputs)
 	)
 
 	problem = initialise_problem(
-		submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta, user_inputs
+		submesh, sub_domains_mf, sub_boundaries_mf, initial_displacement, initial_theta, initial_phi, user_inputs
 	)
 	problem = set_weak_form_and_bcs(problem, sub_boundaries_mf, user_inputs)
 
@@ -431,13 +464,13 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if not success and rank == 0:
 		import logging
 
-		logging.getLogger(__name__).error("Stage B (uniaxial release, theta variant) integration failed.")
+		logging.getLogger(__name__).error("Stage B (uniaxial release, spherical variant) integration failed.")
 
 	if success and rank == 0:
 		import logging
 
 		logging.getLogger(__name__).info(
-			"Stage B (BUMT theta variant, side patches released, core clamp only) simulation finished successfully."
+			"Stage B (BUMT spherical variant, side patches released, core clamp only) simulation finished successfully."
 		)
 
 	return success
