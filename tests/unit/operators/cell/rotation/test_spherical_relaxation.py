@@ -77,7 +77,7 @@ def _eval_scalar_dg0(expr: Any, mesh: dolfin.Mesh) -> float:
 
 
 def test_build_alignment_potential_matches_symbolic_reference():
-	"""Doc TBD."""
+	"""Checks Q, dQ/dtheta, and dQ/dphi against independently-derived sympy ground truth."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	theta_fun, phi_fun = _make_theta_phi_functions(mesh, _THETA0, _PHI0)
 	cauchy_green = dolfin.as_matrix(_C_NUMERIC.tolist())
@@ -257,7 +257,7 @@ def test_spherical_relaxation_residual_accumulation_term_only():
 
 
 def test_spherical_relaxation_set_dt_updates_time_varying_constant():
-	"""test_spherical_relaxation_set_dt_updates_time_varying_constant."""
+	"""Confirms set_dt mutates the operator's own tv_dt without needing to rebuild the operator."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	_mixed_space, theta, phi, theta_old, phi_old, theta_test, phi_test = _make_mixed_theta_phi(
 		mesh, _THETA0, _PHI0, _THETA0, _PHI0
@@ -282,7 +282,7 @@ def test_spherical_relaxation_set_dt_updates_time_varying_constant():
 
 
 def test_spherical_relaxation_requires_measure():
-	"""test_spherical_relaxation_requires_measure."""
+	"""Ensures the constructor rejects a missing (None) integration measure."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	_mixed_space, theta, phi, theta_old, phi_old, theta_test, phi_test = _make_mixed_theta_phi(
 		mesh, _THETA0, _PHI0, _THETA0, _PHI0
