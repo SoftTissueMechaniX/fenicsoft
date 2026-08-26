@@ -506,8 +506,8 @@ class UserInputs:
 	    integrator_parameters (Dict[str, Any]): dolfin_mech adaptive time-stepping parameters.
 	"""
 
-	project_prefix: Path = Path("./outputs_biaxial_theta")
-	stem_name: str = "microtissue_biaxial_theta"
+	project_prefix: Path = Path("./outputs_biaxial_spherical")
+	stem_name: str = "microtissue_biaxial_spherical"
 	stem_mesh_name: str = "microtissue_pillars_mesh"
 	regenerate_mesh: bool = True
 
@@ -568,10 +568,10 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
-			# io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
+			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
+			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
 		)
 	)
 
@@ -911,7 +911,7 @@ def initialise_problem(
 	        An initialized problem with **three** subsols (displacement, theta, phi), the known
 	        ``cell_fraction`` field, and persistent, never-mutated ``problem.theta_initial``/
 	        ``problem.phi_initial`` snapshots (for FOI comparison against the converged/remodeled
-	        angles), ready for :func:`build_materials_theta`/:func:`set_weak_form_and_bcs`.
+	        angles), ready for :func:`build_materials_spherical`/:func:`set_weak_form_and_bcs`.
 
 	Raises:
 	    AssertionError: If ``user_inputs.phi_family``/``phi_degree`` don't match
@@ -984,7 +984,7 @@ def initialise_problem(
 	return problem
 
 
-def build_materials_theta(
+def build_materials_spherical(
 	problem: dolfin_mech.problems.Problem,
 	user_inputs: UserInputs,
 ) -> Tuple[
@@ -1091,7 +1091,7 @@ def set_weak_form_and_bcs(
 	        The problem with all material operators, the monolithic ``SphericalRelaxation`` operator,
 	        and the Stage A Dirichlet clamp registered.
 	"""
-	gel_material, pillar_material, _active_material = build_materials_theta(problem, user_inputs)
+	gel_material, pillar_material, _active_material = build_materials_spherical(problem, user_inputs)
 
 	for step_idx in range(len(problem.steps)):
 		for marker in _GEL_MARKERS:
