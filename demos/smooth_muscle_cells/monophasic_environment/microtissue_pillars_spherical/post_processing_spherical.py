@@ -324,6 +324,143 @@ def nematic_measures_3d(theta_rad: NDArray[np.float64], phi_rad: NDArray[np.floa
 	}
 
 
+def theta_field_to_angle_degrees(theta_rad: NDArray[np.float64]) -> NDArray[np.float64]:
+	r"""Wraps a raw ``theta`` array (radians) into an in-plane angle in :math:`[0, 180)` degrees.
+
+	Identical convention to ``plot_fiber_orientation_theta.theta_field_to_angle_degrees``
+	(kept as a small local copy rather than an import, so this script stays a single
+	dolfin-free module with no dependency on the 2D script -- same "shared readers only,
+	no cross-script import" design as the rest of this file, see the module docstring).
+
+	Args:
+	    theta_rad (NDArray[np.float64]): Shape ``(n,)``, raw azimuthal angle, radians.
+
+	Returns:
+	    NDArray[np.float64]: Shape ``(n,)``, each entry in :math:`[0, 180)` degrees.
+	"""
+	return np.degrees(np.mod(theta_rad.reshape(-1), np.pi))
+
+
+def nematic_order_parameter_2d(angle_degrees: NDArray[np.float64]) -> float:
+	r"""2D in-plane nematic order parameter, :math:`S_{2D} = |\langle e^{2i\theta}\rangle|`.
+
+	Reported *alongside*, not instead of, the 3D ``S`` from :func:`nematic_measures_3d`:
+	this is only meaningful as a secondary diagnostic once the 3D state is already
+	planar (``"oblate"``, avoided axis close to the ROI's own out-of-plane direction)
+	-- see :func:`plot_theta_in_plane_comparison`'s own docstring for why it is gated
+	on that state, and the module docstring's remark that the seed state itself is
+	already a perfect oblate, not an isotropic, state.
+
+	Args:
+	    angle_degrees (NDArray[np.float64]): In-plane angles, degrees (any wrap).
+
+	Returns:
+	    float: :math:`S_{2D} \in [0, 1]`.
+	"""
+	angle_rad = np.radians(angle_degrees)
+	return float(np.hypot(np.mean(np.cos(2.0 * angle_rad)), np.mean(np.sin(2.0 * angle_rad))))
+
+
+def plot_theta_in_plane_comparison(
+	t_first: float,
+	theta_first_rad: NDArray[np.float64],
+	t_last: float,
+	theta_last_rad: NDArray[np.float64],
+	output_path: Path,
+	title: str,
+	bins: int = 36,
+) -> None:
+	r"""Render and save the overlaid first-vs-last **in-plane** ``theta`` (mod :math:`\pi`) histogram.
+
+	The planar complement to :func:`plot_psi_comparison`: once a step's own
+	:func:`nematic_measures_3d` state is ``"oblate"`` (fibers confined near a plane),
+	:math:`\psi` alone saturates near :math:`90^\circ` and stops distinguishing *where
+	within that plane* the fibers point -- exactly the question ``theta`` mod
+	:math:`\pi` answers, mirroring ``plot_fiber_orientation_theta.plot_orientation_comparison``
+	one-for-one (same wrap, same :math:`[0,180)`-degree axis, same 2D order parameter),
+	just fed from this script's own already-loaded ``theta`` arrays instead of a second
+	script invocation.
+
+	Args:
+	    t_first (float): First step's time value (s).
+	    theta_first_rad (NDArray[np.float64]): First step's raw ``theta``, radians.
+	    t_last (float): Last step's time value (s).
+	    theta_last_rad (NDArray[np.float64]): Last step's raw ``theta``, radians.
+	    output_path (Path): Where to save the PNG.
+	    title (str): Figure title.
+	    bins (int): Number of histogram bins over :math:`[0, 180)` degrees.
+	"""
+	angles_first = theta_field_to_angle_degrees(theta_first_rad)
+	angles_last = theta_field_to_angle_degrees(theta_last_rad)
+	s2d_first = nematic_order_parameter_2d(angles_first)
+	s2d_last = nematic_order_parameter_2d(angles_last)
+
+	fig, ax = plt.subplots(figsize=(7, 5))
+	bin_edges = np.linspace(0.0, 180.0, bins + 1)
+	ax.hist(
+		angles_first,
+		bins=bin_edges,
+		alpha=0.5,
+		density=True,
+		label=f"t = {t_first:.1f} s  (S_2D = {s2d_first:.3f}, n = {len(angles_first)})",
+		color="tab:blue",
+	)
+	ax.hist(
+		angles_last,
+		bins=bin_edges,
+		alpha=0.5,
+		density=True,
+		label=f"t = {t_last:.1f} s  (S_2D = {s2d_last:.3f}, n = {len(angles_last)})",
+		color="tab:orange",
+	)
+	ax.set_xlabel(r"In-plane fiber angle $\theta$ (degrees, mod 180)")
+	ax.set_ylabel("Probability density")
+	ax.set_title(title)
+	ax.set_xlim(0.0, 180.0)
+	ax.legend()
+	fig.tight_layout()
+	fig.savefig(str(output_path), dpi=150)
+	plt.close(fig)
+
+
+def out_of_plane_confinement_zz(phi_rad: NDArray[np.float64]) -> float:
+	r"""Direct out-of-plane confinement diagnostic about the **fixed lab z-axis**, :math:`Q_{zz}`.
+
+	.. math::
+	    Q_{zz} = \tfrac{3}{2}\,\langle \cos^2\phi \rangle - \tfrac{1}{2}
+
+	This is the ``zz`` entry of the very same order tensor :math:`\mathbf{Q}` computed
+	by :func:`q_tensor`, but read off **against the physical z-axis specifically**
+	(the microtissue's own fixed out-of-plane direction), rather than against
+	:math:`\mathbf{Q}`'s own fitted, and possibly evolving, principal axis.
+
+	**Why this -- and not** :func:`nematic_measures_3d`'s own ``state_type`` --
+	**is the right trigger for the in-plane theta plot.** ``state_type`` answers a
+	different question: "is the *overall* Q-tensor rotationally symmetric about *some*
+	axis," via a threshold on the scale-invariant :math:`\beta`. A state can cross
+	that threshold into ``"biaxial"`` while still being almost entirely confined near
+	the xy-plane -- exactly what happens physically when a uniaxial release breaks the
+	in-plane isotropy of an already-oblate (z-avoided) seed: the z-axis stays clearly
+	avoided (large ``|Q_zz|``) even as the *in-plane* distribution stops being
+	rotationally symmetric (driving beta up and flipping the label to ``"biaxial"``).
+	In that regime ``psi`` (measured from the fitted director, now in-plane) saturates
+	near ``90 degrees`` for the very same reason it did in the oblate state, and
+	``theta`` mod :math:`\pi` is exactly as informative as it was there -- the
+	``state_type`` label has simply moved past an unrelated, beta-based threshold in
+	the meantime, so gating on it alone silently drops this case.
+
+	Args:
+	    phi_rad (NDArray[np.float64]): Shape ``(n,)``, polar angle from the fixed lab
+	        z-axis, radians (i.e. the raw ``phi`` field, not the fitted-director psi).
+
+	Returns:
+	    float: :math:`Q_{zz} \in [-0.5, 1.0]`; strongly negative means fibers cluster
+	    near the xy-plane (z avoided, theta remains meaningful); near 0 means no
+	    preference for or against z specifically.
+	"""
+	return float(1.5 * np.mean(np.cos(phi_rad.reshape(-1)) ** 2) - 0.5)
+
+
 def plot_psi_comparison(
 	t_first: float,
 	measures_first: Dict[str, object],
@@ -416,6 +553,22 @@ def main() -> None:
 	parser.add_argument("--box-side-um", type=float, default=_DEFAULT_BOX_SIDE_UM, help="ROI square side, um.")
 	parser.add_argument("--center-x-um", type=float, default=_DEFAULT_CENTER_X_UM, help="ROI square center x, um.")
 	parser.add_argument("--center-y-um", type=float, default=_DEFAULT_CENTER_Y_UM, help="ROI square center y, um.")
+	parser.add_argument(
+		"--theta-output",
+		type=Path,
+		default=None,
+		help="Output PNG path for the extra in-plane theta plot (only produced if first/last is 'oblate').",
+	)
+	parser.add_argument(
+		"--skip-theta-plot",
+		action="store_true",
+		help="Never produce the extra in-plane theta (mod pi) plot, even if an 'oblate' state is detected.",
+	)
+	parser.add_argument(
+		"--force-theta-plot",
+		action="store_true",
+		help="Always produce the extra in-plane theta (mod pi) plot, even if neither step is 'oblate'.",
+	)
 	args = parser.parse_args()
 
 	xdmf_path = args.results_xdmf or _default_results_xdmf(args.stage)
@@ -477,6 +630,35 @@ def main() -> None:
 	_report("first", t_first, measures_first, len(theta_first))
 	_report("last ", t_last, measures_last, len(theta_last))
 	print(f"Saved {output_path}")
+
+	# Trigger on genuine out-of-plane (z) confinement directly, NOT on state_type ==
+	# "oblate": see out_of_plane_confinement_zz's own docstring for why the two differ
+	# -- a state can cross classify_state's beta threshold into "biaxial" (e.g. after
+	# an in-plane symmetry-breaking release) while staying just as confined near the
+	# xy-plane as an "oblate" state, in which case theta remains exactly as informative.
+	confinement_tol = 0.05  # same magnitude as nematic_measures_3d's own isotropic_tol
+	q_zz_first = out_of_plane_confinement_zz(phi_first)
+	q_zz_last = out_of_plane_confinement_zz(phi_last)
+	planar_labels = [
+		f"{label} (Q_zz={q_zz:.3f})"
+		for label, q_zz in (("first", q_zz_first), ("last", q_zz_last))
+		if q_zz <= -confinement_tol
+	]
+	if not args.skip_theta_plot and (planar_labels or args.force_theta_plot):
+		theta_output_path = args.theta_output or (
+			_DEMO_DIR / f"nematic_3d_{args.stage}{'_whole' if args.whole_domain else '_roi'}_theta_inplane.png"
+		)
+		plot_theta_in_plane_comparison(
+			t_first,
+			theta_first,
+			t_last,
+			theta_last,
+			theta_output_path,
+			title=f"In-plane fiber orientation $\\theta$ -- Stage {args.stage.upper()}\n({roi_note})",
+			bins=args.bins,
+		)
+		reason = ", ".join(planar_labels) if planar_labels else "forced"
+		print(f"Saved {theta_output_path}  (in-plane theta plot; z-confinement detected at: {reason})")
 
 
 if __name__ == "__main__":
