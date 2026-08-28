@@ -217,33 +217,75 @@ def load_cell_centroids(xdmf_path: Path, grid: ET.Element) -> NDArray[np.float64
 	return cell_vertex_coords.mean(axis=1)
 
 
+def load_vertex_coordinates(xdmf_path: Path, grid: ET.Element) -> NDArray[np.float64]:
+	"""Read a ``Grid``'s own vertex (``Geometry``) coordinates directly, with no cell averaging.
+
+	:func:`load_cell_centroids` (one row per *cell*, averaged from that cell's own
+	vertices) is the right spatial key for a DG0 field: ``dolfin.XDMFFile`` writes a
+	DG0 ``Attribute`` ``Center="Cell"``, i.e. one value per cell, in ``Topology`` order.
+	A CG1 field is written the other way -- ``Center="Node"``, one value per mesh
+	*vertex*, in ``Geometry`` order -- so masking a CG1 field (this porous demo's
+	``cell_fraction``/``liquid_pressure``, both CG per
+	:class:`playground_biaxial_porous_spherical.UserInputs`) needs the raw vertex
+	coordinates themselves, not cell centroids: using :func:`load_cell_centroids`'s
+	``(n_cells, 3)`` mask against a ``(n_vertices,)`` CG field array is a shape
+	mismatch (``n_cells != n_vertices`` in general), not merely a less-accurate mask.
+
+	Args:
+	    xdmf_path (Path): The results ``.xdmf`` file.
+	    grid (ET.Element): Any one time step's ``<Grid>`` element (the mesh is
+	        assumed static across the whole time series, i.e. no remeshing/AMR).
+
+	Returns:
+	    NDArray[np.float64]: Shape ``(n_vertices, 3)``, each row one mesh vertex's
+	    ``(x, y, z)`` coordinate, in ``Geometry`` order.
+
+	Raises:
+	    ValueError: If this ``Grid`` has no ``Geometry`` element.
+	"""
+	geometry_ref = _find_element_dataset(grid, "Geometry")
+	if geometry_ref is None:
+		raise ValueError(
+			"No <Geometry> found in this Grid -- cannot compute vertex coordinates for "
+			"ROI filtering. Pass --whole-domain to skip spatial filtering."
+		)
+	return _read_field_at_step(xdmf_path, *geometry_ref)
+
+
 def central_square_roi_mask(
-	centroids: NDArray[np.float64],
+	points: NDArray[np.float64],
 	center_x: float,
 	center_y: float,
 	box_side: float,
 ) -> NDArray[np.bool_]:
-	"""Boolean mask selecting cells whose centroid falls in an axis-aligned (x, y) square.
+	"""Boolean mask selecting points falling in an axis-aligned (x, y) square.
 
 	Filters only on the in-plane (x, y) footprint, ignoring z (the gel's thickness):
 	the ROI is meant to exclude pillar/clamp edge effects in-plane, the same way the
 	reference paper restricts its own fiber-orientation statistics to a small central
 	patch, not to select a sub-slab of the gel's thickness.
 
+	Purely geometric: works identically whether ``points`` are per-cell centroids
+	(:func:`load_cell_centroids`, for masking a DG0 field) or raw per-vertex
+	coordinates (:func:`load_vertex_coordinates`, for masking a CG1 field) -- the
+	returned mask's shape and ordering simply follow whichever ``points`` array
+	was passed in.
+
 	Args:
-		centroids (NDArray[np.float64]): Shape ``(n_cells, 3)``, from
-			:func:`load_cell_centroids`.
+		points (NDArray[np.float64]): Shape ``(n_points, 3)``, either cell
+			centroids (:func:`load_cell_centroids`) or vertex coordinates
+			(:func:`load_vertex_coordinates`).
 		center_x (float): ROI square's center x-coordinate, in the same length units
-			as ``centroids`` (meters, if read straight from the results file).
+			as ``points`` (meters, if read straight from the results file).
 		center_y (float): ROI square's center y-coordinate, same units.
 		box_side (float): ROI square's full side length, same units.
 
 	Returns:
-		NDArray[bool]: Shape ``(n_cells,)``, ``True`` for cells kept.
+		NDArray[bool]: Shape ``(n_points,)``, ``True`` for points kept.
 	"""
 	half_side = box_side / 2.0
-	dx = np.abs(centroids[:, 0] - center_x)
-	dy = np.abs(centroids[:, 1] - center_y)
+	dx = np.abs(points[:, 0] - center_x)
+	dy = np.abs(points[:, 1] - center_y)
 	return (dx <= half_side) & (dy <= half_side)
 
 
@@ -311,3 +353,36 @@ def load_first_and_last_step_roi_mask(
 	_, grid_first = steps[0]
 	centroids = load_cell_centroids(xdmf_path, grid_first)
 	return central_square_roi_mask(centroids, center_x, center_y, box_side)
+
+
+def load_first_and_last_step_roi_mask_by_node(
+	xdmf_path: Path,
+	center_x: float,
+	center_y: float,
+	box_side: float,
+) -> NDArray[np.bool_]:
+	"""Compute the ROI mask once, from the first step's own mesh -- the CG1 (``Center="Node"``) analogue.
+
+	Mirrors :func:`load_first_and_last_step_roi_mask`, but builds the mask from raw
+	vertex coordinates (:func:`load_vertex_coordinates`) instead of cell centroids
+	(:func:`load_cell_centroids`), so its shape matches a CG1 field's own per-vertex
+	dof array (this porous demo's ``cell_fraction``/``liquid_pressure``) rather than a
+	DG0 field's per-cell one. Using :func:`load_first_and_last_step_roi_mask` against
+	either of those two fields raises ``IndexError: boolean index did not match indexed
+	array`` the first time it actually runs, since a CG1 field's array length is the
+	mesh's vertex count, not its (generally much larger) cell count.
+
+	Args:
+	    xdmf_path (Path): The results ``.xdmf`` file.
+	    center_x (float): ROI square's center x-coordinate (meters).
+	    center_y (float): ROI square's center y-coordinate (meters).
+	    box_side (float): ROI square's full side length (meters).
+
+	Returns:
+	    NDArray[bool]: Shape ``(n_vertices,)``, ``True`` for vertices kept, in the
+	    same order as every CG1 field's own dof array (e.g. ``cell_fraction``).
+	"""
+	steps = _iter_time_step_grids(xdmf_path)
+	_, grid_first = steps[0]
+	coordinates = load_vertex_coordinates(xdmf_path, grid_first)
+	return central_square_roi_mask(coordinates, center_x, center_y, box_side)

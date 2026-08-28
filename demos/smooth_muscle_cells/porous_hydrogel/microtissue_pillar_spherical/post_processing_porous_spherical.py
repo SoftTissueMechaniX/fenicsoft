@@ -23,7 +23,7 @@ from xdmf_results_io import (
 	DEFAULT_CENTER_X_UM,
 	DEFAULT_CENTER_Y_UM,
 	load_first_and_last_step,
-	load_first_and_last_step_roi_mask,
+	load_first_and_last_step_roi_mask_by_node,
 )
 
 
@@ -59,7 +59,7 @@ def _default_porous_results_xdmf(demo_dir: Path, stage: str) -> Path:
 
 
 def _summary_stats(values: npt.NDArray[np.float64]) -> Dict[str, float]:
-	"""Compact summary (mean/std/min/max) of a 1D array of per-cell values."""
+	"""Compact summary (mean/std/min/max) of a 1D array of per-vertex (CG1) values."""
 	return {
 		"mean": float(np.mean(values)),
 		"std": float(np.std(values)),
@@ -84,6 +84,16 @@ def summarize_field(
 ) -> None:
 	"""Print first-step vs. last-step summary statistics for one field, over the ROI (or whole domain).
 
+	Uses :func:`xdmf_results_io.load_first_and_last_step_roi_mask_by_node`, **not**
+	its cell-centroid-based counterpart (``load_first_and_last_step_roi_mask``): both
+	fields this module ever summarizes (``cell_fraction``/``liquid_pressure``) are CG1
+	subsols (:class:`playground_biaxial_porous_spherical.UserInputs`), written to XDMF
+	one value per mesh *vertex*, not one per cell like the monophasic sibling's DG0
+	``theta``/``phi`` this ``xdmf_results_io`` module was originally written for.
+	Using the cell-based mask here raises ``IndexError: boolean index did not match
+	indexed array`` the first time it actually runs, since a CG1 field's array is
+	sized by vertex count, not (generally larger) cell count.
+
 	Args:
 	    results_xdmf (Path): Path to the results ``.xdmf`` file.
 	    field_name (str): The FOI name to summarize (e.g. ``"cell_fraction"`` or ``"liquid_pressure"``).
@@ -95,12 +105,12 @@ def summarize_field(
 	t_first, values_first, t_last, values_last = load_first_and_last_step(results_xdmf, field_name)
 
 	if not whole_domain:
-		mask = load_first_and_last_step_roi_mask(
+		mask = load_first_and_last_step_roi_mask_by_node(
 			results_xdmf, center_x_um * 1e-6, center_y_um * 1e-6, box_side_um * 1e-6
 		)
 		if not mask.any():
 			raise ValueError(
-				"ROI square contains no cells -- adjust --center-*-um/--box-side-um, or pass --whole-domain."
+				"ROI square contains no vertices -- adjust --center-*-um/--box-side-um, or pass --whole-domain."
 			)
 		values_first = values_first[mask]
 		values_last = values_last[mask]
