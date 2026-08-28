@@ -551,7 +551,11 @@ class UserInputs:
 	    steps (Sequence[fenicsoft.io.Step]):
 	        The two ``dolfin_mech`` load steps driving Stage A, in real physical seconds: a ramp
 	        (``activation_ini`` -> ``activation_fin``) then a constant-activation hold (module
-	        docstring, section 8, "Loading").
+	        docstring, section 8, "Loading"). Same ``duration``s as the monophasic sibling, but
+	        the hold step's own ``init_dt`` is kept equal to the ramp step's converged cadence
+	        (30.0 s) rather than copying the sibling's ``init_dt=500.0``: this demo's added
+	        poroelastic coupling makes that large a jump in ``dt`` right at the step boundary
+	        fail to converge (see the inline comment on the ``steps`` field itself).
 	    activation_configs (Sequence[Any]):
 	        Active material's per-step ``ActivePowerConfig`` schedule, matching ``steps``.
 	    solver_parameters (Dict[str, Any]):
@@ -678,9 +682,19 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
 			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
-			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
+			# step 1: hold, same 42000 s window as the monophasic sibling -- but NOT the sibling's
+			# own init_dt=500.0. Jumping straight to a much larger dt right at this step boundary
+			# reliably fails Newton convergence here (n_iter=1-2 even after several decel retries),
+			# something the purely-mechanical monophasic sibling never has to contend with: the
+			# added poroelastic coupling (Darcy p_l diffusion + Phi_c haptotaxis/diffusion) is
+			# comparatively stiff once step 0's own 600 s ramp has let pressure equilibrate almost
+			# fully (its own diffusion time constant is order 0.1-1e2 s here, per this demo's own
+			# material data -- see permeability.py), so a large dt increase right when the long
+			# hold begins overshoots Newton's basin of attraction. Starting step 1 at step 0's own
+			# converged cadence (dt=30.0, never accelerated past during step 0 -- n_iter sat right
+			# at integrator_parameters["n_iter_for_accel"]) avoids the discontinuity; the same
+			# accel/decel logic is then free to grow dt from there if the physics allows.
+			io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(
