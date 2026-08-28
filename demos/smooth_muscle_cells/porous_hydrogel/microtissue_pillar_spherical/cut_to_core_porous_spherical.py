@@ -72,6 +72,14 @@ def _assert_serial_execution() -> None:
 def load_stage_a_solution(stage_a_inputs: stage_a.UserInputs) -> StageASolution:
 	"""Reload Stage A's full mesh, tags, and all five checkpointed fields.
 
+	Reads the mesh itself from ``project_prefix/mesh`` and the five handoff
+	checkpoints from ``project_prefix/results`` -- matching the monophasic
+	sibling's own convention exactly (``cut_to_core_spherical.py``'s
+	``load_stage_a_solution``: mesh files in ``mesh_folder``, Stage A's own
+	checkpoints in ``results_folder``; see also
+	``playground_biaxial_porous_spherical.checkpoint_solution``, the write side
+	of this same convention).
+
 	Args:
 	    stage_a_inputs (playground_biaxial_porous_spherical.UserInputs): Stage A's own configuration.
 
@@ -83,12 +91,13 @@ def load_stage_a_solution(stage_a_inputs: stage_a.UserInputs) -> StageASolution:
 	    FileNotFoundError: If any checkpoint file is missing.
 	"""
 	mesh_folder = stage_a_inputs.project_prefix / "mesh"
+	results_folder = stage_a_inputs.project_prefix / "results"
 
 	mesh, domains_mf, boundaries_mf, _ = fenicsoft.io.load_mesh_data(mesh_folder / stage_a_inputs.stem_mesh_name)
 
 	def _read(space: dolfin.FunctionSpace, stem: str, name: str) -> dolfin.Function:
 		func = dolfin.Function(space)
-		checkpoint = mesh_folder / f"{stem}.xdmf"
+		checkpoint = results_folder / f"{stem}.xdmf"
 		if not checkpoint.exists():
 			raise FileNotFoundError(
 				f"Stage A checkpoint not found: {checkpoint}. Run playground_biaxial_porous_spherical.py first."

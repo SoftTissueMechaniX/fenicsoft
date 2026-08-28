@@ -1351,8 +1351,12 @@ def checkpoint_solution(
 	"""Checkpoint displacement, theta, phi, p_l, and phi_c for the Stage A -> Stage B handoff.
 
 	Writes each field, via :func:`fenicsoft.io.write_function_checkpoint`, into its own
-	``{name}.xdmf`` file under ``simulation_paths.mesh_folder`` -- read back by
-	``cut_to_core_porous_spherical.py`` (module docstring, section 9).
+	``{name}.xdmf`` file under ``simulation_paths.results_folder`` -- read back by
+	``cut_to_core_porous_spherical.py`` (module docstring, section 9). Matches the
+	monophasic sibling's own convention exactly (``playground_biaxial_spherical.py``'s
+	``checkpoint_solution``: ``results_folder`` for Stage A's own handoff checkpoints,
+	``mesh_folder`` reserved for the mesh files themselves and, once cut, for the
+	CORE-only submesh's own transferred checkpoints).
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The converged problem, after :func:`solve_problem`
@@ -1368,7 +1372,9 @@ def checkpoint_solution(
 		(problem.phic_subsol, user_inputs.checkpoint_cell_fraction_name),
 	):
 		field_copy = subsol.func.copy(deepcopy=True)
-		io.write_function_checkpoint(field_copy, simulation_paths.mesh_folder / f"{name}.xdmf", name=subsol.func.name())
+		io.write_function_checkpoint(
+			field_copy, simulation_paths.results_folder / f"{name}.xdmf", name=subsol.func.name()
+		)
 
 
 def apply_initial_bcs(problem: dolfin_mech.problems.Problem) -> None:
