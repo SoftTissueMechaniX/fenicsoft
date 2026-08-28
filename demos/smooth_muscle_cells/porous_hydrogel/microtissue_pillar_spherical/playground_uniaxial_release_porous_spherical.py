@@ -61,8 +61,8 @@ class UserInputs(stage_a.UserInputs):
 	stem_mesh_name: str = "microtissue_uniaxial_release_porous_spherical_mesh"
 	steps: Sequence[Any] = field(
 		default_factory=lambda: (
-			# fenicsoft.io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			fenicsoft.io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),
+			fenicsoft.io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# fenicsoft.io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(default_factory=lambda: [ActivePowerConfig.constant(k_step=0, value=1.0)])

@@ -677,15 +677,15 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
-			io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
+			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
+			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),  # step 1: hold (same window as monophasic sibling)
 		)
 	)
 	activation_configs: Sequence[Any] = field(
 		default_factory=lambda: [
-			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=0.2),
+			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=1.0),
 			ActivePowerConfig.constant(k_step=1, value=1.0),
 		]
 	)
