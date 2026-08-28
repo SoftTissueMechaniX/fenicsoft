@@ -9,8 +9,8 @@
 
 set -e
 
-REQ_CPUS=20
-REQ_MEM_GB=64
+REQ_CPUS=30
+REQ_MEM_GB=128
 SHM_SIZE=32g
 
 JOB_STAGE_A=microtissue_stage_a_porous
@@ -30,9 +30,9 @@ run_stage() {
 
     local cmd
     if [ "${n_ranks}" -eq 1 ]; then
-        cmd="python3 -m porous_spherical.${script}"
+        cmd="python3 ${script}"
     else
-        cmd="mpirun -np ${n_ranks} python3 -m porous_spherical.${script}"
+        cmd="mpirun -np ${n_ranks} python3 ${script}"
     fi
 
     SIM_ID=$(docker run -d --rm \
@@ -58,9 +58,9 @@ run_stage() {
 }
 
 # 1. Run the porous 3-stage pipeline.
-run_stage "${JOB_STAGE_A}" "${REQ_CPUS}" "playground_biaxial_porous_spherical"
-run_stage "${JOB_CUT}" 1 "cut_to_core_porous_spherical"
-run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_porous_spherical"
+run_stage "${JOB_STAGE_A}" "${REQ_CPUS}" "playground_biaxial_porous_spherical.py"
+run_stage "${JOB_CUT}" 1 "cut_to_core_porous_spherical.py"
+run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_porous_spherical.py"
 
 echo "=== Porous pipeline complete: Stage A -> cut_to_core -> Stage B all succeeded. ==="
 
@@ -74,10 +74,10 @@ PP_ID=$(docker run -d --rm \
     "fenicsoft:latest" \
     sh -c 'timeout 2h sh -c "
         set -e &&
-        python3 -m porous_spherical.post_processing_porous_spherical --stage a &&
-        python3 -m porous_spherical.post_processing_porous_spherical --stage a --whole-domain &&
-        python3 -m porous_spherical.post_processing_porous_spherical --stage b &&
-        python3 -m porous_spherical.post_processing_porous_spherical --stage b --whole-domain
+        python3 post_processing_porous_spherical.py --stage a &&
+        python3 post_processing_porous_spherical.py --stage a --whole-domain &&
+        python3 post_processing_porous_spherical.py --stage b &&
+        python3 post_processing_porous_spherical.py --stage b --whole-domain
     " > /app/'"${LOG_DIR}"'/stdout_pp.log 2> /app/'"${LOG_DIR}"'/stderr_pp.log')
 
 echo "Post-processing container running in background (ID: ${PP_ID:0:12})..."

@@ -685,7 +685,7 @@ class UserInputs:
 	)
 	activation_configs: Sequence[Any] = field(
 		default_factory=lambda: [
-			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=1.0),
+			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=0.2),
 			ActivePowerConfig.constant(k_step=1, value=1.0),
 		]
 	)

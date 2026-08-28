@@ -22,12 +22,11 @@ import logging
 from typing import NamedTuple, Optional, Tuple
 
 import dolfin
+import playground_biaxial_porous_spherical as stage_a
+import playground_uniaxial_release_porous_spherical as stage_b
 
 import fenicsoft
 from fenicsoft.mesh_geometries.microtissue_pillars import MicrotissuePillarsMarker
-
-from . import playground_biaxial_porous_spherical as stage_a
-from . import playground_uniaxial_release_porous_spherical as stage_b
 
 comm = dolfin.MPI.comm_world
 

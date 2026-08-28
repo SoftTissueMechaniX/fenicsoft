@@ -24,8 +24,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Sequence, Tuple
 
+import cell_fraction_porous
 import dolfin
 import dolfin_mech
+import permeability
+import playground_biaxial_porous_spherical as stage_a
 
 import fenicsoft
 import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod
@@ -33,9 +36,6 @@ import fenicsoft.operators.cell as cell_ops
 import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.mesh_geometries.microtissue_pillars import MicrotissuePillarsMarker
-
-from . import cell_fraction_porous, permeability
-from . import playground_biaxial_porous_spherical as stage_a
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
