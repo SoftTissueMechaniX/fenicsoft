@@ -82,15 +82,13 @@ def load_stage_a_solution(stage_a_inputs: stage_a.UserInputs) -> StageASolution:
 	Raises:
 	    FileNotFoundError: If any checkpoint file is missing.
 	"""
-	stage_a_paths = fenicsoft.io.configure_environment(stage_a_inputs.project_prefix, stage_a_inputs.stem_name)
+	mesh_folder = stage_a_inputs.project_prefix / "mesh"
 
-	mesh, domains_mf, boundaries_mf, _ = fenicsoft.io.load_mesh_data(
-		stage_a_paths.mesh_folder / stage_a_inputs.stem_mesh_name
-	)
+	mesh, domains_mf, boundaries_mf, _ = fenicsoft.io.load_mesh_data(mesh_folder / stage_a_inputs.stem_mesh_name)
 
 	def _read(space: dolfin.FunctionSpace, stem: str, name: str) -> dolfin.Function:
 		func = dolfin.Function(space)
-		checkpoint = stage_a_paths.mesh_folder / f"{stem}.xdmf"
+		checkpoint = mesh_folder / f"{stem}.xdmf"
 		if not checkpoint.exists():
 			raise FileNotFoundError(
 				f"Stage A checkpoint not found: {checkpoint}. Run playground_biaxial_porous_spherical.py first."
@@ -146,19 +144,16 @@ def transfer_cg_field_by_interpolation(
 
 
 def transfer_dg0_field_by_gather(
-	submesh: dolfin.Mesh, parent_field: dolfin.Function, family: str, degree: int, name: str
+	submesh: dolfin.SubMesh, parent_field: dolfin.Function, family: str, degree: int, name: str
 ) -> dolfin.Function:
-	"""Exact per-cell gather of a DG0 field (theta, phi) from the full mesh onto the CORE submesh.
+	r"""Exact per-cell gather of a DG0 field (theta, phi) from the full mesh onto the CORE submesh.
 
-	Uses the submesh's own parent-cell index map (built by
-	:func:`fenicsoft.io.extract_submesh_by_tags`, stored as
-	``submesh.data().array("parent_cell", submesh.topology().dim())`` by
-	``dolfin.SubMesh``'s own convention) to copy each submesh cell's DG0 dof
-	directly from its parent mesh cell -- exact, not an interpolation, since
-	DG0 has one dof per cell with no inter-element coupling.
+	Thin wrapper around the shared, tested :func:`fenicsoft.io.build_dg0_gather_map` /
+	:func:`fenicsoft.io.transfer_dg0_field` -- the same pair the monophasic sibling's own
+	``transfer_theta_field``/``transfer_phi_field`` use (``cut_to_core_spherical.py``).
 
 	Args:
-	    submesh (dolfin.Mesh): The extracted CORE submesh.
+	    submesh (dolfin.SubMesh): The extracted CORE submesh.
 	    parent_field (dolfin.Function): The Stage A field, defined on the full mesh.
 	    family (str): FE family (``"DG"``).
 	    degree (int): FE degree (``0``).
@@ -170,19 +165,8 @@ def transfer_dg0_field_by_gather(
 	sub_space = dolfin.FunctionSpace(submesh, family, degree)
 	transferred = dolfin.Function(sub_space)
 
-	parent_cell_indices = submesh.data().array("parent_cell", submesh.topology().dim())
-	sub_dofmap = sub_space.dofmap()
-	parent_dofmap = parent_field.function_space().dofmap()
-
-	parent_vec = parent_field.vector().get_local()
-	local_vec = transferred.vector().get_local()
-	for sub_cell_idx, parent_cell_idx in enumerate(parent_cell_indices):
-		sub_dof = sub_dofmap.cell_dofs(sub_cell_idx)[0]
-		parent_dof = parent_dofmap.cell_dofs(int(parent_cell_idx))[0]
-		local_vec[sub_dof] = parent_vec[parent_dof]
-
-	transferred.vector().set_local(local_vec)
-	transferred.vector().apply("insert")
+	gather_map = fenicsoft.io.build_dg0_gather_map(submesh, parent_field.function_space(), sub_space)
+	fenicsoft.io.transfer_dg0_field(parent_field, transferred, gather_map)
 	transferred.rename(name, name)
 	return transferred
 
@@ -206,7 +190,6 @@ def cut(
 
 	_assert_serial_execution()
 
-	solution = load_stage_a_solution(stage_a_inputs)
 	solution = load_stage_a_solution(stage_a_inputs)
 
 	# Extract the submesh and domain (volume) tags
