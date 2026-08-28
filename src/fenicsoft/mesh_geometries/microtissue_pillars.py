@@ -155,6 +155,36 @@ these three markers, so the mesh only refines down near each pillar's lid
 and relaxes back to the coarser global size a short distance away (see that
 function's own implementation for the exact distance/size parameters).
 
+Each pillar's own **lateral surface** -- the curved shaft wall, plus (when
+``create_lids`` is True) the flat shoulder annulus where the shaft meets its
+wider lid -- is tagged by patch into ``SIDE_PILLARS_LEFT``/``SIDE_PILLARS_CORE``/
+``SIDE_PILLARS_RIGHT``: this is the genuine gel/pillar *interface*, the
+target of a poromechanics ``Phi_c = 0`` Dirichlet BC in porous extensions of
+the demo (cells cannot cross into the rigid, impermeable pillar). It is
+tagged the same way as the ``GEL_*`` volumes -- by exclusion over the
+pillar's own padded bounding box, once ``PILLAR_BASE_*``/``PILLAR_LID_TOP_*``
+have already claimed their own flat end-cap faces from within that same box
+-- since an axis-aligned bounding-box query cannot otherwise distinguish a
+cylinder's curved lateral face from its flat end caps (they share
+essentially the same 3D extent).
+
+Finally, the six outer faces of the assembled 3-patch rectangular box are
+tagged as ``LEFT_GEL``/``RIGHT_GEL`` (:math:`x=0`/:math:`x=L_x`),
+``FRONT_GEL``/``BACK_GEL`` (:math:`y=0`/:math:`y=W`), and
+``TOP_GEL``/``BOTTOM_GEL`` (:math:`z=T`/:math:`z=0`) -- the gel's own *free*
+exterior boundary. Each is a single marker spanning every patch that reaches that
+plane (all three for ``FRONT_GEL``/``BACK_GEL``/``TOP_GEL``/``BOTTOM_GEL``;
+only ``GEL_SIDE_LEFT``/``GEL_SIDE_RIGHT`` respectively for
+``LEFT_GEL``/``RIGHT_GEL``, since the two side patches are the only ones that
+reach :math:`x=0`/:math:`x=L_x`). No pillar footprint ever reaches the four
+lateral planes (validated in :meth:`MicrotissuePillarsGeometry.__post_init__`:
+``pillar_edge_margin`` exceeds ``pillar_lid_radius``), and none reaches
+:math:`z=0` either (a pillar shaft's own bounding box always spans well past
+that plane, so it never sits *within* a thin bounding-box slice there); only
+``TOP_GEL`` needs the exclusion (``InBoundingBoxExcludingClaimed``) to matter
+in practice, for the ``create_lids=False`` case where a lid's own top cap
+sits exactly at :math:`z=T`, coincident with the gel top.
+
 .. image:: /_static/resources/microtissue_pillars_geometry.png
    :align: center
    :alt: Microtissue Pillars Geometry
@@ -180,7 +210,7 @@ from .mesh_geometries import (
 
 @unique
 class MicrotissuePillarsMarker(Marker):
-	"""Represent volume and boundary markers for the 3-patch microtissue geometry.
+	r"""Represent volume and boundary markers for the 3-patch microtissue geometry.
 
 	Attributes:
 	    GEL_SIDE_LEFT: Gel volume of the patch nearest :math:`x = 0` (released
@@ -204,6 +234,36 @@ class MicrotissuePillarsMarker(Marker):
 	        any BC or constraint.
 	    PILLAR_LID_TOP_CORE: Top faces of the ``PILLAR_CORE`` micropillars' lids.
 	    PILLAR_LID_TOP_SIDE_RIGHT: Top faces of the ``PILLAR_SIDE_RIGHT`` micropillars' lids.
+	    SIDE_PILLARS_LEFT: Lateral (curved shaft, plus the shaft/lid shoulder
+	        annulus when ``create_lids`` is True) surface of the ``PILLAR_SIDE_LEFT``
+	        micropillars -- i.e. the pillar's own boundary minus its base and lid-top
+	        faces. This is the gel/pillar *interface* wherever a pillar's shaft
+	        (radius ``pillar_radius``) passes through the gel slab, for
+	        :math:`0 \le z \le T`; tagged by exclusion over the same padded
+	        bounding box as ``PILLAR_SIDE_LEFT``'s own volume, once
+	        ``PILLAR_BASE_SIDE_LEFT``/``PILLAR_LID_TOP_SIDE_LEFT`` have already
+	        claimed their own (flat) faces.
+	    SIDE_PILLARS_CORE: Lateral surface of the ``PILLAR_CORE`` micropillars.
+	    SIDE_PILLARS_RIGHT: Lateral surface of the ``PILLAR_SIDE_RIGHT`` micropillars.
+	    LEFT_GEL: The gel's own exterior face at :math:`x = 0` (only
+	        ``GEL_SIDE_LEFT`` reaches this plane; pillar footprints never do, see
+	        the module docstring, section 1).
+	    RIGHT_GEL: The gel's own exterior face at :math:`x = L_x` (``total_length_x``;
+	        only ``GEL_SIDE_RIGHT`` reaches this plane).
+	    FRONT_GEL: The gel's own exterior face at :math:`y = 0`, across all three
+	        patches (this module's own "front" convention, matching
+	        :meth:`MicrotissuePillarsGeometry.pillar_centers`'s own front/back
+	        terminology).
+	    BACK_GEL: The gel's own exterior face at :math:`y = W` (``width_y``),
+	        across all three patches.
+	    TOP_GEL: The gel's own exterior face at :math:`z = T` (``gel_thickness_z``),
+	        across all three patches, excluding every ``PILLAR_LID_TOP_*`` footprint
+	        (relevant only when ``create_lids`` is False -- see the module docstring,
+	        section 2 -- since a lid's own exterior cap otherwise sits strictly above
+	        this plane).
+	    BOTTOM_GEL: The gel's own exterior face at :math:`z = 0`, across all three
+	        patches, excluding every pillar-shaft footprint there (the hole each
+	        pillar passes through).
 	"""
 
 	GEL_SIDE_LEFT = auto()
@@ -221,6 +281,17 @@ class MicrotissuePillarsMarker(Marker):
 	PILLAR_LID_TOP_SIDE_LEFT = auto()
 	PILLAR_LID_TOP_CORE = auto()
 	PILLAR_LID_TOP_SIDE_RIGHT = auto()
+
+	SIDE_PILLARS_LEFT = auto()
+	SIDE_PILLARS_CORE = auto()
+	SIDE_PILLARS_RIGHT = auto()
+
+	LEFT_GEL = auto()
+	RIGHT_GEL = auto()
+	FRONT_GEL = auto()
+	BACK_GEL = auto()
+	TOP_GEL = auto()
+	BOTTOM_GEL = auto()
 
 
 _PILLAR_VOLUME_FOR_PATCH: Dict[MicrotissuePillarsMarker, MicrotissuePillarsMarker] = {
@@ -248,6 +319,18 @@ _PILLAR_LID_TOP_FOR_VOLUME: Dict[MicrotissuePillarsMarker, MicrotissuePillarsMar
 Used only as a local mesh-refinement target (see
 :class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone`): no BC or constraint
 targets these faces.
+"""
+
+
+_SIDE_PILLARS_FOR_VOLUME: Dict[MicrotissuePillarsMarker, MicrotissuePillarsMarker] = {
+	MicrotissuePillarsMarker.PILLAR_SIDE_LEFT: MicrotissuePillarsMarker.SIDE_PILLARS_LEFT,
+	MicrotissuePillarsMarker.PILLAR_CORE: MicrotissuePillarsMarker.SIDE_PILLARS_CORE,
+	MicrotissuePillarsMarker.PILLAR_SIDE_RIGHT: MicrotissuePillarsMarker.SIDE_PILLARS_RIGHT,
+}
+"""Maps each pillar volume marker to the boundary marker of its own lateral (gel-facing) surface.
+
+This is the gel/pillar interface: the target of a ``Phi_c = 0`` Dirichlet BC in the
+porous extension of the demo (cells cannot cross into the rigid, impermeable pillar).
 """
 
 
@@ -514,21 +597,25 @@ class MicrotissuePillarsGeometry(Geometry):
 	def identifiers(self) -> Sequence[Tagger]:
 		"""Return the mapping of markers to geometric identifiers.
 
-		The pillar-volume, pillar-base and pillar-lid-top taggers (localized,
-		padded-bounding-box queries) are returned first, followed by the three
-		gel-patch taggers (``InBoundingBoxExcludingClaimed`` queries over each
-		patch's own *entire* bounding box). This ordering is required:
-		``InBoundingBoxExcludingClaimed`` only excludes entities claimed by
-		*earlier*-listed taggers, so every localized tagger must precede the
-		gel-patch taggers for its exclusion to take effect.
+		The pillar-volume, pillar-base, pillar-lid-top and pillar-side taggers
+		(localized, padded-bounding-box queries) are returned first, followed by
+		the six gel-envelope face taggers and then the three gel-patch volume
+		taggers (all ``InBoundingBoxExcludingClaimed`` queries). This ordering is
+		required: ``InBoundingBoxExcludingClaimed`` only excludes entities claimed
+		by *earlier*-listed taggers, so every localized (pillar-related) tagger
+		must precede both the envelope-face and the gel-patch taggers for its
+		exclusion to take effect.
 
 		Returns:
-		    Sequence[Tagger]: Volume taggers for the three pillar groups (by
-		    padded bounding box), followed by the three gel-patch taggers (by
-		    exclusion from what the earlier taggers already claimed), and
-		    boundary taggers for the three pillar-base groups (Dirichlet clamp
-		    target) and the three pillar-lid-top groups (local mesh-refinement
-		    target only, see :class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone`).
+		    Sequence[Tagger]: Volume taggers for the three pillar groups (by padded
+		    bounding box); boundary taggers for the three pillar-base groups
+		    (Dirichlet clamp target), the three pillar-lid-top groups (local
+		    mesh-refinement target only), and the three pillar-side groups (the
+		    gel/pillar interface, by exclusion over each pillar's own box); the six
+		    gel-envelope face taggers (also by exclusion, over the assembled
+		    3-patch box's own six outer planes); and finally the three gel-patch
+		    volume taggers (by exclusion from what every earlier tagger already
+		    claimed).
 		"""
 		eps = self.epsilon
 		localized_ids: List[Tagger] = []
@@ -609,6 +696,23 @@ class MicrotissuePillarsGeometry(Geometry):
 				)
 			)
 
+			# Lateral (gel/pillar interface) surface: whatever 2D entities remain in this
+			# pillar's own padded bounding box once its base and lid-top faces (both flat,
+			# thin-slab queries above) have already claimed theirs -- the curved shaft wall,
+			# plus (when create_lids is True) the flat shaft/lid shoulder annulus, which is
+			# not separately claimed by anything and is folded in here as part of the
+			# pillar's own "side" (see _SIDE_PILLARS_FOR_VOLUME's own docstring).
+			side_marker = _SIDE_PILLARS_FOR_VOLUME[pillar_marker]
+			localized_ids.append(
+				Tagger(
+					side_marker,
+					2,
+					InBoundingBoxExcludingClaimed(
+						px_min, py_min, self.pillar_base_z - eps, px_max, py_max, eff_top_z + eps
+					),
+				)
+			)
+
 			# Gel patch: whatever remains of this patch's own bounding box
 			# once the pillar taggers above have claimed theirs.
 			gel_ids.append(
@@ -621,7 +725,50 @@ class MicrotissuePillarsGeometry(Geometry):
 				)
 			)
 
-		return localized_ids + gel_ids
+		# Gel envelope faces: the six outer faces of the assembled 3-patch rectangular
+		# box, each queried once across all three patches (not per-patch), claimed by
+		# exclusion so PILLAR_LID_TOP_* (coincident with TOP_GEL only when create_lids is
+		# False -- see the module docstring, section 2) is correctly excluded. No
+		# exclusion is strictly required for the other five (pillar footprints never
+		# reach the lateral x/y envelope, and nothing else is tagged at z=0), but
+		# InBoundingBoxExcludingClaimed is used uniformly here for robustness/consistency.
+		lx = self.total_length_x
+		w = self.width_y
+		t = self.gel_thickness_z
+		envelope_ids: List[Tagger] = [
+			Tagger(
+				MicrotissuePillarsMarker.LEFT_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(-eps, -eps, -eps, eps, w + eps, t + eps),
+			),
+			Tagger(
+				MicrotissuePillarsMarker.RIGHT_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(lx - eps, -eps, -eps, lx + eps, w + eps, t + eps),
+			),
+			Tagger(
+				MicrotissuePillarsMarker.FRONT_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(-eps, -eps, -eps, lx + eps, eps, t + eps),
+			),
+			Tagger(
+				MicrotissuePillarsMarker.BACK_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(-eps, w - eps, -eps, lx + eps, w + eps, t + eps),
+			),
+			Tagger(
+				MicrotissuePillarsMarker.TOP_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(-eps, -eps, t - eps, lx + eps, w + eps, t + eps),
+			),
+			Tagger(
+				MicrotissuePillarsMarker.BOTTOM_GEL,
+				2,
+				InBoundingBoxExcludingClaimed(-eps, -eps, -eps, lx + eps, w + eps, eps),
+			),
+		]
+
+		return localized_ids + envelope_ids + gel_ids
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
