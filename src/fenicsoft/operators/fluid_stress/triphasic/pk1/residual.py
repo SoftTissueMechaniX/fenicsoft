@@ -41,7 +41,7 @@ class FluidStress(operators.Operator):
 	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p (J - \Phi_c)  \mathbf{F}^{-T}`.
 
 	    .. math::
-	        R = \int_{\Omega_0} -p J \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
+	        R = \int_{\Omega_0} -p (J - \Phi_c) \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
 
 	Args:
 	    kinematics (dolfin_mech.Kinematics): Kinematics object containing :math:`F, J, C^{-1}`, etc.
