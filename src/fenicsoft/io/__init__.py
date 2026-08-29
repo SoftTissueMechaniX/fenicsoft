@@ -41,10 +41,12 @@ from .mesh_transfer import (
 	transfer_field_by_interpolation,
 	transfer_p1_field,
 )
+from .periodic_time_integrator import PeriodicTimeIntegrator, should_write_at_call
 from .step import Step
 
 __all__ = [
 	"GatherMap",
+	"PeriodicTimeIntegrator",
 	"SimulationPaths",
 	"build_dg0_gather_map",
 	"build_indicator_meshfunction",
@@ -57,6 +59,7 @@ __all__ = [
 	"load_mesh_data",
 	"project_facet_tags",
 	"read_function_checkpoint",
+	"should_write_at_call",
 	"Step",
 	"transfer_dg0_field",
 	"transfer_field_by_interpolation",
