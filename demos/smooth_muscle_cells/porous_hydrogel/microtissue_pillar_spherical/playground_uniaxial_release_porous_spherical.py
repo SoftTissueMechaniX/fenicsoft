@@ -204,7 +204,7 @@ def initialise_problem(
 	)
 
 	for step in user_inputs.steps:
-		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt)
+		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
 
 	problem.k_l_scalar = permeability.build_hydraulic_conductivity_scalar_field(
 		submesh,
@@ -467,21 +467,24 @@ def solve_problem(
 ) -> bool:
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
-	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`dolfin_mech.core.TimeIntegrator`
+	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.io.PeriodicTimeIntegrator`
 	pattern as Stage A's own :func:`playground_biaxial_porous_spherical.solve_problem` (see that
 	function's own docstring) -- ``UserInputs.solver_parameters``/``integrator_parameters`` are
-	inherited unchanged from :class:`stage_a.UserInputs` unless overridden.
+	inherited unchanged from :class:`stage_a.UserInputs` unless overridden, and so is
+	``xdmf_write_period`` (``10`` by default): this single ``duration=42000.0`` step is just as
+	prone to producing a huge results ``.xdmf``/``.h5`` pair as Stage A's own long hold is.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The fully assembled problem, after
 	        ``set_weak_form_and_bcs`` and :func:`stage_a.apply_initial_bcs`.
 	    simulation_paths (fenicsoft.io.SimulationPaths): Output-folder layout for this run.
-	    user_inputs (UserInputs): Simulation configuration (``solver_parameters``, ``integrator_parameters``).
+	    user_inputs (UserInputs): Simulation configuration (``solver_parameters``, ``integrator_parameters``,
+	        ``xdmf_write_period``).
 
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = dolfin_mech.core.TimeIntegrator(
+	integrator = fenicsoft.io.PeriodicTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,
@@ -489,6 +492,7 @@ def solve_problem(
 		print_sta=str(simulation_paths.outputs_base_name),  # type: ignore
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
+		write_period=user_inputs.xdmf_write_period,
 	)
 
 	begin_t = time.time()

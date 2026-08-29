@@ -555,7 +555,11 @@ class UserInputs:
 	        the hold step's own ``init_dt`` is kept equal to the ramp step's converged cadence
 	        (30.0 s) rather than copying the sibling's ``init_dt=500.0``: this demo's added
 	        poroelastic coupling makes that large a jump in ``dt`` right at the step boundary
-	        fail to converge (see the inline comment on the ``steps`` field itself).
+	        fail to converge (see the inline comment on the ``steps`` field itself). Its own
+	        ``max_dt=500.0`` is what still lets ``dt`` reach that same value -- gradually, via
+	        ``dolfin_mech.core.TimeIntegrator``'s own acceleration -- instead of stopping cold at
+	        ``init_dt`` for the whole 42000 s hold (``fenicsoft.io.Step.max_dt``'s own docstring
+	        explains why that would otherwise happen silently).
 	    activation_configs (Sequence[Any]):
 	        Active material's per-step ``ActivePowerConfig`` schedule, matching ``steps``.
 	    solver_parameters (Dict[str, Any]):
@@ -566,6 +570,15 @@ class UserInputs:
 	        ``dolfin_mech.core.TimeIntegrator`` adaptive time-stepping parameters (accelerate/
 	        decelerate ``dt`` based on how many Newton iterations the previous step took). See
 	        :func:`solve_problem`.
+	    xdmf_write_period (int):
+	        Keep one XDMF field-solution frame out of every ``xdmf_write_period`` converged
+	        substeps (plus the very first, always kept). ``1`` writes every substep, matching
+	        ``dolfin_mech.core.TimeIntegrator``'s own behavior exactly; a long, many-substep hold
+	        (like this demo's own step 1, up to 1400 substeps at ``init_dt=30.0``) otherwise
+	        produces a correspondingly huge results ``.xdmf``/``.h5`` pair. See
+	        :class:`fenicsoft.io.PeriodicTimeIntegrator`, used by :func:`solve_problem`. The exact
+	        final converged state is unaffected by this setting either way -- it is always
+	        written separately by :func:`checkpoint_solution`.
 	"""
 
 	# --- Geometry (see MicrotissuePillarsGeometry for units/constraints) ---
@@ -694,7 +707,16 @@ class UserInputs:
 			# converged cadence (dt=30.0, never accelerated past during step 0 -- n_iter sat right
 			# at integrator_parameters["n_iter_for_accel"]) avoids the discontinuity; the same
 			# accel/decel logic is then free to grow dt from there if the physics allows.
-			io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0),
+			#
+			# max_dt=500.0 is what actually lets that acceleration happen: dolfin_mech.core.step.Step
+			# defaults dt_max to dt_ini whenever it is not passed explicitly (see fenicsoft.io.Step's
+			# own docstring), so without this, dt would stay clamped at exactly init_dt=30.0 for the
+			# entire 42000 s hold even though n_iter <= n_iter_for_accel triggers every successful
+			# step -- 1400 substeps, each dutifully requesting acceleration and having it silently
+			# discarded. 500.0 mirrors the monophasic sibling's own init_dt, chosen here as a cap
+			# rather than a starting point precisely because jumping straight to it up front is what
+			# fails (see above); reached gradually from 30.0 it is a much gentler target.
+			io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0, max_dt=500.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(
@@ -718,6 +740,7 @@ class UserInputs:
 			"decel_coeff": 1.5,
 		}
 	)
+	xdmf_write_period: int = 10
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:
@@ -1009,7 +1032,7 @@ def initialise_problem(
 	)
 
 	for step in user_inputs.steps:
-		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt)
+		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
 
 	problem.k_l_scalar = permeability.build_hydraulic_conductivity_scalar_field(
 		mesh,
@@ -1318,22 +1341,26 @@ def solve_problem(
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
 	Builds a :class:`dolfin_mech.core.NonlinearSolver` (``user_inputs.solver_parameters``) and
-	drives it with a :class:`dolfin_mech.core.TimeIntegrator` (``user_inputs.integrator_parameters``,
-	adaptive :math:`\Delta t` acceleration/deceleration) across every registered
-	:attr:`UserInputs.steps` load step -- the same pattern used by every other demo in this
-	repository (e.g. ``playground_biaxial_spherical.py``'s own ``solve_problem``), rather than a
-	single all-in-one ``Problem.solve(...)`` call.
+	drives it with a :class:`fenicsoft.io.PeriodicTimeIntegrator`
+	(``user_inputs.integrator_parameters``, adaptive :math:`\Delta t` acceleration/deceleration,
+	plus ``user_inputs.xdmf_write_period``-throttled field-solution output -- a drop-in subclass
+	of :class:`dolfin_mech.core.TimeIntegrator` that changes nothing else) across every
+	registered :attr:`UserInputs.steps` load step -- the same overall pattern used by every
+	other demo in this repository (e.g. ``playground_biaxial_spherical.py``'s own
+	``solve_problem``, which still uses the plain base class since it has no XDMF-size problem
+	of its own), rather than a single all-in-one ``Problem.solve(...)`` call.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The fully assembled problem, after
 	        :func:`set_weak_form_and_bcs` and :func:`apply_initial_bcs`.
 	    simulation_paths (io.SimulationPaths): Output-folder layout, as returned by :func:`build_mesh`.
-	    user_inputs (UserInputs): Simulation configuration (``solver_parameters``, ``integrator_parameters``).
+	    user_inputs (UserInputs): Simulation configuration (``solver_parameters``,
+	        ``integrator_parameters``, ``xdmf_write_period``).
 
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = dolfin_mech.core.TimeIntegrator(
+	integrator = io.PeriodicTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,
@@ -1341,6 +1368,7 @@ def solve_problem(
 		print_sta=str(simulation_paths.outputs_base_name),  # type: ignore
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
+		write_period=user_inputs.xdmf_write_period,
 	)
 
 	begin_t = time.time()
