@@ -1,10 +1,12 @@
 """Unit tests for the periodic-write XDMF throttling helpers.
 
-What is tested here is the pure decimation logic (:func:`should_write_at_call`), the proxy that
-applies it (:class:`_PeriodicXDMFFile`, uniform or per-step period, plus the "always keep a
-step's own last substep" guarantee), and :class:`PeriodicTimeIntegrator.__init__`'s own
-write_period-to-proxy branching logic -- using a trivial fake writer instead of a real
-``dolfin_mech.core.xdmffile.XDMFFile``, and a trivial fake time integrator instead of a real one.
+What is tested here is the pure decimation logic (:func:`should_write_at_call`), the
+:class:`TimeInterval` value type, the proxy that applies either kind of period
+(:class:`_PeriodicXDMFFile`, uniform or per-step, ints and :class:`TimeInterval` freely mixed,
+plus the "always keep a step's own last substep" guarantee), and
+:class:`PeriodicTimeIntegrator.__init__`'s own write_period-to-proxy branching logic -- using a
+trivial fake writer instead of a real ``dolfin_mech.core.xdmffile.XDMFFile``, and a trivial fake
+time integrator instead of a real one.
 
 ``PeriodicTimeIntegrator`` itself subclasses ``dolfin_mech.core.TimeIntegrator``, whose own real
 ``__init__`` needs a genuine ``Problem``/``NonlinearSolver``/mesh -- out of scope here. Rather than
@@ -12,8 +14,9 @@ skipping ``PeriodicTimeIntegrator.__init__`` entirely, the tests below monkeypat
 ``dolfin_mech.core.TimeIntegrator.__init__`` itself with a trivial stub that sets only the three
 attributes ``PeriodicTimeIntegrator.__init__`` actually reads (``problem``, ``write_sol``,
 ``xdmf_file_sol``): enough to exercise every branch of its own logic (scalar vs. per-step
-``write_period``, both ``ValueError`` cases, and the ``write_sol``-falsy early return) without any
-FEniCS/PETSc dependency, restored automatically at the end of each test.
+``write_period``, ints and :class:`TimeInterval` freely mixed, every ``ValueError``/``TypeError``
+case, and the ``write_sol``-falsy early return) without any FEniCS/PETSc dependency, restored
+automatically at the end of each test.
 """
 
 from typing import Any
@@ -21,7 +24,12 @@ from typing import Any
 import dolfin_mech
 import pytest
 
-from fenicsoft.io.periodic_time_integrator import PeriodicTimeIntegrator, _PeriodicXDMFFile, should_write_at_call
+from fenicsoft.io.periodic_time_integrator import (
+	PeriodicTimeIntegrator,
+	TimeInterval,
+	_PeriodicXDMFFile,
+	should_write_at_call,
+)
 
 
 class _FakeXdmfFile:
@@ -97,6 +105,19 @@ def test_should_write_at_call_rejects_non_positive_period() -> None:
 	"""A period below 1 is meaningless (nothing would ever repeat) and must raise."""
 	with pytest.raises(ValueError):
 		should_write_at_call(call_index=1, period=0)
+
+
+def test_time_interval_rejects_non_positive_seconds() -> None:
+	"""seconds=0 or seconds<0 is meaningless (every call would qualify as "elapsed enough")."""
+	with pytest.raises(ValueError):
+		TimeInterval(seconds=0.0)
+	with pytest.raises(ValueError):
+		TimeInterval(seconds=-5.0)
+
+
+def test_time_interval_accepts_strictly_positive_seconds() -> None:
+	"""A strictly positive value is stored unchanged."""
+	assert TimeInterval(seconds=900.0).seconds == 900.0
 
 
 def test_periodic_xdmf_file_forwards_first_and_every_period_write() -> None:
@@ -211,6 +232,54 @@ def test_periodic_xdmf_file_rejects_mismatched_per_step_length() -> None:
 		proxy.write(2.0)
 
 
+def test_periodic_xdmf_file_time_interval_decimates_by_elapsed_simulated_time_under_uneven_dt() -> None:
+	"""A :class:`TimeInterval` period tracks elapsed *simulated* time, not call count.
+
+	Proven here with a genuinely uneven sequence of ``dt`` values (30, 60, 110, 150, 30, 80, 40),
+	mimicking a step under acceleration/deceleration where a substep-count period would be
+	meaningless. Kept whenever at least 100 s have elapsed since the last kept frame, plus the
+	step's own last substep (t=500, forced through even though only 40 s elapsed since the
+	previous kept frame).
+	"""
+	fake_file = _FakeXdmfFile()
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=500.0)])
+	proxy = _PeriodicXDMFFile(fake_file, write_period=TimeInterval(100.0), time_integrator=fake_integrator)
+
+	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
+		proxy.write(t)
+
+	# t=30: first call, always kept. t=90: only 60s elapsed, skipped. t=200: 170s elapsed, kept.
+	# t=350: 150s elapsed, kept. t=380: 30s elapsed, skipped. t=460: 110s elapsed, kept.
+	# t=500: only 40s elapsed (would be skipped), but it is the step's own last substep -> forced.
+	assert fake_file.written_times == [30.0, 200.0, 350.0, 460.0, 500.0]
+
+
+def test_periodic_xdmf_file_mixes_int_and_time_interval_periods_across_steps() -> None:
+	"""Ints and :class:`TimeInterval` freely mix in a per-step sequence, each with its own state.
+
+	Step A (period=1, substep-count-based) keeps every call. Step B
+	(period=``TimeInterval(50.0)``, simulated-time-based) decimates by elapsed time, resetting its
+	own "last written" state fresh at the step boundary rather than inheriting anything from A.
+	"""
+	fake_file = _FakeXdmfFile()
+	step_a = _FakeStep(t_fin=3.0)
+	step_b = _FakeStep(t_fin=200.0)
+	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
+	proxy = _PeriodicXDMFFile(fake_file, write_period=[1, TimeInterval(50.0)], time_integrator=fake_integrator)
+
+	for t in (1.0, 2.0, 3.0):  # step A: period=1, every call kept.
+		proxy.write(t)
+
+	fake_integrator.step = step_b
+	for t in (10.0, 40.0, 70.0, 120.0, 190.0, 200.0):  # step B: TimeInterval(50.0).
+		proxy.write(t)
+
+	# Step A: [1, 2, 3] (all kept). Step B: t=10 (first, kept), t=40 (30s elapsed, skipped),
+	# t=70 (60s elapsed, kept), t=120 (50s elapsed, kept), t=190 (70s elapsed, kept),
+	# t=200 (only 10s elapsed, but the step's own last substep -> forced).
+	assert fake_file.written_times == [1.0, 2.0, 3.0, 10.0, 70.0, 120.0, 190.0, 200.0]
+
+
 def _patch_base_time_integrator_init(
 	monkeypatch: pytest.MonkeyPatch, xdmf_file: "_FakeXdmfFile", write_sol: bool = True
 ) -> None:
@@ -264,6 +333,25 @@ def test_periodic_time_integrator_scalar_period_above_one_throttles_writes(monke
 	assert fake_file.written_times == [1.0, 4.0, 7.0]
 
 
+def test_periodic_time_integrator_scalar_time_interval_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A uniform :class:`TimeInterval` write_period wraps the writer and decimates by elapsed time.
+
+	Unlike a scalar int, this always wraps regardless of the interval's value, since even a very
+	short interval must still track elapsed time rather than call count.
+	"""
+	fake_file = _FakeXdmfFile()
+	_patch_base_time_integrator_init(monkeypatch, fake_file)
+	step = _FakeStep(t_fin=500.0)
+	problem = _FakeProblem([step])
+
+	integrator = PeriodicTimeIntegrator(problem=problem, write_period=TimeInterval(100.0))
+	integrator.step = step
+	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
+		integrator.xdmf_file_sol.write(t)
+
+	assert fake_file.written_times == [30.0, 200.0, 350.0, 460.0, 500.0]
+
+
 def test_periodic_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -292,6 +380,31 @@ def test_periodic_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	assert fake_file.written_times == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 11.0, 13.0]
 
 
+def test_periodic_time_integrator_per_step_sequence_mixes_int_and_time_interval(
+	monkeypatch: pytest.MonkeyPatch,
+) -> None:
+	"""A per-step sequence may mix a substep-count ``int`` with a :class:`TimeInterval`.
+
+	This is exactly the fix requested for a ramp (constant ``dt``, kept in full by substep count)
+	followed by an accel/decel hold (kept by elapsed simulated time instead).
+	"""
+	fake_file = _FakeXdmfFile()
+	_patch_base_time_integrator_init(monkeypatch, fake_file)
+	step_ramp = _FakeStep(t_fin=3.0)
+	step_hold = _FakeStep(t_fin=200.0)
+	problem = _FakeProblem([step_ramp, step_hold])
+
+	integrator = PeriodicTimeIntegrator(problem=problem, write_period=[1, TimeInterval(50.0)])
+	integrator.step = step_ramp
+	for t in (1.0, 2.0, 3.0):
+		integrator.xdmf_file_sol.write(t)
+	integrator.step = step_hold
+	for t in (10.0, 40.0, 70.0, 120.0, 190.0, 200.0):
+		integrator.xdmf_file_sol.write(t)
+
+	assert fake_file.written_times == [1.0, 2.0, 3.0, 10.0, 70.0, 120.0, 190.0, 200.0]
+
+
 def test_periodic_time_integrator_per_step_sequence_all_ones_does_not_wrap(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -316,13 +429,23 @@ def test_periodic_time_integrator_rejects_mismatched_per_step_length(monkeypatch
 
 
 def test_periodic_time_integrator_rejects_non_positive_per_step_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-	"""A per-step sequence containing a non-positive entry is rejected with a clear ValueError."""
+	"""A per-step sequence containing a non-positive integer entry is rejected with a clear ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
 	with pytest.raises(ValueError, match="positive integer"):
 		PeriodicTimeIntegrator(problem=problem, write_period=[1, 0])
+
+
+def test_periodic_time_integrator_rejects_invalid_per_step_entry_type(monkeypatch: pytest.MonkeyPatch) -> None:
+	"""A per-step sequence entry that is neither an int nor a TimeInterval is rejected with a clear TypeError."""
+	fake_file = _FakeXdmfFile()
+	_patch_base_time_integrator_init(monkeypatch, fake_file)
+	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+
+	with pytest.raises(TypeError, match="int or a TimeInterval"):
+		PeriodicTimeIntegrator(problem=problem, write_period=[1, "every 100 seconds"])
 
 
 def test_periodic_time_integrator_skips_wrapping_when_write_sol_is_falsy(monkeypatch: pytest.MonkeyPatch) -> None:
