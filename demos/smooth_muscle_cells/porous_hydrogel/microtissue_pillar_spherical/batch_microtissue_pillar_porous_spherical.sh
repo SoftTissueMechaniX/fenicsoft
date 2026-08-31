@@ -76,10 +76,14 @@ PP_ID=$(docker run -d --rm \
     "${IMAGE_NAME}" \
     sh -c 'timeout 2h sh -c "
         set -e &&
-        python3 post_processing_porous_spherical.py --stage a &&
-        python3 post_processing_porous_spherical.py --stage a --whole-domain &&
-        python3 post_processing_porous_spherical.py --stage b &&
-        python3 post_processing_porous_spherical.py --stage b --whole-domain
+        python3 post_processing_porous_spherical.py phi-pressure --stage a &&
+        python3 post_processing_porous_spherical.py phi-pressure --stage a --whole-domain &&
+        python3 post_processing_porous_spherical.py phi-pressure --stage b &&
+        python3 post_processing_porous_spherical.py phi-pressure --stage b --whole-domain &&
+        python3 post_processing_porous_spherical.py fiber-orientation --stage a &&
+        python3 post_processing_porous_spherical.py fiber-orientation --stage a --whole-domain &&
+        python3 post_processing_porous_spherical.py fiber-orientation --stage b &&
+        python3 post_processing_porous_spherical.py fiber-orientation --stage b --whole-domain
     " > /app/'"${LOG_DIR}"'/stdout_pp.log 2> /app/'"${LOG_DIR}"'/stderr_pp.log')
 
 echo "Post-processing container running in background (ID: ${PP_ID:0:12})..."
