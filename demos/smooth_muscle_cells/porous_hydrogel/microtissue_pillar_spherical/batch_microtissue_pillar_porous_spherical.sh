@@ -18,6 +18,8 @@ JOB_CUT=microtissue_cut_to_core_porous
 JOB_STAGE_B=microtissue_stage_b_porous
 JOB_NAME_PP=microtissue_pp_porous
 
+IMAGE_NAME=fenicsoft:latest
+
 LOG_DIR=logs/pipeline_porous
 mkdir -p "${LOG_DIR}"
 
@@ -43,7 +45,7 @@ run_stage() {
         --shm-size="${SHM_SIZE}" \
         --mount type=bind,src="$(pwd)",dst=/app \
         -w /app \
-        "fenicsoft:latest" \
+        "${IMAGE_NAME}" \
         sh -c "exec timeout 24h ${cmd} > /app/${LOG_DIR}/${job_name}.stdout.log 2> /app/${LOG_DIR}/${job_name}.stderr.log")
 
     echo "${job_name} running in background (ID: ${SIM_ID:0:12})..."
@@ -71,7 +73,7 @@ PP_ID=$(docker run -d --rm \
     --name "${JOB_NAME_PP}" \
     --mount type=bind,src="$(pwd)",dst=/app \
     -w /app \
-    "fenicsoft:latest" \
+    "${IMAGE_NAME}" \
     sh -c 'timeout 2h sh -c "
         set -e &&
         python3 post_processing_porous_spherical.py --stage a &&
