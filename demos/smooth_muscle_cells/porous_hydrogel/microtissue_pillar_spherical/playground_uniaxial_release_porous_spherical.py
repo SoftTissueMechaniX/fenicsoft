@@ -53,7 +53,9 @@ class UserInputs(stage_a.UserInputs):
 
 	Every field is inherited unchanged from
 	:class:`playground_biaxial_porous_spherical.UserInputs` except the output
-	naming and the step/activation schedule (a single uniaxial-hold step).
+	naming, the step/activation schedule (a single uniaxial-hold step), and
+	``xdmf_write_period`` (a plain ``int`` here, not Stage A's ramp/hold pair --
+	see the comment on that field, below).
 	"""
 
 	project_prefix: Path = Path("./outputs_uniaxial_release_porous_spherical")
@@ -61,11 +63,18 @@ class UserInputs(stage_a.UserInputs):
 	stem_mesh_name: str = "microtissue_uniaxial_release_porous_spherical_mesh"
 	steps: Sequence[Any] = field(
 		default_factory=lambda: (
-			fenicsoft.io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			# fenicsoft.io.Step(duration=500.0, init_dt=500.0, min_dt=20.0),
+			# fenicsoft.io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(default_factory=lambda: [ActivePowerConfig.constant(k_step=0, value=1.0)])
+	# Overrides stage_a.UserInputs.xdmf_write_period's own (1, 100) per-step pair: this stage has
+	# only a single registered step (steps above -- a uniaxial hold, no separate fast ramp to keep
+	# in full), so a plain int decimating that one step by the same factor as Stage A's own
+	# plateau is the direct equivalent, not a per-step sequence of length one. Every step's own
+	# last converged substep is still always kept regardless (see
+	# fenicsoft.io.PeriodicTimeIntegrator).
+	xdmf_write_period: int = 100
 
 
 def load_core_submesh_and_prestate(
@@ -437,11 +446,46 @@ def set_weak_form_and_bcs(
 		name=user_inputs.theta_name, expr=problem.theta_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
+		name=user_inputs.theta_initial_name, expr=problem.theta_initial, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
 		name=user_inputs.phi_name, expr=problem.phi_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
+		name=user_inputs.phi_initial_name, expr=problem.phi_initial, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	theta_disp_deg, phi_disp_deg = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc
+	)
+	theta_disp_deg_ini, phi_disp_deg_ini = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_initial, problem.phi_initial
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_name, expr=theta_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.phi_disp_degrees_name, expr=phi_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_initial_name,
+		expr=theta_disp_deg_ini,
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	problem.add_foi(
 		name=user_inputs.fiber_name,
 		expr=spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc),
+		fs=problem.vfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.fiber_initial_name,
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_initial, problem.phi_initial),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
@@ -458,6 +502,22 @@ def set_weak_form_and_bcs(
 	problem.add_foi(
 		name=user_inputs.pressure_name, expr=problem.pl_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
+	problem.add_foi(
+		name=user_inputs.cell_cauchy_name, expr=active_material.cauchy, fs=problem.mfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.gel_cauchy_name, expr=gel_material.cauchy, fs=problem.mfoi_fs, update_type="project"
+	)
+	# sigma_f = -(1 - phi_c/J) * p_l * I -- see Stage A's own set_weak_form_and_bcs for the full derivation
+	# (Cauchy form of P_f = -(J - Phi_c) * p_l * F^-T). gel_cauchy already sums P_eff + P_c, so adding
+	# this fluid term gives the genuine total Cauchy stress -- the complete R_u integrand, nothing left out.
+	fluid_cauchy = -(1.0 - phi_c / jac) * problem.pl_subsol.subfunc * problem.kinematics.I
+	problem.add_foi(
+		name=user_inputs.total_cauchy_name,
+		expr=gel_material.cauchy + fluid_cauchy,
+		fs=problem.mfoi_fs,
+		update_type="project",
+	)
 
 	return problem
 
@@ -470,9 +530,11 @@ def solve_problem(
 	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.io.PeriodicTimeIntegrator`
 	pattern as Stage A's own :func:`playground_biaxial_porous_spherical.solve_problem` (see that
 	function's own docstring) -- ``UserInputs.solver_parameters``/``integrator_parameters`` are
-	inherited unchanged from :class:`stage_a.UserInputs` unless overridden, and so is
-	``xdmf_write_period`` (``10`` by default): this single ``duration=42000.0`` step is just as
-	prone to producing a huge results ``.xdmf``/``.h5`` pair as Stage A's own long hold is.
+	inherited unchanged from :class:`stage_a.UserInputs`, except ``xdmf_write_period`` itself
+	(``100`` by default here, overriding Stage A's own ``(1, 100)`` per-step pair -- see that
+	field's own comment on :class:`UserInputs`): this single ``duration=42000.0`` step is just
+	as prone to producing a huge results ``.xdmf``/``.h5`` pair as Stage A's own long hold is,
+	and its own last converged substep is likewise always kept regardless of the decimation.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The fully assembled problem, after

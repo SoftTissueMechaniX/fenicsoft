@@ -339,7 +339,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Sequence, Tuple
+from typing import Any, Dict, Sequence, Tuple, Union
 
 import cell_fraction_porous
 import dolfin
@@ -467,7 +467,25 @@ class UserInputs:
 	    phi_family (str): Finite element family for ``phi`` (DG0). Must match ``theta_family``.
 	    phi_degree (int): Polynomial degree for ``phi`` (0). Must match ``theta_degree``.
 	    phi_initial_name (str): Name given to the persistent copy of ``phi``'s own seeded initial condition.
+	    theta_disp_degrees_name (str):
+	        Name given to the display-only FOI reporting ``theta`` in degrees, under
+	        :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`'s own
+	        head/tail-collapsed convention (module docstring, section 2) -- directly readable in
+	        ParaView with no post-processing step, matching the monophasic sibling's own
+	        ``theta_disp_degrees_name``.
+	    phi_disp_degrees_name (str):
+	        Same as ``theta_disp_degrees_name``, applied to ``phi`` (same source function).
+	    theta_disp_degrees_initial_name (str):
+	        Same as ``theta_disp_degrees_name``, applied to ``problem.theta_initial`` instead of the
+	        live ``theta`` subsol.
+	    phi_disp_degrees_initial_name (str):
+	        Same as ``theta_disp_degrees_initial_name``, applied to ``problem.phi_initial``.
 	    fiber_name (str): Name given to the reconstructed :math:`\mathbf{f}_0(\theta,\varphi)` FOI.
+	    fiber_initial_name (str):
+	        Name given to the reconstructed :math:`\mathbf{f}_0(\theta_0,\varphi_0)` FOI, built from
+	        ``problem.theta_initial``/``problem.phi_initial`` instead of the live subsols -- the
+	        seeded initial fiber direction, unchanged for the whole run, for visual comparison
+	        against ``fiber_name``.
 	    orientation_random_seed (int):
 	        Base seed passed to
 	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0` for the shared
@@ -533,6 +551,13 @@ class UserInputs:
 	        include the poromechanical :math:`\mathbf{P}_f` (``FluidStress``) contribution, matching
 	        the monophasic sibling's own ``gel_cauchy_name`` exactly (that demo has no fluid term
 	        at all).
+	    total_cauchy_name (str):
+	        Name given to the *total* Cauchy stress tensor FOI: ``gel_cauchy`` (already
+	        :math:`\mathbf{P}_{\text{eff}}+\mathbf{P}_c`, converted to Cauchy) plus the fluid's own
+	        Cauchy contribution :math:`\boldsymbol\sigma_f = -(1-\phi_c)\,p_l\,\mathbf{I}` -- the
+	        complete integrand of :math:`R_u` (module docstring section 4), converted to Cauchy,
+	        with nothing left out. Has no monophasic-sibling counterpart (that demo has no fluid
+	        term, so its own ``gel_cauchy`` already *is* the total stress).
 	    qoi_cellular_activation_name (str): Name given to the cellular-activation direct QOI probe.
 	    qoi_disp_z_name (str): Name given to the core-top-center vertical displacement direct QOI probe.
 
@@ -570,15 +595,19 @@ class UserInputs:
 	        ``dolfin_mech.core.TimeIntegrator`` adaptive time-stepping parameters (accelerate/
 	        decelerate ``dt`` based on how many Newton iterations the previous step took). See
 	        :func:`solve_problem`.
-	    xdmf_write_period (int):
+	    xdmf_write_period (Union[int, Sequence[int]]):
 	        Keep one XDMF field-solution frame out of every ``xdmf_write_period`` converged
-	        substeps (plus the very first, always kept). ``1`` writes every substep, matching
-	        ``dolfin_mech.core.TimeIntegrator``'s own behavior exactly; a long, many-substep hold
-	        (like this demo's own step 1, up to 1400 substeps at ``init_dt=30.0``) otherwise
-	        produces a correspondingly huge results ``.xdmf``/``.h5`` pair. See
-	        :class:`fenicsoft.io.PeriodicTimeIntegrator`, used by :func:`solve_problem`. The exact
-	        final converged state is unaffected by this setting either way -- it is always
-	        written separately by :func:`checkpoint_solution`.
+	        substeps (plus the very first, and every step's own last converged substep -- always
+	        kept regardless, see :class:`fenicsoft.io.PeriodicTimeIntegrator`). Given as a single
+	        ``int`` this applies uniformly to every step; given as a per-step sequence (one entry
+	        per :attr:`steps`, same order -- this demo's own default, ``(1, 100)``) it lets the
+	        short step 0 ramp (20 substeps at ``init_dt=30.0``) be exported in full while the long
+	        step 1 hold (up to 1400 substeps) is decimated 100x, rather than one compromise value
+	        for both: ``1`` writes every substep, matching ``dolfin_mech.core.TimeIntegrator``'s
+	        own behavior exactly, so keeping it there for the ramp costs nothing extra relative to
+	        decimating it too. See :class:`fenicsoft.io.PeriodicTimeIntegrator`, used by
+	        :func:`solve_problem`. The exact final converged state is unaffected by this setting
+	        either way -- it is always written separately by :func:`checkpoint_solution`.
 	"""
 
 	# --- Geometry (see MicrotissuePillarsGeometry for units/constraints) ---
@@ -628,7 +657,12 @@ class UserInputs:
 	phi_family: str = "DG"
 	phi_degree: int = 0
 	phi_initial_name: str = "phi_initial"
+	theta_disp_degrees_name: str = "theta_display_deg"
+	phi_disp_degrees_name: str = "phi_display_deg"
+	theta_disp_degrees_initial_name: str = "theta_display_deg_initial"
+	phi_disp_degrees_initial_name: str = "phi_display_deg_initial"
 	fiber_name: str = "fiber_orientation"
+	fiber_initial_name: str = "fiber_orientation_initial"
 	orientation_random_seed: int = 0
 	remodel_tau: float = 3600.0
 
@@ -677,6 +711,7 @@ class UserInputs:
 	phi_s0_name: str = "phi_s0"
 	cell_cauchy_name: str = "cell_cauchy"
 	gel_cauchy_name: str = "gel_cauchy"
+	total_cauchy_name: str = "total_cauchy"
 	qoi_cellular_activation_name: str = "cellular_activation"
 	qoi_disp_z_name: str = "core_top_center_disp_z"
 
@@ -694,7 +729,12 @@ class UserInputs:
 
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
-			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# debug
+			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			#
+			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0, max_dt=500.0),
 			# step 1: hold, same 42000 s window as the monophasic sibling -- but NOT the sibling's
 			# own init_dt=500.0. Jumping straight to a much larger dt right at this step boundary
 			# reliably fails Newton convergence here (n_iter=1-2 even after several decel retries),
@@ -716,7 +756,6 @@ class UserInputs:
 			# discarded. 500.0 mirrors the monophasic sibling's own init_dt, chosen here as a cap
 			# rather than a starting point precisely because jumping straight to it up front is what
 			# fails (see above); reached gradually from 30.0 it is a much gentler target.
-			io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0, max_dt=500.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(
@@ -740,7 +779,7 @@ class UserInputs:
 			"decel_coeff": 1.5,
 		}
 	)
-	xdmf_write_period: int = 10
+	xdmf_write_period: Union[int, Sequence[int]] = (1, 100)
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:
@@ -1279,11 +1318,46 @@ def set_weak_form_and_bcs(
 		name=user_inputs.theta_name, expr=problem.theta_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
+		name=user_inputs.theta_initial_name, expr=problem.theta_initial, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
 		name=user_inputs.phi_name, expr=problem.phi_subsol.subfunc, fs=problem.sfoi_fs, update_type="project"
 	)
 	problem.add_foi(
+		name=user_inputs.phi_initial_name, expr=problem.phi_initial, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	theta_disp_deg, phi_disp_deg = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc
+	)
+	theta_disp_deg_ini, phi_disp_deg_ini = spherical_mod.canonical_theta_phi_degrees(
+		problem.theta_initial, problem.phi_initial
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_name, expr=theta_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.phi_disp_degrees_name, expr=phi_disp_deg, fs=problem.sfoi_fs, update_type="project"
+	)
+	problem.add_foi(
+		name=user_inputs.theta_disp_degrees_initial_name,
+		expr=theta_disp_deg_ini,
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	problem.add_foi(
 		name=user_inputs.fiber_name,
 		expr=spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc),
+		fs=problem.vfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.fiber_initial_name,
+		expr=spherical_mod.f0_from_theta_phi(problem.theta_initial, problem.phi_initial),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
@@ -1305,6 +1379,17 @@ def set_weak_form_and_bcs(
 	)
 	problem.add_foi(
 		name=user_inputs.gel_cauchy_name, expr=gel_material.cauchy, fs=problem.mfoi_fs, update_type="project"
+	)
+	# sigma_f = -(1 - phi_c/J) * p_l * I -- see operators.fluid_stress.triphasic.pk1.FluidStress's own
+	# docstring (Cauchy form of P_f = -(J - Phi_c) * p_l * F^-T). gel_cauchy already sums P_eff + P_c
+	# (gel_material = passive_gel_material + active_material_instance in build_materials), so adding
+	# this fluid term gives the genuine total Cauchy stress -- the complete R_u integrand, nothing left out.
+	fluid_cauchy = -(1.0 - phi_c / jac) * problem.pl_subsol.subfunc * problem.kinematics.I
+	problem.add_foi(
+		name=user_inputs.total_cauchy_name,
+		expr=gel_material.cauchy + fluid_cauchy,
+		fs=problem.mfoi_fs,
+		update_type="project",
 	)
 
 	# --- QOIs. ---
