@@ -1,8 +1,12 @@
 r"""Dolfin-free XDMF/HDF5 results-time-series reader + ROI-mask utilities.
 
-Factored out of ``plot_fiber_orientation_theta.py`` so that it and
-``post_processing_spherical.py`` can both depend on this single shared module
-instead of one script importing the other. Nothing here is specific to the
+This porous demo package's own copy of the monophasic sibling's
+``xdmf_results_io.py`` (deliberately duplicated, not imported, per this package's
+own standalone design -- see playground_biaxial_porous_spherical.py's own module
+docstring): both this package's own ``post_processing_porous_spherical.py``
+analyses (phi_c/p_l ROI stats, and 3D nematic order for theta/phi) depend on this
+single shared module instead of duplicating file-format handling a second time
+within that script. Nothing here is specific to the
 ``theta``/``phi`` fiber-orientation demo: this module only knows how to walk a
 ``dolfin.XDMFFile``-written time series, pull named ``Attribute``/``Topology``/
 ``Geometry`` datasets out of the sibling HDF5 file, and build an axis-aligned
@@ -18,7 +22,7 @@ import h5py
 import numpy as np
 from numpy.typing import NDArray
 
-# Default ROI, matching playground_biaxial_theta.UserInputs's own geometry
+# Default ROI, matching playground_biaxial_porous_spherical.UserInputs's own geometry
 # (side_length_x=250e-6, core_length_x=375e-6, width_y=875e-6 m), i.e. the
 # same (x, y) point as UserInputs.core_top_center_point. Kept as module
 # constants (rather than importing the dolfin-dependent module) so callers
@@ -48,9 +52,12 @@ def default_results_xdmf(demo_dir: Path, stage: str) -> Path:
 		ValueError: If ``stage`` is neither ``"a"`` nor ``"b"``.
 	"""
 	if stage == "a":
-		project_prefix, stem_name = "outputs_biaxial_spherical", "microtissue_biaxial_spherical"
+		project_prefix, stem_name = "outputs_biaxial_porous_spherical", "microtissue_biaxial_porous_spherical"
 	elif stage == "b":
-		project_prefix, stem_name = "outputs_uniaxial_release_spherical", "microtissue_uniaxial_release_spherical"
+		project_prefix, stem_name = (
+			"outputs_uniaxial_release_porous_spherical",
+			"microtissue_uniaxial_release_porous_spherical",
+		)
 	else:
 		raise ValueError(f"stage must be 'a' or 'b', got {stage!r}.")
 	return demo_dir / project_prefix / "results" / f"{stem_name}.xdmf"
