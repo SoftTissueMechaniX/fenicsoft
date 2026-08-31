@@ -48,15 +48,15 @@ solid skeleton is materially conserved).
 The monolithic system solves for six fields, all sharing the same Newton
 iteration:
 
-======================================  =========================================  ==========  ======
-Symbol                                  Meaning                                    FE family   Degree
-======================================  =========================================  ==========  ======
-:math:`\mathbf{u}_s`                    solid displacement                        CG (vector) ``k``
-:math:`\theta,\ \varphi`                fiber orientation angles                  DG          0
-:math:`p_l`                             interstitial liquid pressure              CG          ``k-1``
-:math:`\Phi_c`                          cellular reference volume fraction        CG          ``k-1``
-:math:`\tilde\phi_s`                    smoothed substrate proxy (stabilization)  CG          ``k-1``
-======================================  =========================================  ==========  ======
+========================  ========================================  ===========  =======
+Symbol                    Meaning                                   FE family    Degree
+========================  ========================================  ===========  =======
+:math:`\mathbf{u}_s`      solid displacement                        CG (vector)  ``k``
+:math:`\theta,\ \varphi`  fiber orientation angles                  DG           0
+:math:`p_l`               interstitial liquid pressure              CG           ``k-1``
+:math:`\Phi_c`            cellular reference volume fraction        CG           ``k-1``
+:math:`\tilde\phi_s`      smoothed substrate proxy (stabilization)  CG           ``k-1``
+========================  ========================================  ===========  =======
 
 :math:`\mathbf{u}_s`/:math:`p_l` use the usual Taylor--Hood (:math:`P_k`/
 :math:`P_{k-1}`) pairing for LBB stability. :math:`\theta,\varphi` keep the
@@ -105,7 +105,7 @@ active) and
 
 .. math::
    R_u = \int_{\Omega_0} \Big(\mathbf{P}_{\text{eff}} + \mathbf{P}_c
-     - (J - \Phi_c)\,p_l\,\mathbf{F}^{-T}\Big) : \nabla_X\delta\mathbf{u} \, \ud V = 0,
+     - (J - \Phi_c)\,p_l\,\mathbf{F}^{-T}\Big) : \nabla_X\delta\mathbf{u} \, \mathrm{d} V = 0,
 
 where :math:`\mathbf{P}_{\text{eff}}` is the passive isotropic (isochoric +
 volumetric penalty) first Piola--Kirchhoff stress of the gel/pillar
@@ -134,7 +134,7 @@ monophasic demo)**, assembled by
          - \frac{p_{\text{act}}}{\tau_{\text{eff}}}\frac{\partial Q}{\partial\theta}\right)\delta\theta
          + \left(\frac{\varphi-\varphi^n}{\Delta t}
          - \frac{p_{\text{act}}}{\tau_{\text{eff}}}\frac{\partial Q}{\partial\varphi}\right)\delta\varphi
-     \right] \ud V = 0,
+     \right] \mathrm{d} V = 0,
 
 with :math:`Q(\theta,\varphi;\mathbf{C}) = \mathbf{f}_0\cdot\mathbf{C}\cdot\mathbf{f}_0`,
 registered over the *whole* mesh (gel and pillars alike, section 5) -- note
@@ -149,10 +149,10 @@ reason DG0 costs :math:`\theta,\varphi` nothing.
 ``pl_subsol.dsubtest``):
 
 .. math::
-   R_p = \int_{\Omega_0} \frac{J-J^n}{\Delta t}\,\delta p\,\ud V
-     + \int_{\Omega_0} \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p\, \ud V
+   R_p = \int_{\Omega_0} \frac{J-J^n}{\Delta t}\,\delta p\,\mathrm{d} V
+     + \int_{\Omega_0} \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p\, \mathrm{d} V
      - \int_{\Omega_0^{\text{gel}}} \left(\mathbf{Q}_{\text{diff}}
-     + \mathbf{Q}_{\text{hapt}}\right)\cdot\nabla_X\delta p\, \ud V = 0.
+     + \mathbf{Q}_{\text{hapt}}\right)\cdot\nabla_X\delta p\, \mathrm{d} V = 0.
 
 The Darcy and :math:`J`-rate terms are integrated over the *whole* mesh; the
 diffusive/haptotactic flux terms only over :math:`\Omega_0^{\text{gel}}`,
@@ -168,8 +168,8 @@ matching :math:`R_c`'s own gel-only registration below.
 .. math::
    R_c = \int_{\Omega_0^{\text{gel}}} \left[\frac{\Phi_c-\Phi_c^n}{\Delta t}\,\delta c
      - \left(\mathbf{Q}_{\text{diff}} + \mathbf{Q}_{\text{hapt}}\right)\cdot\nabla_X\delta c
-     - r\,\mathrm{sat}(\Phi_c)\,\Phi_c\,\delta c \right] \ud V
-   \;+\; \int_{\Omega_0^{\text{pillar}}} \Phi_c\,\delta c\ \ud V = 0.
+     - r\,\mathrm{sat}(\Phi_c)\,\Phi_c\,\delta c \right] \mathrm{d} V
+   \;+\; \int_{\Omega_0^{\text{pillar}}} \Phi_c\,\delta c\ \mathrm{d} V = 0.
 
 The first integral (transport + proliferation) is gel-only; the second is the
 pillar-interior identity constraint of section 5.2.
@@ -178,7 +178,7 @@ pillar-interior identity constraint of section 5.2.
 :class:`fenicsoft.operators.cell.SubstrateProjection`:
 
 .. math::
-   R_s = \int_{\Omega_0} \left(\tilde\phi_s - \frac{\Phi_{s,0}}{J}\right)\delta\phi_s\ \ud V = 0.
+   R_s = \int_{\Omega_0} \left(\tilde\phi_s - \frac{\Phi_{s,0}}{J}\right)\delta\phi_s\ \mathrm{d} V = 0.
 
 Differentiating :math:`\Phi_{s,0}/J` directly (needed for
 :math:`\mathbf{Q}_{\text{hapt}}`) is numerically unstable on a discontinuous,
