@@ -595,19 +595,26 @@ class UserInputs:
 	        ``dolfin_mech.core.TimeIntegrator`` adaptive time-stepping parameters (accelerate/
 	        decelerate ``dt`` based on how many Newton iterations the previous step took). See
 	        :func:`solve_problem`.
-	    xdmf_write_period (Union[int, Sequence[int]]):
+	    xdmf_write_period (Union[int, fenicsoft.io.TimeInterval, Sequence[Union[int, fenicsoft.io.TimeInterval]]]):
 	        Keep one XDMF field-solution frame out of every ``xdmf_write_period`` converged
-	        substeps (plus the very first, and every step's own last converged substep -- always
-	        kept regardless, see :class:`fenicsoft.io.PeriodicTimeIntegrator`). Given as a single
-	        ``int`` this applies uniformly to every step; given as a per-step sequence (one entry
-	        per :attr:`steps`, same order -- this demo's own default, ``(1, 100)``) it lets the
-	        short step 0 ramp (20 substeps at ``init_dt=30.0``) be exported in full while the long
-	        step 1 hold (up to 1400 substeps) is decimated 100x, rather than one compromise value
-	        for both: ``1`` writes every substep, matching ``dolfin_mech.core.TimeIntegrator``'s
-	        own behavior exactly, so keeping it there for the ramp costs nothing extra relative to
-	        decimating it too. See :class:`fenicsoft.io.PeriodicTimeIntegrator`, used by
-	        :func:`solve_problem`. The exact final converged state is unaffected by this setting
-	        either way -- it is always written separately by :func:`checkpoint_solution`.
+	        substeps (an ``int``), or one frame at least every ``xdmf_write_period.seconds`` of
+	        simulated time (a :class:`fenicsoft.io.TimeInterval`) -- plus the very first, and
+	        every step's own last converged substep, always kept regardless (see
+	        :class:`fenicsoft.io.PeriodicTimeIntegrator`). Given as a single value this applies
+	        uniformly to every step; given as a per-step sequence (one entry per :attr:`steps`,
+	        same order -- this demo's own default, ``(1, fenicsoft.io.TimeInterval(840.0))``)
+	        each step gets its own kind of period. Step 0's short ramp (constant ``dt=30.0``, 20
+	        substeps) keeps ``1``: a substep count is meaningful there since ``dt`` never
+	        changes, and ``1`` costs nothing extra over decimating it too (it matches
+	        ``dolfin_mech.core.TimeIntegrator``'s own undecimated behavior exactly). Step 1's
+	        long hold accelerates/decelerates ``dt`` between 1.0 s and 60.0 s, so a substep-count
+	        period would correspond to a different, and potentially very different, amount of
+	        simulated time depending on where in that cycle a given substep falls -- a
+	        :class:`fenicsoft.io.TimeInterval` avoids that by working in simulated seconds
+	        directly; ``840.0`` (``= 42000.0 / 50``) gives roughly 50 saved frames across the
+	        whole hold regardless of how ``dt`` itself varies. The exact final converged state is
+	        unaffected by this setting either way -- it is always written separately by
+	        :func:`checkpoint_solution`.
 	"""
 
 	# --- Geometry (see MicrotissuePillarsGeometry for units/constraints) ---
@@ -730,11 +737,11 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
 			# debug
-			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
-			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			# io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			# io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
 			#
-			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=42000.0, init_dt=30.0, min_dt=5.0, max_dt=500.0),
+			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=60.0),
 			# step 1: hold, same 42000 s window as the monophasic sibling -- but NOT the sibling's
 			# own init_dt=500.0. Jumping straight to a much larger dt right at this step boundary
 			# reliably fails Newton convergence here (n_iter=1-2 even after several decel retries),
@@ -767,19 +774,19 @@ class UserInputs:
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
 			# One entry per subsol, in registration order: displacement, theta, phi, p_l, phi_c, phi_s_smooth.
-			"sol_tol": [1e-6, 1e-6, 1e-6, 1e-8, 1e-8, 1e-8],
+			"sol_tol": [1e-7, 1e-6, 1e-6, 1e-8, 1e-8, 1e-8],
 			"n_iter_max": 12,
 		}
 	)
 	integrator_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
 			"n_iter_for_accel": 4,
-			"n_iter_for_decel": 16,
-			"accel_coeff": 1.5,
-			"decel_coeff": 1.5,
+			"n_iter_for_decel": 10,
+			"accel_coeff": 1.25,
+			"decel_coeff": 1.25,
 		}
 	)
-	xdmf_write_period: Union[int, Sequence[int]] = (1, 100)
+	xdmf_write_period: Union[int, io.TimeInterval, Sequence[Union[int, io.TimeInterval]]] = (1, io.TimeInterval(840.0))
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:

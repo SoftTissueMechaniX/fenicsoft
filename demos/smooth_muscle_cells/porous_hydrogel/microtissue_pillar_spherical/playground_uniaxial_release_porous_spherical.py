@@ -22,7 +22,7 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence, Tuple
+from typing import Any, Sequence, Tuple, Union
 
 import cell_fraction_porous
 import dolfin
@@ -54,7 +54,7 @@ class UserInputs(stage_a.UserInputs):
 	Every field is inherited unchanged from
 	:class:`playground_biaxial_porous_spherical.UserInputs` except the output
 	naming, the step/activation schedule (a single uniaxial-hold step), and
-	``xdmf_write_period`` (a plain ``int`` here, not Stage A's ramp/hold pair --
+	``xdmf_write_period`` (a scalar ``TimeInterval`` here, not Stage A's ramp/hold pair --
 	see the comment on that field, below).
 	"""
 
@@ -63,18 +63,22 @@ class UserInputs(stage_a.UserInputs):
 	stem_mesh_name: str = "microtissue_uniaxial_release_porous_spherical_mesh"
 	steps: Sequence[Any] = field(
 		default_factory=lambda: (
-			# fenicsoft.io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
+			fenicsoft.io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=60),
+			# fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(default_factory=lambda: [ActivePowerConfig.constant(k_step=0, value=1.0)])
-	# Overrides stage_a.UserInputs.xdmf_write_period's own (1, 100) per-step pair: this stage has
-	# only a single registered step (steps above -- a uniaxial hold, no separate fast ramp to keep
-	# in full), so a plain int decimating that one step by the same factor as Stage A's own
-	# plateau is the direct equivalent, not a per-step sequence of length one. Every step's own
+	# Overrides stage_a.UserInputs.xdmf_write_period's own per-step pair: this stage has only a
+	# single registered step (steps above -- a uniaxial hold under the same dt acceleration/
+	# deceleration as Stage A's own plateau, duration=42000.0 s), so a scalar period applies
+	# uniformly to that one step, not a per-step sequence of length one. A TimeInterval (not a
+	# plain int) is used because dt is not held constant here (max_dt=60, min_dt=1): a substep-
+	# count period would correspond to a different amount of simulated time depending on where in
+	# the accel/decel cycle a given substep falls (see fenicsoft.io.TimeInterval's own docstring).
+	# 840.0 s (= 42000.0 / 50) gives roughly 50 saved frames across the hold. Every step's own
 	# last converged substep is still always kept regardless (see
 	# fenicsoft.io.PeriodicTimeIntegrator).
-	xdmf_write_period: int = 100
+	xdmf_write_period: Union[int, fenicsoft.io.TimeInterval] = fenicsoft.io.TimeInterval(840.0)
 
 
 def load_core_submesh_and_prestate(
