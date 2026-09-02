@@ -15,7 +15,7 @@ import pytest
 from ufl_legacy import replace as ufl_replace
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from fenicsoft.materials import orientation_factory_methods as fiber_orientation
+from fenicsoft.materials.orientation import generic as fiber_orientation
 
 # =============================================================================
 # Fixtures
@@ -731,10 +731,7 @@ def test_remodel_fibers_strain_vectorized_norm_eps_skip(
 	This is a defensive/regression test for the guard added in response to a
 	review comment about dividing by a clamped epsilon (`f_new / max(norm,
 	1e-12)`) potentially amplifying numerical noise: it does not represent a
-	state the normal simulation pipeline can reach on its own (see the
-	discussion on the associated MR comment for the derivation showing that a
-	properly unit-normalized `f0` combined with the flip guard can never
-	collapse to near-zero norm by itself). `dt=0.0` keeps `f_new` exactly
+	state the normal simulation pipeline can reach on its own. `dt=0.0` keeps `f_new` exactly
 	equal to the degenerate `f0 = [0, 0, 0]`, and the guard must exclude this
 	element from the update instead of dividing by a near-zero norm.
 	"""
@@ -806,7 +803,7 @@ def test_remodel_fibers_stress_vectorized_norm_eps_skip(mock_project: MagicMock)
 # =============================================================================
 
 
-@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain")
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_strain")
 def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
 	"""Verifies that the strain trigger properly computes effective dt based on activation."""
 	mock_active_mat = MagicMock()
@@ -833,7 +830,7 @@ def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
 	)
 
 
-@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain")
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_strain")
 def test_trigger_strain_suppression(mock_remodel_strain: MagicMock) -> None:
 	"""Verifies that the strain trigger skips remodeling if activation is below the threshold."""
 	mock_active_mat = MagicMock()
@@ -855,7 +852,7 @@ def test_trigger_strain_suppression(mock_remodel_strain: MagicMock) -> None:
 	mock_remodel_strain.assert_not_called()
 
 
-@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_stress")
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_stress")
 def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
 	"""Verifies that the stress trigger properly computes effective dt based on activation."""
 	mock_active_mat = MagicMock()
@@ -882,7 +879,7 @@ def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
 	)
 
 
-@patch("fenicsoft.materials.orientation_factory_methods.remodel_fibers_stress")
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_stress")
 def test_trigger_stress_suppression(mock_remodel_stress: MagicMock) -> None:
 	"""Verifies that the trigger skips remodeling if activation is below the threshold."""
 	mock_active_mat = MagicMock()

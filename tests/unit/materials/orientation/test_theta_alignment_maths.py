@@ -2,8 +2,9 @@
 
 Deliberately has **no** ``dolfin``/``dolfin_mech`` import anywhere in this file, so it
 runs in any Python environment, including a sandbox with no FEniCS install -- unlike
-``test_orientation_factory_methods_theta.py`` in this same folder, which needs
-``dolfin`` and is skipped without it. See ``DESIGN.md``, section 4, for the claim
+``test_theta.py`` (materials-level) and
+``tests/unit/operators/cell/rotation/test_orientation_change.py`` (operator-level) in this
+project, which need ``dolfin`` and are skipped without it. See ``DESIGN.md``, section 4, for the claim
 being verified: that the stationary angle of
 ``Q(theta) = f0(theta)^T . C . f0(theta)`` (a plain quadratic form, no
 eigen-decomposition) matches ``C``'s own dominant-eigenvalue eigenvector direction.
@@ -52,7 +53,7 @@ def test_stationary_q_matches_eigh_dominant_direction(seed: int) -> None:
 	"""Verify the core design claim: argmax of Q(theta) == eigh's dominant eigenvector.
 
 	This is the pure-numpy version of the 20000-sample check described in
-	``DESIGN.md``/``orientation_factory_methods_theta.py``'s own module docstring,
+	``DESIGN.md``/``fenicsoft.materials.orientation.planar``'s own module docstring,
 	reduced here to a smaller, seeded, CI-friendly sample per parametrized case.
 	"""
 	rng = np.random.default_rng(seed)

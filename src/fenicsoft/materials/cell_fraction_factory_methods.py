@@ -3,9 +3,7 @@ r"""Cellular volume fraction (:math:`\phi_c`) factory methods.
 This module provides functional methods to build a *spatially varying*
 cellular volume fraction field :math:`\phi_c(\mathbf{x})`, suitable for
 seeding :class:`fenicsoft.materials.cell.active.aniso.law.Parameters.phi_c`
-in the monophasic simplification (where :math:`\phi_c` is a prescribed field
-rather than a solved PDE unknown -- see that class's own docstring for the
-type annotation permitting either).
+in the monophasic simplification.
 
 Rationale: geometric subdomain vs. spatial field
 -----------------------------------------------------

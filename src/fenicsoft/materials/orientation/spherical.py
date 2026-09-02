@@ -1,6 +1,6 @@
 r"""Monolithic fiber-orientation remodeling via a 3D direction, parametrized by scalar angles :math:`(\theta, \phi)`.
 
-This is the 3D generalization of ``orientation_factory_methods_theta.py``. Everything
+This is the 3D generalization of ``planar.py``. Everything
 in that module's docstring (sections 1-3: why a scalar-angle reparametrization instead
 of a raw vector subsol, the Rayleigh-quotient alignment potential, the backward-Euler
 weak-form residual) carries over unchanged in spirit -- only the *number* of scalar
@@ -33,7 +33,7 @@ redundancy here is *not* a simple additive shift of one angle -- it mixes both.
 :func:`canonical_theta_phi` below picks a single, smooth representative of each
 equivalence class (the one with :math:`\phi \in [0, \pi/2]`, i.e. the upper
 hemisphere) for display/diagnostics, exactly as
-``orientation_factory_methods_theta.wrapped_theta_degrees`` did for the 2D case.
+``planar.wrapped_theta_degrees`` did for the 2D case.
 
 Also note the ordinary spherical-coordinate degeneracy at the poles
 (:math:`\phi = 0` or :math:`\phi = \pi`, where :math:`\theta` becomes
@@ -51,8 +51,23 @@ The Rayleigh quotient itself is unchanged:
 Maximizing over *both* angles selects :math:`\mathbf{C}`'s dominant eigenvector in full
 3D (rather than only within a pre-assumed plane), via the coupled gradient
 :math:`(\partial Q/\partial\theta,\ \partial Q/\partial\phi)` -- see
-:func:`spherical_relaxation.build_alignment_potential` for how these are obtained via
+:func:`fenicsoft.operators.cell.rotation.orientation_change.build_alignment_potential` for how these are obtained via
 ``dolfin.diff``.
+
+**How the coupled pair is actually solved.** There is no dedicated 3D operator:
+:class:`fenicsoft.operators.cell.rotation.orientation_change.OrientationChange` --
+the same single-angle operator :mod:`planar` relies on -- is instantiated *twice*
+per (marker, step), once with ``angle=theta`` (holding the current ``phi`` fixed
+inside its own ``f0_builder``) and once with ``angle=phi`` (holding ``theta``
+fixed). Since ``dolfin.diff`` only differentiates the ``dolfin.variable``-wrapped
+argument passed to it, each call symbolically recovers exactly one of
+:math:`\partial Q/\partial\theta` or :math:`\partial Q/\partial\phi` from the
+very same :math:`Q(\theta,\phi)` above -- two independent scalar residuals that
+are, term for term, identical to what a single monolithic two-angle operator
+would assemble. See
+:class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`'s
+own module docstring (its warning section) for the full worked equations and the
+``f0_builder`` wiring.
 
 4. Direct isotropic seeding (no vector-field round trip)
 ----------------------------------------------------------
@@ -65,7 +80,7 @@ detour is somehow required.
 
 In 3D the direct route is *more* attractive because the corresponding vector-field
 utility only supports isotropic-on-the-sphere sampling anyway
-(:func:`fenicsoft.materials.orientation_factory_methods.from_random_field`, per this
+(:func:`fenicsoft.materials.orientation.generic.from_random_field`, per this
 project's own existing code), so nothing is lost by sampling
 :math:`(\theta, \phi)` directly -- see :func:`sample_isotropic_theta_phi_dg0`.
 
@@ -87,8 +102,8 @@ half the sphere along an arbitrary cut. The :math:`[0,\pi)`-valued, single-branc
 representation is only ever appropriate for the *display* quantity
 (:func:`canonical_theta_phi`), never for the seed distribution or for the genuine
 solved unknowns themselves (which -- exactly as in the 2D module, see
-``orientation_factory_methods_theta``'s own docstring, section 4 -- have no reason to
-stay in any fixed window once ``SphericalRelaxation`` starts evolving them).
+``planar``'s own docstring, section 4 -- have no reason to
+stay in any fixed window once ``OrientationChange`` starts evolving them).
 """
 
 import math
@@ -117,7 +132,7 @@ def f0_from_theta_phi(theta: ExprType, phi: ExprType) -> Any:
 	Returns:
 	    Any: A 3-component UFL vector expression, drop-in for
 	    ``fenicsoft.materials.cell.active.aniso.law.Parameters.f0`` exactly like
-	    ``orientation_factory_methods_theta.f0_from_theta`` (typed ``UflExpr``, not
+	    ``planar.f0_from_theta`` (typed ``UflExpr``, not
 	    ``dolfin.Function``, at that interface).
 	"""
 	return dolfin.as_vector(
@@ -141,7 +156,7 @@ def theta_phi_from_vector(f0_vector: Any) -> Tuple[Any, Any]:
 	:func:`sample_isotropic_theta_phi_dg0` instead (see the module docstring, section 4).
 
 	Uses ``ufl_legacy.atan_2`` rather than ``dolfin.atan_2`` for the same reason
-	documented in ``orientation_factory_methods_theta.theta_from_planar_vector``:
+	documented in ``planar.theta_from_planar_vector``:
 	``dolfin`` (2019.2.0.dev0) does not re-export the two-argument arctangent at its
 	own top level.
 
@@ -182,7 +197,7 @@ def sample_isotropic_theta_phi_dg0(
 	each cell draws from its *own* independent RNG stream keyed on
 	``seed`` + that cell's global (partition-independent) index
 	(``dolfin.Cell.global_index()``). This exactly mirrors the reproducibility this
-	project's own :func:`fenicsoft.materials.orientation_factory_methods.from_random_planar_field`
+	project's own :func:`fenicsoft.materials.orientation.generic.from_random_planar_field`
 	achieves by drawing on a continuous field *before* the (partition-dependent) DG0
 	projection -- just without needing that continuous intermediate.
 
@@ -228,8 +243,6 @@ def sample_isotropic_theta_phi_dg0(
 
 	theta_vec = theta_fun.vector()
 	phi_vec = phi_fun.vector()
-	# Scatter by local dof index (cell_dofs order need not equal cell-index order,
-	# though it usually is for DG0 -- don't rely on that).
 	full_theta = theta_vec.get_local()
 	full_phi = phi_vec.get_local()
 	full_theta[local_dofs] = theta_local
@@ -277,10 +290,10 @@ def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	representative whenever the raw, unwrapped :math:`\phi` (first reduced mod
 	:math:`2\pi` into :math:`[0,\pi]`... in practice ``phi`` stays near its physical
 	range under the relaxation dynamics, but is not hard-clamped there -- see
-	``orientation_factory_methods_theta``'s module docstring, section 4, for why the
+	``planar``'s module docstring, section 4, for why the
 	*genuine* solved unknowns are left unclamped) puts it in the lower hemisphere.
 
-	This is the 3D analog of ``orientation_factory_methods_theta.wrapped_theta_degrees``,
+	This is the 3D analog of ``planar.wrapped_theta_degrees``,
 	built the same way: as a genuine UFL expression (via ``dolfin.conditional``), so it
 	can be registered as its own FOI pair and inspected directly in ParaView, with no
 	post-processing step.
@@ -312,14 +325,6 @@ def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	"""
 	two_pi = 2.0 * math.pi
 
-	# First reduce phi into [0, 2*pi) (an exact identity: cos/sin are 2*pi-periodic, so
-	# this never changes f0). Then fold into a "principal" [0, pi] range using the
-	# identity f0(theta, phi_mod) == f0(theta + pi, 2*pi - phi_mod) for phi_mod > pi
-	# (check: cos(2*pi-phi)=cos(phi) but sin(2*pi-phi)=-sin(phi), and that sign flip is
-	# exactly cancelled by cos(theta+pi)=-cos(theta), sin(theta+pi)=-sin(theta)). This
-	# is also an EXACT identity (same physical vector, not merely up to sign) -- so the
-	# phi reflection alone is not enough, theta must be shifted by pi in lockstep
-	# whenever phi_mod is reflected, or the two angles' physical vector changes.
 	phi_mod = _wrap_to_0_2pi(phi)  # in [0, 2*pi)
 	phi_needs_reflection = phi_mod > math.pi
 	phi_principal = dolfin.conditional(phi_needs_reflection, two_pi - phi_mod, phi_mod)  # in [0, pi]
@@ -327,11 +332,6 @@ def canonical_theta_phi(theta: ExprType, phi: ExprType) -> Tuple[Any, Any]:
 	theta_mod = _wrap_to_0_2pi(theta)  # in [0, 2*pi)
 	theta_principal = dolfin.conditional(phi_needs_reflection, theta_mod + math.pi, theta_mod)
 
-	# Antipodal flip theta -> theta + pi, phi -> pi - phi whenever phi_principal > pi/2,
-	# to land in the upper hemisphere phi_disp in [0, pi/2]. Unlike the step above, this
-	# one is the genuine head/tail symmetry f0(theta,phi) == -f0(theta+pi, pi-phi), so it
-	# deliberately flips the overall sign of f0 -- allowed, since +/-f0 are physically
-	# identical.
 	in_lower_hemisphere = phi_principal > (math.pi / 2.0)
 	phi_disp = dolfin.conditional(in_lower_hemisphere, math.pi - phi_principal, phi_principal)
 	theta_shifted = dolfin.conditional(in_lower_hemisphere, theta_principal + math.pi, theta_principal)

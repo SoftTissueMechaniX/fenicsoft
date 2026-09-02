@@ -1,4 +1,4 @@
-r"""Tests for ``fenicsoft.materials.orientation_factory_methods_spherical``.
+r"""Tests for ``fenicsoft.materials.orientation.spherical``.
 
 Requires a working ``dolfin``/``ufl_legacy`` install (this project's usual FEniCS
 environment) -- unlike ``test_nematic_measures_3d.py``, which is dolfin-free by
@@ -17,7 +17,7 @@ import dolfin
 import numpy as np
 import pytest
 
-from fenicsoft.materials.orientation_factory_methods_spherical import (
+from fenicsoft.materials.orientation.spherical import (
 	canonical_theta_phi,
 	canonical_theta_phi_degrees,
 	f0_from_theta_phi,

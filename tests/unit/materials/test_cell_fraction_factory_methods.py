@@ -8,13 +8,6 @@ and both projected spatial field factories
 mirroring the conventions of ``test_orientation_fabrics.py`` (real
 :class:`dolfin.Mesh`/:class:`dolfin.Expression` objects, evaluated at exact
 points via ``.eval()``, rather than mocked).
-
-.. warning::
-    This module's ``dolfin``-executing tests have not yet been run against a
-    real dolfin installation (unavailable in the sandbox this module was
-    written in -- see ``ISSUE_64_description.md``). Run them in the
-    devcontainer before trusting the rest of the microtissue pipeline against
-    the spatial :math:`\phi_c(\mathbf{x})` design.
 """
 
 import dolfin
