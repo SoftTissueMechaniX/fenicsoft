@@ -1,8 +1,8 @@
-r"""Monolithic fiber-orientation remodeling via a scalar in-plane angle :math:`\theta`.
+r"""Monolithic fiber-orientation remodeling via a single scalar relaxation angle.
 
 1. Why a scalar angle instead of the existing vector ``f0``
 ----------------------------------------------------------------
-:func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain` updates a
+:func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain` updates a
 DG0 vector field ``f0`` toward the dominant eigenvector of :math:`\mathbf{C} = \mathbf{F}^T\mathbf{F}`
 via an explicit-Euler step, run as a ``dolfin_mech`` QOI callback *after* each
 converged Newton solve -- i.e. staggered from, and lagging, the mechanical state. This
@@ -17,7 +17,7 @@ expression for :math:`\mathbf{C}`'s eigenvector -- not built-in, and numerically
 delicate exactly at the eigenvalue degeneracies a real run's own post-hoc XDMF/H5
 diagnosis found in ~4% of actively-remodeling elements -- plus an explicit unit-norm
 enforcement mechanism), this module reparametrizes the (already assumed in-plane,
-see :func:`fenicsoft.materials.orientation_factory_methods.from_random_planar_field`)
+see :func:`fenicsoft.materials.orientation.generic.from_random_planar_field`)
 fiber direction by a single scalar DG0 angle field :math:`\theta`:
 
 .. math::
@@ -61,7 +61,7 @@ proportional to the in-plane anisotropy of :math:`\mathbf{C}` -- it vanishes smo
 near isotropy, replacing ``remodel_fibers_strain``'s hard
 ``active_mask = (lambda_max - lambda_min) >= trigger_threshold`` boolean gate with a
 built-in smooth one. The *other* existing gate (cellular activation level,
-:class:`fenicsoft.materials.orientation_factory_methods.RemodelTriggerStrain`'s
+:class:`fenicsoft.materials.orientation.generic.RemodelTriggerStrain`'s
 ``p_act > remodel_threshold``) still needs an explicit, smooth analog.
 
 3. Weak-form residual
@@ -75,7 +75,7 @@ tested against a scalar DG0 test function, following the same
         \left(\frac{\theta - \theta_{old}}{\Delta t} - \frac{p_{act}}{\tau_{eff}}\frac{dQ}{d\theta}\right)
         \delta\theta \, dX
 
-See :class:`ThetaRelaxation` below.
+See :class:`OrientationChange` below.
 
 4. A branch-collapsed, degrees-valued angle for visualization
 -------------------------------------------------------------
@@ -85,91 +85,185 @@ See :class:`ThetaRelaxation` below.
 head/tail, so :math:`\theta` and :math:`\theta + \pi` are physically
 identical) are actually constrained by the residual above, and that residual
 has **no spatial coupling term** (:math:`\theta` is DG0, with no
-``grad(theta)`` anywhere in :class:`ThetaRelaxation`'s own form) -- so nothing
+``grad(theta)`` anywhere in :class:`OrientationChange`'s own form) -- so nothing
 stops two neighboring elements from settling into different
 :math:`\theta`/:math:`\theta + n\pi` branches even when they represent the
 identical physical fiber direction. A raw ParaView plot of ``theta`` (or of
 the reconstructed vector :math:`\mathbf{f}_0(\theta)`) is visually dominated
 by this per-element branch noise, not by the underlying nematic order.
 
-:func:`wrapped_theta_degrees` builds a single-valued display angle that
-collapses this ambiguity computed here as a genuine UFL expression so it can be exported as
-its own FOI and inspected directly in ParaView, with no post-processing step:
+:func:`fenicsoft.materials.orientation.planar.wrapped_theta_degrees` builds a
+single-valued display angle that collapses this ambiguity computed as a genuine
+UFL expression so it can be exported as its own FOI and inspected directly in
+ParaView, with no post-processing step -- see that function's own docstring for
+the exact formula and its one unavoidable branch cut.
 
-.. math::
-    \theta_{disp} = \tfrac{1}{2}\operatorname{atan2}\!\big(\sin(2\theta), \cos(2\theta)\big),
-    \quad \text{shifted into } [0, \pi), \text{ then converted to degrees}
-
-``atan2`` returns its principal value in :math:`(-\pi, \pi]`; halving gives
-:math:`(-\pi/2, \pi/2]`, shifted into :math:`[0, \pi)` via
-``dolfin.conditional`` before the final conversion to degrees.
-
+5. The 3D case: two coupled angles, two operator instances
+------------------------------------------------------------
 .. warning::
-    This still has exactly **one** branch cut, now fixed at :math:`0^\circ`/
-    :math:`180^\circ` instead of scattered every :math:`180^\circ` across the
-    domain -- an unavoidable property of representing a period-:math:`\pi`
-    quantity as a single real scalar (there is no continuous single-valued
-    map from a circle to a line). If the true distribution clusters near
-    exactly that cut, a standard (non-cyclic) ParaView colormap will still
-    show a false seam there even though the physical field is smooth.
+    **A full 3D fiber direction needs two coupled angles, not one.** This
+    class only ever solves a *single* scalar angle equation (sections 1-3
+    above). The purely in-plane case
+    (:func:`fenicsoft.materials.orientation.planar.f0_from_theta`, the default
+    ``f0_builder`` below) needs exactly one such equation, since a 2D unit
+    vector has exactly one degree of freedom. A genuine 3D fiber direction
+
+    .. math::
+        \mathbf{f}_0(\theta, \phi) = \big(\cos\theta \sin\phi,\ \sin\theta \sin\phi,\ \cos\phi\big)
+
+    (see :mod:`fenicsoft.materials.orientation.spherical`) has *two* degrees
+    of freedom instead. This project used to cover that case with a
+    dedicated, monolithic ``SphericalRelaxation`` operator, duplicating this
+    class's own machinery to jointly solve both angles in one coupled
+    residual. That duplication has since been removed: a spherical
+    relaxation is exactly the *sum* of two single-angle relaxations of the
+    kind this class already implements, so it is obtained by constructing
+    :class:`OrientationChange` **twice** per (marker, step) instead -- once
+    with ``angle=theta`` and once with ``angle=phi`` -- rather than by a
+    separate 3D-specific class.
+
+    Precisely: with the same Rayleigh-quotient alignment potential as
+    section 2 above, now over both angles,
+
+    .. math::
+        Q(\theta, \phi; \mathbf{C}) = \mathbf{f}_0(\theta,\phi) \cdot \mathbf{C} \cdot \mathbf{f}_0(\theta,\phi),
+
+    maximizing :math:`Q` needs *both* partial derivatives to vanish,
+    :math:`\partial Q/\partial\theta = \partial Q/\partial\phi = 0`, so the
+    single backward-Euler relaxation ODE of section 3 becomes a *coupled
+    pair*:
+
+    .. math::
+        \dot\theta = \frac{p_{act}}{\tau_{eff}} \frac{\partial Q}{\partial\theta}, \qquad
+        \dot\phi   = \frac{p_{act}}{\tau_{eff}} \frac{\partial Q}{\partial\phi}.
+
+    Each :class:`OrientationChange` instance recovers exactly one of these two
+    partials, via its own ``f0_builder`` argument: ``dolfin.diff`` (inside
+    :func:`build_alignment_potential`) only ever differentiates the single
+    ``dolfin.variable``-wrapped ``angle`` it is handed, so
+
+    .. code-block:: python
+
+        from fenicsoft.materials.orientation.spherical import f0_from_theta_phi
+
+        op_theta = OrientationChange(
+            angle=theta,
+            angle_old=theta_old,
+            test=theta_test,
+            kinematics=kinematics,
+            tau=tau,
+            activation=activation,
+            dx=dx,
+            f0_builder=lambda th: f0_from_theta_phi(th, phi),
+        )
+        op_phi = OrientationChange(
+            angle=phi,
+            angle_old=phi_old,
+            test=phi_test,
+            kinematics=kinematics,
+            tau=tau,
+            activation=activation,
+            dx=dx,
+            f0_builder=lambda ph: f0_from_theta_phi(theta, ph),
+        )
+
+    yields :math:`\partial Q/\partial\theta` at fixed :math:`\phi` from
+    ``op_theta``, and :math:`\partial Q/\partial\phi` at fixed :math:`\theta`
+    from ``op_phi`` -- ``phi``/``theta`` above are plain, undifferentiated UFL
+    expressions (typically the other angle's own current subsol function),
+    never wrapped in their own ``dolfin.variable``. Both residuals are tested
+    against their *own* subsol's test function (``theta_test``/``phi_test``,
+    living on the same mixed function space) and simply summed once
+    ``dolfin_mech`` assembles every operator registered via
+    ``problem.add_operator(...)`` -- exactly the "one form per equation,
+    contributes to exactly the rows it should" pattern this project's own
+    vector-valued ``HyperElasticity`` already relies on. Two
+    ``OrientationChange`` calls per (marker, step) therefore reproduce a
+    coupled 3D relaxation exactly, termwise identical to what the removed
+    monolithic operator assembled -- there is no approximation introduced by
+    this split, only the ordinary within-Newton-iteration lag of reading the
+    *other* angle's current iterate when building each instance's own
+    ``f0_builder``.
 """
 
-from typing import Any, Optional, Union
+from typing import Any, Callable, Optional, Union
 
 import dolfin
 import ufl_legacy
 from dolfin_mech import core, operators
 
-from ....materials.orientation_factory_methods_theta import f0_from_theta
+from ....materials.orientation.planar import f0_from_theta
 
 ExprType = Union[float, dolfin.Constant, ufl_legacy.core.expr.Expr, dolfin.Expression, dolfin.Function]
 
 
-def build_alignment_potential(theta: dolfin.Function, cauchy_green: Any) -> Any:
-	r"""Builds :math:`Q(\theta)` and its derivative :math:`dQ/d\theta`, both as UFL expressions.
+def build_alignment_potential(
+	angle: dolfin.Function,
+	cauchy_green: Any,
+	f0_builder: Callable[[Any], Any] = f0_from_theta,
+) -> Any:
+	r"""Builds the alignment potential and its derivative with respect to a single angle.
 
-	:math:`Q(\theta) = \mathbf{f}_0(\theta)\cdot\mathbf{C}\cdot\mathbf{f}_0(\theta)`.
-	See the module docstring, section 2, for the full derivation and its
-	numerically-verified equivalence to the dominant eigenvector direction of
-	``cauchy_green``. Uses ``dolfin.variable``/``dolfin.diff`` so the derivative
-	(and, by extension, ``dolfin_mech``'s own automatic Jacobian of the full coupled
-	residual once this is wired into :class:`ThetaRelaxation`, including the
-	:math:`d(dQ/d\theta)/d\mathbf{u}_s` cross term through :math:`\mathbf{C}(\mathbf{F})`)
-	is obtained symbolically .
+	:math:`Q = \mathbf{f}_0\cdot\mathbf{C}\cdot\mathbf{f}_0`, where :math:`\mathbf{f}_0`
+	is built by ``f0_builder`` from ``angle`` alone (any other angle a 3D
+	``f0_builder`` needs -- see the module docstring, section 5 -- must already be
+	baked into it as a plain, undifferentiated UFL expression). See the module
+	docstring, section 2, for the full derivation and its numerically-verified
+	equivalence to the dominant eigenvector direction of ``cauchy_green`` in the
+	default, purely in-plane case. Uses ``dolfin.variable``/``dolfin.diff`` so the
+	derivative (and, by extension, ``dolfin_mech``'s own automatic Jacobian of the
+	full coupled residual once this is wired into :class:`OrientationChange`,
+	including the :math:`d(dQ/d\theta)/d\mathbf{u}_s` cross term through
+	:math:`\mathbf{C}(\mathbf{F})`) is obtained symbolically.
 
 	Args:
-	    theta (dolfin.Function): The current scalar in-plane fiber angle field
-	        (typically the ``theta`` subsol's own current-iterate ``dolfin.Function``).
+	    angle (dolfin.Function): The current scalar angle field being solved for
+	        (typically a ``dolfin_mech`` subsol's own current-iterate
+	        ``dolfin.Function`` -- ``theta`` or ``phi``).
 	    cauchy_green (Any): The UFL expression for :math:`\mathbf{C} = \mathbf{F}^T\mathbf{F}`
 	        (e.g. ``kinematics.C`` from a ``dolfin_mech`` kinematics object, mirroring
-	        :func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain`'s
+	        :func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain`'s
 	        own ``kinematics.C`` usage).
+	    f0_builder (Callable[[Any], Any]): Builds the UFL fiber-direction vector
+	        from the (``dolfin.variable``-wrapped) ``angle``. Defaults to
+	        :func:`fenicsoft.materials.orientation.planar.f0_from_theta` (the purely
+	        in-plane, single-angle case). Pass a closure over
+	        :func:`fenicsoft.materials.orientation.spherical.f0_from_theta_phi` with
+	        the *other* angle fixed to solve the 3D case -- see the module
+	        docstring, section 5.
 
 	Returns:
-	    tuple[Any, Any]: ``(Q, dQ_dtheta)``, both UFL scalar expressions.
+	    tuple[Any, Any]: ``(Q, dQ_dangle)``, both UFL scalar expressions.
 	"""
-	theta_var = dolfin.variable(theta)
-	f0_expr = f0_from_theta(theta_var)
+	angle_var = dolfin.variable(angle)
+	f0_expr = f0_builder(angle_var)
 	alignment_potential = dolfin.inner(dolfin.dot(cauchy_green, f0_expr), f0_expr)
-	dq_dtheta = dolfin.diff(alignment_potential, theta_var)
-	return alignment_potential, dq_dtheta
+	dq_dangle = dolfin.diff(alignment_potential, angle_var)
+	return alignment_potential, dq_dangle
 
 
-class ThetaRelaxation(operators.Operator):
-	r"""Monolithic, weak-form fiber-reorientation operator.
+class OrientationChange(operators.Operator):
+	r"""Monolithic, weak-form fiber-reorientation operator, for a single relaxation angle.
 
 	Contributes the backward-Euler residual of
 	:math:`\dot\theta = (p_{act}/\tau_{eff})\, dQ/d\theta` (module docstring, section 3)
 	directly to the mechanical problem's own residual, mirroring
 	:class:`fenicsoft.operators.change_rate.ChangeRate`'s ``(f - f_old)/dt`` idiom
-	plus a custom, alignment-driving source term. Since ``theta`` is DG0
+	plus a custom, alignment-driving source term. Since the angle is DG0
 	(piecewise-constant, no inter-element coupling), this residual is, per element,
 	a single scalar nonlinear equation coupled to the mechanical residual only through
 	:math:`\mathbf{C} = \mathbf{C}(\mathbf{F}(\mathbf{u}_s))` at that same
-	element/quadrature point -- block-diagonal in the new ``theta`` unknowns, cheaper
+	element/quadrature point -- block-diagonal in the new angle unknown, cheaper
 	to assemble/precondition than the existing ``p_l`` coupling in porous problems (which has genuine
 	spatial coupling via ``grad(p_l)``, see
 	:class:`fenicsoft.operators.darcy_gradient.DarcyGradient`).
+
+	.. warning::
+	    A full 3D fiber direction needs **two** instances of this class, not one --
+	    see the module docstring, section 5, for the full explanation, the coupled
+	    :math:`(\theta,\phi)` equations this replaces a dedicated 3D operator for,
+	    and the ``f0_builder`` wiring that makes each instance solve exactly one of
+	    the two coupled partial derivatives.
 
 	**Weak Formulation:**
 
@@ -179,21 +273,26 @@ class ThetaRelaxation(operators.Operator):
 	        \delta\theta \, dX
 
 	Args:
-	    theta (Any): The current ``theta`` subsol trial/solution function.
-	    theta_old (Any): The previous-time-step ``theta`` value (mirroring
+	    angle (Any): The current relaxation-angle subsol trial/solution function
+	        (``theta`` or ``phi``).
+	    angle_old (Any): The previous-time-step value of ``angle`` (mirroring
 	        :class:`fenicsoft.operators.change_rate.ChangeRate`'s ``function_old``).
-	    test (Any): The scalar DG0 test function conjugate to ``theta``.
+	    test (Any): The scalar DG0 test function conjugate to ``angle``.
 	    kinematics (Any): The kinematics object exposing ``.C`` (the right
 	        Cauchy-Green tensor), as consumed by
-	        :func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain`.
+	        :func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain`.
 	    tau (float): The base remodeling time constant (same physical meaning as
-	        :attr:`playground_biaxial.UserInputs.remodel_tau`).
+	        :attr:`playground_biaxial.UserInputs.remodel_tau`). In the 3D case
+	        (module docstring, section 5) the same ``tau`` should be shared by
+	        both the ``theta`` and ``phi`` instances -- there is no physical
+	        reason for the two angles to relax at different rates, since both
+	        are just coordinates of the same underlying vector relaxation.
 	    activation (Any): A UFL-compatible expression for the current cellular
 	        activation level :math:`p_{act}` (0 to 1). Must be the same
 	        ``dolfin.Constant``/``core.TimeVaryingConstant`` already driving the
 	        active material's own load-step ramp (not a plain Python float
 	        re-read post-hoc, as
-	        :class:`fenicsoft.materials.orientation_factory_methods.RemodelTriggerStrain`
+	        :class:`fenicsoft.materials.orientation.generic.RemodelTriggerStrain`
 	        currently does).
 	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
 	    alignment_potential_floor (float): Strictly-positive floor imposed on
@@ -210,6 +309,11 @@ class ThetaRelaxation(operators.Operator):
 	        would otherwise be a latent bug waiting for one of them to be retuned
 	        without the other. Callers should not change this without also
 	        revisiting ``law.py``'s own ``inv4`` floor.
+	    f0_builder (Callable[[Any], Any]): Forwarded to
+	        :func:`build_alignment_potential`. Defaults to
+	        :func:`fenicsoft.materials.orientation.planar.f0_from_theta` (the
+	        purely in-plane, single-angle case). See the module docstring,
+	        section 5, for the 3D, two-instance usage.
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
@@ -226,16 +330,17 @@ class ThetaRelaxation(operators.Operator):
 
 	def __init__(
 		self,
-		theta: Any,
-		theta_old: Any,
+		angle: Any,
+		angle_old: Any,
 		test: Any,  # type: ignore
 		kinematics: Any,
 		tau: float,
 		activation: Any,
 		dx: Optional[dolfin.Measure] = None,
 		alignment_potential_floor: float = ALIGNMENT_POTENTIAL_FLOOR_DEFAULT,
+		f0_builder: Callable[[Any], Any] = f0_from_theta,
 	) -> None:
-		"""Initializes the monolithic theta-relaxation operator."""
+		"""Initializes the monolithic single-angle orientation-change operator."""
 		assert dx is not None, "You must provide a global measure dx."
 
 		self.measure = dx
@@ -244,7 +349,7 @@ class ThetaRelaxation(operators.Operator):
 		dt = self.tv_dt.val
 
 		cauchy_green = kinematics.C
-		alignment_potential, dq_dtheta = build_alignment_potential(theta, cauchy_green)
+		alignment_potential, dq_dangle = build_alignment_potential(angle, cauchy_green, f0_builder)
 
 		self.alignment_potential_floor = alignment_potential_floor
 		safe_alignment_potential = dolfin.conditional(
@@ -253,7 +358,7 @@ class ThetaRelaxation(operators.Operator):
 		stretch_along_f0 = dolfin.sqrt(safe_alignment_potential)
 		tau_eff = tau / stretch_along_f0
 
-		self.res_form = ((theta - theta_old) / dt - (activation / tau_eff) * dq_dtheta) * test * self.measure
+		self.res_form = ((angle - angle_old) / dt - (activation / tau_eff) * dq_dangle) * test * self.measure
 
 	def set_dt(self, dt: float) -> None:
 		"""Update the time step value in the weak form without recompilation.
