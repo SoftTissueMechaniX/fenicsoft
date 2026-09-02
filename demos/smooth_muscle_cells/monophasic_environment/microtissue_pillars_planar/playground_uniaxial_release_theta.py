@@ -46,8 +46,8 @@ import dolfin_mech
 import playground_biaxial_theta as stage_a  # noqa: E402
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_theta as theta_mod  # noqa: E402
-import fenicsoft.operators.cell.rotation.theta_relaxation as theta_op  # noqa: E402
+import fenicsoft.materials.orientation.planar as planar_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op  # noqa: E402
 from fenicsoft import io
 from fenicsoft.mesh_geometries import MicrotissuePillarsMarker
 
@@ -176,7 +176,7 @@ def set_weak_form_and_bcs(
 	sub_boundaries_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Assemble the single-gel/single-pillar weak form, ``ThetaRelaxation``, and release clamp.
+	"""Assemble the single-gel/single-pillar weak form, ``OrientationChange``, and release clamp.
 
 	Args:
 		problem (dolfin_mech.problems.Problem): The problem to populate.
@@ -185,7 +185,7 @@ def set_weak_form_and_bcs(
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem with all material operators, the
-		monolithic ``ThetaRelaxation`` operator, the core-pillar-only Dirichlet
+		monolithic ``OrientationChange`` operator, the core-pillar-only Dirichlet
 		constraint, and diagnostic QOIs/FOIs registered.
 	"""
 	gel_material, pillar_material, active_material = stage_a.build_materials_theta(
@@ -227,9 +227,9 @@ def set_weak_form_and_bcs(
 	for step_idx in range(len(problem.steps)):
 		for marker in (MicrotissuePillarsMarker.GEL_CORE, MicrotissuePillarsMarker.PILLAR_CORE):
 			problem.add_operator(
-				theta_op.ThetaRelaxation(
-					theta=problem.theta_subsol.subfunc,
-					theta_old=problem.theta_subsol.func_old,
+				orientation_change_op.OrientationChange(
+					angle=problem.theta_subsol.subfunc,
+					angle_old=problem.theta_subsol.func_old,
 					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
@@ -250,7 +250,7 @@ def set_weak_form_and_bcs(
 	)
 
 	def _max_alignment_potential(_: float) -> float:
-		f0_expr = theta_mod.f0_from_theta(problem.theta_subsol.func)
+		f0_expr = planar_mod.f0_from_theta(problem.theta_subsol.func)
 		q_expr = dolfin.inner(dolfin.dot(problem.kinematics.C, f0_expr), f0_expr)
 		q_dg0 = dolfin.project(q_expr, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
@@ -275,8 +275,8 @@ def set_weak_form_and_bcs(
 	problem.add_foi(
 		name=user_inputs.foi_alignment_potential_name,
 		expr=dolfin.inner(
-			dolfin.dot(problem.kinematics.C, theta_mod.f0_from_theta(problem.theta_subsol.subfunc)),
-			theta_mod.f0_from_theta(problem.theta_subsol.subfunc),
+			dolfin.dot(problem.kinematics.C, planar_mod.f0_from_theta(problem.theta_subsol.subfunc)),
+			planar_mod.f0_from_theta(problem.theta_subsol.subfunc),
 		),
 		fs=problem.sfoi_fs,
 		update_type="project",
@@ -305,13 +305,13 @@ def set_weak_form_and_bcs(
 
 	problem.add_foi(
 		name=user_inputs.theta_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		expr=planar_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
 		name=user_inputs.theta_initial_degrees_name,
-		expr=theta_mod.wrapped_theta_degrees(problem.theta_initial),
+		expr=planar_mod.wrapped_theta_degrees(problem.theta_initial),
 		fs=problem.sfoi_fs,
 		update_type="project",
 	)
@@ -341,13 +341,13 @@ def set_weak_form_and_bcs(
 	)
 	problem.add_foi(
 		name=user_inputs.fiber_name,
-		expr=theta_mod.f0_from_theta(problem.theta_subsol.subfunc),
+		expr=planar_mod.f0_from_theta(problem.theta_subsol.subfunc),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)
 	problem.add_foi(
 		name=user_inputs.fiber_initial_name,
-		expr=theta_mod.f0_from_theta(problem.theta_initial),
+		expr=planar_mod.f0_from_theta(problem.theta_initial),
 		fs=problem.vfoi_fs,
 		update_type="project",
 	)

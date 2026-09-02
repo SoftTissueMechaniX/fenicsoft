@@ -204,7 +204,7 @@ def _run_phi_pressure(args: argparse.Namespace) -> None:
 
 
 def f0_from_theta_phi_numpy(theta_rad: NDArray[np.float64], phi_rad: NDArray[np.float64]) -> NDArray[np.float64]:
-	r"""Plain-numpy counterpart of ``orientation_factory_methods_spherical.f0_from_theta_phi``.
+	r"""Plain-numpy counterpart of ``fenicsoft.materials.orientation.spherical.f0_from_theta_phi``.
 
 	Kept independent (no ``dolfin``/UFL import) so this whole post-processing script
 	stays runnable with no FEniCS install.

@@ -31,9 +31,9 @@ import permeability
 import playground_biaxial_porous_spherical as stage_a
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod
+import fenicsoft.materials.orientation.spherical as spherical_mod
 import fenicsoft.operators.cell as cell_ops
-import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op
+import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.mesh_geometries.microtissue_pillars import MicrotissuePillarsMarker
 
@@ -366,17 +366,28 @@ def set_weak_form_and_bcs(
 
 		for marker in (_GEL_CORE, _PILLAR_CORE):
 			problem.add_operator(
-				spherical_op.SphericalRelaxation(
-					theta=problem.theta_subsol.subfunc,
-					phi=problem.phi_subsol.subfunc,
-					theta_old=problem.theta_subsol.func_old,
-					phi_old=problem.phi_subsol.func_old,
-					theta_test=problem.theta_subsol.dsubtest,
-					phi_test=problem.phi_subsol.dsubtest,
+				orientation_change_op.OrientationChange(
+					angle=problem.theta_subsol.subfunc,
+					angle_old=problem.theta_subsol.func_old,
+					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=active_material.p_act,
 					dx=problem.dV(int(marker)),
+					f0_builder=lambda th: spherical_mod.f0_from_theta_phi(th, problem.phi_subsol.subfunc),
+				),
+				k_step=step_idx,
+			)
+			problem.add_operator(
+				orientation_change_op.OrientationChange(
+					angle=problem.phi_subsol.subfunc,
+					angle_old=problem.phi_subsol.func_old,
+					test=problem.phi_subsol.dsubtest,
+					kinematics=problem.kinematics,
+					tau=user_inputs.remodel_tau,
+					activation=active_material.p_act,
+					dx=problem.dV(int(marker)),
+					f0_builder=lambda ph: spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, ph),
 				),
 				k_step=step_idx,
 			)

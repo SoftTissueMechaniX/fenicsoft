@@ -34,12 +34,13 @@ physics: each gel patch carries an anisotropic Hill-type active fiber term
 (:mod:`fenicsoft.materials.cell.active.aniso`) on top of the passive
 isotropic matrix, driven by the fiber orientation reconstructed from
 :math:`(\theta, \phi)` via
-:func:`orientation_factory_methods_spherical.f0_from_theta_phi`
+:func:`fenicsoft.materials.orientation.spherical.f0_from_theta_phi`
 (:math:`\mathbf{f}_0 = (\cos\theta\sin\phi,\ \sin\theta\sin\phi,\ \cos\phi)`,
 a genuine 3D unit vector by construction, with no separate renormalization
 step needed anywhere it is consumed). :math:`(\theta, \phi)` themselves
-dynamically **remodel** during the solve via a monolithic
-:class:`spherical_relaxation.SphericalRelaxation` operator (see section 3).
+dynamically **remodel** during the solve via a pair of
+:class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`
+operators (see section 3).
 The pillars remain purely passive PDMS supports -- no fibers, no cells,
 :math:`\mathbf{u}_s` only -- exactly as originally scoped.
 
@@ -121,10 +122,10 @@ from section 1, plus an anisotropic Hill-type active stress term
   three gel operators;
 * :math:`(\theta, \phi)`'s own *initial condition*, seeded directly and
   isotropically over the sphere via
-  :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`
+  :func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`
   -- one independent, per-cell isotropic draw for each subsol, with no
   intermediate vector-field construction needed (see that function's own
-  docstring, and ``orientation_factory_methods_spherical``'s module
+  docstring, and ``fenicsoft.materials.orientation.spherical``'s module
   docstring section 4, for why the direct route is preferred here, unlike
   the single-angle 2D demo's own "build a vector field, then take its angle"
   seeding);
@@ -142,7 +143,7 @@ constraint) that has to be actively preserved every time the field is
 projected, averaged, or updated. Two scalars :math:`(\theta, \phi)` have no
 such constraint: reconstructing
 :math:`\mathbf{f}_0 = (\cos\theta\sin\phi, \sin\theta\sin\phi, \cos\phi)` via
-:func:`orientation_factory_methods_spherical.f0_from_theta_phi` (a plain UFL
+:func:`fenicsoft.materials.orientation.spherical.f0_from_theta_phi` (a plain UFL
 expression, consumed directly wherever :class:`ActiveParams` expects an
 :math:`\mathbf{f}_0`, since ``Parameters.f0`` is already typed ``UflExpr``
 rather than requiring a ``dolfin.Function``) is unit-norm by construction, at
@@ -151,8 +152,9 @@ every point, with no projection or renormalization needed at all.
 **Monolithic remodeling.** :math:`\theta` and :math:`\phi` are each
 registered as a genuine scalar DG0 subsol (:func:`initialise_problem`'s
 ``problem.theta_subsol``/``problem.phi_subsol``), and their *coupled*
-relaxation-ODE dynamics are contributed to the coupled weak form via a
-:class:`spherical_relaxation.SphericalRelaxation` operator -- one instance
+relaxation-ODE dynamics are contributed to the coupled weak form via a pair of
+:class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`
+operators -- two instances (one per angle)
 per (physical-group marker, load step) pair, registered over the *whole*
 mesh (gel and pillar markers alike, see :func:`set_weak_form_and_bcs`),
 exactly like the ``HyperElasticity`` operators driving :math:`\mathbf{u}_s`.
@@ -164,21 +166,22 @@ which then leaves that converged increment briefly out-of-equilibrium with
 respect to the just-updated fiber direction until the next iteration.
 :attr:`UserInputs.remodel_tau` controls the same characteristic relaxation
 time constant a vector representation would use, shared by both angles (see
-``SphericalRelaxation``'s own docstring for why there is no physical reason
-for :math:`\theta` and :math:`\phi` to relax at different rates).
+``OrientationChange``'s own docstring, in
+``fenicsoft.operators.cell.rotation.orientation_change``, for why there is no
+physical reason for :math:`\theta` and :math:`\phi` to relax at different rates).
 
 .. warning::
     **Diagnostics.** Because :math:`(\theta, \phi)` is only defined modulo
     the head/tail (nematic) symmetry
     :math:`\mathbf{f}_0(\theta,\phi) = -\mathbf{f}_0(\theta+\pi, \pi-\phi)`
-    (``orientation_factory_methods_spherical``'s module docstring, section
+    (``fenicsoft.materials.orientation.spherical``'s module docstring, section
     2), the raw subsol values are not directly interpretable in ParaView:
     two neighbouring elements whose true orientations agree can differ
     substantially in their raw :math:`(\theta, \phi)` values, giving a
     mottled appearance with no visible large-scale pattern even when the
     underlying, properly-wrapped orientation field is smooth.
     :func:`set_weak_form_and_bcs` therefore also exports
-    :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`
+    :func:`fenicsoft.materials.orientation.spherical.canonical_theta_phi_degrees`
     (a branch-collapsed, degrees-valued display angle pair, with its own
     remaining single branch cut at the equator -- see that function's own
     docstring) as the ``theta_disp_degrees``/``phi_disp_degrees`` FOIs,
@@ -236,8 +239,8 @@ import dolfin_mech
 import numpy as np
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod
-import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op
+import fenicsoft.materials.orientation.spherical as spherical_mod
+import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
 from fenicsoft import io
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
@@ -350,7 +353,7 @@ class UserInputs:
 	        FOI, for a before/after comparison against ``fiber_name`` in ParaView.
 	    orientation_random_seed (int):
 	        Base seed passed to
-	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`
+	        :func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`
 	        for the shared ``(theta, phi)`` initial-condition draw. Controls
 	        reproducibility only -- see that function's own docstring for why its
 	        per-cell, global-index-keyed draws make the resulting field independent
@@ -407,8 +410,10 @@ class UserInputs:
 
 	    remodel_tau (float):
 	        Characteristic time constant :math:`\tau` (seconds) of the fiber-remodeling relaxation ODE
-	        contributed by :class:`spherical_relaxation.SphericalRelaxation`, shared by both ``theta``
-	        and ``phi`` (see that class's own docstring for why there is no physical reason for them to
+	        contributed by a pair of
+	        :class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`
+	        operators, shared by both ``theta`` and ``phi`` (see that class's own docstring for why
+	        there is no physical reason for them to
 	        relax at different rates). Set to 3600 s (1 hour), grounded in the mechanobiology
 	        literature on smooth-muscle/stress-fiber realignment under sustained mechanical
 	        stimulus: actin stress fibers reorient within ~15 minutes, and the *majority* of cells
@@ -449,7 +454,7 @@ class UserInputs:
 	    theta_family (str):
 	        Finite element family for ``theta`` (must be a cell-wise constant space, matching
 	        ``phi_family`` and :math:`\mathbf{f}_0`'s own DG0 space -- see
-	        ``orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0``, which seeds
+	        ``fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0``, which seeds
 	        both angles on the *same* function space, and :func:`initialise_problem`'s own
 	        consistency assertion between the two).
 	    theta_degree (int): Polynomial degree for ``theta`` (0 for DG0). Must match ``phi_degree``.
@@ -481,7 +486,7 @@ class UserInputs:
 	    theta_disp_degrees_name (str):
 	        Name given to the branch-collapsed, degrees-valued display azimuthal angle FOI (see
 	        the module docstring, section 3, "Diagnostics"), from
-	        :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`.
+	        :func:`fenicsoft.materials.orientation.spherical.canonical_theta_phi_degrees`.
 	    phi_disp_degrees_name (str):
 	        Name given to the branch-collapsed, degrees-valued display polar angle FOI (companion
 	        to ``theta_disp_degrees_name``, same source function).
@@ -895,7 +900,7 @@ def initialise_problem(
 	-- plus the known (not solved) ``cell_fraction`` field consumed by the
 	active material. Both angle subsols' own initial conditions are seeded
 	together from a single isotropic-on-the-sphere draw
-	(:func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`)
+	(:func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`)
 	-- see the module docstring, section 3, for why this direct route is
 	preferred over building a vector field and taking its angle.
 
@@ -916,7 +921,7 @@ def initialise_problem(
 	Raises:
 	    AssertionError: If ``user_inputs.phi_family``/``phi_degree`` don't match
 	        ``theta_family``/``theta_degree``.
-	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0` seeds
+	        :func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0` seeds
 	        both angles on one shared function space in a single call, so the two subsols'
 	        configured spaces must agree, or the seeded ``init_fun`` handed to
 	        ``add_scalar_subsol`` would silently mismatch the space that subsol is actually built
@@ -1022,7 +1027,7 @@ def build_materials_spherical(
 	        explicitly (not merely embedded inside ``gel_material``) so callers can still read its
 	        diagnostic ``current_activation`` state (see ``playground_uniaxial_release_theta.set_weak_form_and_bcs``'s
 	        ``_current_cellular_activation`` QOI probe), even though remodeling itself does not run
-	        through this object at all -- it is the ``SphericalRelaxation`` operator built directly in
+	        through this object at all -- it is the ``OrientationChange`` operators (theta and phi) built directly in
 	        :func:`set_weak_form_and_bcs`.
 	"""
 	gel_iso_params = fenicsoft.materials.iso.neo_hooke.Parameters.from_shear_modulus(mu=user_inputs.gel_shear_modulus)
@@ -1066,14 +1071,15 @@ def set_weak_form_and_bcs(
 	boundaries_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	r"""Assemble the weak form: hyperelasticity + the monolithic ``SphericalRelaxation`` operator.
+	r"""Assemble the weak form: hyperelasticity + the paired ``OrientationChange`` operators.
 
 	Registers one ``HyperElasticity`` operator per (gel/pillar physical-group
 	marker, load step) pair -- mirroring dolfin_mech's own multi-material,
 	multi-step operator-registration convention (see the module docstring,
 	section 1) -- and the all-pillars-clamped Dirichlet BC (section 2). Fiber
-	remodeling is contributed by a
-	:class:`spherical_relaxation.SphericalRelaxation` operator, registered per
+	remodeling is contributed by a pair of
+	:class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`
+	operators, registered per
 	(marker, step) exactly like the ``HyperElasticity`` operators -- ``theta``
 	and ``phi`` are genuine subsols defined over the *whole* mesh, so they need
 	a well-posed coupled equation everywhere, including inside the (purely
@@ -1088,7 +1094,7 @@ def set_weak_form_and_bcs(
 
 	Returns:
 	    dolfin_mech.problems.Problem:
-	        The problem with all material operators, the monolithic ``SphericalRelaxation`` operator,
+	        The problem with all material operators, the paired (theta, phi) ``OrientationChange`` operators,
 	        and the Stage A Dirichlet clamp registered.
 	"""
 	gel_material, pillar_material, _active_material = build_materials_spherical(problem, user_inputs)
@@ -1117,22 +1123,33 @@ def set_weak_form_and_bcs(
 				k_step=step_idx,
 			)
 
-		# Monolithic remodeling: one SphericalRelaxation operator per (marker, step),
+		# Coupled remodeling: two OrientationChange operators (theta, phi) per (marker, step),
 		# covering the whole mesh (gel + pillar markers) since theta/phi are defined
 		# everywhere -- see this function's own docstring.
 		for marker in (*_GEL_MARKERS, *_PILLAR_MARKERS):
 			problem.add_operator(
-				spherical_op.SphericalRelaxation(
-					theta=problem.theta_subsol.subfunc,
-					phi=problem.phi_subsol.subfunc,
-					theta_old=problem.theta_subsol.func_old,
-					phi_old=problem.phi_subsol.func_old,
-					theta_test=problem.theta_subsol.dsubtest,
-					phi_test=problem.phi_subsol.dsubtest,
+				orientation_change_op.OrientationChange(
+					angle=problem.theta_subsol.subfunc,
+					angle_old=problem.theta_subsol.func_old,
+					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=_active_material.p_act,
 					dx=problem.dV(int(marker)),
+					f0_builder=lambda th: spherical_mod.f0_from_theta_phi(th, problem.phi_subsol.subfunc),
+				),
+				k_step=step_idx,
+			)
+			problem.add_operator(
+				orientation_change_op.OrientationChange(
+					angle=problem.phi_subsol.subfunc,
+					angle_old=problem.phi_subsol.func_old,
+					test=problem.phi_subsol.dsubtest,
+					kinematics=problem.kinematics,
+					tau=user_inputs.remodel_tau,
+					activation=_active_material.p_act,
+					dx=problem.dV(int(marker)),
+					f0_builder=lambda ph: spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, ph),
 				),
 				k_step=step_idx,
 			)
@@ -1227,9 +1244,8 @@ def set_weak_form_and_bcs(
 
 	def _max_alignment_potential(_: float) -> float:
 		"""Direct-QOI probe: max of f0.C.f0 over the whole mesh."""
-		alignment_potential, _dq_dtheta, _dq_dphi = spherical_op.build_alignment_potential_spherical(
-			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
-		)
+		f0_expr = spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc)
+		alignment_potential = dolfin.inner(dolfin.dot(problem.kinematics.C, f0_expr), f0_expr)
 		q_dg0 = dolfin.project(alignment_potential, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
 

@@ -64,7 +64,7 @@ DG0 (piecewise-constant, cell-wise independent) representation of the
 monophasic demo: :math:`\mathbf{f}_0(\theta,\varphi) =
 (\cos\theta\sin\varphi,\ \sin\theta\sin\varphi,\ \cos\varphi)`, a genuine unit
 vector by construction, with no separate renormalization needed (see
-:mod:`orientation_factory_methods_spherical`).
+:mod:`fenicsoft.materials.orientation.spherical`).
 
 :math:`\Phi_c` is **CG**, on the same :math:`P_{k-1}` space as :math:`p_l` --
 *not* DG0. This is deliberate: DG0 would give :math:`\Phi_c` an identically
@@ -126,7 +126,7 @@ liquid pressure.
 
 :math:`R_{\theta,\varphi}` **(fiber remodeling, unchanged from the
 monophasic demo)**, assembled by
-:class:`spherical_relaxation.SphericalRelaxation`:
+:class:`fenicsoft.operators.cell.rotation.orientation_change.OrientationChange` (instantiated twice):
 
 .. math::
    R_{\theta,\varphi} = \int_{\Omega_0}
@@ -347,9 +347,9 @@ import dolfin_mech
 import permeability
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod
+import fenicsoft.materials.orientation.spherical as spherical_mod
 import fenicsoft.operators.cell as cell_ops
-import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op
+import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
 from fenicsoft import io
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
@@ -469,7 +469,7 @@ class UserInputs:
 	    phi_initial_name (str): Name given to the persistent copy of ``phi``'s own seeded initial condition.
 	    theta_disp_degrees_name (str):
 	        Name given to the display-only FOI reporting ``theta`` in degrees, under
-	        :func:`orientation_factory_methods_spherical.canonical_theta_phi_degrees`'s own
+	        :func:`fenicsoft.materials.orientation.spherical.canonical_theta_phi_degrees`'s own
 	        head/tail-collapsed convention (module docstring, section 2) -- directly readable in
 	        ParaView with no post-processing step, matching the monophasic sibling's own
 	        ``theta_disp_degrees_name``.
@@ -488,7 +488,7 @@ class UserInputs:
 	        against ``fiber_name``.
 	    orientation_random_seed (int):
 	        Base seed passed to
-	        :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0` for the shared
+	        :func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0` for the shared
 	        ``(theta, phi)`` initial-condition draw.
 	    remodel_tau (float):
 	        Characteristic time constant :math:`\tau` (seconds) of the fiber-remodeling relaxation ODE
@@ -973,7 +973,7 @@ def initialise_problem(
 
 	Registers, in order, ``displacement_subsol`` (:math:`\mathbf{u}_s`),
 	``theta_subsol``/``phi_subsol`` (:math:`\theta,\varphi`, seeded isotropically
-	via :func:`orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0`),
+	via :func:`fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`),
 	``pl_subsol`` (:math:`p_l`), ``phic_subsol`` (:math:`\Phi_c`, seeded from
 	:func:`cell_fraction_porous.build_initial_phi_c_field`), and ``phis_subsol``
 	(:math:`\tilde\phi_s`) -- see the module docstring, section 2, for their FE
@@ -1102,7 +1102,7 @@ def set_weak_form_and_bcs(
 
 	Registers, per load step: ``HyperElasticity`` (gel + pillar,
 	:math:`R_u`'s passive part) and ``FluidStress`` (:math:`R_u`'s poromechanical
-	coupling term), ``SphericalRelaxation`` over gel and pillar markers alike
+	coupling term), ``OrientationChange`` (theta and phi instances) over gel and pillar markers alike
 	(:math:`R_{\theta,\varphi}`), ``DarcyGradient``/``ChangeRate`` on
 	:math:`J` (whole-mesh :math:`R_p` terms) plus ``SaturatedHaptotaxisFluxSmooth``/
 	``IsotropicDiffusion`` (gel-only :math:`R_p` flux terms),
@@ -1264,17 +1264,28 @@ def set_weak_form_and_bcs(
 
 		for marker in (*_GEL_MARKERS, *_PILLAR_MARKERS):
 			problem.add_operator(
-				spherical_op.SphericalRelaxation(
-					theta=problem.theta_subsol.subfunc,
-					phi=problem.phi_subsol.subfunc,
-					theta_old=problem.theta_subsol.func_old,
-					phi_old=problem.phi_subsol.func_old,
-					theta_test=problem.theta_subsol.dsubtest,
-					phi_test=problem.phi_subsol.dsubtest,
+				orientation_change_op.OrientationChange(
+					angle=problem.theta_subsol.subfunc,
+					angle_old=problem.theta_subsol.func_old,
+					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=active_material.p_act,
 					dx=problem.dV(int(marker)),
+					f0_builder=lambda th: spherical_mod.f0_from_theta_phi(th, problem.phi_subsol.subfunc),
+				),
+				k_step=step_idx,
+			)
+			problem.add_operator(
+				orientation_change_op.OrientationChange(
+					angle=problem.phi_subsol.subfunc,
+					angle_old=problem.phi_subsol.func_old,
+					test=problem.phi_subsol.dsubtest,
+					kinematics=problem.kinematics,
+					tau=user_inputs.remodel_tau,
+					activation=active_material.p_act,
+					dx=problem.dV(int(marker)),
+					f0_builder=lambda ph: spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, ph),
 				),
 				k_step=step_idx,
 			)

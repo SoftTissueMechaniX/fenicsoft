@@ -27,7 +27,7 @@ head/tail (director) ambiguity and to which :math:`(\theta,\phi)` branch a given
 solved subsol happens to sit in** -- unlike a raw histogram of ``theta``/``phi``
 values, no ``canonical_theta_phi``-style branch collapsing is needed before
 building :math:`\mathbf{Q}` (see
-``orientation_factory_methods_spherical``'s own module docstring, section 2, for that
+``fenicsoft.materials.orientation.spherical``'s own module docstring, section 2, for that
 branch-collapsing machinery, which remains useful for *visualization* but is
 unnecessary here).
 
@@ -64,7 +64,7 @@ unnecessary here).
   state** with the z-axis as its (avoided) symmetry axis and
   :math:`S_{oblate} = -\lambda_3 = 0.25` (verified below), not :math:`S=0`. Only a
   fully isotropic-on-the-sphere seed (see
-  ``orientation_factory_methods_spherical.sample_isotropic_theta_phi_dg0``) gives
+  ``fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0``) gives
   :math:`S \approx 0`. For a prolate state the director/order-parameter pair is
   :math:`(\mathbf{n},S) = (\text{eigvec}(\lambda_1), \lambda_1)`; for an oblate
   state, the physically meaningful axis is the *avoided* one, so the pair is
@@ -142,7 +142,7 @@ def _default_results_xdmf(stage: str) -> Path:
 
 
 def f0_from_theta_phi_numpy(theta_rad: NDArray[np.float64], phi_rad: NDArray[np.float64]) -> NDArray[np.float64]:
-	r"""Plain-numpy counterpart of ``orientation_factory_methods_spherical.f0_from_theta_phi``.
+	r"""Plain-numpy counterpart of ``fenicsoft.materials.orientation.spherical.f0_from_theta_phi``.
 
 	Kept independent (no ``dolfin``/UFL import) so this whole post-processing script
 	stays runnable with no FEniCS install, matching ``plot_fiber_orientation_theta.py``'s

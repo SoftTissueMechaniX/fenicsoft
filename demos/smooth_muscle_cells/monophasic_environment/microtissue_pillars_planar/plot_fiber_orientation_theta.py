@@ -358,7 +358,7 @@ def theta_field_to_angle_degrees(values: NDArray[np.float64]) -> NDArray[np.floa
 
 	Wraps into :math:`[0, 180)` degrees (``theta`` modulo :math:`\pi`), since the
 	subsol's own solved values are not otherwise guaranteed to stay within any
-	particular branch as the ``ThetaRelaxation`` residual evolves it.
+	particular branch as the ``OrientationChange`` residual evolves it.
 
 	Args:
 		values (NDArray[np.float64]): Shape ``(n,)`` or ``(n, 1)``, ``theta`` in

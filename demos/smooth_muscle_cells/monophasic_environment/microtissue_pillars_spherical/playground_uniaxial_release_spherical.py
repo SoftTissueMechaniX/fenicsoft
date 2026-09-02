@@ -47,8 +47,8 @@ import dolfin_mech
 import playground_biaxial_spherical as stage_a  # noqa: E402
 
 import fenicsoft
-import fenicsoft.materials.orientation_factory_methods_spherical as spherical_mod  # noqa: E402
-import fenicsoft.operators.cell.rotation.spherical_relaxation as spherical_op  # noqa: E402
+import fenicsoft.materials.orientation.spherical as spherical_mod  # noqa: E402
+import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op  # noqa: E402
 from fenicsoft import io
 from fenicsoft.mesh_geometries import MicrotissuePillarsMarker
 
@@ -191,7 +191,7 @@ def set_weak_form_and_bcs(
 	sub_boundaries_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Assemble the single-gel/single-pillar weak form, ``SphericalRelaxation``, and release clamp.
+	"""Assemble the single-gel/single-pillar weak form, the paired ``OrientationChange`` operators, and release clamp.
 
 	Args:
 	    problem (dolfin_mech.problems.Problem): The problem to populate.
@@ -200,7 +200,7 @@ def set_weak_form_and_bcs(
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem with all material operators, the
-	    monolithic ``SphericalRelaxation`` operator, the core-pillar-only Dirichlet
+	    paired (theta, phi) ``OrientationChange`` operators, the core-pillar-only Dirichlet
 	    constraint, and diagnostic QOIs/FOIs registered.
 	"""
 	gel_material, pillar_material, active_material = stage_a.build_materials_spherical(
@@ -242,17 +242,28 @@ def set_weak_form_and_bcs(
 	for step_idx in range(len(problem.steps)):
 		for marker in (MicrotissuePillarsMarker.GEL_CORE, MicrotissuePillarsMarker.PILLAR_CORE):
 			problem.add_operator(
-				spherical_op.SphericalRelaxation(
-					theta=problem.theta_subsol.subfunc,
-					phi=problem.phi_subsol.subfunc,
-					theta_old=problem.theta_subsol.func_old,
-					phi_old=problem.phi_subsol.func_old,
-					theta_test=problem.theta_subsol.dsubtest,
-					phi_test=problem.phi_subsol.dsubtest,
+				orientation_change_op.OrientationChange(
+					angle=problem.theta_subsol.subfunc,
+					angle_old=problem.theta_subsol.func_old,
+					test=problem.theta_subsol.dsubtest,
 					kinematics=problem.kinematics,
 					tau=user_inputs.remodel_tau,
 					activation=active_material.p_act,
 					dx=problem.dV(int(marker)),
+					f0_builder=lambda th: spherical_mod.f0_from_theta_phi(th, problem.phi_subsol.subfunc),
+				),
+				k_step=step_idx,
+			)
+			problem.add_operator(
+				orientation_change_op.OrientationChange(
+					angle=problem.phi_subsol.subfunc,
+					angle_old=problem.phi_subsol.func_old,
+					test=problem.phi_subsol.dsubtest,
+					kinematics=problem.kinematics,
+					tau=user_inputs.remodel_tau,
+					activation=active_material.p_act,
+					dx=problem.dV(int(marker)),
+					f0_builder=lambda ph: spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, ph),
 				),
 				k_step=step_idx,
 			)
@@ -269,9 +280,8 @@ def set_weak_form_and_bcs(
 
 	def _max_alignment_potential(_: float) -> float:
 		"""Direct-QOI probe: max of f0.C.f0 over the whole mesh."""
-		alignment_potential, _dq_dtheta, _dq_dphi = spherical_op.build_alignment_potential_spherical(
-			problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
-		)
+		f0_expr = spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc)
+		alignment_potential = dolfin.inner(dolfin.dot(problem.kinematics.C, f0_expr), f0_expr)
 		q_dg0 = dolfin.project(alignment_potential, problem.sfoi_fs)
 		return float(q_dg0.vector().max())
 
@@ -292,9 +302,8 @@ def set_weak_form_and_bcs(
 		update_type="direct",
 	)
 
-	q_expr_foi, _, _ = spherical_op.build_alignment_potential_spherical(
-		problem.theta_subsol.subfunc, problem.phi_subsol.subfunc, problem.kinematics.C
-	)
+	_f0_expr_foi = spherical_mod.f0_from_theta_phi(problem.theta_subsol.subfunc, problem.phi_subsol.subfunc)
+	q_expr_foi = dolfin.inner(dolfin.dot(problem.kinematics.C, _f0_expr_foi), _f0_expr_foi)
 
 	problem.add_foi(
 		name=user_inputs.foi_alignment_potential_name,
