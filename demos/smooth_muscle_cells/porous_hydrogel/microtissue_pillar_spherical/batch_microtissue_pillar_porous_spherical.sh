@@ -67,6 +67,11 @@ run_stage "${JOB_STAGE_B}" "${REQ_CPUS}" "playground_uniaxial_release_porous_sph
 echo "=== Porous pipeline complete: Stage A -> cut_to_core -> Stage B all succeeded. ==="
 
 # 2. Post-processing (fiber orientation + phi_c/p_l ROI stats) for both stages.
+# Note: fiber-orientation's psi/theta histograms auto-scale their y-axis (probability
+# density) independently by default. For directly comparable y-axes across the 4 runs
+# below, run once without --psi-y-max/--theta-y-max, note the "(auto-scaled -- pass
+# --psi-y-max ... / --theta-y-max ...)" values it prints, then re-run all 4 with the
+# same explicit --psi-y-max/--theta-y-max values.
 echo "Starting Post-Processing for Stage A and Stage B (porous, ROI + whole-domain)..."
 PP_ID=$(docker run -d --rm \
     -u "$(id -u):$(id -g)" \

@@ -92,7 +92,7 @@ Usage::
 
 import argparse
 from pathlib import Path
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import matplotlib
 
@@ -417,7 +417,8 @@ def plot_theta_in_plane_comparison(
 	output_path: Path,
 	title: str,
 	bins: int = 36,
-) -> None:
+	y_max: Optional[float] = None,
+) -> float:
 	r"""Render and save the overlaid first-vs-last **in-plane** ``theta`` (mod :math:`\pi`) histogram.
 
 	The planar complement to :func:`plot_psi_comparison`: once a step's own
@@ -434,6 +435,18 @@ def plot_theta_in_plane_comparison(
 	    output_path (Path): Where to save the PNG.
 	    title (str): Figure title.
 	    bins (int): Number of histogram bins over :math:`[0, 180)` degrees.
+	    y_max (Optional[float]):
+	        Upper bound for the probability-density y-axis. ``None`` (default) leaves it
+	        on matplotlib's own autoscale, exactly as before -- pass an explicit, shared
+	        value across multiple calls/invocations (e.g. Stage A vs Stage B, or ROI vs
+	        whole-domain) to make their y-axes directly, visually comparable; see
+	        :func:`main`'s own ``--theta-y-max`` CLI flag.
+
+	Returns:
+	    float: The y-axis upper bound actually used for this figure (either the given
+	    ``y_max``, or matplotlib's own autoscaled choice) -- printed by
+	    :func:`_run_fiber_orientation` so a first, unconstrained run can suggest a
+	    sensible shared value for later ones.
 	"""
 	angles_first = theta_field_to_angle_degrees(theta_first_rad)
 	angles_last = theta_field_to_angle_degrees(theta_last_rad)
@@ -462,10 +475,14 @@ def plot_theta_in_plane_comparison(
 	ax.set_ylabel("Probability density")
 	ax.set_title(title)
 	ax.set_xlim(0.0, 180.0)
+	if y_max is not None:
+		ax.set_ylim(0.0, y_max)
 	ax.legend()
 	fig.tight_layout()
 	fig.savefig(str(output_path), dpi=150)
+	y_max_used = float(ax.get_ylim()[1])
 	plt.close(fig)
+	return y_max_used
 
 
 def out_of_plane_confinement_zz(phi_rad: NDArray[np.float64]) -> float:
@@ -514,7 +531,8 @@ def plot_psi_comparison(
 	output_path: Path,
 	title: str,
 	bins: int = 30,
-) -> None:
+	y_max: Optional[float] = None,
+) -> float:
 	r"""Render and save the overlaid first-vs-last "angle from fitted director" histogram.
 
 	Args:
@@ -527,6 +545,17 @@ def plot_psi_comparison(
 	    output_path (Path): Where to save the PNG.
 	    title (str): Figure title.
 	    bins (int): Number of histogram bins over :math:`[0^\circ, 90^\circ]`.
+	    y_max (Optional[float]):
+	        Upper bound for the probability-density y-axis. ``None`` (default) leaves it
+	        on matplotlib's own autoscale, exactly as before -- pass an explicit, shared
+	        value across multiple calls/invocations to make their y-axes directly,
+	        visually comparable; see :func:`main`'s own ``--psi-y-max`` CLI flag.
+
+	Returns:
+	    float: The y-axis upper bound actually used for this figure (either the given
+	    ``y_max``, or matplotlib's own autoscaled choice) -- printed by
+	    :func:`_run_fiber_orientation` so a first, unconstrained run can suggest a
+	    sensible shared value for later ones.
 	"""
 	psi_first = np.asarray(measures_first["psi_degrees"])
 	psi_last = np.asarray(measures_last["psi_degrees"])
@@ -553,10 +582,14 @@ def plot_psi_comparison(
 	ax.set_ylabel("Probability density")
 	ax.set_title(title)
 	ax.set_xlim(0.0, 90.0)
+	if y_max is not None:
+		ax.set_ylim(0.0, y_max)
 	ax.legend()
 	fig.tight_layout()
 	fig.savefig(str(output_path), dpi=150)
+	y_max_used = float(ax.get_ylim()[1])
 	plt.close(fig)
+	return y_max_used
 
 
 def _load_theta_phi(
@@ -615,7 +648,7 @@ def _run_fiber_orientation(args: argparse.Namespace) -> None:
 	measures_first = nematic_measures_3d(theta_first, phi_first)
 	measures_last = nematic_measures_3d(theta_last, phi_last)
 
-	plot_psi_comparison(
+	psi_y_max_used = plot_psi_comparison(
 		t_first,
 		measures_first,
 		t_last,
@@ -623,6 +656,7 @@ def _run_fiber_orientation(args: argparse.Namespace) -> None:
 		output_path,
 		title=f"3D nematic order -- Stage {args.stage.upper()}\n({roi_note})",
 		bins=args.bins,
+		y_max=args.psi_y_max,
 	)
 
 	def _report(label: str, t: float, m: Dict[str, Any], n: int) -> None:
@@ -641,7 +675,9 @@ def _run_fiber_orientation(args: argparse.Namespace) -> None:
 	print(f"ROI: {roi_note}")
 	_report("first", t_first, measures_first, len(theta_first))
 	_report("last ", t_last, measures_last, len(theta_last))
-	print(f"Saved {output_path}")
+	print(f"Saved {output_path}  (psi y-axis max density = {psi_y_max_used:.4f})")
+	if args.psi_y_max is None:
+		print(f"  (auto-scaled -- pass --psi-y-max {psi_y_max_used:.4f} to reuse this scale on other invocations)")
 
 	# Trigger on genuine out-of-plane (z) confinement directly, NOT on state_type ==
 	# "oblate": see out_of_plane_confinement_zz's own docstring for why the two differ
@@ -660,7 +696,7 @@ def _run_fiber_orientation(args: argparse.Namespace) -> None:
 		theta_output_path = args.theta_output or (
 			_DEMO_DIR / f"nematic_3d_{args.stage}{'_whole' if args.whole_domain else '_roi'}_theta_inplane.png"
 		)
-		plot_theta_in_plane_comparison(
+		theta_y_max_used = plot_theta_in_plane_comparison(
 			t_first,
 			theta_first,
 			t_last,
@@ -668,9 +704,17 @@ def _run_fiber_orientation(args: argparse.Namespace) -> None:
 			theta_output_path,
 			title=f"In-plane fiber orientation $\\theta$ -- Stage {args.stage.upper()}\n({roi_note})",
 			bins=args.bins,
+			y_max=args.theta_y_max,
 		)
 		reason = ", ".join(planar_labels) if planar_labels else "forced"
-		print(f"Saved {theta_output_path}  (in-plane theta plot; z-confinement detected at: {reason})")
+		print(
+			f"Saved {theta_output_path}  (in-plane theta plot; z-confinement detected at: {reason}; "
+			f"y-axis max density = {theta_y_max_used:.4f})"
+		)
+		if args.theta_y_max is None:
+			print(
+				f"  (auto-scaled -- pass --theta-y-max {theta_y_max_used:.4f} to reuse this scale on other invocations)"
+			)
 
 
 # ---------------------------------------------------------------------------------
@@ -716,6 +760,24 @@ def main() -> None:
 	fiber_parser.add_argument("--theta-field-name", default="theta", help="Theta FOI/subsol name.")
 	fiber_parser.add_argument("--phi-field-name", default="phi", help="Phi FOI/subsol name.")
 	fiber_parser.add_argument("--bins", type=int, default=30, help="Number of psi histogram bins over [0, 90] degrees.")
+	fiber_parser.add_argument(
+		"--psi-y-max",
+		type=float,
+		default=None,
+		help=(
+			"Fixed upper bound for the psi-comparison plot's probability-density y-axis. "
+			"Omit for matplotlib's own autoscale (default); pass the same value across "
+			"multiple invocations (e.g. --stage a/b, with/without --whole-domain) for "
+			"directly comparable y-axes -- a first, unconstrained run prints the value "
+			"it auto-selected, which is a reasonable starting point."
+		),
+	)
+	fiber_parser.add_argument(
+		"--theta-y-max",
+		type=float,
+		default=None,
+		help="Same as --psi-y-max, but for the extra in-plane theta plot's y-axis.",
+	)
 	fiber_parser.add_argument("--output", type=Path, default=None, help="Output PNG path.")
 	fiber_parser.add_argument("--whole-domain", action="store_true", help="Disable ROI filtering.")
 	fiber_parser.add_argument("--box-side-um", type=float, default=DEFAULT_BOX_SIDE_UM, help="ROI square side, um.")
