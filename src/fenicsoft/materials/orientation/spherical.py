@@ -104,6 +104,43 @@ representation is only ever appropriate for the *display* quantity
 solved unknowns themselves (which -- exactly as in the 2D module, see
 ``planar``'s own docstring, section 4 -- have no reason to
 stay in any fixed window once ``OrientationChange`` starts evolving them).
+
+5. Azimuthal-only wrap, for a single plane/slice in ParaView
+--------------------------------------------------------------
+:func:`canonical_theta_phi_degrees` above is the *complete*, physically exact
+display pair: it resolves the full 3D head/tail symmetry
+:math:`\mathbf{f}_0(\theta,\phi) = -\mathbf{f}_0(\theta+\pi,\pi-\phi)` (section 2), at the
+cost of a branch cut that can run across the *whole domain* wherever a cell's raw
+:math:`\phi` happens to straddle the equator (:math:`\phi=\pi/2`): two physically
+adjacent cells, one just above and one just below that threshold, get folded into
+*different* hemispheres and so can end up roughly :math:`180^\circ` apart in
+:math:`\theta_{disp}` even though their fiber directions barely differ -- exactly the
+"double direction" seam a ParaView colormap of ``theta_disp_degrees`` can show near
+the equator.
+
+When the region actually being inspected is a single plane -- a ParaView Slice/Plane
+widget, or (as here) a nearly-planar (oblate) region where :math:`\phi` stays close to
+a roughly fixed value across the whole cut -- the physically relevant symmetry
+collapses back to the purely in-plane one already solved by the 2D module: within
+that plane, :math:`\theta` and :math:`\theta+\pi` describe the same *axis* (no
+head/tail), exactly as :mod:`planar`'s own module docstring, section 4, argues for
+the purely-2D case. :func:`wrapped_theta_degrees` below simply re-applies that
+existing, already-tested 2D formula directly to the raw, unwrapped :math:`\theta` --
+deliberately ignoring :math:`\phi` -- giving a single, :math:`[0,180)`-degree,
+period-:math:`\pi` field with its lone branch cut fixed at
+:math:`0^\circ`/:math:`180^\circ` (not scattered wherever :math:`\phi` crosses the
+equator), with no logic beyond what :func:`planar.wrapped_theta_degrees` already
+provides. It is a genuine UFL expression, so it registers as its own FOI exactly like
+:func:`canonical_theta_phi_degrees`'s own pair (see e.g.
+``playground_biaxial_spherical.set_weak_form_and_bcs``).
+
+.. warning::
+    This purposefully drops the hemisphere information :math:`\phi` carries -- two
+    fibers with the same :math:`\theta` but opposite :math:`\phi` (e.g. one tilted
+    toward :math:`+z`, one toward :math:`-z`) map to the *same* value here. Use
+    :func:`canonical_theta_phi_degrees` (or the raw ``phi``/``phi_disp_degrees`` FOI
+    alongside this one) whenever the out-of-plane tilt itself matters, not just the
+    in-plane axis.
 """
 
 import math
@@ -112,6 +149,8 @@ from typing import Any, Tuple, Union
 import dolfin
 import numpy as np
 import ufl_legacy
+
+from fenicsoft.materials.orientation import planar as planar_mod
 
 ExprType = Union[float, dolfin.Constant, dolfin.Expression, dolfin.Function, ufl_legacy.core.expr.Expr]
 
@@ -354,3 +393,37 @@ def canonical_theta_phi_degrees(theta: ExprType, phi: ExprType) -> Tuple[Any, An
 	theta_disp, phi_disp = canonical_theta_phi(theta, phi)
 	to_deg = 180.0 / math.pi
 	return theta_disp * to_deg, phi_disp * to_deg
+
+
+def wrapped_theta_degrees(theta: ExprType) -> Any:
+	r"""Azimuthal-only, period-:math:`\pi` display angle, for a single plane/slice in ParaView.
+
+	Thin re-export of :func:`fenicsoft.materials.orientation.planar.wrapped_theta_degrees`,
+	applied directly to the raw azimuthal angle :math:`\theta` alone -- deliberately
+	ignoring :math:`\phi`. See the module docstring, section 5, for the full motivation
+	(why this, and not :func:`canonical_theta_phi_degrees`, is the right display quantity
+	when the region of interest is a single plane/slice) and for the formula itself
+	(:func:`planar.wrapped_theta_degrees`'s own docstring, section 4).
+
+	Meant purely for visualization/diagnostics (registered as its own FOI alongside
+	:func:`canonical_theta_phi_degrees`'s pair, see e.g.
+	``playground_biaxial_spherical.set_weak_form_and_bcs``) -- the genuine solved
+	unknown remains the raw, unwrapped ``theta`` subsol; this function never replaces
+	it, only adds a display-friendly derived quantity alongside it.
+
+	Args:
+	    theta (ExprType): Raw (possibly unwrapped) azimuthal angle, radians -- typically
+	        ``problem.theta_subsol.subfunc`` or ``problem.theta_initial``, exactly as fed
+	        to :func:`canonical_theta_phi_degrees`'s own ``theta`` argument.
+
+	Returns:
+	    Any: A UFL scalar expression, in :math:`[0, 180)` degrees. :math:`\theta` and
+	    :math:`\theta + \pi` (holding :math:`\phi` fixed) always map to the same value.
+
+	.. warning::
+	    Drops :math:`\phi` entirely -- two fibers with the same :math:`\theta` but
+	    opposite :math:`\phi` map to the same output here. See the module docstring,
+	    section 5, and this function's own module-level warning there for when to
+	    prefer :func:`canonical_theta_phi_degrees` instead (or alongside this one).
+	"""
+	return planar_mod.wrapped_theta_degrees(theta)

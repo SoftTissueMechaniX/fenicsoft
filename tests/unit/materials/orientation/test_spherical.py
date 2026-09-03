@@ -17,12 +17,14 @@ import dolfin
 import numpy as np
 import pytest
 
+from fenicsoft.materials.orientation import planar as planar_mod
 from fenicsoft.materials.orientation.spherical import (
 	canonical_theta_phi,
 	canonical_theta_phi_degrees,
 	f0_from_theta_phi,
 	sample_isotropic_theta_phi_dg0,
 	theta_phi_from_vector,
+	wrapped_theta_degrees,
 )
 
 _MESH = dolfin.UnitIntervalMesh(1)  # trivial single-cell mesh, only ever used for "Real"-space evaluation
@@ -299,3 +301,68 @@ def test_canonical_theta_phi_degrees_conversion() -> None:
 	# and the well-known range check in degrees:
 	assert 0.0 <= _eval_scalar(theta_disp_deg) < 360.0
 	assert 0.0 <= _eval_scalar(phi_disp_deg) <= 90.0 + 1e-6
+
+
+# ---------------------------------------------------------------------------
+# wrapped_theta_degrees
+# ---------------------------------------------------------------------------
+
+
+def test_wrapped_theta_degrees_matches_planar_implementation() -> None:
+	"""spherical.wrapped_theta_degrees is a pure delegation to planar.wrapped_theta_degrees.
+
+	Numerically confirms the two produce identical values for the same raw theta -- the
+	spherical module adds no logic of its own, only a domain-appropriate name/docstring
+	(see the module docstring, section 5).
+	"""
+	rng = np.random.default_rng(6)
+	for theta_val in rng.uniform(-15.0, 15.0, 20):
+		spherical_out = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_val)))
+		planar_out = _eval_scalar(planar_mod.wrapped_theta_degrees(dolfin.Constant(theta_val)))
+		assert spherical_out == pytest.approx(planar_out, abs=1e-8)
+
+
+@pytest.mark.parametrize(
+	"theta_rad, expected_deg",
+	[
+		(0.0, 0.0),
+		(math.pi / 4.0, 45.0),
+		(math.pi / 2.0, 90.0),
+		(3.0 * math.pi / 4.0, 135.0),
+		(math.pi, 0.0),  # pi-periodic branch
+		(-math.pi / 4.0, 135.0),
+		(5.0 * math.pi / 4.0, 45.0),
+		(2.0 * math.pi, 0.0),
+	],
+)
+def test_wrapped_theta_degrees_collapses_pi_branches(theta_rad: float, expected_deg: float) -> None:
+	"""wrapped_theta_degrees maps theta and theta + n*pi to the same [0, 180) value."""
+	result = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_rad)))
+	diff = abs(result - expected_deg) % 180.0
+	diff = min(diff, 180.0 - diff)
+	assert diff < 1e-6
+
+
+def test_wrapped_theta_degrees_is_phi_independent_unlike_canonical_theta_phi_degrees() -> None:
+	"""wrapped_theta_degrees ignores phi entirely, avoiding canonical_theta_phi_degrees's own equator branch cut.
+
+	For a fixed theta, nudging phi across the pi/2 equator flips
+	``canonical_theta_phi_degrees``'s hemisphere convention and shifts its theta_disp by
+	~180 degrees (see the module docstring, section 5) -- but ``wrapped_theta_degrees``
+	(no phi argument at all) is unaffected, which is exactly why it is the safer choice
+	for a single ParaView plane/slice straddling that equator.
+	"""
+	theta_val = 0.3
+	phi_just_below = math.pi / 2.0 - 1e-3
+	phi_just_above = math.pi / 2.0 + 1e-3
+
+	canonical_theta_below, _ = canonical_theta_phi_degrees(dolfin.Constant(theta_val), dolfin.Constant(phi_just_below))
+	canonical_theta_above, _ = canonical_theta_phi_degrees(dolfin.Constant(theta_val), dolfin.Constant(phi_just_above))
+	# canonical_theta_phi_degrees's theta jumps by ~180 degrees across the equator:
+	assert abs(_eval_scalar(canonical_theta_below) - _eval_scalar(canonical_theta_above)) == pytest.approx(
+		180.0, abs=1e-2
+	)
+
+	# wrapped_theta_degrees, fed the exact same raw theta, does not depend on phi at all:
+	wrapped_theta = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_val)))
+	assert wrapped_theta == pytest.approx(math.degrees(theta_val), abs=1e-8)
