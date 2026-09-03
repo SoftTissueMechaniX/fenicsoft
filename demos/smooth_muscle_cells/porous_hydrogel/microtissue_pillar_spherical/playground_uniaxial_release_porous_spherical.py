@@ -63,7 +63,7 @@ class UserInputs(stage_a.UserInputs):
 	stem_mesh_name: str = "microtissue_uniaxial_release_porous_spherical_mesh"
 	steps: Sequence[Any] = field(
 		default_factory=lambda: (
-			fenicsoft.io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=60),
+			fenicsoft.io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100, min_simu_seconds=3 * 3600),
 			# fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
 		)
 	)
@@ -210,8 +210,10 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old, Q_expr=problem.Q_expr
 	)
 
-	for step in user_inputs.steps:
+	for step_idx, step in enumerate(user_inputs.steps):
 		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
+		if step.min_simu_seconds is not None:
+			problem.steps[step_idx].min_simu_seconds = step.min_simu_seconds
 
 	problem.k_l_scalar = permeability.build_hydraulic_conductivity_scalar_field(
 		submesh,
@@ -238,12 +240,15 @@ def set_weak_form_and_bcs(
 		conductivity=problem.k_l_tensor,
 		dx=problem.dV,
 	)
-	operator_change_rate_p = fenicsoft.operators.ChangeRate(
-		function=problem.kinematics.J,
-		function_old=problem.kinematics.J_old,
-		test=problem.pl_subsol.dsubtest,
-		dx=problem.dV,
-	)
+	# --- Darcy consolidation solved quasi-statically -- see
+	# playground_biaxial_porous_spherical's own construction-site comment for the full rationale;
+	# uncomment to restore the transient term if a future case needs it.
+	# operator_change_rate_p = fenicsoft.operators.ChangeRate(
+	# 	function=problem.kinematics.J,
+	# 	function_old=problem.kinematics.J_old,
+	# 	test=problem.pl_subsol.dsubtest,
+	# 	dx=problem.dV,
+	# )
 	# P_f = -(J - Phi_c) p_l F^-T -- see playground_biaxial_porous_spherical's own module docstring.
 	operator_liquid_stress = fenicsoft.operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
@@ -387,7 +392,7 @@ def set_weak_form_and_bcs(
 			)
 
 		problem.add_operator(operator=operator_darcy_gradient, k_step=step_idx)
-		problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)
+		# problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)  # quasi-static Darcy, see above.
 		problem.add_operator(operator=operator_liquid_stress, k_step=step_idx)
 		problem.add_operator(operator=operator_phis_projection, k_step=step_idx)
 
@@ -414,15 +419,36 @@ def set_weak_form_and_bcs(
 				k_step=step_idx,
 			)
 
-	# --- Phi_c = 0 on the native SIDE_PILLARS_CORE interface tag. ---
-	for step_idx in range(len(problem.steps)):
-		problem.add_constraint(
-			V=problem.phic_subsol.fs,
-			sub_domains=sub_boundaries_mf,
-			sub_domain_id=int(_SIDE_PILLARS_CORE),
-			val=0.0,
-			k_step=step_idx,
-		)
+	# --- Phi_c Dirichlet BC at the native SIDE_PILLARS_CORE interface, commented out -- see
+	# playground_biaxial_porous_spherical's own module docstring, section 5.2's note, for the full
+	# rationale (forcing phi_c to exactly 0.0 at the interface may itself contribute to the
+	# negative-phi_c/convergence difficulties seen on this case). Left off for now -- phi_c gets
+	# FEM's usual natural (zero-flux) boundary condition at the interface instead. Uncomment
+	# either this block (hard 0.0) or the InterfaceResistance-based alternative just below (soft,
+	# allows a jump) if a future case needs the interface value actively constrained.
+	# for step_idx in range(len(problem.steps)):
+	# 	problem.add_constraint(
+	# 		V=problem.phic_subsol.fs,
+	# 		sub_domains=sub_boundaries_mf,
+	# 		sub_domain_id=int(_SIDE_PILLARS_CORE),
+	# 		val=0.0,
+	# 		k_step=step_idx,
+	# 	)
+
+	# --- Alternative: soft InterfaceResistance coupling of phi_c towards 0.0 at the same
+	# interface, instead of a hard Dirichlet BC (see playground_biaxial_porous_spherical's own
+	# commented alternative for the full rationale).
+	# for step_idx in range(len(problem.steps)):
+	# 	problem.add_operator(
+	# 		operator=fenicsoft.operators.InterfaceResistance(
+	# 			p_pore=problem.phic_subsol.subfunc,
+	# 			p_test=problem.phic_subsol.dsubtest,
+	# 			p_lumen=0.0,
+	# 			resistance=1.0,  # TODO: tune, or add a UserInputs field to make this configurable.
+	# 			measure=problem.dS(int(_SIDE_PILLARS_CORE)),
+	# 		),
+	# 		k_step=step_idx,
+	# 	)
 
 	def _current_cellular_activation(_: float) -> float:
 		return active_material.current_activation
@@ -577,6 +603,7 @@ def solve_problem(
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
 		write_period=user_inputs.xdmf_write_period,
+		stagnation_plateau_factor=user_inputs.stagnation_plateau_factor,
 	)
 
 	begin_t = time.time()

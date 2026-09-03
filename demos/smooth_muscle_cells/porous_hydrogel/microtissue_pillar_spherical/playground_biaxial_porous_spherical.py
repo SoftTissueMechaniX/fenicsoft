@@ -248,6 +248,21 @@ needs to be assembled inside the pillar at all.
     touch (see :class:`cell_fraction_porous.PillarInteriorIdentity`'s own
     docstring).
 
+    .. note::
+       Mechanism 1 (the interface Dirichlet BC) is currently **disabled by default** in
+       :func:`initialise_problem` -- kept in the source as a commented-out block, alongside a
+       second, commented-out alternative (a soft :class:`fenicsoft.operators.InterfaceResistance`
+       coupling of :math:`\Phi_c` towards 0.0 at the same interface, which -- unlike a hard
+       Dirichlet BC -- allows a jump across the interface). The motivation: forcing
+       :math:`\Phi_c` to exactly zero right at the interface may itself contribute to the
+       negative-:math:`\Phi_c`/convergence difficulties this case has shown, by forbidding any
+       jump and pushing the solver towards a corner of admissible values exactly at the boundary.
+       With the Dirichlet BC off, :math:`\Phi_c` gets FEM's usual natural (zero-flux) condition at
+       the interface instead. Mechanism 2 (:class:`cell_fraction_porous.PillarInteriorIdentity`)
+       remains active regardless -- it alone still forces :math:`\Phi_c=0` for every dof strictly
+       interior to the pillar. Uncomment either alternative in :func:`initialise_problem` if a
+       future case needs the interface value actively constrained again.
+
 6. Native mesh-level facet tagging
 --------------------------------------
 :mod:`fenicsoft.mesh_geometries.microtissue_pillars` tags, in addition to the
@@ -257,7 +272,8 @@ the monophasic demo:
 * ``SIDE_PILLARS_LEFT``/``CORE``/``RIGHT``: each pillar group's own lateral
   surface (the curved shaft wall, plus the flat shaft/lid shoulder annulus
   when lids are enabled) -- the genuine gel/pillar interface, target of the
-  :math:`\Phi_c=0` Dirichlet BC above.
+  :math:`\Phi_c=0` Dirichlet BC discussed in section 5.2 (disabled by default; see that
+  section's own note).
 * ``LEFT_GEL``, ``RIGHT_GEL``, ``FRONT_GEL``, ``BACK_GEL``, ``TOP_GEL``,
   ``BOTTOM_GEL``: the gel's own free exterior boundary, one marker per outer
   plane of the assembled 3-patch box, target of the :math:`p_l=0` Dirichlet
@@ -625,6 +641,10 @@ class UserInputs:
 	        whole hold regardless of how ``dt`` itself varies. The exact final converged state is
 	        unaffected by this setting either way -- it is always written separately by
 	        :func:`checkpoint_solution`.
+	    stagnation_plateau_factor (float | List[float]): How many multiples of each subsol's own
+	        ``solver_parameters["sol_tol"]`` entry define "negligible further change" for the
+	        plateau-exit feature (see :func:`is_subsol_stagnant`). Defaults to ``3.0``. Only
+	        consulted for a step whose own ``min_simu_seconds`` is not ``None``.
 	"""
 
 	# --- Geometry (see MicrotissuePillarsGeometry for units/constraints) ---
@@ -753,7 +773,7 @@ class UserInputs:
 			# io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
 			#
 			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=60.0),
+			io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100.0, min_simu_seconds=3 * 3600),
 		)
 	)
 	activation_configs: Sequence[Any] = field(
@@ -765,7 +785,7 @@ class UserInputs:
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
 			# One entry per subsol, in registration order: displacement, theta, phi, p_l, phi_c, phi_s_smooth.
-			"sol_tol": [1e-7, 1e-6, 1e-6, 1e-8, 1e-8, 1e-8],
+			"sol_tol": [1e-8, 1e-6, 1e-6, 1e-8, 1e-8, 1e-8],
 			"n_iter_max": 12,
 		}
 	)
@@ -778,6 +798,9 @@ class UserInputs:
 		}
 	)
 	xdmf_write_period: Union[int, io.TimeInterval, Sequence[Union[int, io.TimeInterval]]] = (1, io.TimeInterval(840.0))
+	stagnation_plateau_factor: Union[float, Sequence[float]] = field(
+		default_factory=lambda: [5.0, 5.0, 5.0, 1e3, 1e3, 1e3]
+	)
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:
@@ -1068,8 +1091,10 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old, Q_expr=problem.Q_expr
 	)
 
-	for step in user_inputs.steps:
+	for step_idx, step in enumerate(user_inputs.steps):
 		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
+		if step.min_simu_seconds is not None:
+			problem.steps[step_idx].min_simu_seconds = step.min_simu_seconds
 
 	problem.k_l_scalar = permeability.build_hydraulic_conductivity_scalar_field(
 		mesh,
@@ -1129,12 +1154,16 @@ def set_weak_form_and_bcs(
 		conductivity=problem.k_l_tensor,
 		dx=problem.dV,
 	)
-	operator_change_rate_p = fenicsoft.operators.ChangeRate(
-		function=problem.kinematics.J,
-		function_old=problem.kinematics.J_old,
-		test=problem.pl_subsol.dsubtest,
-		dx=problem.dV,
-	)
+	# --- Darcy consolidation solved quasi-statically: the poromechanical diffusion time
+	# constant here (~0.1-1e2 s) is far shorter than this demo's own dt (>= init_dt), so the
+	# transient (J-J_old)/dt term is dropped, decoupling p_l's equation from explicit dt --
+	# uncomment to restore the transient term if a future case needs it.
+	# operator_change_rate_p = fenicsoft.operators.ChangeRate(
+	# 	function=problem.kinematics.J,
+	# 	function_old=problem.kinematics.J_old,
+	# 	test=problem.pl_subsol.dsubtest,
+	# 	dx=problem.dV,
+	# )
 
 	operator_liquid_stress = fenicsoft.operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
@@ -1282,7 +1311,7 @@ def set_weak_form_and_bcs(
 			)
 
 		problem.add_operator(operator=operator_darcy_gradient, k_step=step_idx)
-		problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)
+		# problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)  # quasi-static Darcy, see above.
 		problem.add_operator(operator=operator_liquid_stress, k_step=step_idx)
 		problem.add_operator(operator=operator_phis_projection, k_step=step_idx)
 
@@ -1308,16 +1337,41 @@ def set_weak_form_and_bcs(
 				k_step=step_idx,
 			)
 
-	# --- Phi_c = 0 on the native gel/pillar interface facet tags. ---
-	for step_idx in range(len(problem.steps)):
-		for marker in _SIDE_PILLARS_MARKERS:
-			problem.add_constraint(
-				V=problem.phic_subsol.fs,
-				sub_domains=boundaries_mf,
-				sub_domain_id=int(marker),
-				val=0.0,
-				k_step=step_idx,
-			)
+	# --- Phi_c Dirichlet BC at the native gel/pillar interface, commented out: forcing phi_c to
+	# exactly 0.0 at the interface can itself be a source of the negative-phi_c/convergence
+	# difficulties seen on this case, since it forbids any jump and can force the solver towards
+	# a corner of admissible values right at the boundary. Left off for now -- with no Dirichlet
+	# BC here, phi_c gets FEM's usual natural (zero-flux) boundary condition. Uncomment either
+	# this block (hard 0.0) or the InterfaceResistance-based Robin/penalty alternative just below
+	# (soft, spring-like coupling towards 0.0, which does allow a jump) if a future case needs the
+	# interface value actively constrained.
+	# for step_idx in range(len(problem.steps)):
+	# 	for marker in _SIDE_PILLARS_MARKERS:
+	# 		problem.add_constraint(
+	# 			V=problem.phic_subsol.fs,
+	# 			sub_domains=boundaries_mf,
+	# 			sub_domain_id=int(marker),
+	# 			val=0.0,
+	# 			k_step=step_idx,
+	# 		)
+
+	# --- Alternative: soft InterfaceResistance coupling of phi_c towards 0.0 at the same
+	# interface, instead of a hard Dirichlet BC -- allows a jump across the interface rather than
+	# forbidding one, potentially easing the negative-phi_c risk discussed above.
+	# `resistance` is a tunable penalty: smaller values couple phi_c more strongly towards
+	# `p_lumen` (approaching the hard-Dirichlet limit), larger values couple it more weakly.
+	# for step_idx in range(len(problem.steps)):
+	# 	for marker in _SIDE_PILLARS_MARKERS:
+	# 		problem.add_operator(
+	# 			operator=fenicsoft.operators.InterfaceResistance(
+	# 				p_pore=problem.phic_subsol.subfunc,
+	# 				p_test=problem.phic_subsol.dsubtest,
+	# 				p_lumen=0.0,
+	# 				resistance=1.0,  # TODO: tune, or add a UserInputs field to make this configurable.
+	# 				measure=problem.dS(int(marker)),
+	# 			),
+	# 			k_step=step_idx,
+	# 		)
 
 	# --- FOIs. ---
 	problem.add_foi(
@@ -1476,6 +1530,7 @@ def solve_problem(
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
 		write_period=user_inputs.xdmf_write_period,
+		stagnation_plateau_factor=user_inputs.stagnation_plateau_factor,
 	)
 
 	begin_t = time.time()
