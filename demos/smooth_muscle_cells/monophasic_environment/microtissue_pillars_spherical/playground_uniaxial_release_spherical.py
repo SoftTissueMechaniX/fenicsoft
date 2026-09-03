@@ -373,6 +373,21 @@ def set_weak_form_and_bcs(
 		update_type="project",
 	)
 
+	# Azimuthal-only, period-pi wrap (no equator branch cut -- safe for a single ParaView
+	# Slice/Plane, see fenicsoft.materials.orientation.spherical.wrapped_theta_degrees).
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_initial_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_initial),
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+
 	# 3D Vector field FOIs
 	problem.add_foi(
 		name=user_inputs.fiber_name,

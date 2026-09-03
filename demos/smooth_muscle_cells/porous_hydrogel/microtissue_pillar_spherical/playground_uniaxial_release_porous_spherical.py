@@ -71,13 +71,7 @@ class UserInputs(stage_a.UserInputs):
 	# Overrides stage_a.UserInputs.xdmf_write_period's own per-step pair: this stage has only a
 	# single registered step (steps above -- a uniaxial hold under the same dt acceleration/
 	# deceleration as Stage A's own plateau, duration=42000.0 s), so a scalar period applies
-	# uniformly to that one step, not a per-step sequence of length one. A TimeInterval (not a
-	# plain int) is used because dt is not held constant here (max_dt=60, min_dt=1): a substep-
-	# count period would correspond to a different amount of simulated time depending on where in
-	# the accel/decel cycle a given substep falls (see fenicsoft.io.TimeInterval's own docstring).
-	# 840.0 s (= 42000.0 / 50) gives roughly 50 saved frames across the hold. Every step's own
-	# last converged substep is still always kept regardless (see
-	# fenicsoft.io.PeriodicTimeIntegrator).
+	# uniformly to that one step, not a per-step sequence of length one.
 	xdmf_write_period: Union[int, fenicsoft.io.TimeInterval] = fenicsoft.io.TimeInterval(840.0)
 
 
@@ -490,6 +484,19 @@ def set_weak_form_and_bcs(
 	)
 	problem.add_foi(
 		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_initial_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_initial),
+		fs=problem.sfoi_fs,
+		update_type="project",
 	)
 
 	problem.add_foi(

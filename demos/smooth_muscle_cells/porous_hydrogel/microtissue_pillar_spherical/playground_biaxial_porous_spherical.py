@@ -480,6 +480,16 @@ class UserInputs:
 	        live ``theta`` subsol.
 	    phi_disp_degrees_initial_name (str):
 	        Same as ``theta_disp_degrees_initial_name``, applied to ``problem.phi_initial``.
+	    theta_wrapped_degrees_name (str):
+	        Name given to the azimuthal-only, period-pi display angle FOI, from
+	        :func:`fenicsoft.materials.orientation.spherical.wrapped_theta_degrees`. Unlike
+	        ``theta_disp_degrees_name``, ignores ``phi`` entirely, so it has no
+	        equator-crossing branch cut -- the field to color by when inspecting a single
+	        ParaView Slice/Plane (see that function's own docstring for why), matching the
+	        monophasic sibling's own ``theta_wrapped_degrees_name``.
+	    theta_wrapped_degrees_initial_name (str):
+	        Same azimuthal-only wrap applied to ``problem.theta_initial`` instead of the live
+	        ``theta`` subsol.
 	    fiber_name (str): Name given to the reconstructed :math:`\mathbf{f}_0(\theta,\varphi)` FOI.
 	    fiber_initial_name (str):
 	        Name given to the reconstructed :math:`\mathbf{f}_0(\theta_0,\varphi_0)` FOI, built from
@@ -668,6 +678,8 @@ class UserInputs:
 	phi_disp_degrees_name: str = "phi_display_deg"
 	theta_disp_degrees_initial_name: str = "theta_display_deg_initial"
 	phi_disp_degrees_initial_name: str = "phi_display_deg_initial"
+	theta_wrapped_degrees_name: str = "theta_wrapped_deg"
+	theta_wrapped_degrees_initial_name: str = "theta_wrapped_deg_initial"
 	fiber_name: str = "fiber_orientation"
 	fiber_initial_name: str = "fiber_orientation_initial"
 	orientation_random_seed: int = 0
@@ -742,27 +754,6 @@ class UserInputs:
 			#
 			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
 			io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=60.0),
-			# step 1: hold, same 42000 s window as the monophasic sibling -- but NOT the sibling's
-			# own init_dt=500.0. Jumping straight to a much larger dt right at this step boundary
-			# reliably fails Newton convergence here (n_iter=1-2 even after several decel retries),
-			# something the purely-mechanical monophasic sibling never has to contend with: the
-			# added poroelastic coupling (Darcy p_l diffusion + Phi_c haptotaxis/diffusion) is
-			# comparatively stiff once step 0's own 600 s ramp has let pressure equilibrate almost
-			# fully (its own diffusion time constant is order 0.1-1e2 s here, per this demo's own
-			# material data -- see permeability.py), so a large dt increase right when the long
-			# hold begins overshoots Newton's basin of attraction. Starting step 1 at step 0's own
-			# converged cadence (dt=30.0, never accelerated past during step 0 -- n_iter sat right
-			# at integrator_parameters["n_iter_for_accel"]) avoids the discontinuity; the same
-			# accel/decel logic is then free to grow dt from there if the physics allows.
-			#
-			# max_dt=500.0 is what actually lets that acceleration happen: dolfin_mech.core.step.Step
-			# defaults dt_max to dt_ini whenever it is not passed explicitly (see fenicsoft.io.Step's
-			# own docstring), so without this, dt would stay clamped at exactly init_dt=30.0 for the
-			# entire 42000 s hold even though n_iter <= n_iter_for_accel triggers every successful
-			# step -- 1400 substeps, each dutifully requesting acceleration and having it silently
-			# discarded. 500.0 mirrors the monophasic sibling's own init_dt, chosen here as a cap
-			# rather than a starting point precisely because jumping straight to it up front is what
-			# fails (see above); reached gradually from 30.0 it is a much gentler target.
 		)
 	)
 	activation_configs: Sequence[Any] = field(
@@ -1365,6 +1356,19 @@ def set_weak_form_and_bcs(
 	)
 	problem.add_foi(
 		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_initial_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_initial),
+		fs=problem.sfoi_fs,
+		update_type="project",
 	)
 
 	problem.add_foi(

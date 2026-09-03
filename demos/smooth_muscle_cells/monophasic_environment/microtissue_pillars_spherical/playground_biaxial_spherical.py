@@ -186,7 +186,12 @@ physical reason for :math:`\theta` and :math:`\phi` to relax at different rates)
     remaining single branch cut at the equator -- see that function's own
     docstring) as the ``theta_disp_degrees``/``phi_disp_degrees`` FOIs,
     recommended whenever that cut happens to land inside the region of
-    interest.
+    interest. It additionally exports
+    :func:`fenicsoft.materials.orientation.spherical.wrapped_theta_degrees`
+    (azimuthal-only, ignoring ``phi`` entirely, so it has *no* equator branch
+    cut) as the ``theta_wrapped_deg`` FOI -- the safer field to color a
+    single ParaView Slice/Plane by, whenever that cut would otherwise land
+    inside it.
 
 4. MPI-safe handoff to Stage B
 ---------------------------------
@@ -495,6 +500,16 @@ class UserInputs:
 	        instead of the live subsol, for a fair before/after comparison in ParaView.
 	    phi_disp_degrees_initial_name (str):
 	        Same as ``theta_disp_degrees_initial_name``, applied to ``problem.phi_initial``.
+	    theta_wrapped_degrees_name (str):
+	        Name given to the azimuthal-only, period-pi display angle FOI (see
+	        :func:`fenicsoft.materials.orientation.spherical.wrapped_theta_degrees` and its own
+	        module docstring, section 5), from that same function. Unlike
+	        ``theta_disp_degrees_name``, ignores ``phi`` entirely, so it has no
+	        equator-crossing branch cut -- the field to color by when inspecting a single
+	        ParaView Slice/Plane (see that function's own docstring for why).
+	    theta_wrapped_degrees_initial_name (str):
+	        Same azimuthal-only wrap applied to ``problem.theta_initial`` instead of the live
+	        subsol, for a fair before/after comparison in ParaView.
 
 	    foi_jacobian_name (str):
 	        Name given to the deformation-gradient-determinant (:math:`J = \det(\mathbf{F})`) FOI.
@@ -607,6 +622,8 @@ class UserInputs:
 	phi_disp_degrees_name: str = "fiber_angle_phi_display_deg"
 	theta_disp_degrees_initial_name: str = "fiber_angle_theta_display_deg_initial"
 	phi_disp_degrees_initial_name: str = "fiber_angle_phi_display_deg_initial"
+	theta_wrapped_degrees_name: str = "fiber_angle_theta_wrapped_deg"
+	theta_wrapped_degrees_initial_name: str = "fiber_angle_theta_wrapped_deg_initial"
 
 	foi_jacobian_name: str = "jacobian_field"
 
@@ -1205,6 +1222,19 @@ def set_weak_form_and_bcs(
 	)
 	problem.add_foi(
 		name=user_inputs.phi_disp_degrees_initial_name, expr=phi_disp_deg_ini, fs=problem.sfoi_fs, update_type="project"
+	)
+
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_subsol.subfunc),
+		fs=problem.sfoi_fs,
+		update_type="project",
+	)
+	problem.add_foi(
+		name=user_inputs.theta_wrapped_degrees_initial_name,
+		expr=spherical_mod.wrapped_theta_degrees(problem.theta_initial),
+		fs=problem.sfoi_fs,
+		update_type="project",
 	)
 
 	problem.add_foi(
