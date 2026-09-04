@@ -38,7 +38,7 @@ def test_step_min_simu_seconds_defaults_to_none() -> None:
 
 	Every call site predating this field constructs ``Step`` with none of the newer keyword-only
 	fields: this must keep working unchanged, and the resulting ``min_simu_seconds`` must be the
-	sentinel (``None``) that ``PeriodicTimeIntegrator.integrate`` reads (via ``getattr``, see that
+	sentinel (``None``) that ``DecimatedTimeIntegrator.integrate`` reads (via ``getattr``, see that
 	module's own docstring) to skip the plateau check entirely.
 	"""
 	step = Step(duration=600.0, min_dt=5.0, init_dt=30.0)
