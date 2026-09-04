@@ -1162,16 +1162,14 @@ def set_weak_form_and_bcs(
 		conductivity=problem.k_l_tensor,
 		dx=problem.dV,
 	)
-	# --- Darcy consolidation solved quasi-statically: the poromechanical diffusion time
-	# constant here (~0.1-1e2 s) is far shorter than this demo's own dt (>= init_dt), so the
-	# transient (J-J_old)/dt term is dropped, decoupling p_l's equation from explicit dt --
-	# uncomment to restore the transient term if a future case needs it.
-	# operator_change_rate_p = fenicsoft.operators.ChangeRate(
-	# 	function=problem.kinematics.J,
-	# 	function_old=problem.kinematics.J_old,
-	# 	test=problem.pl_subsol.dsubtest,
-	# 	dx=problem.dV,
-	# )
+
+	# --- Darcy consolidation
+	operator_change_rate_p = fenicsoft.operators.ChangeRate(
+		function=problem.kinematics.J,
+		function_old=problem.kinematics.J_old,
+		test=problem.pl_subsol.dsubtest,
+		dx=problem.dV,
+	)
 
 	operator_liquid_stress = fenicsoft.operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
@@ -1319,7 +1317,7 @@ def set_weak_form_and_bcs(
 			)
 
 		problem.add_operator(operator=operator_darcy_gradient, k_step=step_idx)
-		# problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)  # quasi-static Darcy, see above.
+		problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)
 		problem.add_operator(operator=operator_liquid_stress, k_step=step_idx)
 		problem.add_operator(operator=operator_phis_projection, k_step=step_idx)
 
@@ -1368,18 +1366,18 @@ def set_weak_form_and_bcs(
 	# forbidding one, potentially easing the negative-phi_c risk discussed above.
 	# `resistance` is a tunable penalty: smaller values couple phi_c more strongly towards
 	# `p_lumen` (approaching the hard-Dirichlet limit), larger values couple it more weakly.
-	# for step_idx in range(len(problem.steps)):
-	# 	for marker in _SIDE_PILLARS_MARKERS:
-	# 		problem.add_operator(
-	# 			operator=fenicsoft.operators.InterfaceResistance(
-	# 				p_pore=problem.phic_subsol.subfunc,
-	# 				p_test=problem.phic_subsol.dsubtest,
-	# 				p_lumen=0.0,
-	# 				resistance=1.0,  # TODO: tune, or add a UserInputs field to make this configurable.
-	# 				measure=problem.dS(int(marker)),
-	# 			),
-	# 			k_step=step_idx,
-	# 		)
+	for step_idx in range(len(problem.steps)):
+		for marker in _SIDE_PILLARS_MARKERS:
+			problem.add_operator(
+				operator=fenicsoft.operators.InterfaceResistance(
+					p_pore=problem.phic_subsol.subfunc,
+					p_test=problem.phic_subsol.dsubtest,
+					p_lumen=0.0,
+					resistance=1.0,
+					measure=problem.dS(int(marker)),
+				),
+				k_step=step_idx,
+			)
 
 	# --- FOIs. ---
 	problem.add_foi(
