@@ -1,14 +1,14 @@
-r"""Real-FEniCS integration harness for :class:`fenicsoft.io.DecimatedTimeIntegrator`'s plateau exit.
+r"""Real-FEniCS integration harness for :class:`fenicsoft.integration.DecimatedTimeIntegrator`'s plateau exit.
 
 Reuses the exact 1D Terzaghi consolidation problem already validated by
 ``tests/integration/analytical_consolidation_1D/single_step`` (mesh, materials, weak form,
 boundary conditions -- imported directly from that sibling module's own ``main_one_steps.py``,
-never duplicated), but drives it with :class:`fenicsoft.io.DecimatedTimeIntegrator` instead of the
+never duplicated), but drives it with :class:`fenicsoft.integration.DecimatedTimeIntegrator` instead of the
 base ``dolfin_mech.core.TimeIntegrator``, over a single step long enough for consolidation to
 genuinely plateau well before the step's own nominal ``t_fin``. This is what actually exercises
 ``DecimatedTimeIntegrator.integrate``'s own plateau-exit override
-(:meth:`fenicsoft.io.DecimatedTimeIntegrator._step_is_stagnant`,
-:func:`fenicsoft.io.decimated_time_integrator.is_subsol_stagnant`) against a real Newton solve,
+(:meth:`fenicsoft.integration.DecimatedTimeIntegrator._step_is_stagnant`,
+:func:`fenicsoft.integration.decimated_time_integrator.is_subsol_stagnant`) against a real Newton solve,
 real subsol vectors, and real MPI collectives -- the one thing the dolfin-free unit tests in
 ``tests/unit/io/test_decimated_time_integrator_unit.py`` cannot exercise (see that module's own
 docstring for why a faked ``Problem``/``NonlinearSolver`` was deliberately not attempted there
@@ -27,10 +27,10 @@ first-mode estimate did:
   m^2/s and :math:`L = 10^{-4}` m gives :math:`\lambda \approx 0.48\,\mathrm{s}^{-1}`.
 * **``_SOL_TOL`` monitors *both* subsols (``[1e-6, 1e-6]``), and stays tight for both.** A
   "plateau" means the *whole system* -- displacement and pressure together -- has stopped
-  evolving, not just one field; :meth:`fenicsoft.io.DecimatedTimeIntegrator._step_is_stagnant`
+  evolving, not just one field; :meth:`fenicsoft.integration.DecimatedTimeIntegrator._step_is_stagnant`
   already ANDs across every subsol with a non-``None`` ``sol_tol`` for exactly this reason. What
   the accompanying test actually needs to verify is exactly
-  :func:`fenicsoft.io.decimated_time_integrator.is_subsol_stagnant`'s own criterion, directly:
+  :func:`fenicsoft.integration.decimated_time_integrator.is_subsol_stagnant`'s own criterion, directly:
   ``t - t_ini >= min_simu_seconds`` and ``_relative_error(delta_norm, scale_norm) <
   min_relative_error`` for *every* monitored subsol. ``sol_tol`` itself, though, has a second,
   entirely different job: it is Newton's own absolute convergence tolerance for that subsol -- a
@@ -51,7 +51,7 @@ first-mode estimate did:
   ``_relative_error(...)`` :math:`\approx \lambda\,dt`, growing linearly with ``dt`` rather than
   settling to a ``dt``-independent rate the way it did under the old, rate-based criterion).
   Earlier revisions of this module treated this as meaning pressure could *only* ever register as
-  stagnant via :func:`fenicsoft.io.decimated_time_integrator._relative_error`'s near-zero special
+  stagnant via :func:`fenicsoft.integration.decimated_time_integrator._relative_error`'s near-zero special
   case (both increment and reference below its fixed ``1e-9`` epsilon) -- true only if
   ``min_relative_error`` is chosen *smaller* than :math:`\lambda\,dt`. Three real,
 
@@ -129,7 +129,7 @@ from typing import Any, Optional, Tuple
 import dolfin
 import dolfin_mech
 
-from fenicsoft import io, materials
+from fenicsoft import integration, io, materials
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import GmshKeys, MeshOptions, RectangleGeometry, RectangleMeshGenerator
 
@@ -181,7 +181,7 @@ def _build_problem(
 
 	Returns:
 	    Tuple[dolfin_mech.problems.Problem, UserInputs, Any]: The fully assembled problem, ready
-	        for ``dolfin_mech.core.NonlinearSolver``/``fenicsoft.io.DecimatedTimeIntegrator``; the
+	        for ``dolfin_mech.core.NonlinearSolver``/``fenicsoft.integration.DecimatedTimeIntegrator``; the
 	        configuration used to build it; and the ``fenicsoft.io.SimulationPaths`` its outputs
 	        are written under.
 	"""
@@ -268,7 +268,7 @@ def run_with_plateau(project_prefix: Path, min_simu_seconds: Optional[float]) ->
 		write_iter=False,
 	)
 
-	integrator = io.DecimatedTimeIntegrator(
+	integrator = integration.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=user_inputs.time_integrator_param,

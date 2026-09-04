@@ -72,7 +72,7 @@ class UserInputs(stage_a.UserInputs):
 	# single registered step (steps above -- a uniaxial hold under the same dt acceleration/
 	# deceleration as Stage A's own plateau, duration=42000.0 s), so a scalar period applies
 	# uniformly to that one step, not a per-step sequence of length one.
-	xdmf_write_period: Union[int, fenicsoft.io.TimeInterval] = fenicsoft.io.TimeInterval(840.0)
+	xdmf_write_period: Union[int, fenicsoft.integration.TimeInterval] = fenicsoft.integration.TimeInterval(840.0)
 
 
 def load_core_submesh_and_prestate(
@@ -575,7 +575,7 @@ def solve_problem(
 ) -> bool:
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
-	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.io.DecimatedTimeIntegrator`
+	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.integration.DecimatedTimeIntegrator`
 	pattern as Stage A's own :func:`playground_biaxial_porous_spherical.solve_problem` (see that
 	function's own docstring) -- ``UserInputs.solver_parameters``/``integrator_parameters`` are
 	inherited unchanged from :class:`stage_a.UserInputs`, except ``xdmf_write_period`` itself
@@ -594,7 +594,7 @@ def solve_problem(
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = fenicsoft.io.DecimatedTimeIntegrator(
+	integrator = fenicsoft.integration.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,

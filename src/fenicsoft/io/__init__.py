@@ -1,4 +1,4 @@
-"""ROSALY: A utility package for mesh processing and CSV data handling.
+"""A utility package for mesh processing and CSV data handling and step definition.
 
 This package provides a suite of tools developed for the ANR ROSALY project,
 focusing on converting finite element meshes and managing data exports
@@ -19,7 +19,6 @@ from .csv import (
 	export_to_csv,
 	transpose_csv,
 )
-from .decimated_time_integrator import DecimatedTimeIntegrator, TimeInterval, should_write_at_call
 from .environment import SimulationPaths, configure_environment
 from .logging import configure_logging
 from .mesh import (
@@ -46,7 +45,6 @@ from .step import Step
 
 __all__ = [
 	"GatherMap",
-	"DecimatedTimeIntegrator",
 	"SimulationPaths",
 	"build_dg0_gather_map",
 	"build_indicator_meshfunction",
@@ -59,9 +57,7 @@ __all__ = [
 	"load_mesh_data",
 	"project_facet_tags",
 	"read_function_checkpoint",
-	"should_write_at_call",
 	"Step",
-	"TimeInterval",
 	"transfer_dg0_field",
 	"transfer_field_by_interpolation",
 	"transfer_p1_field",

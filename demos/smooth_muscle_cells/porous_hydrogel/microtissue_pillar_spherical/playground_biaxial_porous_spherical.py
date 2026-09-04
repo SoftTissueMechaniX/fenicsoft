@@ -366,7 +366,7 @@ import fenicsoft
 import fenicsoft.materials.orientation.spherical as spherical_mod
 import fenicsoft.operators.cell as cell_ops
 import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
-from fenicsoft import io
+from fenicsoft import integration, io
 from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
 from fenicsoft.materials.cell.active.aniso.law import Constitutive as ActiveMaterial
 from fenicsoft.materials.cell.active.aniso.law import Parameters as ActiveParams
@@ -621,14 +621,15 @@ class UserInputs:
 	        ``dolfin_mech.core.TimeIntegrator`` adaptive time-stepping parameters (accelerate/
 	        decelerate ``dt`` based on how many Newton iterations the previous step took). See
 	        :func:`solve_problem`.
-	    xdmf_write_period (Union[int, fenicsoft.io.TimeInterval, Sequence[Union[int, fenicsoft.io.TimeInterval]]]):
+	    xdmf_write_period (Union[int, fenicsoft.integration.TimeInterval,
+	        Sequence[Union[int, fenicsoft.integration.TimeInterval]]]):
 	        Keep one XDMF field-solution frame out of every ``xdmf_write_period`` converged
 	        substeps (an ``int``), or one frame at least every ``xdmf_write_period.seconds`` of
-	        simulated time (a :class:`fenicsoft.io.TimeInterval`) -- plus the very first, and
+	        simulated time (a :class:`fenicsoft.integration.TimeInterval`) -- plus the very first, and
 	        every step's own last converged substep, always kept regardless (see
-	        :class:`fenicsoft.io.DecimatedTimeIntegrator`). Given as a single value this applies
+	        :class:`fenicsoft.integration.DecimatedTimeIntegrator`). Given as a single value this applies
 	        uniformly to every step; given as a per-step sequence (one entry per :attr:`steps`,
-	        same order -- this demo's own default, ``(1, fenicsoft.io.TimeInterval(840.0))``)
+	        same order -- this demo's own default, ``(1, fenicsoft.integration.TimeInterval(840.0))``)
 	        each step gets its own kind of period. Step 0's short ramp (constant ``dt=30.0``, 20
 	        substeps) keeps ``1``: a substep count is meaningful there since ``dt`` never
 	        changes, and ``1`` costs nothing extra over decimating it too (it matches
@@ -636,7 +637,7 @@ class UserInputs:
 	        long hold accelerates/decelerates ``dt`` between 1.0 s and 60.0 s, so a substep-count
 	        period would correspond to a different, and potentially very different, amount of
 	        simulated time depending on where in that cycle a given substep falls -- a
-	        :class:`fenicsoft.io.TimeInterval` avoids that by working in simulated seconds
+	        :class:`fenicsoft.integration.TimeInterval` avoids that by working in simulated seconds
 	        directly; ``840.0`` (``= 42000.0 / 50``) gives roughly 50 saved frames across the
 	        whole hold regardless of how ``dt`` itself varies. The exact final converged state is
 	        unaffected by this setting either way -- it is always written separately by
@@ -801,7 +802,10 @@ class UserInputs:
 			"decel_coeff": 1.25,
 		}
 	)
-	xdmf_write_period: Union[int, io.TimeInterval, Sequence[Union[int, io.TimeInterval]]] = (1, io.TimeInterval(840.0))
+	xdmf_write_period: Union[int, integration.TimeInterval, Sequence[Union[int, integration.TimeInterval]]] = (
+		1,
+		integration.TimeInterval(840.0),
+	)
 	stagnation_plateau_relative_error: Union[float, Sequence[float]] = field(
 		default_factory=lambda: [5e-3, 5e-3, 5e-3, 5e-3, 5e-3, 5e-3]
 	)
@@ -1506,7 +1510,7 @@ def solve_problem(
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
 	Builds a :class:`dolfin_mech.core.NonlinearSolver` (``user_inputs.solver_parameters``) and
-	drives it with a :class:`fenicsoft.io.DecimatedTimeIntegrator`
+	drives it with a :class:`fenicsoft.integration.DecimatedTimeIntegrator`
 	(``user_inputs.integrator_parameters``, adaptive :math:`\Delta t` acceleration/deceleration,
 	plus ``user_inputs.xdmf_write_period``-throttled field-solution output -- a drop-in subclass
 	of :class:`dolfin_mech.core.TimeIntegrator` that changes nothing else) across every
@@ -1525,7 +1529,7 @@ def solve_problem(
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = io.DecimatedTimeIntegrator(
+	integrator = integration.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,

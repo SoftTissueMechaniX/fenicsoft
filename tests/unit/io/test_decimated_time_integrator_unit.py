@@ -35,7 +35,7 @@ import dolfin
 import dolfin_mech
 import pytest
 
-from fenicsoft.io.decimated_time_integrator import (
+from fenicsoft.integration.decimated_time_integrator import (
 	_RELATIVE_ERROR_ZERO_EPS,  # type: ignore
 	DecimatedTimeIntegrator,
 	TimeInterval,

@@ -24,7 +24,7 @@ class Step:
 			comfortable.
 		min_simu_seconds (Optional[float]): Floor, in simulated seconds elapsed since this step's
 			own start, before a plateau-triggered early exit (see
-			``fenicsoft.io.DecimatedTimeIntegrator``'s own module docstring, section "Early exit on
+			``fenicsoft.integration.DecimatedTimeIntegrator``'s own module docstring, section "Early exit on
 			a plateaued step") is even considered for this step. Defaults to ``None``, which
 			disables early-exit entirely for this step -- every existing caller that does not pass
 			this field keeps its exact prior behavior (the step always runs all the way to its own
