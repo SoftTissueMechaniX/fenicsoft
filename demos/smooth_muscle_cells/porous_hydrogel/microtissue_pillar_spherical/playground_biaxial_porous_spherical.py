@@ -626,7 +626,7 @@ class UserInputs:
 	        substeps (an ``int``), or one frame at least every ``xdmf_write_period.seconds`` of
 	        simulated time (a :class:`fenicsoft.io.TimeInterval`) -- plus the very first, and
 	        every step's own last converged substep, always kept regardless (see
-	        :class:`fenicsoft.io.PeriodicTimeIntegrator`). Given as a single value this applies
+	        :class:`fenicsoft.io.DecimatedTimeIntegrator`). Given as a single value this applies
 	        uniformly to every step; given as a per-step sequence (one entry per :attr:`steps`,
 	        same order -- this demo's own default, ``(1, fenicsoft.io.TimeInterval(840.0))``)
 	        each step gets its own kind of period. Step 0's short ramp (constant ``dt=30.0``, 20
@@ -641,9 +641,13 @@ class UserInputs:
 	        whole hold regardless of how ``dt`` itself varies. The exact final converged state is
 	        unaffected by this setting either way -- it is always written separately by
 	        :func:`checkpoint_solution`.
-	    stagnation_plateau_factor (float | List[float]): How many multiples of each subsol's own
-	        ``solver_parameters["sol_tol"]`` entry define "negligible further change" for the
-	        plateau-exit feature (see :func:`is_subsol_stagnant`). Defaults to ``3.0``. Only
+	    stagnation_plateau_relative_error (float | List[float]): The relative-error threshold
+	        below which a subsol's own substep-to-substep change is considered negligible, for
+	        the plateau-exit feature (see :func:`is_subsol_stagnant`). Unlike the write-period
+	        settings above, this is *not* normalized by ``dt`` -- see that function's own
+	        docstring for the dt-dependence trade-off this implies, which matters here in
+	        particular since Step 1's own ``dt`` is not held constant (it accelerates/
+	        decelerates between 1.0 s and 60.0 s, see ``xdmf_write_period`` above). Only
 	        consulted for a step whose own ``min_simu_seconds`` is not ``None``.
 	"""
 
@@ -769,11 +773,11 @@ class UserInputs:
 	steps: Sequence[io.Step] = field(
 		default_factory=lambda: (
 			# debug
-			# io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
-			# io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
 			#
-			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100.0, min_simu_seconds=3 * 3600),
+			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100.0, min_simu_seconds=3 * 3600),
 		)
 	)
 	activation_configs: Sequence[Any] = field(
@@ -798,8 +802,8 @@ class UserInputs:
 		}
 	)
 	xdmf_write_period: Union[int, io.TimeInterval, Sequence[Union[int, io.TimeInterval]]] = (1, io.TimeInterval(840.0))
-	stagnation_plateau_factor: Union[float, Sequence[float]] = field(
-		default_factory=lambda: [5.0, 5.0, 5.0, 1e3, 1e3, 1e3]
+	stagnation_plateau_relative_error: Union[float, Sequence[float]] = field(
+		default_factory=lambda: [5e-3, 5e-3, 5e-3, 5e-3, 5e-3, 5e-3]
 	)
 
 	@property
@@ -1502,7 +1506,7 @@ def solve_problem(
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
 	Builds a :class:`dolfin_mech.core.NonlinearSolver` (``user_inputs.solver_parameters``) and
-	drives it with a :class:`fenicsoft.io.PeriodicTimeIntegrator`
+	drives it with a :class:`fenicsoft.io.DecimatedTimeIntegrator`
 	(``user_inputs.integrator_parameters``, adaptive :math:`\Delta t` acceleration/deceleration,
 	plus ``user_inputs.xdmf_write_period``-throttled field-solution output -- a drop-in subclass
 	of :class:`dolfin_mech.core.TimeIntegrator` that changes nothing else) across every
@@ -1521,7 +1525,7 @@ def solve_problem(
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = io.PeriodicTimeIntegrator(
+	integrator = io.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,
@@ -1530,7 +1534,7 @@ def solve_problem(
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
 		write_period=user_inputs.xdmf_write_period,
-		stagnation_plateau_factor=user_inputs.stagnation_plateau_factor,
+		stagnation_plateau_relative_error=user_inputs.stagnation_plateau_relative_error,
 	)
 
 	begin_t = time.time()

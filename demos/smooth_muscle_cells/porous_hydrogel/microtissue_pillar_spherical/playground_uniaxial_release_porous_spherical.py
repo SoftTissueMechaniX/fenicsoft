@@ -63,8 +63,8 @@ class UserInputs(stage_a.UserInputs):
 	stem_mesh_name: str = "microtissue_uniaxial_release_porous_spherical_mesh"
 	steps: Sequence[Any] = field(
 		default_factory=lambda: (
-			fenicsoft.io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100, min_simu_seconds=3 * 3600),
-			# fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
+			# fenicsoft.io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100, min_simu_seconds=3 * 3600),
+			fenicsoft.io.Step(duration=60.0, init_dt=30.0, min_dt=20.0),
 		)
 	)
 	activation_configs: Sequence[Any] = field(default_factory=lambda: [ActivePowerConfig.constant(k_step=0, value=1.0)])
@@ -575,7 +575,7 @@ def solve_problem(
 ) -> bool:
 	r"""Run the Newton/load-stepping solve to completion, writing XDMF/QOI output as it goes.
 
-	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.io.PeriodicTimeIntegrator`
+	Same :class:`dolfin_mech.core.NonlinearSolver` + :class:`fenicsoft.io.DecimatedTimeIntegrator`
 	pattern as Stage A's own :func:`playground_biaxial_porous_spherical.solve_problem` (see that
 	function's own docstring) -- ``UserInputs.solver_parameters``/``integrator_parameters`` are
 	inherited unchanged from :class:`stage_a.UserInputs`, except ``xdmf_write_period`` itself
@@ -594,7 +594,7 @@ def solve_problem(
 	Returns:
 	    bool: True if the Newton/load-stepping solve reached completion successfully; False otherwise.
 	"""
-	integrator = fenicsoft.io.PeriodicTimeIntegrator(
+	integrator = fenicsoft.io.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=user_inputs.solver_parameters),
 		parameters=user_inputs.integrator_parameters,
@@ -603,7 +603,7 @@ def solve_problem(
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
 		write_period=user_inputs.xdmf_write_period,
-		stagnation_plateau_factor=user_inputs.stagnation_plateau_factor,
+		stagnation_plateau_relative_error=user_inputs.stagnation_plateau_relative_error,
 	)
 
 	begin_t = time.time()
