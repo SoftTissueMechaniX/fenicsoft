@@ -1,21 +1,21 @@
-r"""Real-FEniCS integration harness for :class:`fenicsoft.io.PeriodicTimeIntegrator`'s plateau exit.
+r"""Real-FEniCS integration harness for :class:`fenicsoft.io.DecimatedTimeIntegrator`'s plateau exit.
 
 Reuses the exact 1D Terzaghi consolidation problem already validated by
 ``tests/integration/analytical_consolidation_1D/single_step`` (mesh, materials, weak form,
 boundary conditions -- imported directly from that sibling module's own ``main_one_steps.py``,
-never duplicated), but drives it with :class:`fenicsoft.io.PeriodicTimeIntegrator` instead of the
+never duplicated), but drives it with :class:`fenicsoft.io.DecimatedTimeIntegrator` instead of the
 base ``dolfin_mech.core.TimeIntegrator``, over a single step long enough for consolidation to
 genuinely plateau well before the step's own nominal ``t_fin``. This is what actually exercises
-``PeriodicTimeIntegrator.integrate``'s own plateau-exit override
-(:meth:`fenicsoft.io.PeriodicTimeIntegrator._step_is_stagnant`,
-:func:`fenicsoft.io.periodic_time_integrator.is_subsol_stagnant`) against a real Newton solve,
+``DecimatedTimeIntegrator.integrate``'s own plateau-exit override
+(:meth:`fenicsoft.io.DecimatedTimeIntegrator._step_is_stagnant`,
+:func:`fenicsoft.io.decimated_time_integrator.is_subsol_stagnant`) against a real Newton solve,
 real subsol vectors, and real MPI collectives -- the one thing the dolfin-free unit tests in
-``tests/unit/io/test_periodic_time_integrator_unit.py`` cannot exercise (see that module's own
+``tests/unit/io/test_decimated_time_integrator_unit.py`` cannot exercise (see that module's own
 docstring for why a faked ``Problem``/``NonlinearSolver`` was deliberately not attempted there
 instead).
 
 Why these specific numbers (``_DURATION_S``, ``_MIN_SIMU_SECONDS``, ``_DT_INI``, ``_SOL_TOL``,
-``_STAGNATION_PLATEAU_FACTOR``) -- worked from the same 1D consolidation closed-form
+``_STAGNATION_PLATEAU_RELATIVE_ERROR``) -- worked from the same 1D consolidation closed-form
 ``main_one_steps.py``'s own analytical comparison already uses, and now also from several real
 ``make cov``/direct-run attempts that shaped the configuration below far more than the original
 first-mode estimate did:
@@ -27,48 +27,58 @@ first-mode estimate did:
   m^2/s and :math:`L = 10^{-4}` m gives :math:`\lambda \approx 0.48\,\mathrm{s}^{-1}`.
 * **``_SOL_TOL`` monitors *both* subsols (``[1e-6, 1e-6]``), and stays tight for both.** A
   "plateau" means the *whole system* -- displacement and pressure together -- has stopped
-  evolving, not just one field; :meth:`fenicsoft.io.PeriodicTimeIntegrator._step_is_stagnant`
+  evolving, not just one field; :meth:`fenicsoft.io.DecimatedTimeIntegrator._step_is_stagnant`
   already ANDs across every subsol with a non-``None`` ``sol_tol`` for exactly this reason. What
   the accompanying test actually needs to verify is exactly
-  :func:`fenicsoft.io.periodic_time_integrator.is_subsol_stagnant`'s own criterion, directly:
-  ``t - t_ini >= min_simu_seconds`` and ``relative_rate < plateau_factor * sol_tol / dt_ini`` for
-  *every* monitored subsol. ``sol_tol`` itself, though, has a second, entirely different job:
-  it is also Newton's own absolute convergence tolerance for that subsol -- a genuine solve-accuracy
-  setting, not just a stagnation-threshold input. An earlier revision of this module loosened
-  ``sol_tol[1]`` (pressure) to ``0.05`` to raise its stagnation threshold, which worked but also
-  quietly asked Newton itself to converge pressure eight times less precisely -- not something to
-  trade away just to make a stagnation check pass. ``_STAGNATION_PLATEAU_FACTOR`` (see below) is
-  what actually decouples the two jobs, so ``_SOL_TOL`` here stays tight for both subsols.
+  :func:`fenicsoft.io.decimated_time_integrator.is_subsol_stagnant`'s own criterion, directly:
+  ``t - t_ini >= min_simu_seconds`` and ``_relative_error(delta_norm, scale_norm) <
+  min_relative_error`` for *every* monitored subsol. ``sol_tol`` itself, though, has a second,
+  entirely different job: it is Newton's own absolute convergence tolerance for that subsol -- a
+  genuine solve-accuracy setting -- and ``_step_is_stagnant`` only ever consults it to decide
+  *whether* a subsol is monitored at all (``sol_tol is not None``); it plays no role in the
+  stagnation threshold itself. An earlier revision of this module loosened ``sol_tol[1]``
+  (pressure) to ``0.05`` to raise its stagnation threshold (back when the threshold was derived
+  from ``sol_tol``), which worked but also quietly asked Newton itself to converge pressure eight
+  times less precisely -- not something to trade away just to make a stagnation check pass.
+  ``_STAGNATION_PLATEAU_RELATIVE_ERROR`` (see below) is what actually decouples the two jobs, so
+  ``_SOL_TOL`` here stays tight for both subsols regardless of what the plateau threshold needs.
+
 * **The asymmetry that caused several earlier revisions to overcomplicate this**: pressure decays
   *exponentially towards zero*, so its own *relative* rate of change (:math:`\dot p / p`) is
   essentially *constant*, converging to :math:`-\lambda` (a short computation confirms this: for
   :math:`p(t) = p_0 e^{-\lambda t}`, the substep-to-substep relative change
   :math:`\approx 1 - e^{-\lambda\,dt} \approx \lambda\,dt` for small :math:`\lambda\,dt`, so
-  ``relative_rate = _relative_error(...)/dt`` :math:`\approx \lambda`, independent of :math:`t`).
+  ``_relative_error(...)`` :math:`\approx \lambda\,dt`, growing linearly with ``dt`` rather than
+  settling to a ``dt``-independent rate the way it did under the old, rate-based criterion).
   Earlier revisions of this module treated this as meaning pressure could *only* ever register as
-  stagnant via :func:`fenicsoft.io.periodic_time_integrator._relative_error`'s near-zero special
+  stagnant via :func:`fenicsoft.io.decimated_time_integrator._relative_error`'s near-zero special
   case (both increment and reference below its fixed ``1e-9`` epsilon) -- true only if
-  ``plateau_factor * sol_tol / dt_ini`` is chosen *smaller* than :math:`\lambda`. Three real,
-  direct (non-pytest) runs (captured via the integrator's own ``.sta`` status file: one line per
-  substep, ``k_t``/``dt``/``t``/``t_step``/``n_iter``/``success``) chasing that near-zero regime
-  all broke down with Newton's iteration count pegged at its cap, consistently right around
-  :math:`\lambda t \approx 24\text{-}25` (:math:`t \approx 51` s at :math:`p_0=100`,
-  :math:`t \approx 24.6` s at a since-abandoned :math:`p_0=10^{-4}` attempt) -- regardless of
-  ``dt``/retry strategy or load magnitude, since :math:`\lambda t \approx 25` is exactly where
-  pressure's *absolute* magnitude reaches the same ``1e-9`` scale the epsilon itself sits at, a
-  genuine numerical-precision edge for this mesh/permeability, not a tuning artifact.
-* **The actual fix: raise ``stagnation_plateau_factor`` for pressure specifically, leaving its
-  ``sol_tol`` untouched.** ``PeriodicTimeIntegrator`` accepts ``stagnation_plateau_factor`` as
-  either a single scalar (applied uniformly, the previous behavior) or a per-subsol sequence, one
-  entry per ``problem.subsols`` -- exactly mirroring how ``sol_tol`` is itself already a per-subsol
-  sequence. ``_STAGNATION_PLATEAU_FACTOR = [3.0, 150000.0]`` keeps displacement's own factor at the
-  library default (``3.0``) and raises pressure's alone: with ``sol_tol[1] = 1e-6`` (unchanged) and
-  ``dt_ini = 0.1``, the resulting threshold is
-  :math:`150000 \times 10^{-6} / 0.1 = 1.5`, comfortably above :math:`\lambda \approx 0.48` (the
-  same :math:`\sim 3\times` margin the since-abandoned ``sol_tol[1] = 0.05`` approach produced) --
-  so the *ordinary* (non-near-zero) stagnation branch already catches pressure's constant relative
-  rate directly, with no need to ever approach the near-zero regime, touch ``load_magnitude``,
-  ``dt``, or ``min_dt``, *or* loosen Newton's own convergence precision for pressure.
+  ``min_relative_error`` is chosen *smaller* than :math:`\lambda\,dt`. Three real,
+
+* **The actual fix: raise ``stagnation_plateau_relative_error`` for pressure specifically,
+  leaving its ``sol_tol`` untouched.** ``DecimatedTimeIntegrator`` accepts
+  ``stagnation_plateau_relative_error`` as either a single scalar (applied uniformly, the
+  previous behavior) or a per-subsol sequence, one entry per ``problem.subsols`` -- exactly
+  mirroring how ``sol_tol`` is itself already a per-subsol sequence.
+  ``_STAGNATION_PLATEAU_RELATIVE_ERROR = [3e-6, 0.15]`` is the *exact* equivalent, for this run,
+  of the earlier rate-based ``[3.0, 150000.0]`` (library-default ``plateau_factor=3.0`` for
+  displacement, a raised ``150000.0`` for pressure): the old criterion compared
+  ``_relative_error(...)/dt`` against ``plateau_factor * sol_tol / dt_ini``, and this problem's
+  own ``dt`` never actually varies (``min_dt == dt_ini == 0.1`` and no ``max_dt`` is passed to
+  :class:`fenicsoft.io.Step` below, see ``_DT_INI`` further down) -- so with ``dt == dt_ini``
+  identically at every substep, multiplying both sides of that comparison by ``dt`` is an exact,
+  lossless rewrite: ``_relative_error(...) < plateau_factor * sol_tol`` for *this run specifically*
+  (the ``dt``/``dt_ini`` factors cancel because they are equal, not just close). Hence
+  ``3.0 * 1e-6 = 3e-6`` for displacement and ``150000.0 * 1e-6 = 0.15`` for pressure, comfortably
+  above pressure's own near-constant per-substep relative change of
+  :math:`\lambda\,dt_{ini} \approx 0.48 \times 0.1 = 0.048` (the same :math:`\sim 3\times` margin
+  the since-abandoned ``sol_tol[1] = 0.05`` approach produced) -- so the *ordinary* (non-near-zero)
+  stagnation branch already catches pressure's near-constant relative change directly, with no
+  need to ever approach the near-zero regime, touch ``load_magnitude``, ``dt``, or ``min_dt``, *or*
+  loosen Newton's own convergence precision for pressure. This equivalence is specific to this
+  run's own constant ``dt``; it would *not* hold, without re-deriving from a real solve, for a
+  step whose own ``dt`` actually accelerates/decelerates.
+
 * ``_DURATION_S = 30.0`` and ``_MIN_SIMU_SECONDS = 15.0``: with pressure's relative rate already
   comfortably below its (now looser) threshold from very shortly after the run starts (once the
   initial transient settles into the pure first-mode decay, well within a few multiples of
@@ -97,9 +107,9 @@ unmodified from ``main_one_steps.py``, which knows nothing about this feature) h
 parameter, so it never reached the real ``dolfin_mech.core.step.Step`` objects that end up on
 ``problem.steps`` -- exactly as ``fenicsoft.io.Step``'s own docstring warns, this has to be copied
 over manually, and an earlier revision of ``_build_problem`` never did. Without that copy,
-``PeriodicTimeIntegrator.integrate()``'s own ``getattr(self.step, "min_simu_seconds", None)``
+``DecimatedTimeIntegrator.integrate()``'s own ``getattr(self.step, "min_simu_seconds", None)``
 always read ``None``, so the plateau-exit gate never even opened. A real run at that earlier
-revision (``sol_tol=[1e-6, 1e-6]``, ``stagnation_plateau_factor=[3.0, 150000.0]``) produced
+revision (``sol_tol=[1e-6, 1e-6]``, ``stagnation_plateau_relative_error=[3.0, 150000.0]``) produced
 byte-identical control/plateau ``.sta`` traces over all 300 substeps -- not a tuning miss, an
 entirely dead code path -- and a follow-up diagnostic run (a subclass overriding
 ``_step_is_stagnant`` to print every substep's own ``delta_norm``/``scale_norm``/
@@ -150,7 +160,7 @@ _DT_INI = 0.1
 _SOL_TOL = [1e-6, 1e-6]
 _N_ITER_MAX = 20
 
-_STAGNATION_PLATEAU_FACTOR = [3.0, 150000.0]
+_STAGNATION_PLATEAU_RELATIVE_ERROR = [3e-6, 0.15]
 
 
 def _build_problem(
@@ -171,7 +181,7 @@ def _build_problem(
 
 	Returns:
 	    Tuple[dolfin_mech.problems.Problem, UserInputs, Any]: The fully assembled problem, ready
-	        for ``dolfin_mech.core.NonlinearSolver``/``fenicsoft.io.PeriodicTimeIntegrator``; the
+	        for ``dolfin_mech.core.NonlinearSolver``/``fenicsoft.io.DecimatedTimeIntegrator``; the
 	        configuration used to build it; and the ``fenicsoft.io.SimulationPaths`` its outputs
 	        are written under.
 	"""
@@ -243,7 +253,7 @@ def run_with_plateau(project_prefix: Path, min_simu_seconds: Optional[float]) ->
 
 	Returns:
 	    Tuple[bool, Optional[float]]: ``(success, final_t)``. ``success`` mirrors
-	        ``PeriodicTimeIntegrator.integrate``'s own return value. ``final_t`` is the last
+	        ``DecimatedTimeIntegrator.integrate``'s own return value. ``final_t`` is the last
 	        recorded simulated time, read back from the run's own QOI ``.dat`` file (``None`` if
 	        that file was never produced, e.g. the run failed before its first converged
 	        substep) -- letting the caller distinguish a natural end-of-step
@@ -258,7 +268,7 @@ def run_with_plateau(project_prefix: Path, min_simu_seconds: Optional[float]) ->
 		write_iter=False,
 	)
 
-	integrator = io.PeriodicTimeIntegrator(
+	integrator = io.DecimatedTimeIntegrator(
 		problem=problem,
 		solver=solver,
 		parameters=user_inputs.time_integrator_param,
@@ -266,7 +276,7 @@ def run_with_plateau(project_prefix: Path, min_simu_seconds: Optional[float]) ->
 		print_sta=str(simulation_paths.outputs_base_name),  # type: ignore
 		write_qois=str(simulation_paths.results_base_name) + "-qois",  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
-		stagnation_plateau_factor=_STAGNATION_PLATEAU_FACTOR,
+		stagnation_plateau_relative_error=_STAGNATION_PLATEAU_RELATIVE_ERROR,
 	)
 
 	success = integrator.integrate()

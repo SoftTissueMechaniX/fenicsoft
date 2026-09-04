@@ -3,7 +3,7 @@
 Requires a real ``dolfin``/``dolfin_mech`` install (and Gmsh) to run at all -- like every other
 test under ``tests/integration/``, this cannot execute in an environment without FEniCS. See
 ``main_plateau_exit.py``'s own module docstring for the full physical/numerical rationale behind
-the chosen duration/min_simu_seconds/sol_tol/stagnation_plateau_factor -- those were derived
+the chosen duration/min_simu_seconds/sol_tol/stagnation_plateau_relative_error -- those were derived
 analytically (a first-mode Terzaghi decay-rate estimate) and must be confirmed against an
 actual solve; that same docstring says what to check first if this test fails.
 """
