@@ -8,9 +8,9 @@ For a long adaptive-time-stepping hold at a conservative, non-accelerating ``dt`
 that is one frame roughly every ``init_dt`` seconds of simulated time for the whole run --
 thousands of frames, and a correspondingly huge results ``.xdmf``/``.h5`` pair.
 
-:class:`PeriodicTimeIntegrator` builds the exact same base ``TimeIntegrator``, then wraps *only*
+:class:`DecimatedTimeIntegrator` builds the exact same base ``TimeIntegrator``, then wraps *only*
 its XDMF field-solution writer (``self.xdmf_file_sol``) in a small proxy
-(:class:`_PeriodicXDMFFile`) that forwards a subset of calls and silently drops the rest.
+(:class:`_DecimatedXDMFFile`) that forwards a subset of calls and silently drops the rest.
 
 ``write_period`` can be given, per step, as either of two fundamentally different kinds of unit:
 
@@ -80,19 +80,22 @@ Early exit on a plateaued step (``min_simu_seconds``):
     the new plateau check is skipped entirely (never even evaluated), so nothing about this
     feature changes behavior for any existing caller.
 
-    **Why a rate, not a raw increment, and why the threshold is anchored to** ``dt_ini``: see
-    :func:`is_subsol_stagnant`'s own docstring for the full reasoning -- in short, comparing a raw
-    substep-to-substep relative change against a fixed threshold would make the plateau test
-    artificially dependent on whatever the *current* adaptive ``dt`` happens to be; dividing by
-    ``dt`` first (a genuine per-second rate) and comparing against a threshold anchored to the
-    step's own fixed ``dt_ini`` avoids that.
+    **The criterion itself is a direct relative-error threshold, not a rate:** see
+    :func:`is_subsol_stagnant`'s own docstring for the full reasoning and its known trade-off --
+    in short, a subsol is judged stagnant once its own substep-to-substep relative change
+    (:func:`_relative_error`) drops below ``stagnation_plateau_relative_error``, with no
+    normalization by ``dt``. This is deliberately simpler than an earlier, rate-based design
+    that divided by ``dt`` and anchored the threshold to the step's own ``dt_ini``
+    specifically to keep the verdict independent of whatever the current adaptive ``dt``
+    happened to be; the direct comparison trades that independence away for a threshold whose
+    unit (a plain relative error) is immediately legible on its own.
 
     **Interaction with write throttling:** the step's own natural end (``t == t_fin``) is already
-    always kept by :class:`_PeriodicXDMFFile`, unassisted, because ``t`` itself matches ``t_fin``.
+    always kept by :class:`_DecimatedXDMFFile`, unassisted, because ``t`` itself matches ``t_fin``.
     A plateau exit is different: ``t`` generally does *not* match ``t_fin`` (the step stopped
     early), so left alone the period rule could silently decimate away the one frame showing the
     state everything downstream (the next step, ``cut_to_core_*.py``, ...) actually continues
-    from. To prevent that, :meth:`_PeriodicXDMFFile.write` now accepts an explicit ``force``
+    from. To prevent that, :meth:`_DecimatedXDMFFile.write` now accepts an explicit ``force``
     flag, and this override's own write call passes ``force=True`` whenever the current substep
     ends the step for *either* reason (natural completion or a plateau exit) -- redundant, but
     harmless, for the natural-completion case (already forced by the ``t == t_fin`` check on its
@@ -115,7 +118,7 @@ Guaranteed last frame on a hard failure:
     no-op when the writer was never throttled in the first place (every substep was already
     written unconditionally as it happened, so there is nothing new to force); the case it
     actually fixes is a throttled writer whose period had not yet reached that particular substep.
-    :meth:`_PeriodicXDMFFile.write`'s own dedup guard (its own docstring) additionally makes this
+    :meth:`_DecimatedXDMFFile.write`'s own dedup guard (its own docstring) additionally makes this
     call harmless even when that exact ``t`` had, in fact, already been written.
 """
 
@@ -127,16 +130,8 @@ import dolfin_mech
 from dolfin_mech.core import write_VTU_file
 from mpi4py import MPI
 
-#: Absolute tolerance for matching a write call's own time against the currently active step's
-#: ``t_fin``, to detect that step's last converged substep. Matches
-#: ``dolfin_mech.core.TimeIntegrator.integrate``'s own internal ``dolfin.near(t, self.step.t_fin,
-#: eps=1e-9)`` comparison exactly, so "this is the step's last substep" is decided by the same
-#: criterion the integrator itself already uses -- not a separately tuned threshold. Reused
-#: unchanged by :meth:`PeriodicTimeIntegrator.integrate`'s own copy of that same comparison.
 _STEP_END_ABS_TOL = 1e-9
 
-#: Absolute tolerance used by :func:`_relative_error`'s own near-zero guard. Matches
-#: ``dolfin_mech.core.compute_error``'s own ``dolfin.near(..., eps=1e-9)`` value exactly.
 _RELATIVE_ERROR_ZERO_EPS = 1e-9
 
 
@@ -156,7 +151,7 @@ class TimeInterval:
 	Attributes:
 	    seconds (float): Minimum simulated-time gap, in seconds, between two kept frames. A
 	        frame is still always kept regardless once it lands on the currently active step's
-	        own last converged substep (see :class:`_PeriodicXDMFFile`).
+	        own last converged substep (see :class:`_DecimatedXDMFFile`).
 	"""
 
 	seconds: float
@@ -171,8 +166,6 @@ class TimeInterval:
 			raise ValueError(f"TimeInterval.seconds must be strictly positive, got {self.seconds}.")
 
 
-#: One step's own write period: either an int (substep-count-based) or a :class:`TimeInterval`
-#: (simulated-time-based). See this module's own docstring for when to use which.
 _StepPeriod = Union[int, TimeInterval]
 
 
@@ -180,15 +173,15 @@ def should_write_at_call(call_index: int, period: int) -> bool:
 	"""Decide whether the ``call_index``-th call to a periodic writer should actually write.
 
 	Dolfin-free, pure-integer logic for the substep-*count*-based case only (a
-	:class:`TimeInterval` period is decided directly in :class:`_PeriodicXDMFFile.write`, by
+	:class:`TimeInterval` period is decided directly in :class:`_DecimatedXDMFFile.write`, by
 	comparing elapsed simulated time instead), factored out here so it can be unit-tested with no
 	FEniCS/``dolfin_mech`` install at all. Always keeps the very first call (``call_index == 1``:
 	the initial :math:`t=0` frame, written by ``dolfin_mech.core.TimeIntegrator.__init__`` itself
-	-- before :class:`PeriodicTimeIntegrator` even attaches its wrapper, so it is never subject to
+	-- before :class:`DecimatedTimeIntegrator` even attaches its wrapper, so it is never subject to
 	throttling in the first place, but this function still keeps it if ever called directly with
 	``call_index=1``), then one call every ``period`` calls after that. This is purely the
 	*periodic* decimation rule -- it knows nothing about a step's own last substep, which
-	:class:`_PeriodicXDMFFile` enforces separately (see that class's own docstring).
+	:class:`_DecimatedXDMFFile` enforces separately (see that class's own docstring).
 
 	Args:
 	    call_index (int): 1-based count of calls made so far (the value *after* incrementing for
@@ -233,39 +226,17 @@ def _relative_error(val: float, ref: float) -> float:
 def is_subsol_stagnant(
 	delta_norm: float,
 	scale_norm: float,
-	dt: float,
-	dt_ini: float,
-	sol_tol: float,
-	plateau_factor: float = 3.0,
+	min_relative_error: float = _RELATIVE_ERROR_ZERO_EPS,
 ) -> bool:
 	r"""Decide whether one subsol's own change over one converged substep signals a physical plateau.
 
 	Dolfin-free, pure-float logic (the actual norms are computed by
-	:meth:`PeriodicTimeIntegrator._step_is_stagnant`, which does need real ``dolfin`` vectors --
+	:meth:`DecimatedTimeIntegrator._step_is_stagnant`, which does need real ``dolfin`` vectors --
 	factored out here, exactly like :func:`should_write_at_call`, purely so the *decision* itself
 	is unit-testable with no FEniCS install at all).
 
-	**Why a rate, not a raw increment:** comparing the raw substep-to-substep relative change
-	(``_relative_error(delta_norm, scale_norm)``) against a fixed threshold would make the plateau
-	test artificially dependent on whatever the *current* adaptive ``dt`` happens to be -- at a
-	small ``dt``, a field that is genuinely still evolving at a steady physical rate produces a
-	small increment purely because little simulated time has passed, and could be mistaken for a
-	plateau; at a large ``dt`` the opposite mistake is possible (a truly plateaued field could
-	still produce a large-looking raw increment simply because a lot of simulated time elapsed in
-	one substep). Dividing by ``dt`` turns the raw increment into a genuine per-second relative
-	rate, which does not have this problem.
-
-	**Why the threshold is anchored to** ``dt_ini``, **not the current** ``dt``: the
-	natural-looking alternative, comparing ``relative_rate`` (already divided by the current
-	``dt``) against ``plateau_factor * sol_tol / dt`` (i.e. dividing the threshold by that *same*
-	``dt`` too), is mathematically a no-op -- the ``dt`` in the numerator and denominator cancel,
-	so this reduces exactly to thresholding the raw increment against ``plateau_factor * sol_tol``,
-	the dt-dependent test this function exists to avoid. Anchoring the threshold to the step's own
-	fixed, physically-chosen ``dt_ini`` instead (the nominal cadence that step's own ``dt`` was
-	tuned around, see ``fenicsoft.io.Step.dt_ini``) gives a genuinely fixed-in-time rate threshold:
-	"the increment that would be expected if this field were only moving at the solver's own noise
-	floor, at this step's own natural cadence" -- independent of whatever the adaptive
-	integrator's current ``dt`` happens to be when this particular substep is checked.
+	The criterion is a direct comparison: this subsol's own substep-to-substep relative change
+	(:func:`_relative_error`) against a fixed ``min_relative_error`` threshold.
 
 	Args:
 	    delta_norm (float): :math:`\lVert u - u_{old}\rVert` (l2 norm of the converged-substep
@@ -273,31 +244,26 @@ def is_subsol_stagnant(
 	    scale_norm (float): :math:`\max(\lVert u\rVert, \lVert u_{old}\rVert)` (the same
 	        normalization ``dolfin_mech.core.nonlinearsolver.NonlinearSolver.compute_sol_err``
 	        itself uses for its own, per-Newton-iteration error).
-	    dt (float): The current substep's own ``dt`` (whatever the adaptive integrator is using
-	        right now -- possibly very different from ``dt_ini``).
-	    dt_ini (float): The owning step's own ``dt_ini`` (``fenicsoft.io.Step.init_dt``), used only
-	        as the fixed reference timescale for ``rate_threshold`` -- never for the rate itself.
-	    sol_tol (float): This subsol's own Newton solver tolerance
-	        (``solver_parameters["sol_tol"]``, same index).
-	    plateau_factor (float): How many multiples of ``sol_tol`` define "negligible further
-	        change". Defaults to ``3.0``.
+	    min_relative_error (float): The relative-error threshold below which this subsol's own
+	        change over one substep is considered negligible. Defaults to
+	        :data:`_RELATIVE_ERROR_ZERO_EPS` (``1e-9``) -- the same near-zero epsilon
+	        :func:`_relative_error` itself already uses for its own zero-reference guard, chosen
+	        so that, unconfigured, a subsol is only ever judged stagnant once it has effectively
+	        stopped changing at all, rather than at some arbitrary looser default.
 
 	Returns:
-	    bool: True if this subsol's own rate of change is below the plateau threshold.
+	    bool: True if this subsol's own relative change over the substep is below
+	        ``min_relative_error``.
 
 	Raises:
-	    ValueError: If ``dt`` or ``dt_ini`` is not strictly positive.
+	    ValueError: If ``min_relative_error`` is not strictly positive.
 	"""
-	if dt <= 0:
-		raise ValueError(f"dt must be strictly positive, got {dt}.")
-	if dt_ini <= 0:
-		raise ValueError(f"dt_ini must be strictly positive, got {dt_ini}.")
-	relative_rate = _relative_error(delta_norm, scale_norm) / dt
-	rate_threshold = plateau_factor * sol_tol / dt_ini
-	return relative_rate < rate_threshold
+	if min_relative_error <= 0:
+		raise ValueError(f"min_relative_error must be strictly positive, got {min_relative_error}.")
+	return _relative_error(delta_norm, scale_norm) < min_relative_error
 
 
-class _PeriodicXDMFFile:
+class _DecimatedXDMFFile:
 	"""Proxy around a ``dolfin_mech.core.xdmffile.XDMFFile``-like writer.
 
 	Applies a write period that is either uniform (a single ``int``/:class:`TimeInterval`, the
@@ -357,7 +323,7 @@ class _PeriodicXDMFFile:
 		    t (float): The current simulation time, forwarded unchanged whenever this call is
 		        actually written through.
 		    force (bool): If True, write unconditionally regardless of the period -- used by
-		        :meth:`PeriodicTimeIntegrator.integrate` to guarantee a plateau-triggered early
+		        :meth:`DecimatedTimeIntegrator.integrate` to guarantee a plateau-triggered early
 		        exit's own last substep, and a hard-failure exit's own last successfully converged
 		        substep, are never decimated away (module docstring, "Early exit on a plateaued
 		        step" and "Guaranteed last frame on a hard failure"). Defaults to False,
@@ -367,7 +333,7 @@ class _PeriodicXDMFFile:
 		Note:
 		    A call whose own ``t`` exactly matches (within :data:`_STEP_END_ABS_TOL`) the last
 		    time actually forwarded to the wrapped file is always a no-op, ``force=True`` included
-		    -- this is what lets :meth:`PeriodicTimeIntegrator.integrate` call ``write(t,
+		    -- this is what lets :meth:`DecimatedTimeIntegrator.integrate` call ``write(t,
 		    force=True)`` defensively (e.g. once more on a hard-failure exit, on top of whatever
 		    this same substep's own earlier, ordinary write call already decided) without ever
 		    risking a duplicate frame at the same simulated time in the XDMF/HDF5 time series.
@@ -400,7 +366,7 @@ class _PeriodicXDMFFile:
 		self._xdmf_file.close()
 
 
-class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
+class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 	"""``dolfin_mech.core.TimeIntegrator`` with a throttled XDMF writer and an optional plateau exit.
 
 	Every constructor argument is forwarded unchanged to
@@ -410,7 +376,7 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 	reproduces the base class's own writing behavior exactly, so swapping
 	``dolfin_mech.core.TimeIntegrator`` for this class is a no-op until ``write_period`` is
 	actually changed -- in the default case every substep, including trivially every step's own
-	last one, is already kept, so :class:`_PeriodicXDMFFile` is not even constructed. Likewise, a
+	last one, is already kept, so :class:`_DecimatedXDMFFile` is not even constructed. Likewise, a
 	step whose own ``min_simu_seconds`` is left at its default (``None``, see ``fenicsoft.io.Step``)
 	never even evaluates the plateau check -- see this module's own docstring, "Early exit on a
 	plateaued step", for the full feature and why it required overriding ``integrate`` itself.
@@ -425,35 +391,33 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 	        order), ints and :class:`TimeInterval` freely mixed, letting e.g. a constant-``dt``
 	        step be kept by substep count while an accelerating/decelerating one is kept by
 	        simulated time instead. Either way, a step's own last converged substep is always kept
-	        regardless of the applicable period (see :class:`_PeriodicXDMFFile`, and this module's
+	        regardless of the applicable period (see :class:`_DecimatedXDMFFile`, and this module's
 	        own docstring for when to use which kind of period).
-	    stagnation_plateau_factor (Union[float, Sequence[float]]): How many multiples of a
-	        subsol's own ``solver_parameters["sol_tol"]`` entry define "negligible further change"
-	        for the plateau-exit feature (see :func:`is_subsol_stagnant`). Either a single value,
-	        applied uniformly to every monitored subsol (the same convention ``write_period`` uses
-	        for a scalar), or a ``Sequence`` with exactly one entry per registered subsol
-	        (``problem.subsols``, same order -- the same convention ``sol_tol`` itself already
-	        uses), letting different subsols use different plateau thresholds *without* having to
-	        loosen their own ``sol_tol`` to do it. This matters because ``sol_tol`` has two
-	        entirely different jobs -- it is both the Newton solver's own convergence tolerance
-	        (a genuine accuracy setting) and, via ``plateau_factor * sol_tol / dt_ini``, the basis
-	        for that subsol's stagnation-rate threshold -- and a subsol whose relative rate of
-	        change settles at a constant, nonzero value (e.g. a field decaying purely
-	        exponentially towards zero: see :func:`is_subsol_stagnant`'s own docstring on why its
-	        relative rate never shrinks) can only ever be caught by a *larger* rate threshold, not
-	        by a smaller ``sol_tol``. A per-subsol ``stagnation_plateau_factor`` raises that
-	        threshold on exactly the subsol that needs it while leaving every subsol's own
-	        ``sol_tol`` -- and therefore Newton's own solve accuracy -- untouched. Defaults to
-	        ``3.0``. Only consulted for a step whose own ``min_simu_seconds`` is not ``None``.
+	    stagnation_plateau_relative_error (Union[float, Sequence[float]]): The relative-error
+	        threshold below which a subsol's own substep-to-substep change is considered
+	        negligible, for the plateau-exit feature (see :func:`is_subsol_stagnant`). Either a
+	        single value, applied uniformly to every monitored subsol (the same convention
+	        ``write_period`` uses for a scalar), or a ``Sequence`` with exactly one entry per
+	        registered subsol (``problem.subsols``, same order -- the same convention ``sol_tol``
+	        itself already uses), letting different subsols plateau at different thresholds --
+	        useful for a subsol whose relative rate of change settles at a constant, nonzero value
+	        (e.g. a field decaying purely exponentially towards zero: see
+	        :func:`is_subsol_stagnant`'s own docstring) and so needs a looser threshold than one
+	        that genuinely converges towards zero. This is entirely independent of
+	        ``solver_parameters["sol_tol"]``, which is only ever consulted to decide *whether* a
+	        subsol is monitored at all (``sol_tol is not None``), never as an input to the
+	        threshold itself (see :func:`is_subsol_stagnant`'s own docstring for the dt-dependence
+	        trade-off this implies). Defaults to :data:`_RELATIVE_ERROR_ZERO_EPS` (``1e-9``). Only
+	        consulted for a step whose own ``min_simu_seconds`` is not ``None``.
 	    **kwargs (Any): Forwarded to ``dolfin_mech.core.TimeIntegrator.__init__``.
 
 	Raises:
 	    TypeError: If ``write_period`` is given as a sequence containing an entry that is
-	        neither an ``int`` nor a :class:`TimeInterval`, or if ``stagnation_plateau_factor`` is
+	        neither an ``int`` nor a :class:`TimeInterval`, or if ``stagnation_plateau_relative_error`` is
 	        given as a sequence containing an entry that is not an ``int``/``float``.
 	    ValueError: If ``write_period`` is given as a sequence whose length does not match
 	        ``len(problem.steps)``, or that contains a non-positive integer entry; or if
-	        ``stagnation_plateau_factor`` is not strictly positive (scalar form), or is given as a
+	        ``stagnation_plateau_relative_error`` is not strictly positive (scalar form), or is given as a
 	        sequence whose length does not match ``len(problem.subsols)`` or that contains a
 	        non-positive entry.
 	"""
@@ -462,50 +426,41 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 		self,
 		*args: Any,
 		write_period: Union[_StepPeriod, Sequence[_StepPeriod]] = 1,
-		stagnation_plateau_factor: Union[float, Sequence[float]] = 3.0,
+		stagnation_plateau_relative_error: Union[float, Sequence[float]] = _RELATIVE_ERROR_ZERO_EPS,
 		**kwargs: Any,
 	) -> None:
 		"""Build the base integrator, then wrap its XDMF file writer if throttling is requested."""
 		super().__init__(*args, **kwargs)
 
-		# Declared type only (no reassignment): self.xdmf_file_sol is set by the base class's own
-		# __init__ just above to a real dolfin_mech.core.xdmffile.XDMFFile-like writer, and is
-		# reassigned to a _PeriodicXDMFFile proxy by (some branches of) this __init__ just below --
-		# it genuinely holds either type depending on the write_period/write_sol configuration
-		# actually passed in, which is exactly why integrate()'s own isinstance check against
-		# _PeriodicXDMFFile is real, runtime-necessary branching, not a tautology. Without this
-		# annotation a type checker that cannot resolve dolfin_mech's own untyped assignment above
-		# may see only this __init__'s own _PeriodicXDMFFile assignments and wrongly narrow the
-		# attribute's declared type to always be _PeriodicXDMFFile.
 		self.xdmf_file_sol: Any
 
-		if isinstance(stagnation_plateau_factor, (int, float)):
-			if stagnation_plateau_factor <= 0:
+		if isinstance(stagnation_plateau_relative_error, (int, float)):
+			if stagnation_plateau_relative_error <= 0:
 				raise ValueError(
-					f"stagnation_plateau_factor must be strictly positive, got {stagnation_plateau_factor}."
+					f"stagnation_plateau_relative_error must be strictly positive, got "
+					f"{stagnation_plateau_relative_error}."
 				)
 		else:
-			# Annotated as List[Any] (not List[float]) deliberately, matching write_period's own
-			# per-step sequence handling just below: this is real runtime validation of an
-			# untyped/dynamically-constructed caller's input, not a redundant static-type restatement.
-			factors: List[Any] = list(stagnation_plateau_factor)
+			relative_errors: List[Any] = list(stagnation_plateau_relative_error)
 			n_subsols = len(self.problem.subsols)
-			if len(factors) != n_subsols:
+			if len(relative_errors) != n_subsols:
 				raise ValueError(
-					f"stagnation_plateau_factor, given as a per-subsol sequence, must have exactly one "
-					f"entry per registered subsol (len(problem.subsols)={n_subsols}); got {len(factors)} "
-					f"entries."
+					f"stagnation_plateau_relative_error, given as a per-subsol sequence, must have exactly "
+					f"one entry per registered subsol (len(problem.subsols)={n_subsols}); got "
+					f"{len(relative_errors)} entries."
 				)
-			if not all(isinstance(factor, (int, float)) for factor in factors):
+			if not all(isinstance(relative_error, (int, float)) for relative_error in relative_errors):
 				raise TypeError(
-					f"Every per-subsol stagnation_plateau_factor entry must be an int or float; got {factors}."
+					f"Every per-subsol stagnation_plateau_relative_error entry must be an int or float; "
+					f"got {relative_errors}."
 				)
-			if any(factor <= 0 for factor in factors):
+			if any(relative_error <= 0 for relative_error in relative_errors):
 				raise ValueError(
-					f"Every per-subsol stagnation_plateau_factor entry must be strictly positive; got {factors}."
+					f"Every per-subsol stagnation_plateau_relative_error entry must be strictly positive; "
+					f"got {relative_errors}."
 				)
-			stagnation_plateau_factor = factors
-		self.stagnation_plateau_factor = stagnation_plateau_factor
+			stagnation_plateau_relative_error = relative_errors
+		self.stagnation_plateau_relative_error = stagnation_plateau_relative_error
 
 		if not self.write_sol:
 			return
@@ -513,13 +468,9 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 		if isinstance(write_period, (int, TimeInterval)):
 			if isinstance(write_period, int) and write_period <= 1:
 				return
-			self.xdmf_file_sol = _PeriodicXDMFFile(self.xdmf_file_sol, write_period, self)
+			self.xdmf_file_sol = _DecimatedXDMFFile(self.xdmf_file_sol, write_period, self)
 			return
 
-		# Annotated as List[Any] (not List[_StepPeriod]) deliberately: write_period's own type hint
-		# is not enforced at runtime, so an untyped or dynamically-constructed caller can still pass
-		# a sequence containing something other than an int/TimeInterval -- the isinstance checks
-		# just below are real runtime validation of that, not a redundant static-type restatement.
 		periods: List[Any] = list(write_period)
 		n_steps = len(self.problem.steps)
 		if len(periods) != n_steps:
@@ -532,17 +483,19 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 		if any(isinstance(period, int) and period < 1 for period in periods):
 			raise ValueError(f"Every per-step integer write_period entry must be a positive integer; got {periods}.")
 		if any(isinstance(period, TimeInterval) or period > 1 for period in periods):
-			self.xdmf_file_sol = _PeriodicXDMFFile(self.xdmf_file_sol, periods, self)
+			self.xdmf_file_sol = _DecimatedXDMFFile(self.xdmf_file_sol, periods, self)
 
-	def _step_is_stagnant(self, dt: float) -> bool:
+	def _step_is_stagnant(self) -> bool:
 		"""True if every monitored subsol's own rate of change has plateaued for the current step.
 
 		"Monitored" means every subsol whose own ``solver_parameters["sol_tol"]`` entry is not
 		``None`` -- matching ``dolfin_mech.core.nonlinearsolver.NonlinearSolver.exit_test``'s own
-		convention for which subsols actually gate convergence. Reads ``subsol.func``/
-		``subsol.func_old`` (the converged values at the end of this substep and the end of the
-		previous one, respectively -- exactly what ``NonlinearSolver.compute_sol_norm`` itself
-		reads for its own per-iteration norms), and takes the vector difference the same way
+		convention for which subsols actually gate convergence. ``sol_tol`` is consulted only for
+		this monitored/unmonitored gate here -- it plays no role in the stagnation threshold itself
+		(see :func:`is_subsol_stagnant`), unlike an earlier design where it did too. Reads
+		``subsol.func``/``subsol.func_old`` (the converged values at the end of this substep and the
+		end of the previous one, respectively -- exactly what ``NonlinearSolver.compute_sol_norm``
+		itself reads for its own per-iteration norms), and takes the vector difference the same way
 		``NonlinearSolver.assemble_linear_system`` already does for ``dres_vec``
 		(``self.res_vec - self.res_old_vec``) -- an already-proven pattern in this exact
 		``dolfin_mech`` version, not a new one.
@@ -553,27 +506,23 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 		underlying PETSc vector norms are themselves already collective (identical on every rank
 		without it).
 
-		Args:
-		    dt (float): The current substep's own ``dt``, forwarded to :func:`is_subsol_stagnant`.
-
 		Returns:
 		    bool: True if every monitored subsol is judged stagnant (see
 		        :func:`is_subsol_stagnant`).
 		"""
-		dt_ini = self.step.dt_ini
 		local_stagnant = 1
 		for k_subsol, subsol in enumerate(self.problem.subsols):
 			sol_tol = self.solver.sol_tol[k_subsol]
 			if sol_tol is None:
 				continue
-			plateau_factor = (
-				self.stagnation_plateau_factor
-				if isinstance(self.stagnation_plateau_factor, (int, float))
-				else self.stagnation_plateau_factor[k_subsol]
+			min_relative_error = (
+				self.stagnation_plateau_relative_error
+				if isinstance(self.stagnation_plateau_relative_error, (int, float))
+				else self.stagnation_plateau_relative_error[k_subsol]
 			)
 			delta_norm = (subsol.func.vector() - subsol.func_old.vector()).norm("l2")
 			scale_norm = max(subsol.func.vector().norm("l2"), subsol.func_old.vector().norm("l2"))
-			if not is_subsol_stagnant(delta_norm, scale_norm, dt, dt_ini, sol_tol, plateau_factor):
+			if not is_subsol_stagnant(delta_norm, scale_norm, min_relative_error):
 				local_stagnant = 0
 				break
 		global_stagnant = MPI.COMM_WORLD.allreduce(local_stagnant, op=MPI.MIN)
@@ -672,16 +621,16 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 					global_stagnant = False
 					if not global_end and min_simu_seconds is not None:
 						if (t - self.step.t_ini) >= min_simu_seconds:
-							global_stagnant = self._step_is_stagnant(dt)
+							global_stagnant = self._step_is_stagnant()
 					step_is_ending = bool(global_end or global_stagnant)  # -- new --
 
 					if self.write_sol:
 						# -- new: force through the write-throttling proxy (if any) whenever this
 						# substep ends the step, for either reason. Natural completion already
-						# matches _PeriodicXDMFFile's own t==t_fin check unassisted; force=True is
+						# matches _DecimatedXDMFFile's own t==t_fin check unassisted; force=True is
 						# what saves a plateau exit's own final frame (t != t_fin) from being
 						# silently decimated away. --
-						if isinstance(self.xdmf_file_sol, _PeriodicXDMFFile):
+						if isinstance(self.xdmf_file_sol, _DecimatedXDMFFile):
 							self.xdmf_file_sol.write(t, force=step_is_ending)
 						else:
 							self.xdmf_file_sol.write(t)
@@ -743,7 +692,7 @@ class PeriodicTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 
 					if global_fail:
 						self.printer.print_str("Warning! Time integrator failed to move forward!")
-						if self.write_sol and isinstance(self.xdmf_file_sol, _PeriodicXDMFFile):
+						if self.write_sol and isinstance(self.xdmf_file_sol, _DecimatedXDMFFile):
 							self.xdmf_file_sol.write(t, force=True)
 						self.success = False
 						break

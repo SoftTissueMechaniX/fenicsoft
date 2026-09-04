@@ -24,12 +24,12 @@ class Step:
 			comfortable.
 		min_simu_seconds (Optional[float]): Floor, in simulated seconds elapsed since this step's
 			own start, before a plateau-triggered early exit (see
-			``fenicsoft.io.PeriodicTimeIntegrator``'s own module docstring, section "Early exit on
+			``fenicsoft.io.DecimatedTimeIntegrator``'s own module docstring, section "Early exit on
 			a plateaued step") is even considered for this step. Defaults to ``None``, which
 			disables early-exit entirely for this step -- every existing caller that does not pass
 			this field keeps its exact prior behavior (the step always runs all the way to its own
 			``t_fin``, exactly as ``dolfin_mech.core.TimeIntegrator.integrate`` has always done).
-			This field only reaches ``PeriodicTimeIntegrator.integrate`` once copied onto the
+			This field only reaches ``DecimatedTimeIntegrator.integrate`` once copied onto the
 			actual ``dolfin_mech.core.step.Step`` instance this config produces --
 			``dolfin_mech.problems.Problem.add_step`` itself has no ``min_simu_seconds`` parameter
 			(it is not a ``dolfin_mech`` concept), so a demo script that wants this feature must set

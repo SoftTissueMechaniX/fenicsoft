@@ -19,6 +19,7 @@ from .csv import (
 	export_to_csv,
 	transpose_csv,
 )
+from .decimated_time_integrator import DecimatedTimeIntegrator, TimeInterval, should_write_at_call
 from .environment import SimulationPaths, configure_environment
 from .logging import configure_logging
 from .mesh import (
@@ -41,12 +42,11 @@ from .mesh_transfer import (
 	transfer_field_by_interpolation,
 	transfer_p1_field,
 )
-from .periodic_time_integrator import PeriodicTimeIntegrator, TimeInterval, should_write_at_call
 from .step import Step
 
 __all__ = [
 	"GatherMap",
-	"PeriodicTimeIntegrator",
+	"DecimatedTimeIntegrator",
 	"SimulationPaths",
 	"build_dg0_gather_map",
 	"build_indicator_meshfunction",
