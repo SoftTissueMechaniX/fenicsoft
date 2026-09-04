@@ -2,23 +2,23 @@
 
 What is tested here is the pure decimation logic (:func:`should_write_at_call`), the
 :class:`TimeInterval` value type, the proxy that applies either kind of period
-(:class:`_PeriodicXDMFFile`, uniform or per-step, ints and :class:`TimeInterval` freely mixed,
+(:class:`_DecimatedXDMFFile`, uniform or per-step, ints and :class:`TimeInterval` freely mixed,
 plus the "always keep a step's own last substep" guarantee and the new ``force`` override),
-:class:`PeriodicTimeIntegrator.__init__`'s own write_period-to-proxy branching logic, the two
+:class:`DecimatedTimeIntegrator.__init__`'s own write_period-to-proxy branching logic, the two
 dolfin-free pure functions behind the plateau early-exit feature (:func:`_relative_error`,
-:func:`is_subsol_stagnant`), and -- via a richer fake harness -- :meth:`PeriodicTimeIntegrator.integrate`
+:func:`is_subsol_stagnant`), and -- via a richer fake harness -- :meth:`DecimatedTimeIntegrator.integrate`
 itself (the full loop it copies verbatim from ``dolfin_mech.core.TimeIntegrator.integrate``, plus
 the ``-- new --`` plateau-exit lines this project adds on top of it).
 
-``PeriodicTimeIntegrator`` itself subclasses ``dolfin_mech.core.TimeIntegrator``, whose own real
+``DecimatedTimeIntegrator`` itself subclasses ``dolfin_mech.core.TimeIntegrator``, whose own real
 ``__init__`` needs a genuine ``Problem``/``NonlinearSolver``/mesh -- out of scope here. Rather than
-skipping ``PeriodicTimeIntegrator.__init__`` entirely, the tests below monkeypatch
+skipping ``DecimatedTimeIntegrator.__init__`` entirely, the tests below monkeypatch
 ``dolfin_mech.core.TimeIntegrator.__init__`` itself, either with a trivial stub
 (:func:`_patch_base_time_integrator_init`) that sets only the three attributes
-``PeriodicTimeIntegrator.__init__`` itself reads (``problem``, ``write_sol``, ``xdmf_file_sol``) --
+``DecimatedTimeIntegrator.__init__`` itself reads (``problem``, ``write_sol``, ``xdmf_file_sol``) --
 enough to exercise every branch of its own logic (scalar vs. per-step ``write_period``, ints and
 :class:`TimeInterval` freely mixed, every ``ValueError``/``TypeError`` case, the ``write_sol``-falsy
-early return, and ``stagnation_plateau_factor`` validation) -- or with a fuller stub
+early return, and ``stagnation_plateau_relative_error`` validation) -- or with a fuller stub
 (:func:`_patch_full_time_integrator_init`) that additionally sets every attribute the *inherited*
 ``integrate()`` body reads (``solver``, ``printer``, ``table_printer``, the accel/decel
 parameters, ...), letting that entire loop run end to end against plain-Python fakes (a scripted
@@ -35,10 +35,11 @@ import dolfin
 import dolfin_mech
 import pytest
 
-from fenicsoft.io.periodic_time_integrator import (
-	PeriodicTimeIntegrator,
+from fenicsoft.io.decimated_time_integrator import (
+	_RELATIVE_ERROR_ZERO_EPS,  # type: ignore
+	DecimatedTimeIntegrator,
 	TimeInterval,
-	_PeriodicXDMFFile,  # type: ignore
+	_DecimatedXDMFFile,  # type: ignore
 	_relative_error,  # type: ignore
 	is_subsol_stagnant,
 	should_write_at_call,
@@ -65,8 +66,8 @@ class _FakeXdmfFile:
 class _FakeStep:
 	"""Minimal stand-in for ``dolfin_mech.core.step.Step``.
 
-	The :class:`_PeriodicXDMFFile`-focused tests only ever read ``t_fin``; the
-	:meth:`PeriodicTimeIntegrator.integrate`-focused tests further down also read every other
+	The :class:`_DecimatedXDMFFile`-focused tests only ever read ``t_fin``; the
+	:meth:`DecimatedTimeIntegrator.integrate`-focused tests further down also read every other
 	attribute a real ``dolfin_mech.core.step.Step`` (or ``fenicsoft.io.Step``, for
 	``min_simu_seconds``) exposes, all defaulted here so existing ``_FakeStep(t_fin=...)`` call
 	sites keep working unchanged.
@@ -116,7 +117,7 @@ class _FakeVector(list[Any]):
 	"""Minimal stand-in for a PETSc vector: a plain mutable sequence supporting slice assignment.
 
 	``self.problem.sol_old_func.vector()[:] = self.problem.sol_func.vector()[:]`` (inside
-	``PeriodicTimeIntegrator.integrate``, copied verbatim from ``dolfin_mech.core.TimeIntegrator``)
+	``DecimatedTimeIntegrator.integrate``, copied verbatim from ``dolfin_mech.core.TimeIntegrator``)
 	only ever needs slice read/assignment on whatever ``.vector()`` returns -- a plain ``list``
 	already supports both natively. Subclassing it (rather than handing out a bare ``list``) is
 	what lets ``.vector()`` return the *same* object identity on every call, matching a real PETSc
@@ -237,10 +238,10 @@ class _FakeTablePrinter:
 
 
 class _FakeProblem:
-	"""Minimal stand-in exposing every attribute :meth:`PeriodicTimeIntegrator.integrate` reads on ``self.problem``.
+	"""Minimal stand-in exposing every attribute :meth:`DecimatedTimeIntegrator.integrate` reads on ``self.problem``.
 
-	``steps`` is the fixed list :class:`_PeriodicXDMFFile` indexes into. ``subsols`` is read by
-	:class:`PeriodicTimeIntegrator.__init__`'s own per-subsol ``stagnation_plateau_factor`` length
+	``steps`` is the fixed list :class:`_DecimatedXDMFFile` indexes into. ``subsols`` is read by
+	:class:`DecimatedTimeIntegrator.__init__`'s own per-subsol ``stagnation_plateau_relative_error`` length
 	check, and by ``integrate()``'s own ``len(self.problem.subsols) > 1`` guard around
 	``dolfin.assign``. Every ``integrate()``-focused test below keeps this at 0 or 1 entries --
 	so that guard's own False arm is exercised -- *except*
@@ -252,7 +253,7 @@ class _FakeProblem:
 	``tests/integration/analytical_consolidation_1D/plateau_exit/``, whose own problem registers
 	more than one subsol. Elsewhere, placeholder entries (e.g. plain
 	``object()``) are enough wherever a non-zero length is all that is needed (see this module's
-	own docstring for why the loop inside :meth:`PeriodicTimeIntegrator._step_is_stagnant` itself
+	own docstring for why the loop inside :meth:`DecimatedTimeIntegrator._step_is_stagnant` itself
 	stays out of scope beyond one branch).
 	"""
 
@@ -318,7 +319,7 @@ class _FakeProblem:
 class _FakeTimeIntegrator:
 	"""Minimal stand-in for the owning ``TimeIntegrator``.
 
-	Exposes exactly what :class:`_PeriodicXDMFFile` reads: ``problem.steps`` (the fixed, ordered
+	Exposes exactly what :class:`_DecimatedXDMFFile` reads: ``problem.steps`` (the fixed, ordered
 	list of macro-step objects, indexed by identity) and ``step`` (whichever one is "current"),
 	the latter settable between calls to simulate
 	``dolfin_mech.core.TimeIntegrator.integrate``'s own step transitions.
@@ -374,7 +375,7 @@ def test_periodic_xdmf_file_forwards_first_and_every_period_write() -> None:
 	"""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
 
 	for t in range(1, 11):  # 10 calls: t=1..10, mimicking 10 converged substeps.
 		proxy.write(float(t))
@@ -386,7 +387,7 @@ def test_periodic_xdmf_file_period_one_writes_every_call() -> None:
 	"""period=1 forwards every call unchanged -- the no-throttling default."""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
 
 	for t in range(1, 4):
 		proxy.write(float(t))
@@ -398,7 +399,7 @@ def test_periodic_xdmf_file_close_delegates_to_wrapped_file() -> None:
 	"""close() closes the underlying (real) file, not just the proxy."""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
 
 	proxy.close()
 
@@ -413,7 +414,7 @@ def test_periodic_xdmf_file_always_writes_the_last_substep_of_a_step_even_if_the
 	"""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=8.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
 
 	for t in range(1, 9):  # 8 calls: t=1..8, t=8.0 == t_fin.
 		proxy.write(float(t))
@@ -432,7 +433,7 @@ def test_periodic_xdmf_file_uses_current_steps_own_period_and_forces_each_steps_
 	step_a = _FakeStep(t_fin=5.0)
 	step_b = _FakeStep(t_fin=17.0)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=[1, 5], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, 5], time_integrator=fake_integrator)
 
 	for t in range(1, 6):  # step A: 5 substeps, period=1 -> every call kept.
 		proxy.write(float(t))
@@ -456,7 +457,7 @@ def test_periodic_xdmf_file_resets_call_count_at_step_boundary() -> None:
 	step_a = _FakeStep(t_fin=3.0)
 	step_b = _FakeStep(t_fin=6.0)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=[5, 5], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=[5, 5], time_integrator=fake_integrator)
 
 	for t in range(1, 4):  # 3 calls in step A at period=5: call index 1 (t=1) kept by period,
 		proxy.write(float(t))  # call index 3 (t=3) forced as step A's own last substep.
@@ -473,7 +474,7 @@ def test_periodic_xdmf_file_rejects_mismatched_per_step_length() -> None:
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
 	with pytest.raises(IndexError):
-		proxy = _PeriodicXDMFFile(fake_file, write_period=[3], time_integrator=fake_integrator)
+		proxy = _DecimatedXDMFFile(fake_file, write_period=[3], time_integrator=fake_integrator)
 		fake_integrator.step = fake_integrator.problem.steps[1]
 		proxy.write(2.0)
 
@@ -489,7 +490,7 @@ def test_periodic_xdmf_file_time_interval_decimates_by_elapsed_simulated_time_un
 	"""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=500.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=TimeInterval(100.0), time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=TimeInterval(100.0), time_integrator=fake_integrator)
 
 	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
 		proxy.write(t)
@@ -511,7 +512,7 @@ def test_periodic_xdmf_file_mixes_int_and_time_interval_periods_across_steps() -
 	step_a = _FakeStep(t_fin=3.0)
 	step_b = _FakeStep(t_fin=200.0)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=[1, TimeInterval(50.0)], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, TimeInterval(50.0)], time_integrator=fake_integrator)
 
 	for t in (1.0, 2.0, 3.0):  # step A: period=1, every call kept.
 		proxy.write(t)
@@ -531,12 +532,12 @@ def test_periodic_xdmf_file_force_writes_through_even_when_the_period_would_skip
 
 	``t_fin`` is set far beyond every ``t`` used here (so the "step's own last substep" guarantee
 	never fires on its own) and ``period=5`` would naturally skip call index 2 -- ``force=True``
-	is what :meth:`PeriodicTimeIntegrator.integrate` now relies on to save a plateau exit's own
+	is what :meth:`DecimatedTimeIntegrator.integrate` now relies on to save a plateau exit's own
 	final frame (module docstring, "Early exit on a plateaued step").
 	"""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
 
 	proxy.write(1.0)  # call index 1: kept anyway (always-keep-first-call rule).
 	proxy.write(2.0, force=True)  # call index 2: period alone would skip this -- forced through.
@@ -549,7 +550,7 @@ def test_periodic_xdmf_file_force_defaults_to_false_preserving_prior_signature()
 	"""Every pre-existing call site (none of which passes ``force``) keeps its exact prior behavior."""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
 
 	proxy.write(1.0)
 	proxy.write(2.0)
@@ -560,14 +561,14 @@ def test_periodic_xdmf_file_force_defaults_to_false_preserving_prior_signature()
 def test_periodic_xdmf_file_force_at_an_already_written_t_is_a_harmless_no_op() -> None:
 	"""A ``force=True`` call at the same t as the last actual write never duplicates that frame.
 
-	This is what lets :meth:`PeriodicTimeIntegrator.integrate` call ``write(t, force=True)``
+	This is what lets :meth:`DecimatedTimeIntegrator.integrate` call ``write(t, force=True)``
 	defensively on a hard-failure exit (module docstring, "Guaranteed last frame on a hard
 	failure") without risking two entries at the same simulated time in the XDMF/HDF5 series, even
 	when that exact substep had, in fact, already been written through the ordinary period rule.
 	"""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
 
 	proxy.write(5.0)  # ordinary write (period=1 keeps every call).
 	proxy.write(5.0, force=True)  # same t again, forced -- must not duplicate.
@@ -579,7 +580,7 @@ def test_periodic_xdmf_file_force_at_a_new_t_after_an_already_written_one_still_
 	"""The dedup guard only ever suppresses an exact repeat -- it never swallows a genuine new t."""
 	fake_file = _FakeXdmfFile()
 	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _PeriodicXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
 
 	proxy.write(1.0)  # call index 1: always kept.
 	proxy.write(2.0, force=True)  # a genuinely new t, forced -- must go through.
@@ -593,7 +594,7 @@ def _patch_base_time_integrator_init(
 ) -> None:
 	"""Replace ``dolfin_mech.core.TimeIntegrator.__init__`` with a trivial stub, for this test only.
 
-	See this module's own docstring for why: it lets :class:`PeriodicTimeIntegrator`'s own
+	See this module's own docstring for why: it lets :class:`DecimatedTimeIntegrator`'s own
 	``__init__`` branching logic run for real, against a real ``dolfin_mech.core.TimeIntegrator``
 	subclass, with no FEniCS/PETSc dependency. ``monkeypatch`` restores the real ``__init__``
 	automatically once the test using it returns.
@@ -602,7 +603,7 @@ def _patch_base_time_integrator_init(
 	    monkeypatch (pytest.MonkeyPatch): The test's own fixture, doing the actual patch/restore.
 	    xdmf_file (_FakeXdmfFile): The fake writer ``self.xdmf_file_sol`` is set to -- kept by the
 	        caller so it can assert on ``written_times``/``closed`` even after
-	        :class:`PeriodicTimeIntegrator` wraps it in a :class:`_PeriodicXDMFFile` proxy.
+	        :class:`DecimatedTimeIntegrator` wraps it in a :class:`_DecimatedXDMFFile` proxy.
 	    write_sol (bool): Value to set ``self.write_sol`` to (True unless a test needs to exercise
 	        the "no XDMF output requested at all" early return).
 	"""
@@ -625,7 +626,7 @@ def _patch_full_time_integrator_init(
 	"""Replace ``dolfin_mech.core.TimeIntegrator.__init__`` with a fuller stub, for ``integrate()`` tests only.
 
 	Unlike :func:`_patch_base_time_integrator_init` (which only sets the three attributes
-	``PeriodicTimeIntegrator.__init__`` itself reads), this sets every attribute the *inherited*
+	``DecimatedTimeIntegrator.__init__`` itself reads), this sets every attribute the *inherited*
 	``integrate()`` body (copied verbatim from ``dolfin_mech.core.TimeIntegrator.integrate`` except
 	for the lines this project's own module docstring marks ``-- new --``) reads from ``self`` --
 	enough to run that full loop end to end against plain-Python fakes, with no FEniCS/PETSc
@@ -640,8 +641,8 @@ def _patch_full_time_integrator_init(
 	    monkeypatch (pytest.MonkeyPatch): The test's own fixture, doing the actual patch/restore.
 	    xdmf_file (_FakeXdmfFile): The fake writer ``self.xdmf_file_sol`` is set to when
 	        ``write_sol`` is True -- kept by the caller so it can assert on
-	        ``written_times``/``closed`` even after :class:`PeriodicTimeIntegrator` wraps it in a
-	        :class:`_PeriodicXDMFFile` proxy.
+	        ``written_times``/``closed`` even after :class:`DecimatedTimeIntegrator` wraps it in a
+	        :class:`_DecimatedXDMFFile` proxy.
 	    solver (_FakeSolver): The scripted fake solver ``self.solver`` is set to.
 	    parameters (Optional[Dict[str, Any]]): Forwarded to derive
 	        ``n_iter_for_accel``/``n_iter_for_decel``/``accel_coeff``/``decel_coeff``, matching
@@ -676,25 +677,25 @@ def _patch_full_time_integrator_init(
 	monkeypatch.setattr(dolfin_mech.core.TimeIntegrator, "__init__", fake_init)
 
 
-def test_periodic_time_integrator_default_write_period_does_not_wrap(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_default_write_period_does_not_wrap(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""write_period=1 (the default) leaves the base class's own writer completely untouched."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=2.0)])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.xdmf_file_sol is fake_file
 
 
-def test_periodic_time_integrator_scalar_period_above_one_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_scalar_period_above_one_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A uniform int write_period above 1 wraps the writer and throttles substep writes accordingly."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	step = _FakeStep(t_fin=1000.0)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=3)
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=3)
 	integrator.step = step
 	for t in range(1, 8):
 		integrator.xdmf_file_sol.write(float(t))
@@ -702,7 +703,7 @@ def test_periodic_time_integrator_scalar_period_above_one_throttles_writes(monke
 	assert fake_file.written_times == [1.0, 4.0, 7.0]
 
 
-def test_periodic_time_integrator_scalar_time_interval_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_scalar_time_interval_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A uniform :class:`TimeInterval` write_period wraps the writer and decimates by elapsed time.
 
 	Unlike a scalar int, this always wraps regardless of the interval's value, since even a very
@@ -713,7 +714,7 @@ def test_periodic_time_integrator_scalar_time_interval_throttles_writes(monkeypa
 	step = _FakeStep(t_fin=500.0)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=TimeInterval(100.0))
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=TimeInterval(100.0))
 	integrator.step = step
 	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
 		integrator.xdmf_file_sol.write(t)
@@ -721,14 +722,14 @@ def test_periodic_time_integrator_scalar_time_interval_throttles_writes(monkeypa
 	assert fake_file.written_times == [30.0, 200.0, 350.0, 460.0, 500.0]
 
 
-def test_periodic_time_integrator_per_step_sequence_applies_ramp_then_plateau(
+def test_decimated_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	"""A per-step write_period sequence reproduces this project's own ramp/plateau demo pattern.
 
 	Also confirms the plateau's own last converged substep is forced through even though it does
-	not land on a period=5 boundary -- the same guarantee :class:`_PeriodicXDMFFile` provides,
-	now exercised through the real :class:`PeriodicTimeIntegrator` construction path.
+	not land on a period=5 boundary -- the same guarantee :class:`_DecimatedXDMFFile` provides,
+	now exercised through the real :class:`DecimatedTimeIntegrator` construction path.
 	"""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
@@ -736,7 +737,7 @@ def test_periodic_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	step_hold = _FakeStep(t_fin=13.0)
 	problem = _FakeProblem([step_ramp, step_hold])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=[1, 5])
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, 5])
 	integrator.step = step_ramp
 	for t in range(1, 6):  # ramp: 5 substeps, period=1 -> every call kept.
 		integrator.xdmf_file_sol.write(float(t))
@@ -749,7 +750,7 @@ def test_periodic_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	assert fake_file.written_times == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 11.0, 13.0]
 
 
-def test_periodic_time_integrator_per_step_sequence_mixes_int_and_time_interval(
+def test_decimated_time_integrator_per_step_sequence_mixes_int_and_time_interval(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	"""A per-step sequence may mix a substep-count ``int`` with a :class:`TimeInterval`.
@@ -763,7 +764,7 @@ def test_periodic_time_integrator_per_step_sequence_mixes_int_and_time_interval(
 	step_hold = _FakeStep(t_fin=200.0)
 	problem = _FakeProblem([step_ramp, step_hold])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=[1, TimeInterval(50.0)])
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, TimeInterval(50.0)])
 	integrator.step = step_ramp
 	for t in (1.0, 2.0, 3.0):
 		integrator.xdmf_file_sol.write(t)
@@ -774,7 +775,7 @@ def test_periodic_time_integrator_per_step_sequence_mixes_int_and_time_interval(
 	assert fake_file.written_times == [1.0, 2.0, 3.0, 10.0, 70.0, 120.0, 190.0, 200.0]
 
 
-def test_periodic_time_integrator_per_step_sequence_all_ones_does_not_wrap(
+def test_decimated_time_integrator_per_step_sequence_all_ones_does_not_wrap(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
 	"""A per-step sequence with every entry equal to 1 needs no throttling, so the writer is left unwrapped."""
@@ -782,131 +783,137 @@ def test_periodic_time_integrator_per_step_sequence_all_ones_does_not_wrap(
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=[1, 1])
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, 1])
 
 	assert integrator.xdmf_file_sol is fake_file
 
 
-def test_periodic_time_integrator_rejects_mismatched_per_step_length(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_rejects_mismatched_per_step_length(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A per-step sequence not matching len(problem.steps) is rejected with a clear ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
 	with pytest.raises(ValueError, match="one entry per"):
-		PeriodicTimeIntegrator(problem=problem, write_period=[1, 2, 3])
+		DecimatedTimeIntegrator(problem=problem, write_period=[1, 2, 3])
 
 
-def test_periodic_time_integrator_rejects_non_positive_per_step_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_rejects_non_positive_per_step_entry(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A per-step sequence containing a non-positive integer entry is rejected with a clear ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
 	with pytest.raises(ValueError, match="positive integer"):
-		PeriodicTimeIntegrator(problem=problem, write_period=[1, 0])
+		DecimatedTimeIntegrator(problem=problem, write_period=[1, 0])
 
 
-def test_periodic_time_integrator_rejects_invalid_per_step_entry_type(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_rejects_invalid_per_step_entry_type(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""A per-step sequence entry that is neither an int nor a TimeInterval is rejected with a clear TypeError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
 
 	with pytest.raises(TypeError, match="int or a TimeInterval"):
-		PeriodicTimeIntegrator(problem=problem, write_period=[1, "every 100 seconds"])  # type: ignore
+		DecimatedTimeIntegrator(problem=problem, write_period=[1, "every 100 seconds"])  # type: ignore
 
 
-def test_periodic_time_integrator_skips_wrapping_when_write_sol_is_falsy(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_decimated_time_integrator_skips_wrapping_when_write_sol_is_falsy(monkeypatch: pytest.MonkeyPatch) -> None:
 	"""No XDMF field-solution output at all (write_sol falsy) means nothing to throttle."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file, write_sol=False)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=50)
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=50)
 
 	assert integrator.xdmf_file_sol is fake_file
 
 
-def test_periodic_time_integrator_rejects_non_positive_stagnation_plateau_factor(
+def test_decimated_time_integrator_rejects_non_positive_stagnation_plateau_relative_error(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""stagnation_plateau_factor must be strictly positive (it scales a tolerance, never zero or negative)."""
+	"""stagnation_plateau_relative_error must be strictly positive (never zero or negative)."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
 
-	with pytest.raises(ValueError, match="stagnation_plateau_factor"):
-		PeriodicTimeIntegrator(problem=problem, stagnation_plateau_factor=0.0)
+	with pytest.raises(ValueError, match="stagnation_plateau_relative_error"):
+		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=0.0)
 
 
-def test_periodic_time_integrator_default_stagnation_plateau_factor_is_three(
+def test_decimated_time_integrator_default_stagnation_plateau_relative_error_is_the_near_zero_epsilon(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""The default stagnation_plateau_factor (3.0) matches the user's own request ("3 fois la tolérance")."""
+	"""The default stagnation_plateau_relative_error is _RELATIVE_ERROR_ZERO_EPS (1e-9), not an arbitrary value.
+
+	Unconfigured, a subsol should only ever be judged stagnant once it has effectively stopped
+	changing at all -- the same near-zero epsilon :func:`_relative_error` itself already uses for
+	its own zero-reference guard -- rather than at some arbitrary looser default (see
+	:func:`is_subsol_stagnant`'s own docstring).
+	"""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
-	assert integrator.stagnation_plateau_factor == 3.0
+	assert integrator.stagnation_plateau_relative_error == _RELATIVE_ERROR_ZERO_EPS
 
 
-def test_periodic_time_integrator_accepts_per_subsol_stagnation_plateau_factor_sequence(
+def test_decimated_time_integrator_accepts_per_subsol_stagnation_plateau_relative_error_sequence(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""A per-subsol stagnation_plateau_factor sequence, one entry per problem.subsols, is stored as given.
+	"""A per-subsol stagnation_plateau_relative_error sequence, one entry per problem.subsols, is stored as given.
 
 	This is the fix requested to decouple a subsol's stagnation threshold from its own sol_tol: a
 	subsol whose relative rate of change settles at a constant, nonzero value (e.g. a field
 	decaying purely exponentially -- see is_subsol_stagnant's own docstring) can only ever be
-	caught by a larger plateau_factor, not by loosening its sol_tol, which would also degrade
-	Newton's own genuine convergence precision for that subsol.
+	caught by a larger stagnation_plateau_relative_error -- entirely decoupled from sol_tol,
+	which is never consulted by the threshold itself (see is_subsol_stagnant's own docstring).
 	"""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)], subsols=[object(), object()])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, stagnation_plateau_factor=[3.0, 150000.0])
+	integrator = DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=[3.0, 150000.0])
 
-	assert integrator.stagnation_plateau_factor == [3.0, 150000.0]
+	assert integrator.stagnation_plateau_relative_error == [3.0, 150000.0]
 
 
-def test_periodic_time_integrator_rejects_mismatched_stagnation_plateau_factor_length(
+def test_decimated_time_integrator_rejects_mismatched_stagnation_plateau_relative_error_length(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""A stagnation_plateau_factor sequence not matching len(problem.subsols) is rejected with a clear ValueError."""
+	"""A mismatched-length stagnation_plateau_relative_error sequence is rejected with a ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)], subsols=[object(), object()])
 
 	with pytest.raises(ValueError, match="one entry per registered subsol"):
-		PeriodicTimeIntegrator(problem=problem, stagnation_plateau_factor=[3.0, 150000.0, 1.0])
+		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=[3.0, 150000.0, 1.0])
 
 
-def test_periodic_time_integrator_rejects_non_positive_stagnation_plateau_factor_entry(
+def test_decimated_time_integrator_rejects_non_positive_stagnation_plateau_relative_error_entry(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""A stagnation_plateau_factor sequence containing a non-positive entry is rejected with a clear ValueError."""
+	"""A stagnation_plateau_relative_error entry that is non-positive is rejected with a ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)], subsols=[object(), object()])
 
 	with pytest.raises(ValueError, match="strictly positive"):
-		PeriodicTimeIntegrator(problem=problem, stagnation_plateau_factor=[3.0, 0.0])
+		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=[3.0, 0.0])
 
 
-def test_periodic_time_integrator_rejects_invalid_stagnation_plateau_factor_entry_type(
+def test_decimated_time_integrator_rejects_invalid_stagnation_plateau_relative_error_entry_type(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	"""A stagnation_plateau_factor sequence entry that is not an int or float is rejected with a clear TypeError."""
+	"""A stagnation_plateau_relative_error entry that is not an int or float is rejected with a TypeError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)], subsols=[object(), object()])
 
 	with pytest.raises(TypeError, match="int or float"):
-		PeriodicTimeIntegrator(problem=problem, stagnation_plateau_factor=[3.0, "loose"])  # type: ignore
+		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=[3.0, "loose"])  # type: ignore
 
 
 def test_step_is_stagnant_treats_every_subsol_unmonitored_as_trivially_stagnant(
@@ -914,7 +921,7 @@ def test_step_is_stagnant_treats_every_subsol_unmonitored_as_trivially_stagnant(
 ) -> None:
 	"""A subsol whose own sol_tol is None is skipped entirely (continue), never touching its vector.
 
-	Covers the one branch of :meth:`PeriodicTimeIntegrator._step_is_stagnant` this module's own
+	Covers the one branch of :meth:`DecimatedTimeIntegrator._step_is_stagnant` this module's own
 	dolfin-free unit tests can safely exercise directly (see this module's own docstring): when
 	*every* registered subsol has ``sol_tol=None``, the loop hits ``continue`` on each one without
 	ever reading ``subsol.func.vector()`` -- so plain placeholder objects (never actually touched)
@@ -926,11 +933,11 @@ def test_step_is_stagnant_treats_every_subsol_unmonitored_as_trivially_stagnant(
 	step = _FakeStep(t_fin=1.0)
 	problem = _FakeProblem([step], subsols=[object(), object()])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 	integrator.step = step
 	integrator.solver = SimpleNamespace(sol_tol=[None, None])
 
-	assert integrator._step_is_stagnant(dt=1.0) is True  # type: ignore
+	assert integrator._step_is_stagnant() is True  # type: ignore
 
 
 def test_integrate_zero_subsol_step_runs_inelastic_behaviors_and_wraps_the_writer(
@@ -938,12 +945,12 @@ def test_integrate_zero_subsol_step_runs_inelastic_behaviors_and_wraps_the_write
 ) -> None:
 	"""A successful multi-substep run with 0 subsols, an inelastic behavior, and a throttled writer.
 
-	Exercises three previously-uncovered spots in :meth:`PeriodicTimeIntegrator.integrate` at once,
+	Exercises three previously-uncovered spots in :meth:`DecimatedTimeIntegrator.integrate` at once,
 	all naturally part of the same "ordinary successful run" scenario: the inelastic-behavior
 	update call (the real integration test's own problem registers none), the False arm of
 	``len(self.problem.subsols) > 1`` (0 subsols here, so ``dolfin.assign`` -- real-dolfin-only --
 	is never reached), and the throttled-write branch (``isinstance(self.xdmf_file_sol,
-	_PeriodicXDMFFile)``, only True when ``write_period`` actually wraps the writer -- the real
+	_DecimatedXDMFFile)``, only True when ``write_period`` actually wraps the writer -- the real
 	integration test never passes ``write_period`` at all).
 	"""
 	fake_file = _FakeXdmfFile()
@@ -953,11 +960,11 @@ def test_integrate_zero_subsol_step_runs_inelastic_behaviors_and_wraps_the_write
 	step = _FakeStep(t_fin=1.0, dt_ini=1.0)
 	problem = _FakeProblem([step], inelastic_behaviors_internal=[inelastic_behavior])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=2, stagnation_plateau_factor=3.0)
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2, stagnation_plateau_relative_error=3.0)
 
 	assert integrator.integrate() is True
 	assert inelastic_behavior.updated_at == [1.0]
-	assert isinstance(integrator.xdmf_file_sol, _PeriodicXDMFFile)
+	assert isinstance(integrator.xdmf_file_sol, _DecimatedXDMFFile)
 	assert fake_file.written_times == [1.0]
 
 
@@ -983,7 +990,7 @@ def test_integrate_covers_uncapped_acceleration_and_deceleration_arcs(monkeypatc
 	step = _FakeStep(t_fin=20.0, dt_ini=1.0, dt_min=0.05, dt_max=50.0)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	n_iters = [row[5] for row in integrator.table_printer.rows]
@@ -997,7 +1004,7 @@ def test_integrate_transient_solver_failure_restores_state_and_recovers_on_retry
 	"""A failed substep restores the previous state (inelastic behaviors, constraints) and retries successfully.
 
 	The real integration test's own run never fails a single substep (every one of its 300
-	converges), so ``PeriodicTimeIntegrator.integrate``'s entire "restore and cut dt" branch --
+	converges), so ``DecimatedTimeIntegrator.integrate``'s entire "restore and cut dt" branch --
 	inherited verbatim from ``dolfin_mech.core.TimeIntegrator.integrate`` -- has never executed.
 	Here the scripted solver fails the very first call, then succeeds on the retry (at half the
 	original dt, comfortably above dt_min so this is a transient failure, not a permanent one --
@@ -1011,7 +1018,7 @@ def test_integrate_transient_solver_failure_restores_state_and_recovers_on_retry
 	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.05, constraints=[constraint])
 	problem = _FakeProblem([step], inelastic_behaviors_internal=[inelastic_behavior])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	assert inelastic_behavior.restored == 1
@@ -1037,11 +1044,11 @@ def test_integrate_permanent_solver_failure_ends_the_step_unsuccessfully(monkeyp
 	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=2)
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2)
 
 	assert integrator.integrate() is False
 	assert any("failed to move forward" in message for message in integrator.printer.messages)
-	assert isinstance(integrator.xdmf_file_sol, _PeriodicXDMFFile)
+	assert isinstance(integrator.xdmf_file_sol, _DecimatedXDMFFile)
 	assert fake_file.written_times == [0.0]  # the guaranteed-last-frame forced write.
 
 
@@ -1058,7 +1065,7 @@ def test_integrate_skips_solution_and_qoi_output_when_both_are_disabled(monkeypa
 	step = _FakeStep(t_fin=1.0, dt_ini=1.0)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	assert fake_file.written_times == []  # never touched: write_sol was False throughout.
@@ -1089,7 +1096,7 @@ def test_integrate_deceleration_clamps_dt_to_dt_min_and_the_loop_keeps_going(
 	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.6)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	dts = [row[2] for row in integrator.table_printer.rows]
@@ -1118,7 +1125,7 @@ def test_integrate_deceleration_without_hitting_dt_min_still_continues(monkeypat
 	step = _FakeStep(t_fin=20.0, dt_ini=2.0, dt_min=0.5)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	dts = [row[2] for row in integrator.table_printer.rows]
@@ -1147,7 +1154,7 @@ def test_integrate_n_iter_between_accel_and_decel_thresholds_leaves_dt_unchanged
 	step = _FakeStep(t_fin=10.0, dt_ini=1.0)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is True
 	dts = [row[2] for row in integrator.table_printer.rows]
@@ -1180,7 +1187,7 @@ def test_integrate_multi_subsol_failure_branch_calls_dolfin_assign(monkeypatch: 
 	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9)
 	problem = _FakeProblem([step], subsols=[object(), object()])
 
-	integrator = PeriodicTimeIntegrator(problem=problem, write_period=2)
+	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2)
 
 	assert integrator.integrate() is False
 	assert len(assign_calls) == 2
@@ -1209,7 +1216,7 @@ def test_integrate_permanent_solver_failure_skips_forced_write_when_write_sol_is
 	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9)
 	problem = _FakeProblem([step])
 
-	integrator = PeriodicTimeIntegrator(problem=problem)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is False
 	assert any("failed to move forward" in message for message in integrator.printer.messages)
@@ -1231,52 +1238,31 @@ def test_relative_error_normal_ratio() -> None:
 	assert _relative_error(val=4.0, ref=2.0) == 2.0
 
 
-def test_is_subsol_stagnant_true_when_rate_below_threshold() -> None:
-	"""A tiny increment relative to dt is judged stagnant against a generous plateau_factor."""
-	# relative_error = 1e-8/1.0 = 1e-8; rate = 1e-8/10 = 1e-9. threshold = 3.0*1e-6/30 = 1e-7.
-	assert is_subsol_stagnant(delta_norm=1e-8, scale_norm=1.0, dt=10.0, dt_ini=30.0, sol_tol=1e-6) is True
+def test_is_subsol_stagnant_true_when_error_below_threshold() -> None:
+	"""A tiny relative change is judged stagnant against a generous min_relative_error."""
+	assert is_subsol_stagnant(delta_norm=1e-8, scale_norm=1.0, min_relative_error=1e-6) is True
 
 
-def test_is_subsol_stagnant_false_when_rate_above_threshold() -> None:
-	"""A substantial increment relative to dt is judged still evolving, not stagnant."""
-	# relative_error = 0.01/1.0 = 0.01; rate = 0.01/10 = 1e-3. threshold = 3.0*1e-6/30 = 1e-7.
-	assert is_subsol_stagnant(delta_norm=0.01, scale_norm=1.0, dt=10.0, dt_ini=30.0, sol_tol=1e-6) is False
+def test_is_subsol_stagnant_false_when_error_above_threshold() -> None:
+	"""A substantial relative change is judged still evolving, not stagnant."""
+	assert is_subsol_stagnant(delta_norm=0.01, scale_norm=1.0, min_relative_error=1e-6) is False
 
 
-def test_is_subsol_stagnant_is_invariant_to_the_current_dt_for_a_genuinely_steady_rate() -> None:
-	"""The dt-anchored-to-dt_ini design keeps the verdict stable across very different current dt values.
+def test_is_subsol_stagnant_uses_the_near_zero_epsilon_by_default() -> None:
+	"""With no explicit min_relative_error, only an (near-)exactly unchanged subsol is stagnant.
 
-	A field evolving at a genuine, constant physical rate of 1e-8 per simulated second produces an
-	increment that scales linearly with dt (``delta_norm = rate * dt * scale_norm``): here at
-	dt=10 and dt=100, four decel steps apart. Both must be judged stagnant identically -- proving
-	the plateau test tracks a true rate, not an artifact of whatever the current adaptive dt
-	happens to be (see :func:`is_subsol_stagnant`'s own docstring for why anchoring the threshold
-	to the current dt instead would make this test fail).
+	A relative change of 1e-6 comfortably clears :data:`_RELATIVE_ERROR_ZERO_EPS` (``1e-9``, the
+	default) and so is judged still evolving, even though it would already have been caught by the
+	library's old default of 3.0 (or by many looser explicit thresholds) -- the point of this
+	test is that the *default* is now deliberately strict, not that every threshold is.
 	"""
-	rate_per_second = 1e-8
-	scale_norm = 1.0
-	dt_ini = 30.0
-	sol_tol = 1e-6
-
-	for dt in (10.0, 100.0):
-		delta_norm = rate_per_second * dt * scale_norm
-		assert (
-			is_subsol_stagnant(delta_norm=delta_norm, scale_norm=scale_norm, dt=dt, dt_ini=dt_ini, sol_tol=sol_tol)
-			is True
-		)
+	assert is_subsol_stagnant(delta_norm=1e-6, scale_norm=1.0) is False
+	assert is_subsol_stagnant(delta_norm=1e-10, scale_norm=1.0) is True
 
 
-def test_is_subsol_stagnant_rejects_non_positive_dt() -> None:
-	"""dt=0 or dt<0 would make the rate undefined/meaningless (division by a non-positive interval)."""
+def test_is_subsol_stagnant_rejects_non_positive_min_relative_error() -> None:
+	"""min_relative_error=0 or <0 would make the threshold undefined/meaningless."""
 	with pytest.raises(ValueError):
-		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, dt=0.0, dt_ini=30.0, sol_tol=1e-6)
+		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, min_relative_error=0.0)
 	with pytest.raises(ValueError):
-		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, dt=-5.0, dt_ini=30.0, sol_tol=1e-6)
-
-
-def test_is_subsol_stagnant_rejects_non_positive_dt_ini() -> None:
-	"""dt_ini=0 or dt_ini<0 would make the threshold undefined/meaningless."""
-	with pytest.raises(ValueError):
-		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, dt=10.0, dt_ini=0.0, sol_tol=1e-6)
-	with pytest.raises(ValueError):
-		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, dt=10.0, dt_ini=-30.0, sol_tol=1e-6)
+		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, min_relative_error=-1e-6)
