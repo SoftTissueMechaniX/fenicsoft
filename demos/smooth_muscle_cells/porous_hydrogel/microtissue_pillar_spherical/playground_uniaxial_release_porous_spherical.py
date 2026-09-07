@@ -240,15 +240,13 @@ def set_weak_form_and_bcs(
 		conductivity=problem.k_l_tensor,
 		dx=problem.dV,
 	)
-	# --- Darcy consolidation solved quasi-statically -- see
-	# playground_biaxial_porous_spherical's own construction-site comment for the full rationale;
-	# uncomment to restore the transient term if a future case needs it.
-	# operator_change_rate_p = fenicsoft.operators.ChangeRate(
-	# 	function=problem.kinematics.J,
-	# 	function_old=problem.kinematics.J_old,
-	# 	test=problem.pl_subsol.dsubtest,
-	# 	dx=problem.dV,
-	# )
+	# --- Darcy consolidation
+	operator_change_rate_p = fenicsoft.operators.ChangeRate(
+		function=problem.kinematics.J,
+		function_old=problem.kinematics.J_old,
+		test=problem.pl_subsol.dsubtest,
+		dx=problem.dV,
+	)
 	# P_f = -(J - Phi_c) p_l F^-T -- see playground_biaxial_porous_spherical's own module docstring.
 	operator_liquid_stress = fenicsoft.operators.fluid_stress.triphasic.pk1.FluidStress(
 		kinematics=problem.kinematics,
@@ -392,7 +390,7 @@ def set_weak_form_and_bcs(
 			)
 
 		problem.add_operator(operator=operator_darcy_gradient, k_step=step_idx)
-		# problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)  # quasi-static Darcy, see above.
+		problem.add_operator(operator=operator_change_rate_p, k_step=step_idx)
 		problem.add_operator(operator=operator_liquid_stress, k_step=step_idx)
 		problem.add_operator(operator=operator_phis_projection, k_step=step_idx)
 
@@ -438,17 +436,17 @@ def set_weak_form_and_bcs(
 	# --- Alternative: soft InterfaceResistance coupling of phi_c towards 0.0 at the same
 	# interface, instead of a hard Dirichlet BC (see playground_biaxial_porous_spherical's own
 	# commented alternative for the full rationale).
-	# for step_idx in range(len(problem.steps)):
-	# 	problem.add_operator(
-	# 		operator=fenicsoft.operators.InterfaceResistance(
-	# 			p_pore=problem.phic_subsol.subfunc,
-	# 			p_test=problem.phic_subsol.dsubtest,
-	# 			p_lumen=0.0,
-	# 			resistance=1.0,  # TODO: tune, or add a UserInputs field to make this configurable.
-	# 			measure=problem.dS(int(_SIDE_PILLARS_CORE)),
-	# 		),
-	# 		k_step=step_idx,
-	# 	)
+	for step_idx in range(len(problem.steps)):
+		problem.add_operator(
+			operator=fenicsoft.operators.InterfaceResistance(
+				p_pore=problem.phic_subsol.subfunc,
+				p_test=problem.phic_subsol.dsubtest,
+				p_lumen=0.0,
+				resistance=1.0,  # TODO: tune, or add a UserInputs field to make this configurable.
+				measure=problem.dS(int(_SIDE_PILLARS_CORE)),
+			),
+			k_step=step_idx,
+		)
 
 	def _current_cellular_activation(_: float) -> float:
 		return active_material.current_activation
