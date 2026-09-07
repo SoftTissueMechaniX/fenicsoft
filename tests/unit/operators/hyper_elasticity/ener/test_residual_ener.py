@@ -127,3 +127,43 @@ def test_set_dt_without_attribute(
 	# No assertion needed: if the `hasattr` guard in `set_dt` were missing or broken,
 	# this call would itself raise AttributeError and fail the test.
 	op.set_dt(0.05)
+
+
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+def test_hyperelasticity_default_scale_factor_is_backward_compatible(
+	mock_dolfin_derivative: MagicMock,
+	mock_dependencies: dict[str, Any],
+) -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual."""
+	mock_dolfin_derivative.return_value = MagicMock()
+
+	op = HyperElasticity(
+		disp=mock_dependencies["disp"],
+		disp_test=mock_dependencies["disp_test"],
+		material=mock_dependencies["material"],
+		measure=mock_dependencies["measure"],
+		k_step=mock_dependencies["k_step"],
+	)
+
+	assert op.scale_factor == pytest.approx(1.0)
+
+
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+def test_hyperelasticity_scale_factor_is_stored(
+	mock_dolfin_derivative: MagicMock,
+	mock_dependencies: dict[str, Any],
+) -> None:
+	"""A custom scale_factor is stored as given, for later inspection or assertion."""
+	mock_dolfin_derivative.return_value = MagicMock()
+	k = 5.0e-3
+
+	op = HyperElasticity(
+		disp=mock_dependencies["disp"],
+		disp_test=mock_dependencies["disp_test"],
+		material=mock_dependencies["material"],
+		measure=mock_dependencies["measure"],
+		k_step=mock_dependencies["k_step"],
+		scale_factor=k,
+	)
+
+	assert op.scale_factor == pytest.approx(k)

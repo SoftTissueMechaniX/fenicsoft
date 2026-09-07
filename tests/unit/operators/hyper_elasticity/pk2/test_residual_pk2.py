@@ -178,3 +178,52 @@ def test_set_dt_without_attribute(mock_init: MagicMock, mock_dependencies: dict[
 		op.set_dt(0.05)
 	except AttributeError:
 		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
+
+
+def test_hyperelasticity_pk2_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_hyperelasticity_pk2_assembly_value
+	(unscaled result: 30.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	kin = Kinematics(u)
+	dummy_material = MockMaterialPK2(kin)
+
+	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx)  # type: ignore
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(30.0)
+
+
+def test_hyperelasticity_pk2_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	kin = Kinematics(u)
+	dummy_material = MockMaterialPK2(kin)
+	k = 1.9e-2
+
+	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx, scale_factor=k)  # type: ignore
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(k * 30.0)

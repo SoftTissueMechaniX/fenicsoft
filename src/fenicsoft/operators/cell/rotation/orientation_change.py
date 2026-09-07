@@ -314,6 +314,11 @@ class OrientationChange(operators.Operator):
 	        :func:`fenicsoft.materials.orientation.planar.f0_from_theta` (the
 	        purely in-plane, single-angle case). See the module docstring,
 	        section 5, for the 3D, two-instance usage.
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to
+	        ``1.0`` (backward compatible with every existing caller). Lets a caller
+	        inject a block-specific normalization constant directly at the operator
+	        level, e.g. to make this term's magnitude consistent with a
+	        nondimensionalized problem's other residual blocks.
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
@@ -324,6 +329,8 @@ class OrientationChange(operators.Operator):
 	    alignment_potential_floor (float): The floor value actually used for this
 	        instance (see the ``Args`` entry above); stored so it can be inspected
 	        or asserted against in tests without re-deriving it.
+	    scale_factor (float): The scale factor actually used for this instance; stored so
+	        it can be inspected or asserted against in tests.
 	"""
 
 	ALIGNMENT_POTENTIAL_FLOOR_DEFAULT: float = 1.0e-6
@@ -339,6 +346,7 @@ class OrientationChange(operators.Operator):
 		dx: Optional[dolfin.Measure] = None,
 		alignment_potential_floor: float = ALIGNMENT_POTENTIAL_FLOOR_DEFAULT,
 		f0_builder: Callable[[Any], Any] = f0_from_theta,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initializes the monolithic single-angle orientation-change operator."""
 		assert dx is not None, "You must provide a global measure dx."
@@ -358,7 +366,10 @@ class OrientationChange(operators.Operator):
 		stretch_along_f0 = dolfin.sqrt(safe_alignment_potential)
 		tau_eff = tau / stretch_along_f0
 
-		self.res_form = ((angle - angle_old) / dt - (activation / tau_eff) * dq_dangle) * test * self.measure
+		self.scale_factor = scale_factor
+		self.res_form = (
+			scale_factor * ((angle - angle_old) / dt - (activation / tau_eff) * dq_dangle) * test * self.measure
+		)
 
 	def set_dt(self, dt: float) -> None:
 		"""Update the time step value in the weak form without recompilation.

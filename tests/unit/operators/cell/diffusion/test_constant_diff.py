@@ -167,3 +167,60 @@ def test_isotropic_diffusion_assembly_value() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
 	assert scalar_residual == pytest.approx(24.0)
+
+
+def test_isotropic_diffusion_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_isotropic_diffusion_assembly_value
+	(unscaled result: 24.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	kin = Kinematics(u)
+
+	problem_mock = MagicMock()
+	problem_mock.kinematics = kin
+
+	d_phi = dolfin.Constant(2.0)
+	phi_c = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = IsotropicDiffusion(phi_c=phi_c, problem=problem_mock, d_phi=d_phi, test=test, measure=dx)  # type: ignore
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_phi = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
+
+	assert scalar_residual == pytest.approx(24.0)
+
+
+def test_isotropic_diffusion_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	kin = Kinematics(u)
+
+	problem_mock = MagicMock()
+	problem_mock.kinematics = kin
+
+	d_phi = dolfin.Constant(2.0)
+	phi_c = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 6.0e-4
+
+	op = IsotropicDiffusion(phi_c=phi_c, problem=problem_mock, d_phi=d_phi, test=test, measure=dx, scale_factor=k)  # type: ignore
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_phi = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
+
+	assert scalar_residual == pytest.approx(k * 24.0)

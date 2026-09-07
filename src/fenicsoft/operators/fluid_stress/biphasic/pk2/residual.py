@@ -48,9 +48,13 @@ class FluidStress(operators.Operator):
 	        differentiation.
 	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
 	    measure (dolfin.Measure): The integration measure (:math:`dx`).
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
+	        (backward compatible with every existing caller).
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
+	    scale_factor (float): The scale factor actually used for this instance; stored so it
+	        can be inspected or asserted against in tests.
 	    res_form (dolfin.Form): The UFL form representing the fluid stress residual.
 
 	"""
@@ -62,9 +66,13 @@ class FluidStress(operators.Operator):
 		displacement: Any,
 		test: Any,  # type: ignore
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initialize the fluid stress operator with the chosen formulation."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 		# Derivative of Green-Lagrange strain E with respect to displacement
 		dgreen_strain_test = dolfin.derivative(kinematics.E, displacement, test)
-		self.res_form = -dolfin.inner(function * kinematics.J * kinematics.C_inv, dgreen_strain_test) * self.measure
+		self.res_form = (
+			-scale_factor * dolfin.inner(function * kinematics.J * kinematics.C_inv, dgreen_strain_test) * self.measure
+		)

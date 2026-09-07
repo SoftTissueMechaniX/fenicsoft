@@ -142,3 +142,59 @@ def test_volumetric_constraint_expanded_state(
 	total_residual_sum = assembled_res.sum()
 
 	assert np.isclose(total_residual_sum, 7.0), f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
+
+
+def test_volumetric_constraint_default_scale_factor_is_backward_compatible(
+	setup_fenics_environment: Tuple[
+		dolfin.Mesh,
+		dolfin.Function,
+		dolfin_mech.kinematics.Kinematics,
+		Any,
+		dolfin.Measure,
+	],
+) -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_volumetric_constraint_expanded_state
+	(unscaled residual sum: 7.0).
+
+	Args:
+	    setup_fenics_environment: The FEniCS fixture.
+	"""
+	_, u, kinematics, p_test, dx = setup_fenics_environment
+
+	expansion_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	u.interpolate(expansion_expr)
+
+	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
+	assert operator.scale_factor == pytest.approx(1.0)
+
+	assembled_res = dolfin.assemble(operator.res_form)
+	assert np.isclose(assembled_res.sum(), 7.0)
+
+
+def test_volumetric_constraint_scale_factor_scales_the_assembled_residual(
+	setup_fenics_environment: Tuple[
+		dolfin.Mesh,
+		dolfin.Function,
+		dolfin_mech.kinematics.Kinematics,
+		Any,
+		dolfin.Measure,
+	],
+) -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual.
+
+	Args:
+	    setup_fenics_environment: The FEniCS fixture.
+	"""
+	_, u, kinematics, p_test, dx = setup_fenics_environment
+	k = 2.5e-1
+
+	expansion_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	u.interpolate(expansion_expr)
+
+	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx, scale_factor=k)
+	assert operator.scale_factor == pytest.approx(k)
+
+	assembled_res = dolfin.assemble(operator.res_form)
+	assert np.isclose(assembled_res.sum(), k * 7.0)

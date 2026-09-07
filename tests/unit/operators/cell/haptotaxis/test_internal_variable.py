@@ -110,3 +110,52 @@ def test_substrate_projection_assembly_value() -> None:
 
 	# 5. Assert the assembled math matches our manual calculation exactly
 	assert scalar_residual == pytest.approx(4.0)
+
+
+def test_substrate_projection_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_substrate_projection_assembly_value
+	(unscaled result: 4.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	phi_s_func = dolfin.interpolate(dolfin.Constant(5.0), fs)
+	phi_s0 = dolfin.Constant(1.5)
+	kin_j = dolfin.Constant(0.5)
+
+	test_phi_s = dolfin.TestFunction(fs)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = SubstrateProjection(phi_s_func=phi_s_func, test_phi_s=test_phi_s, kin_j=kin_j, phi_s0=phi_s0, measure=dx)  # type:ignore
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_phi_s = dolfin.interpolate(dolfin.Constant(2.0), fs)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi_s))
+
+	assert scalar_residual == pytest.approx(4.0)
+
+
+def test_substrate_projection_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	phi_s_func = dolfin.interpolate(dolfin.Constant(5.0), fs)
+	phi_s0 = dolfin.Constant(1.5)
+	kin_j = dolfin.Constant(0.5)
+
+	test_phi_s = dolfin.TestFunction(fs)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 9.4e-2
+
+	op = SubstrateProjection(
+		phi_s_func=phi_s_func, test_phi_s=test_phi_s, kin_j=kin_j, phi_s0=phi_s0, measure=dx, scale_factor=k
+	)  # type:ignore
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_phi_s = dolfin.interpolate(dolfin.Constant(2.0), fs)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi_s))
+
+	assert scalar_residual == pytest.approx(k * 4.0)

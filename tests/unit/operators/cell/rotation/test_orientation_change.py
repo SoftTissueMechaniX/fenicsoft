@@ -455,3 +455,70 @@ def test_two_orientation_change_instances_accumulation_term_only() -> None:
 
 	assert assembled[theta_dof] == pytest.approx((theta_val - theta_old_val) / dt, rel=1e-10)
 	assert assembled[phi_dof] == pytest.approx((phi_val - phi_old_val) / dt, rel=1e-10)
+
+
+# ---------------------------------------------------------------------------
+# scale_factor
+# ---------------------------------------------------------------------------
+
+
+def test_orientation_change_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Isolates the backward-Euler accumulation term (activation=0, mirroring
+	test_two_orientation_change_instances_accumulation_term_only) for a clean,
+	closed-form baseline: density = (theta - theta_old) / dt, integrated over the
+	whole (unit-area) mesh with a unit weight.
+	"""
+	mesh = dolfin.UnitSquareMesh(2, 2)
+	space = dolfin.FunctionSpace(mesh, "DG", 0)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	theta = dolfin.interpolate(dolfin.Constant(0.7), space)
+	theta_old = dolfin.interpolate(dolfin.Constant(0.5), space)
+	delta_theta = dolfin.TestFunction(space)
+	w = dolfin.interpolate(dolfin.Constant(1.0), space)
+
+	op = orientation_change_op.OrientationChange(
+		angle=theta,
+		angle_old=theta_old,
+		test=delta_theta,
+		kinematics=_FakeKinematics(dolfin.Identity(3)),
+		tau=1.0,
+		activation=dolfin.Constant(0.0),
+		dx=dx,
+	)
+	op.set_dt(2.0)
+	assert op.scale_factor == pytest.approx(1.0)
+
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(0.1, rel=1e-10)
+
+
+def test_orientation_change_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitSquareMesh(2, 2)
+	space = dolfin.FunctionSpace(mesh, "DG", 0)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	theta = dolfin.interpolate(dolfin.Constant(0.7), space)
+	theta_old = dolfin.interpolate(dolfin.Constant(0.5), space)
+	delta_theta = dolfin.TestFunction(space)
+	w = dolfin.interpolate(dolfin.Constant(1.0), space)
+	k = 2.4e-3
+
+	op = orientation_change_op.OrientationChange(
+		angle=theta,
+		angle_old=theta_old,
+		test=delta_theta,
+		kinematics=_FakeKinematics(dolfin.Identity(3)),
+		tau=1.0,
+		activation=dolfin.Constant(0.0),
+		dx=dx,
+		scale_factor=k,
+	)
+	op.set_dt(2.0)
+	assert op.scale_factor == pytest.approx(k)
+
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(k * 0.1, rel=1e-10)

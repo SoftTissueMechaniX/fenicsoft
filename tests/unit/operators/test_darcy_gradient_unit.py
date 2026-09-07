@@ -85,3 +85,43 @@ def test_darcy_anisotropy_integration() -> None:
 	val = dolfin.assemble(dolfin.action(op.res_form, w))
 
 	assert pytest.approx(val, abs=1e-12) == 0.0
+
+
+def test_darcy_gradient_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same setup as test_darcy_flux_assembly_value (unscaled result: 2.0).
+	"""
+	mesh = dolfin.UnitSquareMesh(10, 10)
+	press = dolfin.FunctionSpace(mesh, "CG", 1)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	p = dolfin.interpolate(dolfin.Expression("x[0]", degree=1), press)
+	q = dolfin.TestFunction(press)
+	w = dolfin.interpolate(dolfin.Expression("x[0]", degree=1), press)
+	perm = dolfin.Constant(((2.0, 0.0), (0.0, 2.0)))
+
+	op = DarcyGradient(p, q, perm, dx=dx)
+
+	assert op.scale_factor == pytest.approx(1.0)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(2.0, rel=1e-12)
+
+
+def test_darcy_gradient_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitSquareMesh(10, 10)
+	press = dolfin.FunctionSpace(mesh, "CG", 1)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	p = dolfin.interpolate(dolfin.Expression("x[0]", degree=1), press)
+	q = dolfin.TestFunction(press)
+	w = dolfin.interpolate(dolfin.Expression("x[0]", degree=1), press)
+	perm = dolfin.Constant(((2.0, 0.0), (0.0, 2.0)))
+	k = 0.37
+
+	op = DarcyGradient(p, q, perm, dx=dx, scale_factor=k)
+
+	assert op.scale_factor == pytest.approx(k)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(k * 2.0, rel=1e-12)

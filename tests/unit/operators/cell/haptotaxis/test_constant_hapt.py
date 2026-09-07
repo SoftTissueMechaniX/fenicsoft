@@ -227,3 +227,147 @@ def test_haptotaxis_smooth_assembly() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
 	assert scalar_residual == pytest.approx(-12.0)
+
+
+def test_haptotaxis_standard_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_haptotaxis_standard_assembly (unscaled: -12.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	problem_mock = MagicMock()
+	problem_mock.kinematics = Kinematics(u)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	h_phi = dolfin.Constant(2.0)
+	rho_s = dolfin.Constant(1.0)
+	phi_s_0 = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = HaptotaxisFlux(
+		phi_c=phi_c, phi_s_0=phi_s_0, rho_s=rho_s, problem=problem_mock, h_phi=h_phi, test=test, measure=dx
+	)  # type: ignore
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(-12.0)
+
+
+def test_haptotaxis_standard_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	problem_mock = MagicMock()
+	problem_mock.kinematics = Kinematics(u)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	h_phi = dolfin.Constant(2.0)
+	rho_s = dolfin.Constant(1.0)
+	phi_s_0 = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 4.4e-3
+
+	op = HaptotaxisFlux(
+		phi_c=phi_c,
+		phi_s_0=phi_s_0,
+		rho_s=rho_s,
+		problem=problem_mock,
+		h_phi=h_phi,
+		test=test,
+		measure=dx,
+		scale_factor=k,
+	)  # type: ignore
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(k * -12.0)
+
+
+def test_haptotaxis_smooth_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_haptotaxis_smooth_assembly (unscaled: -12.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	problem_mock = MagicMock()
+	problem_mock.kinematics = Kinematics(u)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	h_phi = dolfin.Constant(2.0)
+	rho_s = dolfin.Constant(1.0)
+	phi_s_smooth = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = HaptotaxisFluxSmooth(
+		phi_c=phi_c,  # type: ignore
+		phi_s_smooth=phi_s_smooth,  # type: ignore
+		rho_s=rho_s,
+		problem=problem_mock,
+		h_phi=h_phi,
+		test=test,
+		measure=dx,
+	)
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(-12.0)
+
+
+def test_haptotaxis_smooth_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	problem_mock = MagicMock()
+	problem_mock.kinematics = Kinematics(u)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	h_phi = dolfin.Constant(2.0)
+	rho_s = dolfin.Constant(1.0)
+	phi_s_smooth = dolfin.interpolate(dolfin.Expression("3.0*x[0]", degree=1), v_scalar)
+
+	test = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 7.6e-2
+
+	op = HaptotaxisFluxSmooth(
+		phi_c=phi_c,  # type: ignore
+		phi_s_smooth=phi_s_smooth,  # type: ignore
+		rho_s=rho_s,
+		problem=problem_mock,
+		h_phi=h_phi,
+		test=test,
+		measure=dx,
+		scale_factor=k,
+	)
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(k * -12.0)
