@@ -19,7 +19,7 @@ the ends) rather than only under its own contraction.
 
 Recall: analytical four-point bending of a circular beam
 ----------------------------------------------------------
-The full derivation lives in :mod:`fenicsoft.analytics.beam_bending`; it is
+The full derivation lives in :mod:`analytics.beam_bending`; it is
 recalled here because it is the theoretical basis for the imposed boundary
 conditions below. For a beam of length :math:`L` (mapped to the cylinder's
 height, along the global :math:`z` axis) simply supported at :math:`z=0`
@@ -59,7 +59,7 @@ end face (:math:`z_0=0` and :math:`z_0=L`). Both :math:`u_y` and
 :math:`u_z` vary with :math:`y`; only the small-angle limit of this field
 reduces to the more familiar linearized form :math:`u_z \approx
 -y\,\theta(z_0)`, :math:`u_y \approx w(z_0)`. See
-:func:`~fenicsoft.analytics.beam_bending.rigid_cross_section_point_displacement`.
+:func:`~analytics.beam_bending.rigid_cross_section_point_displacement`.
 
 Note:
     This prescribes the analytically-predicted *rotation* at the two flat
@@ -213,7 +213,7 @@ Command-Line Parameters
      - ``float``
      - ``5.0``
      - Desired end-face rotation magnitude :math:`|\theta(0)|`, in degrees. The equivalent point
-       load :math:`P` is solved for via :meth:`~fenicsoft.analytics.beam_bending.FourPointBendingConfig.from_target_end_rotation`,
+       load :math:`P` is solved for via :meth:`~analytics.beam_bending.FourPointBendingConfig.from_target_end_rotation`,
        so the bending amplitude stays physically sensible regardless of ``--radius``/``--height``/``--young``.
    * - ``--bending-load-span-ratio``
      - ``float``
@@ -282,7 +282,6 @@ import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import io
-from fenicsoft.analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 from fenicsoft.constraints import ExpressionFaceConstraint
 from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 from fenicsoft.materials import fiber_orientation, parameters_conversions
@@ -299,6 +298,8 @@ from fenicsoft.mesh_geometries import (
 	MeshOptions,
 )
 from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
+
+from .analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 
 # MPI Setup
 comm = dolfin.MPI.comm_world
@@ -459,7 +460,7 @@ def build_bending_config(user_inputs: UserInputs) -> FourPointBendingConfig:
 	height and radius, and reuses the passive matrix's Young modulus as the
 	stiffness entering the analytical (small-strain) beam estimate. The
 	equivalent point load is solved for from the desired end rotation via
-	:meth:`~fenicsoft.analytics.beam_bending.FourPointBendingConfig.from_target_end_rotation`,
+	:meth:`~analytics.beam_bending.FourPointBendingConfig.from_target_end_rotation`,
 	so the imposed bending amplitude stays in the small-rotation regime
 	regardless of the chosen radius/height/stiffness.
 
@@ -765,7 +766,7 @@ def set_weak_form_and_bcs(
 
 	The rigid finite-rotation end-face kinematics
 	:math:`\mathbf{u}(y) = (0,\ w(z_0) + y(\cos\theta(z_0)-1),\ -y\sin\theta(z_0))`
-	(see :func:`~fenicsoft.analytics.beam_bending.rigid_cross_section_point_displacement`)
+	(see :func:`~analytics.beam_bending.rigid_cross_section_point_displacement`)
 	are split by component. :math:`u_x=0` does not depend on the in-face
 	coordinates -- a rotation about the out-of-plane axis never moves a
 	point out of plane -- so it is imposed as an ordinary whole-face

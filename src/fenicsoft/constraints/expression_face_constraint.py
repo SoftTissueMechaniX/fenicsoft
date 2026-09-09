@@ -76,7 +76,7 @@ class ExpressionFaceConstraint:
 		subtly wrong. This class avoids that entirely: because the target
 		field used by this demo is linear in the ramp (``val_ini`` is always
 		the zero field, see
-		:func:`~fenicsoft.analytics.beam_bending.rigid_cross_section_point_displacement`
+		:func:`~analytics.beam_bending.rigid_cross_section_point_displacement`
 		and its use in ``playground_hill_type_flexion.set_weak_form_and_bcs``),
 		the increment of ``tau * shape(x)`` between two values of ``tau`` is
 		exactly ``(tau_cur - tau_old) * shape(x)`` -- i.e. precisely the
