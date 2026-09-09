@@ -279,6 +279,7 @@ from typing import Any, Sequence
 
 import dolfin
 import dolfin_mech
+from analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import io
@@ -298,8 +299,6 @@ from fenicsoft.mesh_geometries import (
 	MeshOptions,
 )
 from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
-
-from .analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 
 # MPI Setup
 comm = dolfin.MPI.comm_world
