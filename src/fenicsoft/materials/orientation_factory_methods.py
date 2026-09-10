@@ -909,3 +909,95 @@ def project_and_normalize(
 	raw.vector().apply("insert")
 
 	return raw
+
+
+def fiber_reorientation_angle(
+	f_current: VectorInputType,
+	f_reference: VectorInputType,
+	signed: bool = False,
+	in_plane_normal: VectorInputType = (1.0, 0.0, 0.0),
+	in_degrees: bool = False,
+) -> UflExpr:
+	r"""Computes the reorientation angle between a current and a reference fiber direction.
+
+	This provides a single scalar field that can be projected to a DG0/CG1
+	:class:`dolfin.FunctionSpace` (exactly like ``cell_fraction`` in the Hill-type
+	demos) and exported as a spatial map of fiber reorientation, instead of only
+	visualizing raw fiber vectors.
+
+	Since a fiber direction and its opposite (:math:`\mathbf{f}` and
+	:math:`-\mathbf{f}`) represent the same physical orientation, the *unsigned*
+	angle is computed from the absolute value of the dot product so that it is
+	always the acute angle between the two directions:
+
+	.. math::
+
+		\theta = \arccos\left( \left| \hat{\mathbf{f}}_{current} \cdot \hat{\mathbf{f}}_{reference} \right| \right)
+		\in \left[0, \frac{\pi}{2}\right]
+
+	When ``signed`` is ``True``, the rotation sense within the plane normal to
+	``in_plane_normal`` is additionally resolved, which is required to tell
+	apart, e.g., the opposite reorientation senses expected on the traction and
+	compression sides of a bent specimen:
+
+	.. math::
+
+		\theta_{signed} = \operatorname{sign}\!\left(
+			\left(\hat{\mathbf{f}}_{reference} \times \hat{\mathbf{f}}_{current}\right)
+			\cdot \hat{\mathbf{n}}
+		\right) \cdot \theta
+
+	Note:
+		The signed convention assumes the reorientation is (at least
+		approximately) planar, i.e. that both fiber directions stay close to a
+		single plane normal to ``in_plane_normal``. This holds for the planar
+		four-point bending demo (``in_plane_normal`` set to the beam's
+		out-of-plane axis) but is not a general 3D signed angle.
+
+	Args:
+		f_current: The current (e.g. pushed-forward) fiber direction, as a
+			tuple or UFL expression.
+		f_reference: The reference fiber direction to compare against (e.g.
+			the initial fiber field, or the cylinder/beam axis), as a tuple
+			or UFL expression.
+		signed (bool, optional): If ``True``, resolve the rotation sense
+			within the plane normal to ``in_plane_normal``. Defaults to ``False``.
+		in_plane_normal (VectorInputType, optional): The axis normal to the
+			plane in which the signed rotation sense is resolved. Only used
+			if ``signed`` is ``True``. Defaults to ``(1.0, 0.0, 0.0)``.
+		in_degrees (bool, optional): If ``True``, convert the result to degrees.
+			Defaults to ``False`` (radians).
+
+	Returns:
+		UflExpr: The (unsigned or signed) reorientation angle, as a scalar
+		UFL expression ready to be projected onto a
+		:class:`dolfin.FunctionSpace` via ``dolfin.project``.
+	"""
+	f_curr = from_vector(f_current)
+	f_ref = from_vector(f_reference)
+
+	cos_theta = dolfin.inner(f_curr, f_ref)
+	# Fibers carry no polarity: fold to the acute angle in [0, pi/2].
+	cos_theta_abs = dolfin.conditional(cos_theta < 0.0, -cos_theta, cos_theta)
+	# Protect acos against machine-precision overshoot past +/-1 from projection error.
+	cos_theta_clamped = dolfin.conditional(cos_theta_abs > 1.0, 1.0, cos_theta_abs)
+
+	theta = dolfin.acos(cos_theta_clamped)
+
+	if signed:
+		normal = from_vector(in_plane_normal)
+		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/`acos`/
+		# `conditional`, which are all used elsewhere in this function): reimplemented
+		# via `conditional`, matching the clamping pattern above. Returns +1.0 rather
+		# than the mathematically exact 0.0 at a perfectly in-plane-normal cross
+		# product (f_current exactly anti/parallel to f_reference within the plane);
+		# theta itself is 0 or pi there, so the arbitrary sign choice does not affect
+		# the resulting product.
+		triple_product = dolfin.inner(dolfin.cross(f_ref, f_curr), normal)
+		rotation_sense = dolfin.conditional(triple_product < 0.0, -1.0, 1.0)
+		theta = rotation_sense * theta
+
+	if in_degrees:
+		theta = theta * dolfin.Constant(180.0 / math.pi)
+
+	return theta  # type: ignore[return-value]
