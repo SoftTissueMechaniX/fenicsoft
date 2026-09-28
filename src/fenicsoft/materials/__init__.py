@@ -14,6 +14,7 @@ Date:
 
 from . import cell, iso, volumetric
 from . import orientation_factory_methods as fiber_orientation
+from . import orientation_factory_methods_theta as fiber_orientation_theta
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
 from .parameters_conversions import (
 	bulk_modulus_from_lame,
@@ -36,6 +37,7 @@ __all__ = [
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
 	"fiber_orientation",
+	"fiber_orientation_theta",
 	"get_longitudinal_modulus_young_poisson",
 	"iso",
 	"lame_lambda_from_young_poisson",

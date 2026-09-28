@@ -238,6 +238,179 @@ def test_random_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
 	assert norm == pytest.approx(1.0, abs=1e-8)
 
 
+def test_random_planar_field_normalization_and_in_plane(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies unit normalization and that the default (z-normal) plane restriction holds.
+
+	``from_random_planar_field`` uses a "CG" theta field by default, so the raw
+	expression is pointwise unit-norm but its *direction* varies within an
+	element. A plain L2 projection onto DG0 averages that varying direction
+	over each cell, which does not itself preserve unit norm (vector-average
+	shrinkage). ``project_and_normalize`` renormalizes the discrete result
+	after projection -- exact here since it is already piecewise constant.
+	"""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
+
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, dg0_space)
+
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8)
+	assert val[2] == pytest.approx(0.0, abs=1e-8)
+
+
+def test_random_planar_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies random planar field generation without a fixed seed (coverage for seed=None branch)."""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=None)
+
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, dg0_space)
+
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8)
+	assert val[2] == pytest.approx(0.0, abs=1e-8)
+
+
+def test_random_planar_field_alternate_normal_axis(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies that a non-default ``normal_axis`` zeroes the correct component instead."""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, normal_axis=0, seed=7)
+
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, dg0_space)
+
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8)
+	assert val[0] == pytest.approx(0.0, abs=1e-8)
+
+
+def test_random_planar_field_dg0_family(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies the ``family``/``degree`` override still normalizes correctly on a DG0 space."""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, family="DG", degree=0, seed=3)
+
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+	projected_field = dolfin.project(f0_expr, dg0_space)
+
+	val = np.zeros(3)
+	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8)
+	assert val[2] == pytest.approx(0.0, abs=1e-8)
+
+
+def test_random_planar_field_invalid_normal_axis(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies that an out-of-range ``normal_axis`` is rejected instead of silently misbehaving."""
+	with pytest.raises(ValueError, match="normal_axis must be 0, 1, or 2"):
+		fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, normal_axis=3, seed=1)
+
+
+def test_project_and_normalize_exact_on_dg0(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies project_and_normalize preserves in-plane unit norm on a coarse mesh.
+
+	Uses the same seed/mesh combination that previously exposed the vector-
+	averaging shrinkage bug (norm ~0.62 instead of 1.0) to guard against
+	regression.
+	"""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+
+	naive_projection = dolfin.project(f0_expr, dg0_space)
+	val_naive = np.zeros(3)
+	naive_projection.eval(val_naive, np.array([0.5, 0.5, 0.5]))
+	assert np.linalg.norm(val_naive) < 1.0 - 1e-3  # sanity: the naive path IS lossy here
+
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, dg0_space)
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))
+	assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8)
+
+
+def test_project_and_normalize_exact_at_nodes_any_space(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies exact unit norm at mesh nodes, for both DG0 and CG1 target spaces."""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
+
+	for family, degree in [("DG", 0), ("CG", 1)]:
+		space = dolfin.VectorFunctionSpace(unit_cube_mesh, family, degree)
+		normalized_field = fiber_orientation.project_and_normalize(f0_expr, space)
+
+		val = np.zeros(3)
+		normalized_field.eval(val, np.array([0.0, 0.0, 0.0]))  # a genuine mesh vertex
+
+		assert np.linalg.norm(val) == pytest.approx(1.0, abs=1e-8), f"failed for {family}{degree}"
+
+
+def test_project_and_normalize_cg1_interior_point_not_guaranteed_unit(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Documents that CG1 interpolation between nodes does not preserve unit norm at interior points.
+
+	Not a bug: this is the unavoidable "average of unit vectors is not a
+	unit vector" effect, now deferred to interpolation-time instead of
+	projection-time. Every DOF (nodal value) is still exactly unit -- see
+	test_project_and_normalize_exact_at_nodes_any_space.
+	"""
+	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
+	cg1_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "CG", 1)
+
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, cg1_space)
+
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))  # interior point, not a node
+
+	assert abs(np.linalg.norm(val) - 1.0) > 1e-3
+
+
+def test_project_and_normalize_norm_eps_skip(unit_cube_mesh: dolfin.Mesh) -> None:
+	"""Verifies that project_and_normalize skips normalization for degenerate vectors.
+
+	This ensures that vector fields with norms below `norm_eps` are not
+	divided by zero, preventing NaN values from propagating.
+	"""
+	# Create a completely degenerate (zero) vector field
+	f0_expr = dolfin.Constant((0.0, 0.0, 0.0))
+	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
+
+	# Project and normalize with a strict epsilon
+	normalized_field = fiber_orientation.project_and_normalize(f0_expr, dg0_space, norm_eps=1e-12)
+
+	val = np.zeros(3)
+	normalized_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	# The field should remain exactly zero
+	assert np.linalg.norm(val) == pytest.approx(0.0, abs=1e-15)
+	assert val[0] == pytest.approx(0.0, abs=1e-15)
+	assert val[1] == pytest.approx(0.0, abs=1e-15)
+	assert val[2] == pytest.approx(0.0, abs=1e-15)
+
+
+@patch("dolfin.project")
+def test_project_and_normalize_kwargs_forwarding(
+	mock_project: MagicMock, vector_function_space: dolfin.FunctionSpace
+) -> None:
+	"""Verifies that extra keyword arguments are forwarded to dolfin.project."""
+	# Setup mock function properties to satisfy the array reshaping
+	mock_func = MagicMock(spec=dolfin.Function)
+	mock_vec = MagicMock()
+	# Provide a dummy flat array of length 3 to match a single 3D DOF
+	mock_vec.get_local.return_value = np.array([1.0, 0.0, 0.0])
+	mock_func.vector.return_value = mock_vec
+	mock_project.return_value = mock_func
+
+	# Mock the target space to return a sub-space dimension of 3 (x, y, z)
+	mock_space = MagicMock(spec=dolfin.FunctionSpace)
+	mock_space.num_sub_spaces.return_value = 3
+
+	f0_expr = dolfin.Constant((1.0, 0.0, 0.0))
+
+	# Call with custom solver and preconditioner kwargs
+	fiber_orientation.project_and_normalize(f0_expr, mock_space, solver_type="cg", preconditioner_type="jacobi")
+
+	# Verify dolfin.project was called with the exact kwargs
+	mock_project.assert_called_once_with(f0_expr, mock_space, solver_type="cg", preconditioner_type="jacobi")
+
+
 def test_dispersed_direction_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
 	"""Verifies that a dispersed field maintains strict unit normalization."""
 	base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
