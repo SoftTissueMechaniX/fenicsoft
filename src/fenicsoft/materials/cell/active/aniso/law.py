@@ -24,11 +24,8 @@ Mathematical Formulation:
         f_{FL}(\lambda_c) = \exp\left(-\left(\frac{\lambda_c - \lambda_{opt}}{W}\right)^2\right)
 
     With :math:`\lambda_c = \sqrt{I_4} = \sqrt{\mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0}`
-    being the fiber stretch. :math:`I_4` is floored at :math:`10^{-6}` before the
-    square root (see :attr:`Constitutive.f_force_length`'s own ``.. warning::`` for
-    the real-run crash this floor fixes) -- analytically :math:`I_4 > 0` always, but
-    a not-yet-converged Newton trial iterate can transiently evaluate it at or below
-    zero, which an unguarded/epsilon-only ``sqrt`` propagates as ``NaN``.
+    being the fiber stretch. :math:`I_4` is floored as
+    :math:`I_4 \leftarrow \max(I_4, I_{4,\mathrm{floor}})` (see ``inv4_floor``).
 
 Example:
     .. code-block:: python
@@ -198,24 +195,9 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		Returns:
 		    The UFL expression for the force-length modulation factor.
 
-		.. warning::
-		    **Real-run fix: epsilon-only guard replaced with a genuine floor.**
-		    :math:`I_4 = \mathbf{f}_0 \cdot \mathbf{C} \cdot \mathbf{f}_0` is
-		    mathematically guaranteed strictly positive for any unit
-		    :math:`\mathbf{f}_0` and any genuinely admissible (SPD)
-		    :math:`\mathbf{C} = \mathbf{F}^T\mathbf{F}` -- but only *at* a valid
-		    mechanical state. During a large, not-yet-converged Newton trial
-		    iterate (especially with no line-search/relaxation damping, i.e.
-		    ``relax`` fixed at 1.0), :math:`\mathbf{F}` can be transiently
-		    near-singular or otherwise far from any admissible deformation at
-		    some quadrature points, so the *discretely evaluated* :math:`I_4`
-		    can come out at or below zero there, even though it is analytically
-		    non-negative for any true deformation gradient. Since
-		    :math:`d\sqrt{x}/dx = 1/(2\sqrt{x}) \to \infty` as :math:`x \to 0`,
-		    the previous guard -- a plain epsilon shift,
-		    ``dolfin.sqrt(inv4 + dolfin.DOLFIN_EPS)`` -- might be not enough: it only
-		    nudges the argument away from *exact* zero, and does nothing once
-		    :math:`I_4` is genuinely negative.
+		.. note::
+		    :math:`I_4 \leftarrow \max(I_4, I_{4,\mathrm{floor}})` before the square
+		    root, to keep non-converged Newton iterates finite.
 		"""
 		if not self._parameters.use_force_length:
 			return dolfin.Constant(self._parameters.default_force_length)
