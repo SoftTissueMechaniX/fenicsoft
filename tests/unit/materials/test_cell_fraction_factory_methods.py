@@ -2,19 +2,12 @@ r"""Unit tests for the cellular volume fraction (:math:`\phi_c`) factory methods
 
 This module validates the pure-Python C++ snippet builder
 (:func:`fenicsoft.materials.cell_fraction_factory_methods._min_distance_cpp_expression`)
-and both projected spatial field factories
+and both interpolated spatial field factories
 (:func:`fenicsoft.materials.cell_fraction_factory_methods.from_distance_to_points`,
 :func:`fenicsoft.materials.cell_fraction_factory_methods.from_distance_to_rectangle_interior`),
 mirroring the conventions of ``test_orientation_fabrics.py`` (real
 :class:`dolfin.Mesh`/:class:`dolfin.Expression` objects, evaluated at exact
 points via ``.eval()``, rather than mocked).
-
-.. warning::
-    This module's ``dolfin``-executing tests have not yet been run against a
-    real dolfin installation (unavailable in the sandbox this module was
-    written in -- see ``ISSUE_64_description.md``). Run them in the
-    devcontainer before trusting the rest of the microtissue pipeline against
-    the spatial :math:`\phi_c(\mathbf{x})` design.
 """
 
 import dolfin
@@ -22,6 +15,64 @@ import numpy as np
 import pytest
 
 from fenicsoft.materials import cell_fraction_factory_methods as cell_fraction
+
+REL_TOL = 1e-12
+ABS_TOL = 1e-12
+
+
+def _ref_points(x: np.ndarray, y: np.ndarray, points: list, max_val: float, radius: float, eps: float) -> np.ndarray:
+	"""Analytic reference of :func:`cell_fraction.from_distance_to_points`.
+
+	Args:
+	    x: In-plane x-coordinates of the evaluation points.
+	    y: In-plane y-coordinates of the evaluation points.
+	    points: The 2D points around which the field is suppressed.
+	    max_val: The far-field cell fraction.
+	    radius: The transition radius.
+	    eps: The transition width.
+
+	Returns:
+	    np.ndarray: The expected cell fraction at each evaluation point.
+	"""
+	d_min = np.min([np.hypot(np.asarray(x) - px, np.asarray(y) - py) for px, py in points], axis=0)
+	return 0.5 * max_val * (1.0 + np.tanh((d_min - radius) / eps))
+
+
+def _ref_rectangle(
+	x: np.ndarray, y: np.ndarray, x_bounds: tuple, y_bounds: tuple, max_val: float, eps: float
+) -> np.ndarray:
+	"""Analytic reference of :func:`cell_fraction.from_distance_to_rectangle_interior`.
+
+	Args:
+	    x: In-plane x-coordinates of the evaluation points.
+	    y: In-plane y-coordinates of the evaluation points.
+	    x_bounds: The ``(x0, x1)`` extent of the interior rectangle.
+	    y_bounds: The ``(y0, y1)`` extent of the interior rectangle.
+	    max_val: The cell fraction deep inside the rectangle.
+	    eps: The transition width.
+
+	Returns:
+	    np.ndarray: The expected cell fraction at each evaluation point.
+	"""
+	x, y = np.asarray(x), np.asarray(y)
+	d = np.minimum(np.minimum(x - x_bounds[0], x_bounds[1] - x), np.minimum(y - y_bounds[0], y_bounds[1] - y))
+	return 0.5 * max_val * (1.0 + np.tanh(d / eps))
+
+
+def _eval(phi_c: dolfin.Function, point: tuple) -> float:
+	"""Evaluate a scalar dolfin function at a single 3D point.
+
+	Args:
+	    phi_c: The scalar function to evaluate.
+	    point: The ``(x, y, z)`` evaluation point.
+
+	Returns:
+	    float: The function value at ``point``.
+	"""
+	val = np.zeros(1)
+	phi_c.eval(val, np.array(point, dtype=float))
+	return float(val[0])
+
 
 # =============================================================================
 # Tests: _min_distance_cpp_expression (pure Python, no dolfin needed)
@@ -37,7 +88,7 @@ def test_min_distance_expression_empty_points_raises() -> None:
 def test_min_distance_expression_single_point() -> None:
 	"""Verify the exact C++ snippet generated for a single point (no std::min wrapping)."""
 	expr = cell_fraction._min_distance_cpp_expression([(0.5, 0.25)])
-	assert expr == "sqrt((x[0]-(0.5))*(x[0]-(0.5)) + (x[1]-(0.25))*(x[1]-(0.25)))"
+	assert expr == "std::sqrt((x[0]-(0.5))*(x[0]-(0.5)) + (x[1]-(0.25))*(x[1]-(0.25)))"
 	assert "std::min(" not in expr
 
 
@@ -62,9 +113,36 @@ def test_min_distance_expression_bakes_in_exact_float_repr() -> None:
 	assert repr(-2.5) in expr
 
 
+def test_min_distance_expression_casts_numpy_coordinates_to_float() -> None:
+	"""Verify NumPy scalars are emitted as plain C++ literals, never as ``np.float64(...)``."""
+	expr = cell_fraction._min_distance_cpp_expression(np.array([[0.5, 0.25]]))
+	assert "np." not in expr
+	assert expr == cell_fraction._min_distance_cpp_expression([(0.5, 0.25)])
+
+
 # =============================================================================
 # Tests: from_distance_to_points -- input validation
 # =============================================================================
+
+
+def test_from_distance_to_points_matches_analytic_at_dofs() -> None:
+	"""Verify every CG1 dof value equals the analytic expression at that dof's coordinates."""
+	mesh = dolfin.UnitCubeMesh(8, 8, 8)
+	points = [(0.5, 0.5)]
+	max_val, radius, eps = 0.8, 0.125, 0.05
+	phi_c = cell_fraction.from_distance_to_points(
+		mesh,
+		points,
+		max_val=max_val,
+		transition_radius=radius,
+		transition_eps=eps,
+		family="CG",
+		degree=1,
+	)
+
+	coords = phi_c.function_space().tabulate_dof_coordinates()
+	expected = _ref_points(coords[:, 0], coords[:, 1], points, max_val, radius, eps)
+	np.testing.assert_allclose(phi_c.vector().get_local(), expected, rtol=REL_TOL, atol=ABS_TOL)
 
 
 @pytest.mark.parametrize("bad_eps", [0.0, -1e-6])
@@ -90,83 +168,72 @@ def test_from_distance_to_points_empty_points_raises() -> None:
 
 
 def test_from_distance_to_points_near_and_far_values() -> None:
-	"""Verify phi_c is near 0 right at a point and near max_val far away from it."""
+	"""Verify phi_c is ~0 right at a point, max_val far away, and max_val / 2 at d = r0."""
 	mesh = dolfin.UnitCubeMesh(8, 8, 8)
 	max_val = 0.8
 	phi_c = cell_fraction.from_distance_to_points(
 		mesh,
 		[(0.5, 0.5)],
 		max_val=max_val,
-		transition_radius=0.1,
+		transition_radius=0.125,
 		transition_eps=0.01,
 		family="CG",
 		degree=1,
 	)
 
-	val_near = np.zeros(1)
-	phi_c.eval(val_near, np.array([0.5, 0.5, 0.5]))
-	assert val_near[0] == pytest.approx(0.0, abs=0.05)
-
-	val_far = np.zeros(1)
-	phi_c.eval(val_far, np.array([0.0, 0.0, 0.5]))
-	assert val_far[0] == pytest.approx(max_val, abs=0.05)
+	near = _ref_points(0.5, 0.5, [(0.5, 0.5)], max_val, 0.125, 0.01)
+	assert _eval(phi_c, (0.5, 0.5, 0.5)) == pytest.approx(near, rel=REL_TOL, abs=ABS_TOL)
+	assert _eval(phi_c, (0.0, 0.0, 0.5)) == pytest.approx(max_val, rel=REL_TOL)
+	assert _eval(phi_c, (0.625, 0.5, 0.5)) == pytest.approx(0.5 * max_val, rel=REL_TOL)
 
 
 def test_from_distance_to_points_ignores_z_coordinate() -> None:
-	"""Verify the field is constant along z: a point's whole through-thickness column is suppressed."""
+	"""Verify the field is constant along z, at the expected value, inside the transition zone."""
 	mesh = dolfin.UnitCubeMesh(8, 8, 8)
+	max_val = 1.0
 	phi_c = cell_fraction.from_distance_to_points(
 		mesh,
 		[(0.5, 0.5)],
-		max_val=1.0,
-		transition_radius=0.1,
-		transition_eps=0.01,
+		max_val=max_val,
+		transition_radius=0.125,
+		transition_eps=0.05,
 		family="CG",
 		degree=1,
 	)
-
-	val_bottom = np.zeros(1)
-	phi_c.eval(val_bottom, np.array([0.5, 0.5, 0.0]))
-	val_top = np.zeros(1)
-	phi_c.eval(val_top, np.array([0.5, 0.5, 1.0]))
-
-	assert val_bottom[0] == pytest.approx(val_top[0], abs=0.02)
+	val_bottom = _eval(phi_c, (0.625, 0.5, 0.0))
+	val_top = _eval(phi_c, (0.625, 0.5, 1.0))
+	assert val_bottom == pytest.approx(0.5 * max_val, rel=REL_TOL)
+	assert val_top == pytest.approx(val_bottom, rel=REL_TOL)
 
 
 def test_from_distance_to_points_multiple_points_each_suppress_locally() -> None:
 	"""Verify phi_c is suppressed near *every* given point, not just the first in the list."""
 	mesh = dolfin.UnitCubeMesh(10, 10, 10)
 	points = [(0.2, 0.2), (0.8, 0.8)]
-	max_val = 1.0
+	max_val, radius, eps = 1.0, 0.05, 0.01
 	phi_c = cell_fraction.from_distance_to_points(
 		mesh,
 		points,
 		max_val=max_val,
-		transition_radius=0.05,
-		transition_eps=0.01,
+		transition_radius=radius,
+		transition_eps=eps,
 		family="CG",
 		degree=1,
 	)
 
 	for x, y in points:
-		val = np.zeros(1)
-		phi_c.eval(val, np.array([x, y, 0.5]))
-		assert val[0] == pytest.approx(0.0, abs=0.05)
+		expected = _ref_points(x, y, points, max_val, radius, eps)
+		assert _eval(phi_c, (x, y, 0.5)) == pytest.approx(expected, rel=REL_TOL, abs=ABS_TOL)
 
-	# Far from both points (roughly equidistant, well beyond the transition radius).
-	val_far = np.zeros(1)
-	phi_c.eval(val_far, np.array([0.5, 0.0, 0.5]))
-	assert val_far[0] == pytest.approx(max_val, abs=0.05)
+	assert _eval(phi_c, (0.5, 0.0, 0.5)) == pytest.approx(max_val, rel=REL_TOL)
 
 
 def test_from_distance_to_points_default_family_is_dg0_and_strictly_bounded() -> None:
 	"""Verify the default (DG0) family/degree produce a field strictly within [0, max_val].
 
-	Since :func:`from_distance_to_points` now interpolates (direct nodal
-	evaluation of an expression already bounded in ``(0, max_val)``) rather
-	than projecting (an L2 best-fit, which can overshoot/undershoot near a
-	sharp transition), the returned field can never leave its analytic range
-	-- no tolerance margin needed, unlike the old project-based version.
+	Interpolation evaluates the (already bounded) expression at each dof, so
+	the returned field cannot leave its analytic range: no tolerance margin is
+	needed.
 	"""
 	mesh = dolfin.UnitCubeMesh(4, 4, 4)
 	max_val = 0.3
@@ -185,6 +252,25 @@ def test_from_distance_to_points_default_family_is_dg0_and_strictly_bounded() ->
 # =============================================================================
 # Tests: from_distance_to_rectangle_interior -- input validation
 # =============================================================================
+
+
+def test_from_distance_to_rectangle_interior_matches_analytic_at_dofs() -> None:
+	"""Verify every CG1 dof value equals the analytic expression at that dof's coordinates."""
+	mesh = dolfin.UnitCubeMesh(8, 8, 8)
+	x_bounds, y_bounds, max_val, eps = (0.25, 0.75), (0.25, 0.75), 0.2, 0.05
+	phi_c = cell_fraction.from_distance_to_rectangle_interior(
+		mesh,
+		x_bounds=x_bounds,
+		y_bounds=y_bounds,
+		max_val=max_val,
+		transition_eps=eps,
+		family="CG",
+		degree=1,
+	)
+
+	coords = phi_c.function_space().tabulate_dof_coordinates()
+	expected = _ref_rectangle(coords[:, 0], coords[:, 1], x_bounds, y_bounds, max_val, eps)
+	np.testing.assert_allclose(phi_c.vector().get_local(), expected, rtol=REL_TOL, atol=ABS_TOL)
 
 
 @pytest.mark.parametrize("bad_eps", [0.0, -1e-6])
@@ -223,41 +309,43 @@ def test_from_distance_to_rectangle_interior_non_increasing_y_bounds_raises() ->
 def test_from_distance_to_rectangle_interior_center_and_edge_values() -> None:
 	"""Verify phi_c saturates to max_val at the rectangle's center and falls to ~0 at the domain's edges."""
 	mesh = dolfin.UnitCubeMesh(10, 10, 10)
-	max_val = 0.2
+	x_bounds, y_bounds, max_val, eps = (0.3, 0.7), (0.3, 0.7), 0.2, 0.01
 	phi_c = cell_fraction.from_distance_to_rectangle_interior(
 		mesh,
-		x_bounds=(0.3, 0.7),
-		y_bounds=(0.3, 0.7),
+		x_bounds=x_bounds,
+		y_bounds=y_bounds,
 		max_val=max_val,
-		transition_eps=0.01,
+		transition_eps=eps,
 		family="CG",
 		degree=1,
 	)
 
-	val_center = np.zeros(1)
-	phi_c.eval(val_center, np.array([0.5, 0.5, 0.5]))
-	assert val_center[0] == pytest.approx(max_val, abs=0.01)
+	assert _eval(phi_c, (0.5, 0.5, 0.5)) == pytest.approx(max_val, rel=REL_TOL)
 
-	# Every one of the four outer domain edges should be suppressed, not just one.
-	for edge_point in ((0.0, 0.5, 0.5), (1.0, 0.5, 0.5), (0.5, 0.0, 0.5), (0.5, 1.0, 0.5)):
-		val_edge = np.zeros(1)
-		phi_c.eval(val_edge, np.array(edge_point))
-		assert val_edge[0] == pytest.approx(0.0, abs=0.01)
+	for x, y, z in ((0.0, 0.5, 0.5), (1.0, 0.5, 0.5), (0.5, 0.0, 0.5), (0.5, 1.0, 0.5)):
+		expected = _ref_rectangle(x, y, x_bounds, y_bounds, max_val, eps)
+		assert _eval(phi_c, (x, y, z)) == pytest.approx(expected, rel=REL_TOL, abs=ABS_TOL)
 
 
 def test_from_distance_to_rectangle_interior_ignores_z_coordinate() -> None:
-	"""Verify the field is constant along z: the interior rectangle's whole through-thickness is populated."""
+	"""Verify the field is constant along z, at the expected value, on the rectangle's boundary."""
 	mesh = dolfin.UnitCubeMesh(8, 8, 8)
+	max_val = 1.0
 	phi_c = cell_fraction.from_distance_to_rectangle_interior(
-		mesh, x_bounds=(0.3, 0.7), y_bounds=(0.3, 0.7), max_val=1.0, transition_eps=0.01, family="CG", degree=1
+		mesh,
+		x_bounds=(0.375, 0.625),
+		y_bounds=(0.375, 0.625),
+		max_val=max_val,
+		transition_eps=0.05,
+		family="CG",
+		degree=1,
 	)
 
-	val_bottom = np.zeros(1)
-	phi_c.eval(val_bottom, np.array([0.5, 0.5, 0.0]))
-	val_top = np.zeros(1)
-	phi_c.eval(val_top, np.array([0.5, 0.5, 1.0]))
+	val_bottom = _eval(phi_c, (0.375, 0.5, 0.0))
+	val_top = _eval(phi_c, (0.375, 0.5, 1.0))
 
-	assert val_bottom[0] == pytest.approx(val_top[0], abs=0.02)
+	assert val_bottom == pytest.approx(0.5 * max_val, rel=REL_TOL)
+	assert val_top == pytest.approx(val_bottom, rel=REL_TOL)
 
 
 def test_from_distance_to_rectangle_interior_default_family_is_dg0_and_strictly_bounded() -> None:
