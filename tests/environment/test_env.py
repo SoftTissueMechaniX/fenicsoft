@@ -44,7 +44,6 @@ def test_package_import(mod_name: str, label: str) -> None:
 		lib = importlib.import_module(mod_name)
 		assert lib is not None, f"Failed to import {label} ({mod_name})"
 
-		# Check for version for metadata logging (optional in pytest)
 		if hasattr(lib, "__version__"):
 			version = lib.__version__
 		else:

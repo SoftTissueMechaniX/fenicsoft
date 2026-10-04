@@ -1,0 +1,11 @@
+# 1. Ignore EVERYTHING in the project by default
+*
+
+# 2. Explicity ALLOW only what is required to pip install the package
+!src/
+!pyproject.toml
+!README.md
+!LICENSE
+!.git/
+!docs/
+!asimov/

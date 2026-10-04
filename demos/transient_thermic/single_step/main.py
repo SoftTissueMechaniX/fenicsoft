@@ -49,9 +49,9 @@ import dolfin_mech
 import matplotlib
 import pandas
 
-from rosaly_hydrogels import io
-from rosaly_hydrogels.debug.mesh import get_mesh_object_size_stats
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft import io
+from fenicsoft.debug.mesh import get_mesh_object_size_stats
+from fenicsoft.mesh_geometries import (
 	GmshKeys,
 	MeshOptions,
 	RectangleGeometry,
@@ -59,11 +59,12 @@ from rosaly_hydrogels.mesh_geometries import (
 	RectangleMeshGenerator,
 )
 
-parent_dir = str(Path(__file__).resolve().parent.parent)
-if parent_dir not in sys.path:
-	sys.path.append(parent_dir)
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
 
-import post_process  # noqa: E402
+
+import demos.transient_thermic.post_process as post_process  # noqa: E402
 
 matplotlib.use("Agg")
 
@@ -118,6 +119,9 @@ class UserInputs:
 	)
 
 	n_iter_max: int = 32
+
+	temperature_family: str = "CG"
+	temperature_name: str = "temperature"
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
@@ -194,8 +198,8 @@ def initialise_problem(
 	problem.set_quadrature_degree(quadrature_degree=user_inputs.quadrature_degree)
 
 	problem.temp_subsol = problem.add_scalar_subsol(
-		name="temperature",
-		family="CG",
+		name=user_inputs.temperature_name,
+		family=user_inputs.temperature_family,
 		degree=user_inputs.function_degree,
 		init_val=user_inputs.initial_temperature,
 	)

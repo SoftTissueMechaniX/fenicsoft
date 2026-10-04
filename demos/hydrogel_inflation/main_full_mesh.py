@@ -121,6 +121,7 @@ The hydraulic resistance :math:`R_{cell}` is added in series with the gel resist
 
 import logging
 import shutil
+import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -129,11 +130,10 @@ from typing import Any, List, Sequence, Tuple
 import dolfin
 import dolfin_mech
 import matplotlib
-from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution
 
-from rosaly_hydrogels import io, operators
-from rosaly_hydrogels.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
-from rosaly_hydrogels.mesh_geometries import (
+from fenicsoft import io, materials, operators
+from fenicsoft.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
+from fenicsoft.mesh_geometries import (
 	CubeMinusCylinderGeometry,
 	CubeMinusCylinderMarker,
 	CubeMinusCylinderMeshGenerator,
@@ -141,6 +141,13 @@ from rosaly_hydrogels.mesh_geometries import (
 	MeshOptions,
 	RefinementZone,
 )
+
+project_root = str(Path(__file__).resolve().parents[2])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
+
+
+from demos.hydrogel_inflation.post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution  # noqa: E402
 
 matplotlib.use("Agg")
 # MPI Setup
@@ -194,6 +201,10 @@ class UserInputs:
 	    sol_tol (List[float]): Convergence tolerances for [displacement, pressure].
 	    function_degree (int): FE degree for displacement (Pressure is degree - 1).
 	    foi_degree (int): Finite element degree for Fields of Interest (FOI).
+	    displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
+	    displacement_name (str): Name given to the displacement subsol.
+	    pressure_family (str): Finite element family (e.g. "CG", "DG") for the liquid pressure subsol.
+	    pressure_name (str): Name given to the liquid pressure subsol.
 	    steps (Sequence[dict]): List of temporal phases, each containing `duration`,
 	        `dt_ini`, and `dt_min`.
 	    hydraulic_resistance_cell (float): Hydraulic resistance :math:`R_{cell}` of the
@@ -201,8 +212,8 @@ class UserInputs:
 	    hydraulic_conductivity_scalar (float): Isotropic hydraulic conductivity :math:`k/\mu`.
 	    hydraulic_conductivity_matrix (Any): Dolfin tensor representation of
 	        the conductivity :math:`\mathbf{K}`.
-	    mat_params (dict): Material model definition (e.g., 'NH' for Neo-Hookean)
-	        and parameters (:math:`E, \nu`).
+	    iso_params (IsochoricParameters): Material parameters for isochoric law.
+	    vol_params (VolumetricPenaltyParameters): Material parameters for volumetric law.
 	    time_integrator_param (dict): Adaptive stepping thresholds
 	        (:math:`N_{accel}, N_{decel}`) and scaling coefficients.
 	    n_iter_max (int): Maximum Newton-Raphson iterations before step bisection.
@@ -225,7 +236,7 @@ class UserInputs:
 		2e-5,
 		1e-4,
 		1e-3,
-	)  # (2e-5, 3e-4, 1e-3) # min size, dist min dist max
+	)  # min size, dist min dist max
 
 	gmsh_extra_opts: Any = field(
 		default_factory=lambda: {
@@ -238,7 +249,7 @@ class UserInputs:
 			GmshKeys.SIZE_CURVATURE: 24,  # 24,  # Refines based on the cylinder's curve
 			GmshKeys.SIZE_BOUNDARY: 1,  # Frontal; 1 Delaunay
 			"Mesh.OptimizeThreshold": 0.2,  # Force l'optimiseur à viser une qualité minimale de 0.1
-		}
+		}  # type: ignore
 	)
 	meshgen_rel_tol: float = 1e-2
 
@@ -250,6 +261,11 @@ class UserInputs:
 	sol_tol: Any = field(default_factory=lambda: [1e-10, 1e-10])
 	function_degree: int = 2
 	foi_degree: int = 0
+
+	displacement_family: str = "CG"
+	displacement_name: str = "displacement"
+	pressure_family: str = "CG"
+	pressure_name: str = "liquid_pressure"
 
 	steps: Sequence[Any] = field(
 		default_factory=lambda: [
@@ -268,11 +284,12 @@ class UserInputs:
 		]
 	)
 
-	mat_params: Any = field(
-		default_factory=lambda: {
-			"model": "NH",  # "Kirchhoff",
-			"parameters": {"E": 5e3, "nu": 0.4},
-		}
+	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
+		young=5e3, poisson=0.4
+	)
+
+	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
+		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=5e3, poisson=0.4)
 	)
 
 	time_integrator_param: Any = field(
@@ -363,10 +380,21 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	# Initialization and Assembly
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
+
+	mat_iso = materials.iso.neo_hooke.Constitutive(
+		kinematics=problem.kinematics, parameters=user_inputs.iso_params, name="hydrogel_isochoric"
+	)
+
+	mat_vol = materials.volumetric.QuadraticVolumetricPenalty(
+		kinematics=problem.kinematics, parameters=user_inputs.vol_params, name="hydrogel_volumetric"
+	)
+
+	neo_hooke_mat = mat_iso + mat_vol
+
 	problem = set_boundary_dirichlet(problem, boundaries_mf)
 	problem = set_boundary_neumann(problem, user_inputs)
-	problem = set_weak_form(problem, user_inputs)
-	problem = set_qois_fois(problem, geometry_config, user_inputs)
+	problem = set_weak_form(problem, user_inputs, material=neo_hooke_mat)
+	problem = set_qois_fois(problem, geometry_config, user_inputs, material=neo_hooke_mat)
 
 	# Solve
 	success = solve_problem(
@@ -385,17 +413,13 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if success and rank == 0:
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
 
-		# Lightweight plot is always safe
 		plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
 
 		if comm.Get_size() > 1:
-			# 1. Log the warning
 			logging.getLogger(__name__).warning(
 				"MPI detected (>1 rank). Skipping 3D GIF generation to prevent resource locking."
 			)
 
-			# 2. Prepare the command string for serial execution
-			# We use f-strings to inject the exact paths and parameters
 			cmd = (
 				f"python3 -c 'from post_process import plot_3d_xz_angled_evolution; "
 				f"from pathlib import Path; "
@@ -409,14 +433,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				f")'"
 			)
 
-			# 3. Print the ready-to-use command
 			print("\n" + "!" * 60)
 			print("TO GENERATE GIFS IN SERIAL, RUN:")
 			print(cmd)
 			print("!" * 60 + "\n")
 
 		else:
-			# Serial mode: run automatically
 			logging.getLogger(__name__).info("Serial mode detected. Generating 3D GIFs...")
 			plot_3d_xz_angled_evolution(
 				dat_file=qoi_path,
@@ -490,13 +512,15 @@ def initialise_problem(
 
 	problem.displacement_degree = user_inputs.function_degree
 	problem.displacement_subsol = problem.add_vector_subsol(
-		name="displacement", family="CG", degree=problem.displacement_degree
+		name=user_inputs.displacement_name,
+		family=user_inputs.displacement_family,
+		degree=problem.displacement_degree,
 	)
 
 	problem.pressure_degree = problem.displacement_degree - 1
 	problem.pl_subsol = problem.add_scalar_subsol(
-		name="liquid_pressure",
-		family="CG",
+		name=user_inputs.pressure_name,
+		family=user_inputs.pressure_family,
 		degree=problem.pressure_degree,
 		init_val=user_inputs.initial_pressure,
 	)
@@ -657,7 +681,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_ini=0.0,
@@ -672,7 +695,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_val=problem.inlet_pressure,
@@ -685,7 +707,6 @@ def set_boundary_neumann(
 		kinematics=problem.kinematics,
 		N=problem.mesh_normals,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
-		# possibility to get TimeVaryingConstant variables see the doc
 		X0_val=[user_inputs.vessel_center[0], user_inputs.vessel_center[1], user_inputs.vessel_center[2]],
 		N0_val=[1.0, 0.0, 0.0],
 		P0_ini=problem.inlet_pressure,
@@ -699,7 +720,11 @@ def set_boundary_neumann(
 	return problem
 
 
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+def set_weak_form(
+	problem: dolfin_mech.problems.Problem,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
+) -> dolfin_mech.problems.Problem:
 	r"""Defines the governing variational statements for coupled poromechanics.
 
 	This function assembles the monolithic weak form by registering operators
@@ -745,14 +770,14 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 	        populate with weak form operators.
 	    user_inputs (UserInputs): Configuration dataclass containing material
 	        properties, hydraulic conductivity, and cell resistance.
+	    material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 	    dolfin_mech.problems.Problem: The problem object with governing
 	    equations assigned to all simulation steps.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
-
-	problem.mat_params = user_inputs.mat_params
+	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
@@ -768,28 +793,25 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 		dx=problem.dV,
 	)
 
-	operator_solid_stress = dolfin_mech.operators.HyperElasticity(
-		U=problem.displacement_subsol.subfunc,
-		U_test=problem.displacement_subsol.dsubtest,
-		kinematics=problem.kinematics,
-		material_model=problem.mat_params["model"],
-		material_parameters=problem.mat_params["parameters"],
+	operator_solid_stress = operators.hyper_elasticity.pk2.HyperElasticity(
+		disp=problem.displacement_subsol.subfunc,
+		disp_test=problem.displacement_subsol.dsubtest,
+		material=material,
 		measure=problem.dV,
-		formulation="PK2",
 	)
 
-	operator_liquid_stress = operators.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
-		formulation="PK2",
 	)
+
 	operator_cell_barrier = operators.InterfaceResistance(
 		p_pore=problem.pl_subsol.subfunc,
 		p_test=problem.pl_subsol.dsubtest,
-		p_lumen=problem.inlet_pressure,  # Ou votre fonction de pression de charge
+		p_lumen=problem.inlet_pressure,
 		resistance=user_inputs.hydraulic_resistance_cell,
 		measure=problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 	)
@@ -805,7 +827,10 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs
 
 
 def set_qois_fois(
-	problem: dolfin_mech.problems.Problem, geometry_config: CubeMinusCylinderGeometry, user_inputs: UserInputs
+	problem: dolfin_mech.problems.Problem,
+	geometry_config: CubeMinusCylinderGeometry,
+	user_inputs: UserInputs,
+	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
 	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
 
@@ -854,6 +879,7 @@ def set_qois_fois(
 			for vessel positioning and radius.
 		user_inputs (UserInputs): Configuration for FE degrees and
 			longitudinal probe density.
+		material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
 
 	Returns:
 		dolfin_mech.problems.Problem: The problem object with all diagnostic
@@ -862,7 +888,7 @@ def set_qois_fois(
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
-	# --- 1. Green-Lagrange Strain ---
+	# --- Green-Lagrange Strain ---
 	# problem.kinematics.E is the Green-Lagrange strain tensor
 	e_gl = problem.kinematics.E
 	problem.add_foi(expr=e_gl, fs=problem.mfoi_fs, name="e_gl", update_type="project")
@@ -873,24 +899,9 @@ def set_qois_fois(
 	von_mises_strain = dolfin.sqrt(3 / 2 * dolfin.inner(e_dev, e_dev))
 	problem.add_foi(expr=von_mises_strain, fs=problem.sfoi_fs, name="von_mises_strain", update_type="project")
 
-	# --- 2. Material & Cauchy Stress (Solid and Total) ---
-	# Instantiate the material law directly from dolfin_mech
-	young = problem.mat_params["parameters"]["E"]
-	nu = problem.mat_params["parameters"]["nu"]
-
-	# Calculate C1 (shear-related parameter)
-	c1_val = young / (4 * (1 + nu))
-
-	# Correct instantiation: pass a dict containing 'C1'
-	material = dolfin_mech.materials.elastic.NeoHookean(kinematics=problem.kinematics, parameters={"C1": c1_val})
-
-	# S is the Second Piola-Kirchhoff (PK2) effective stress of the solid phase
-	s_eff = material.Sigma
-	ftranso = problem.kinematics.F
-	detftransfo = problem.kinematics.J
-
+	# --- Material & Cauchy Stress (Solid and Total) ---
 	# Solid Cauchy Stress: sigma_s = (1/J) * F * S_eff * F.T
-	sigma_s = (1.0 / detftransfo) * dolfin.dot(ftranso, dolfin.dot(s_eff, ftranso.T))
+	sigma_s = material.cauchy
 	problem.add_foi(expr=sigma_s, fs=problem.mfoi_fs, name="sigma_solid", update_type="project")
 
 	# Total Cauchy Stress: sigma_tot = sigma_s - p*I
@@ -910,7 +921,7 @@ def set_qois_fois(
 	darcy_vel_expr = -k_l_cur_expr * dolfin.grad(problem.pl_subsol.subfunc)
 	problem.add_foi(expr=darcy_vel_expr, fs=problem.vfoi_fs, name="darcy_velocity", update_type="project")
 
-	# --- 1. Surface and Radius Setup ---
+	# --- Surface and Radius Setup ---
 	# Calculate the wall surface area once (MPI-safe)
 	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)))
 	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local)
@@ -918,7 +929,7 @@ def set_qois_fois(
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius
 
-	# --- 2. Mean radial Strain (epsilon) ---
+	# --- Mean Radial Strain (epsilon) ---
 	# Definition: epsilon = Delta_D / D_0 = (integral of u_radial over dS) / (Area * R0)
 	# u is accessed via problem.displacement_subsol.subfunc
 	u = problem.displacement_subsol.subfunc
@@ -931,7 +942,7 @@ def set_qois_fois(
 		expr=(1.0 / surf_global) * (u_radial / r0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)),
 	)
 
-	# --- 3. Cylinder Wall Probes (QOIs for line plotting) ---
+	# --- Cylinder Wall Probes (QOIs for line plotting) ---
 	n_points = 20
 	x_coords = [i * geometry_config.length / (n_points - 1) for i in range(n_points)]
 	y_c, z_c = geometry_config.cyl_center[1], geometry_config.cyl_center[2]
@@ -946,11 +957,10 @@ def set_qois_fois(
 
 	for label, (py, pz) in line_configs.items():
 		for i, px in enumerate(x_coords):
-			# We add one QOI per component (0, 1, 2)
 			for j in range(3):
 				problem.add_qoi(
-					name=f"disp_cyl_{label}_{i}_{j}",  # Added {j} to the name
-					expr=problem.displacement_subsol.subfunc[j],  # Single scalar component
+					name=f"disp_cyl_{label}_{i}_{j}",
+					expr=problem.displacement_subsol.subfunc[j],
 					point=[px, py, pz],
 					update_type="direct",
 				)

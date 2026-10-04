@@ -1,0 +1,83 @@
+r"""A fenicsoft demo about finding the mechanical properties of a cornea.
+
+Refer to the `README.md` file for instructions/general information.
+
+Material Law used: Saint Venant-Kirchhoff
+
+Material gradient type: Constant
+"""
+
+import argparse
+import sys
+from pathlib import Path
+from typing import Dict
+
+import dolfin
+
+import fenicsoft
+
+# Reconfigure for importing
+
+project_root = str(Path(__file__).resolve().parents[3])
+if project_root not in sys.path:
+	sys.path.insert(0, project_root)
+
+# Local files
+
+from demos.push_cornea.src.problem import initialize_default_problem  # noqa: E402
+from demos.push_cornea.src.run import run_optimization  # noqa: E402
+from demos.push_cornea.src.user_inputs import MaterialParameter, UserInputs  # noqa: E402
+
+
+def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
+	"""Function_initialising the problem.
+
+	Args:
+		material_parameters (Dict[str, float]): Dictionary containing the variables names and their associated values
+		xdmf_base_filepath (Path): path to the mesh files.
+		user_inputs (UserInputs): Simulation configuration.
+
+	Returns:
+		Problem: The created problem.
+	"""
+	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
+
+	param_ratio = 100
+	mu = dolfin.Constant(material_parameters["mu"])
+	lmbda = dolfin.Constant(param_ratio * mu)
+
+	kirchhoff_params = fenicsoft.materials.iso.kirchhoff.Parameters(
+		lame_lambda=lmbda,
+		lame_mu=mu,
+	)
+	kirchhoff_material = fenicsoft.materials.iso.kirchhoff.Constitutive(
+		kinematics=problem.kinematics, parameters=kirchhoff_params, name="kirchoff"
+	)
+
+	problem.add_operator(
+		fenicsoft.operators.hyper_elasticity.pk1.HyperElasticity(
+			disp=problem.displacement_subsol.subfunc,
+			disp_test=problem.displacement_subsol.dsubtest,
+			material=kirchhoff_material,
+			measure=problem.dV,
+		)
+	)
+
+	return problem
+
+
+if __name__ == "__main__":
+	parser = argparse.ArgumentParser()
+	parser.add_argument("output_prefix", help="Which folder you want the simulation outputs to be")
+	args = parser.parse_args()
+
+	run_optimization(
+		UserInputs(
+			outputs_prefix=Path(args.output_prefix),
+			material_parameters=[
+				MaterialParameter(name="mu", initial_guess=2.00, bounds=(0, None)),
+			],
+			problem_constructor=initialize_problem,
+			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
+		)
+	)

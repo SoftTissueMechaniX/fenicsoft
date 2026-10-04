@@ -39,7 +39,7 @@ test:
 	pytest -v --tb=short -o "cache_dir=$(PYTEST_CACHE)"
 
 cov:
-	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html -o "cache_dir=$(PYTEST_CACHE)"
+	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch --cov-fail-under=90 -o "cache_dir=$(PYTEST_CACHE)"
 
 docs:
 	@mkdir -p $(DOC_OUT)

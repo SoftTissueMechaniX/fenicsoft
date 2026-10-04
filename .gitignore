@@ -81,6 +81,7 @@ slurm-*.out
 *.pvd
 *.vtm
 *.pvtm
+*.pvsm
 
 # --------------------------------------------------------------------
 # 5. Project Outputs (Aggressive Matching)
@@ -123,6 +124,7 @@ slurm-*.out
 !**/resources/**/*.jpg
 !**/resources/**/*.JPEG
 !**/resources/**/*.jpeg
+!**/resources/**/*.svg
 !**/resources/**/*.pdf
 !**/resources/**/*.csv
 

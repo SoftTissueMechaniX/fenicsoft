@@ -1,4 +1,4 @@
-# Rosaly Hydrogels
+# `fenicsoft` 
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![FEniCS](https://img.shields.io/badge/FEniCS-v2019.2.dev0-green)
 
@@ -14,7 +14,7 @@ This repository contains the computational framework developed for the **ANR Ros
 
 The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). this library provides specialized operators for porous media, automated mesh generation for complex biological geometries, and rigorous benchmark verification. It aims in solving **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues (and collagen fibres hydrogels) as well as **Material** identification for **cornea** description. 
 
-> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `rosaly_hydrogels` operators.
+> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft` operators.
 
 > Name | Module | Version | Source / Documentation |
 >| --- | --- | --- | --- |
@@ -30,21 +30,19 @@ The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mec
 >| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
 >| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ MANDATORY DEPENDENCIES:</strong> 
-    This code requires a working installation of <code>dolfin_mech</code> and <a href="https://fenicsproject.org/"><code>fenics</code></a>.
-</div>
+> [!CAUTION]
+> **MANDATORY DEPENDENCIES:**
+> This code requires a working installation of `dolfin_mech` and [`fenics`](https://fenicsproject.org/).
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
-    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
-</div>
+> [!IMPORTANT]
+> **REMARK DEPENDENCIES:**
+> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
 
 ---
 
 ## The Core Idea: Compositional Mechanics
 
-The design philosophy of `rosaly_hydrogels` is to decouple the physics of a mechanical problem into independent, reusable components. Instead of monolithic solvers, simulations are "composed" by selecting specific modules from the framework:
+The design philosophy of `fenicsoft` is to decouple the physics of a mechanical problem into independent, reusable components. Instead of monolithic solvers, simulations are "composed" by selecting specific modules from the framework:
 
 ### 0. Mesh & Geometries (`mesh_geometries/`)
 
@@ -92,7 +90,7 @@ The project follows a standard Python package structure:
 .
 ├── docker/                # Multi-stage Dockerfiles (Stable, Dev, FEniCSx)
 ├── docs/                  # Sphinx documentation & geometry resources
-├── src/rosaly_hydrogels/  # MAIN PACKAGE
+├── src/fenicsoft/  # MAIN PACKAGE
 │   ├── materials/         # Constitutive laws & parameters
 │   ├── mesh_geometries/   # Gmsh templates (Cornea, Box, Cylinder)
 │   ├── operators/         # Fluid stress, Darcy, and rate operators
@@ -107,40 +105,35 @@ The project follows a standard Python package structure:
 
 ## Installation & Usage
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ WARNING:</strong> 
-    In recent python environment (python3) <code>pip</code> might not run, you should use <code>pip3</code>. <code>pip</code> has been kept in the following for its general referring.
-</div>
+> [!WARNING]
+> **Python 3 Pip Usage:**
+> In recent Python environments, `pip` might not run; you should use `pip3`. `pip` has been kept in the following documentation for general reference.
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0;">
-    <strong style="color: #e65100;">⚠️ REMARK DEPENDENCIES:</strong> 
-    You might have to reinstall dolfin mech using <code>pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"</code> after installation completed until we fix minimal version in dependencies of the project when it **might?** be accepted by M. Genet in <code>dolfin_mech</code> project. Currently it is in the Makfile, so we need to remember to fix it too at release.
-</div>
+> [!IMPORTANT]
+> **Remark on Dependencies:**
+> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after the initial installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
 
 
 ### Docker
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `rosaly_hydrogels` depending on your need for a specific `dolfin_mech`, or `rosaly_hydrogels` version and installing pipeline.).
+FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `fenicsoft` depending on your need for a specific `dolfin_mech`, or `fenicsoft` version and installing pipeline.).
 
 1. **Build the image:**
 
-A rosaly_hydrogels project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
+A fenicsoft project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
 ```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t rosaly_hydrogels:latest -f docker/rosaly_hydrogels/Dockerfile .
-
+docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .
 ```
 
 
 DockerFiles including a working installation of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/) from pypi and [`dolfin_mech@devel`](https://pypi.org/project/dolfin-mech/) from the github devel branch are provided:
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
-
 ```
 
 If you aim in modifying or targetting a specific version of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/):
 ```bash
 docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
-
 ```
 
 Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech` for user-only usage or `git clone https://github.com/mgenet/dolfin_mech && cd dolfin_mech && pip install -e .[dev,docs]` for dolfin_mech developers.
@@ -156,7 +149,6 @@ project
 You can run the project image by mounting the `source` and the `outputs` as
 ```bash
 docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
-
 ```
 
 3. **Install the package:**
@@ -164,17 +156,22 @@ docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst
 You can install the package for use only from the `root` of the project:
 ```bash
 pip install .
-
 ```
 
 You can install this package in editable mode:
 ```bash
 pip install -e .[dev,docs]
-
 ```
 
 > [!NOTE]
 > If you use `vscode`, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment (see `.devcontainer/devcontainer.json`). 
+
+> [!WARNING]
+> **ARM64 (mac) force x86_64 Architecture (Rosetta 2):**
+> 
+> `docker build --platform linux/amd64 --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .`
+
+
 
 <!--
 
@@ -253,7 +250,6 @@ To run for example the Terzaghi consolidation benchmark:
 ```bash
 cd demos/analytical_consolidation_1D/single_step/
 python3 main.py
-
 ```
 
 # Documentation
@@ -266,7 +262,7 @@ sphinx-build -d html docs/src/ ../build_docs/
 ## Authors & Funding
 
 * **Authors:** Thomas Lavigne, Jean-Marc Allain, Jules Dichamp
-* **Contributors:** Gaspard Deremble
+* **Contributors:** Gaspard Deremble, Parsa Namazian
 * **Affiliation:** LMS, École Polytechnique
 * **Funding:** ANR ROSALY
 
@@ -274,20 +270,15 @@ sphinx-build -d html docs/src/ ../build_docs/
 
 *Date: 14/01/2026*
 
-<div style="background-color: #fff3e0; border-left: 6px solid #ff9800; padding: 15px; margin: 10px 0; border-radius: 4px;">
-<strong style="color: #e65100;">⚠️ PRE-COMMIT REQUIRED FOR CONTRIBUTORS:</strong>
-
-To maintain code quality and consistent formatting, <code>pre-commit</code> must be installed before submitting code.
-
-<code>sudo apt update && sudo apt install pipx</code>
-
-<code>pipx ensurepath</code>
-
-<code>pipx install pre-commit</code>
-
-<code>source ~/.bashrc</code>
-
-<code>pre-commit install</code>
-
-<em>Note: If you encounter permission issues with the .git directory, run: <code>sudo chown -R $USER:$USER .</code></em>
-</div>
+> [!WARNING]
+> **PRE-COMMIT REQUIRED FOR CONTRIBUTORS:**
+> To maintain code quality and consistent formatting, `pre-commit` must be installed before submitting code.
+> 
+> ```bash
+> sudo apt update && sudo apt install pipx
+> pipx ensurepath
+> pipx install pre-commit
+> source ~/.bashrc
+> pre-commit install
+> ```
+> *Note: If you encounter permission issues with the .git directory, run: `sudo chown -R $USER:$USER .`*
