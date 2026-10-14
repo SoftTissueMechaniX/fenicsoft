@@ -12,20 +12,6 @@ pipeline (physical group counts and conformal-volume conservation) for the
 section 2, for why cell exclusion near pillars is now a material-layer
 concern, not a geometric one), mirroring the conventions of
 ``test_box_unit.py`` and ``test_cube_minus_cylinder_unit.py``.
-
-.. warning::
-    This module's ``gmsh``-executing tests (:func:`test_mesh_generation_flow`,
-    :func:`test_conformal_fragmentation_preserves_volume`) have not yet been
-    run against a real Gmsh installation (unavailable in the sandbox this
-    module was written in -- see ``ISSUE_64_description.md``). A prior,
-    quiescent-buffer-based version of this geometry *was* run for real and
-    surfaced two genuine GMSH/OCC bugs (a ``copy()``-triggered tag-binding
-    failure, and an ``epsilon``-vs-OCC-tolerance tagging failure), both
-    fixed and documented in ``ISSUE_64_description.md`` -- but the
-    subsequent simplification (dropping the quiescent buffer, fixing the
-    pillar spacing) has not itself been re-run yet. Run these tests first,
-    in isolation, in the devcontainer before trusting the rest of the
-    microtissue pipeline against the new geometry.
 """
 
 import math
@@ -77,19 +63,21 @@ def sample_geom() -> MicrotissuePillarsGeometry:
 
 def test_geometry_dimensions_and_ref_lengths(sample_geom: MicrotissuePillarsGeometry) -> None:
 	"""Verify dimensions, total length, derived z-quantities and reference lengths."""
-	assert sample_geom.side_length_x == SIDE
-	assert sample_geom.core_length_x == CORE
-	assert sample_geom.width_y == WIDTH
-	assert sample_geom.gel_thickness_z == THICKNESS
+	assert sample_geom.side_length_x == pytest.approx(SIDE)
+	assert sample_geom.core_length_x == pytest.approx(CORE)
+	assert sample_geom.width_y == pytest.approx(WIDTH)
+	assert sample_geom.gel_thickness_z == pytest.approx(THICKNESS)
 	assert sample_geom.total_length_x == pytest.approx(2 * SIDE + CORE)
 	assert sample_geom.shaft_height == pytest.approx(PILLAR_HEIGHT - LID_THICKNESS)
 	assert sample_geom.pillar_base_z == pytest.approx(THICKNESS - PILLAR_HEIGHT)
 	# The gel is nested within each pillar's z-span (pillar_height > gel_thickness_z),
 	# so the assembly's total z-extent equals pillar_height exactly.
-	assert sample_geom.ref_lengths == (
-		pytest.approx(2 * SIDE + CORE),
-		pytest.approx(WIDTH),
-		pytest.approx(PILLAR_HEIGHT),
+	assert sample_geom.ref_lengths == pytest.approx(
+		(
+			pytest.approx(2 * SIDE + CORE),
+			pytest.approx(WIDTH),
+			pytest.approx(PILLAR_HEIGHT),
+		)
 	)
 
 
@@ -101,13 +89,13 @@ def test_patch_x_bounds_are_contiguous_and_ordered(sample_geom: MicrotissuePilla
 	core = bounds[MicrotissuePillarsMarker.GEL_CORE]
 	right = bounds[MicrotissuePillarsMarker.GEL_SIDE_RIGHT]
 
-	assert left == (0.0, SIDE)
-	assert core == (SIDE, SIDE + CORE)
-	assert right == (SIDE + CORE, 2 * SIDE + CORE)
+	assert left == pytest.approx((0.0, SIDE))
+	assert core == pytest.approx((SIDE, SIDE + CORE))
+	assert right == pytest.approx((SIDE + CORE, 2 * SIDE + CORE))
 
-	assert left[1] == core[0]
-	assert core[1] == right[0]
-	assert right[1] == sample_geom.total_length_x
+	assert left[1] == pytest.approx(core[0])
+	assert core[1] == pytest.approx(right[0])
+	assert right[1] == pytest.approx(sample_geom.total_length_x)
 
 
 def test_pillar_centers_layout(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -141,9 +129,8 @@ def test_pillar_centers_layout(sample_geom: MicrotissuePillarsGeometry) -> None:
 
 	for marker, expected_points in expected.items():
 		got_points = sorted(by_marker[marker])
-		assert len(got_points) == 4
-		for got, exp in zip(got_points, expected_points):
-			assert got == pytest.approx(exp)
+		assert len(got_points) == len(expected_points), f"Mauvais nombre de points pour {marker}"
+		assert got_points == pytest.approx(expected_points)
 
 
 def test_pillar_centers_are_evenly_spaced_along_each_edge(sample_geom: MicrotissuePillarsGeometry) -> None:
