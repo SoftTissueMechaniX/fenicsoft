@@ -38,6 +38,7 @@ PILLAR_HEIGHT = 200e-6
 PILLAR_EDGE_MARGIN = 110e-6
 
 REL_TOL = 1e-12
+ABS_TOL = REL_TOL * LID_THICKNESS
 
 
 def _kwargs(**overrides) -> dict:
@@ -88,7 +89,8 @@ def test_patch_x_bounds_are_contiguous_and_ordered(sample_geom: MicrotissuePilla
 	core = bounds[MicrotissuePillarsMarker.GEL_CORE]
 	right = bounds[MicrotissuePillarsMarker.GEL_SIDE_RIGHT]
 
-	assert left == pytest.approx((0.0, SIDE), rel=REL_TOL)
+	assert left[0] == pytest.approx(0.0, abs=ABS_TOL)
+	assert left[1] == pytest.approx(SIDE, rel=REL_TOL)
 	assert core == pytest.approx((SIDE, SIDE + CORE), rel=REL_TOL)
 	assert right == pytest.approx((SIDE + CORE, 2 * SIDE + CORE), rel=REL_TOL)
 
