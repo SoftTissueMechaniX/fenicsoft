@@ -15,6 +15,11 @@ from .cornea import Bicone, CorneaGeometry, CorneaMarker, CorneaMeshGenerator
 from .cube_minus_cylinder import CubeMinusCylinderGeometry, CubeMinusCylinderMarker, CubeMinusCylinderMeshGenerator
 from .cylinder import CylinderGeometry, CylinderMarker, CylinderMeshGenerator
 from .mesh_geometries import Geometry, GmshKeys, Marker, MeshOptions, RefinementZone
+from .microtissue_pillars import (
+	MicrotissuePillarsGeometry,
+	MicrotissuePillarsMarker,
+	MicrotissuePillarsMeshGenerator,
+)
 from .rectangle import RectangleGeometry, RectangleMarker, RectangleMeshGenerator
 
 __all__ = [
@@ -45,4 +50,8 @@ __all__ = [
 	"CubeMinusCylinderMeshGenerator",
 	"CubeMinusCylinderGeometry",
 	"CubeMinusCylinderMarker",
+	# MicrotissuePillars
+	"MicrotissuePillarsGeometry",
+	"MicrotissuePillarsMarker",
+	"MicrotissuePillarsMeshGenerator",
 ]
