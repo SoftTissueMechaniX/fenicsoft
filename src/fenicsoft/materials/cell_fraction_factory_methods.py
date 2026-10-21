@@ -1,56 +1,20 @@
 r"""Cellular volume fraction (:math:`\phi_c`) factory methods.
 
-This module provides functional methods to build a *spatially varying*
-cellular volume fraction field :math:`\phi_c(\mathbf{x})`, suitable for
-seeding :class:`fenicsoft.materials.cell.active.aniso.law.Parameters.phi_c`
-in the monophasic simplification.
+This module builds *spatially varying*, prescribed cellular volume fraction
+fields :math:`\phi_c(\mathbf{x})` (e.g. to seed
+:class:`fenicsoft.materials.cell.active.aniso.law.Parameters.phi_c`) as
+smoothed :math:`\tanh` steps of an in-plane distance:
 
-Rationale: geometric subdomain vs. spatial field
------------------------------------------------------
-An earlier design excluded cells near a rigid support (e.g. a micropillar)
-by carving out a genuine, separately tagged, purely-passive OCC volume
-around it (a hard geometric partition). This has two problems: (1) it
-requires meshing an often razor-thin sliver of material (the buffer's own
-width, which can be smaller than the mesh's minimum element size), a known
-source of degenerate/inverted elements and solver divergence; and (2) it is
-architecturally inconsistent with the eventual triphasic upgrade, where
-:math:`\phi_c` becomes a *solved* field (see
-``demos/smooth_muscle_cells/porous_hydrogel``) -- a hard-coded geometric
-on/off switch has no natural analogue once :math:`\phi_c` is itself an
-unknown of the problem, whereas a smooth, purely *prescribed* function of
-position is just an initial condition for that same field.
+- :func:`from_distance_to_points`: cells suppressed near a set of 2D points
+  (e.g. micropillar axes);
+- :func:`from_distance_to_rectangle_interior`: cells confined to an interior
+  rectangle, away from the whole domain perimeter.
 
-This module instead follows the pattern already established in
-``demos/smooth_muscle_cells/monophasic_environment/hill_cylinder_remodelling``
-(a smoothed flat-top step in :math:`z`, keeping cells away from clamped
-faces), generalized to the plane in two different ways:
-:func:`from_distance_to_points` (cells suppressed near a set of 2D points,
-e.g. individual micropillar axes) and :func:`from_distance_to_rectangle_interior`
-(cells confined to a shrunken *interior* rectangle, suppressed near *every*
-outer edge of the domain at once -- the appropriate choice whenever the
-cell-populated region is the tissue's core, away from its whole clamped
-perimeter, rather than merely a set of small local exclusion disks; see that
-function's own docstring).
-
-Exact bounds via ``interpolate``, not ``project``
------------------------------------------------------
-Both factory functions below build a bounded analytic expression --
-:math:`0 \le \phi_c(\mathbf{x}) \le \phi_{max}` everywhere, by construction,
-since :math:`0.5 (1 + \tanh(\cdot)) \in (0, 1)` for any finite argument -- and
-then place it onto a :class:`dolfin.FunctionSpace` via :func:`dolfin.interpolate`
-(direct nodal evaluation of the expression), **not** :func:`dolfin.project`
-(an :math:`L^2` best-fit). A cellular volume fraction is a physical quantity
-that cannot be negative; :func:`dolfin.project`'s :math:`L^2` minimization can
-overshoot/undershoot a sharply-varying target locally (Gibbs-like ringing),
-which -- for a field this steep near the transition -- can and does produce
-small but strictly negative values acceptable to no downstream user of
-:math:`\phi_c`. Direct interpolation instead evaluates the (already-bounded)
-expression itself at each degree of freedom, so the projected field can never
-leave the expression's own analytic range, at the cost of only being exactly
-representable at the underlying space's nodes/cell-centers rather than being
-an :math:`L^2`-optimal fit -- an acceptable trade for a field that is only
-ever used as a prescribed material coefficient, never differentiated or
-solved for.
+Both fields satisfy :math:`0 \le \phi_c(\mathbf{x}) \le \phi_{max}` by
+construction. They are placed on the target space with
+:func:`dolfin.interpolate` (nodal evaluation), which preserves these bounds,
+rather than :func:`dolfin.project`, whose :math:`L^2` fit can undershoot below
+zero across a steep transition.
 """
 
 from typing import Sequence, Tuple
@@ -66,12 +30,13 @@ def _min_distance_cpp_expression(points: Sequence[Tuple[float, float]]) -> str:
 
 	Returns:
 	    str: A C++ snippet (using nested ``std::min`` calls over one
-	    ``sqrt(...)`` term per point) suitable for embedding inside a
-	    :class:`dolfin.Expression` ``cppcode`` string. Each point's exact
-	    floating-point value is baked in as a literal (via ``repr``), not
-	    passed as a runtime parameter -- acceptable since the point set is
-	    fixed at construction time (e.g. the mesh's own pillar centers) and
-	    never varies during a solve.
+	    ``std::sqrt(...)`` term per point) suitable for embedding inside a
+	    :class:`dolfin.Expression` ``cppcode`` string. Each coordinate is
+	    cast to a Python :class:`float` and baked in as an exact literal (via
+	    ``repr``), not passed as a runtime parameter -- acceptable since the
+	    point set is fixed at construction time and never varies during a
+	    solve. The cast keeps the literal valid C++ for NumPy scalars (whose
+	    ``repr`` is e.g. ``np.float64(0.5)`` with NumPy >= 2).
 
 	Raises:
 	    ValueError: If ``points`` is empty.
@@ -79,7 +44,10 @@ def _min_distance_cpp_expression(points: Sequence[Tuple[float, float]]) -> str:
 	if len(points) == 0:
 		raise ValueError("'points' must be non-empty: at least one 2D point is required.")
 
-	terms = [f"sqrt((x[0]-({x!r}))*(x[0]-({x!r})) + (x[1]-({y!r}))*(x[1]-({y!r})))" for x, y in points]
+	terms = [
+		f"std::sqrt((x[0]-({float(px)!r}))*(x[0]-({float(px)!r})) + (x[1]-({float(py)!r}))*(x[1]-({float(py)!r})))"
+		for px, py in points
+	]
 
 	expr = terms[0]
 	for term in terms[1:]:

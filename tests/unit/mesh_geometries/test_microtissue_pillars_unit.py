@@ -12,7 +12,6 @@ pipeline (physical group counts and conformal-volume conservation) for the
 section 2, for why cell exclusion near pillars is now a material-layer
 concern, not a geometric one), mirroring the conventions of
 ``test_box_unit.py`` and ``test_cube_minus_cylinder_unit.py``.
-
 """
 
 import math
@@ -37,6 +36,9 @@ PILLAR_LID_RADIUS = 62.5e-6
 LID_THICKNESS = 20e-6
 PILLAR_HEIGHT = 200e-6
 PILLAR_EDGE_MARGIN = 110e-6
+
+REL_TOL = 1e-12
+ABS_TOL = REL_TOL * LID_THICKNESS
 
 
 def _kwargs(**overrides) -> dict:
@@ -63,20 +65,20 @@ def sample_geom() -> MicrotissuePillarsGeometry:
 
 
 def test_geometry_dimensions_and_ref_lengths(sample_geom: MicrotissuePillarsGeometry) -> None:
-	"""Verify dimensions, total length, derived z-quantities and reference lengths."""
-	assert sample_geom.side_length_x == SIDE
-	assert sample_geom.core_length_x == CORE
-	assert sample_geom.width_y == WIDTH
-	assert sample_geom.gel_thickness_z == THICKNESS
-	assert sample_geom.total_length_x == pytest.approx(2 * SIDE + CORE)
-	assert sample_geom.shaft_height == pytest.approx(PILLAR_HEIGHT - LID_THICKNESS)
+	"""Verify dimensions, total length, derived z-quantities and reference lengths.
 
-	assert sample_geom.pillar_base_z == pytest.approx(THICKNESS - sample_geom.shaft_height)
-	assert sample_geom.ref_lengths == (
-		pytest.approx(2 * SIDE + CORE),
-		pytest.approx(WIDTH),
-		pytest.approx(PILLAR_HEIGHT),
-	)
+	All floating-point comparisons use the explicit relative tolerance :data:`REL_TOL`.
+	"""
+	assert sample_geom.side_length_x == pytest.approx(SIDE, rel=REL_TOL)
+	assert sample_geom.core_length_x == pytest.approx(CORE, rel=REL_TOL)
+	assert sample_geom.width_y == pytest.approx(WIDTH, rel=REL_TOL)
+	assert sample_geom.gel_thickness_z == pytest.approx(THICKNESS, rel=REL_TOL)
+	assert sample_geom.total_length_x == pytest.approx(2 * SIDE + CORE, rel=REL_TOL)
+	assert sample_geom.shaft_height == pytest.approx(PILLAR_HEIGHT - LID_THICKNESS, rel=REL_TOL)
+	assert sample_geom.pillar_base_z == pytest.approx(THICKNESS - sample_geom.shaft_height, rel=REL_TOL)
+	# The gel is nested within each pillar's z-span (pillar_height > gel_thickness_z),
+	# so the assembly's total z-extent equals pillar_height exactly.
+	assert sample_geom.ref_lengths == pytest.approx((2 * SIDE + CORE, WIDTH, PILLAR_HEIGHT), rel=REL_TOL)
 
 
 def test_patch_x_bounds_are_contiguous_and_ordered(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -87,13 +89,14 @@ def test_patch_x_bounds_are_contiguous_and_ordered(sample_geom: MicrotissuePilla
 	core = bounds[MicrotissuePillarsMarker.GEL_CORE]
 	right = bounds[MicrotissuePillarsMarker.GEL_SIDE_RIGHT]
 
-	assert left == (0.0, SIDE)
-	assert core == (SIDE, SIDE + CORE)
-	assert right == (SIDE + CORE, 2 * SIDE + CORE)
+	assert left[0] == pytest.approx(0.0, abs=ABS_TOL)
+	assert left[1] == pytest.approx(SIDE, rel=REL_TOL)
+	assert core == pytest.approx((SIDE, SIDE + CORE), rel=REL_TOL)
+	assert right == pytest.approx((SIDE + CORE, 2 * SIDE + CORE), rel=REL_TOL)
 
-	assert left[1] == core[0]
-	assert core[1] == right[0]
-	assert right[1] == sample_geom.total_length_x
+	assert left[1] == pytest.approx(core[0], rel=REL_TOL)
+	assert core[1] == pytest.approx(right[0], rel=REL_TOL)
+	assert right[1] == pytest.approx(sample_geom.total_length_x, rel=REL_TOL)
 
 
 def test_pillar_centers_layout(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -127,9 +130,8 @@ def test_pillar_centers_layout(sample_geom: MicrotissuePillarsGeometry) -> None:
 
 	for marker, expected_points in expected.items():
 		got_points = sorted(by_marker[marker])
-		assert len(got_points) == 4
-		for got, exp in zip(got_points, expected_points):
-			assert got == pytest.approx(exp)
+		assert len(got_points) == len(expected_points), f"Mauvais nombre de points pour {marker}"
+		assert got_points == pytest.approx(expected_points, rel=REL_TOL)
 
 
 def test_pillar_centers_are_evenly_spaced_along_each_edge(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -137,18 +139,18 @@ def test_pillar_centers_are_evenly_spaced_along_each_edge(sample_geom: Microtiss
 	m = PILLAR_EDGE_MARGIN
 
 	# Front edge (y = m): x in {m, m+s, Lx-m-s, Lx-m}.
-	front_xs = sorted(x for x, y, _ in sample_geom.pillar_centers() if y == pytest.approx(m))
+	front_xs = sorted(x for x, y, _ in sample_geom.pillar_centers() if y == pytest.approx(m, rel=REL_TOL))
 	assert len(front_xs) == 4
 	gaps = [b - a for a, b in zip(front_xs, front_xs[1:])]
-	assert gaps[0] == pytest.approx(gaps[1])
-	assert gaps[1] == pytest.approx(gaps[2])
+	assert gaps[0] == pytest.approx(gaps[1], rel=REL_TOL)
+	assert gaps[1] == pytest.approx(gaps[2], rel=REL_TOL)
 
 	# Left edge (x = m): y in {m, m+s, W-m-s, W-m}.
-	left_ys = sorted(y for x, y, _ in sample_geom.pillar_centers() if x == pytest.approx(m))
+	left_ys = sorted(y for x, y, _ in sample_geom.pillar_centers() if x == pytest.approx(m, rel=REL_TOL))
 	assert len(left_ys) == 4
 	gaps_y = [b - a for a, b in zip(left_ys, left_ys[1:])]
-	assert gaps_y[0] == pytest.approx(gaps_y[1])
-	assert gaps_y[1] == pytest.approx(gaps_y[2])
+	assert gaps_y[0] == pytest.approx(gaps_y[1], rel=REL_TOL)
+	assert gaps_y[1] == pytest.approx(gaps_y[2], rel=REL_TOL)
 
 
 def test_patch_pillar_centers_groups_by_gel_marker(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -168,7 +170,7 @@ def test_patch_pillar_centers_groups_by_gel_marker(sample_geom: MicrotissuePilla
 	flat_from_centers = sorted((x, y) for x, y, _ in sample_geom.pillar_centers())
 	assert len(flat_from_grouped) == len(flat_from_centers) == 12
 	for got, expected in zip(flat_from_grouped, flat_from_centers):
-		assert got == pytest.approx(expected)
+		assert got == pytest.approx(expected, rel=REL_TOL)
 
 
 def test_identifiers_completeness_and_dimensions(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -245,14 +247,14 @@ def test_pillar_base_identifiers_sit_at_pillar_bottom(sample_geom: MicrotissuePi
 	ids = {t.marker: t.identifier for t in sample_geom.identifiers}
 
 	base = ids[MicrotissuePillarsMarker.PILLAR_BASE_CORE]
-	assert base.z_min == pytest.approx(sample_geom.pillar_base_z - sample_geom.epsilon)
-	assert base.z_max == pytest.approx(sample_geom.pillar_base_z + sample_geom.epsilon)
+	assert base.z_min == pytest.approx(sample_geom.pillar_base_z - sample_geom.epsilon, rel=REL_TOL)
+	assert base.z_max == pytest.approx(sample_geom.pillar_base_z + sample_geom.epsilon, rel=REL_TOL)
 
 	pillar_vol = ids[MicrotissuePillarsMarker.PILLAR_CORE]
-	assert pillar_vol.z_min == pytest.approx(sample_geom.pillar_base_z - sample_geom.epsilon)
+	assert pillar_vol.z_min == pytest.approx(sample_geom.pillar_base_z - sample_geom.epsilon, rel=REL_TOL)
 
 	eff_top_z = THICKNESS + LID_THICKNESS if sample_geom.create_lids else THICKNESS
-	assert pillar_vol.z_max == pytest.approx(eff_top_z + sample_geom.epsilon)
+	assert pillar_vol.z_max == pytest.approx(eff_top_z + sample_geom.epsilon, rel=REL_TOL)
 
 
 def test_pillar_lid_top_identifiers_sit_at_gel_top(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -260,18 +262,17 @@ def test_pillar_lid_top_identifiers_sit_at_gel_top(sample_geom: MicrotissuePilla
 	ids = {t.marker: t.identifier for t in sample_geom.identifiers}
 
 	lid_top = ids[MicrotissuePillarsMarker.PILLAR_LID_TOP_CORE]
-
 	eff_top_z = THICKNESS + LID_THICKNESS if sample_geom.create_lids else THICKNESS
-	assert lid_top.z_min == pytest.approx(eff_top_z - sample_geom.epsilon)
-	assert lid_top.z_max == pytest.approx(eff_top_z + sample_geom.epsilon)
+	assert lid_top.z_min == pytest.approx(eff_top_z - sample_geom.epsilon, rel=REL_TOL)
+	assert lid_top.z_max == pytest.approx(eff_top_z + sample_geom.epsilon, rel=REL_TOL)
 
 	core_pillar_xs = sorted(
 		{x for x, _, marker in sample_geom.pillar_centers() if marker == MicrotissuePillarsMarker.PILLAR_CORE}
 	)
 	expected_x_min = min(core_pillar_xs) - PILLAR_LID_RADIUS - sample_geom.epsilon
 	expected_x_max = max(core_pillar_xs) + PILLAR_LID_RADIUS + sample_geom.epsilon
-	assert lid_top.x_min == pytest.approx(expected_x_min)
-	assert lid_top.x_max == pytest.approx(expected_x_max)
+	assert lid_top.x_min == pytest.approx(expected_x_min, rel=REL_TOL)
+	assert lid_top.x_max == pytest.approx(expected_x_max, rel=REL_TOL)
 
 
 def test_gel_identifier_is_patch_bounding_box_excluding_claimed(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -281,12 +282,12 @@ def test_gel_identifier_is_patch_bounding_box_excluding_claimed(sample_geom: Mic
 
 	assert isinstance(core, InBoundingBoxExcludingClaimed)
 	eps = sample_geom.epsilon
-	assert core.x_min == pytest.approx(SIDE - eps)
-	assert core.x_max == pytest.approx(SIDE + CORE + eps)
-	assert core.y_min == pytest.approx(-eps)
-	assert core.y_max == pytest.approx(WIDTH + eps)
-	assert core.z_min == pytest.approx(-eps)
-	assert core.z_max == pytest.approx(THICKNESS + eps)
+	assert core.x_min == pytest.approx(SIDE - eps, rel=REL_TOL)
+	assert core.x_max == pytest.approx(SIDE + CORE + eps, rel=REL_TOL)
+	assert core.y_min == pytest.approx(-eps, rel=REL_TOL)
+	assert core.y_max == pytest.approx(WIDTH + eps, rel=REL_TOL)
+	assert core.z_min == pytest.approx(-eps, rel=REL_TOL)
+	assert core.z_max == pytest.approx(THICKNESS + eps, rel=REL_TOL)
 
 
 def test_side_pillars_identifier_matches_pillar_volume_box(sample_geom: MicrotissuePillarsGeometry) -> None:

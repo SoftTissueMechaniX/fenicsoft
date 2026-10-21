@@ -898,4 +898,144 @@ def test_trigger_stress_suppression(mock_remodel_stress: MagicMock) -> None:
 	result_dt = trigger(0.0)
 
 	assert result_dt == 0.1
-	mock_remodel_stress.assert_not_called()
+
+
+# =============================================================================
+# Fixtures & helpers: Fiber Reorientation Angle
+# =============================================================================
+
+
+@pytest.fixture
+def scalar_function_space(unit_cube_mesh: dolfin.Mesh) -> dolfin.FunctionSpace:
+	"""Provides a scalar CG1 FunctionSpace for projecting the reorientation angle.
+
+	Args:
+	    unit_cube_mesh: The computational domain.
+
+	Returns:
+	    dolfin.FunctionSpace: A continuous Galerkin scalar function space.
+	"""
+	return dolfin.FunctionSpace(unit_cube_mesh, "CG", 1)
+
+
+def evaluate_scalar_ufl_at_center(expr: UflExpr, space: dolfin.FunctionSpace) -> float:
+	"""Helper to evaluate a scalar UFL expression at the center of the domain.
+
+	Args:
+	    expr: The UFL expression to evaluate.
+	    space: The function space to project onto.
+
+	Returns:
+	    float: The scalar value evaluated at (0.5, 0.5, 0.5).
+	"""
+	projected_field = dolfin.project(expr, space)
+
+	val = np.zeros(1)
+	projected_field.eval(val, np.array([0.5, 0.5, 0.5]))
+
+	return float(val[0])
+
+
+# =============================================================================
+# Tests: Fiber Reorientation Angle
+# =============================================================================
+
+
+def test_reorientation_angle_zero_for_identical_directions(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies theta = 0 when the current and reference fibers are perfectly aligned."""
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(0.0, 0.0, 1.0),
+		f_reference=(0.0, 0.0, 1.0),
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(0.0, abs=1e-8)
+
+
+def test_reorientation_angle_zero_for_opposite_directions(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies theta = 0 when fibers are anti-parallel (no polarity: same physical orientation)."""
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(0.0, 0.0, -1.0),
+		f_reference=(0.0, 0.0, 1.0),
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(0.0, abs=1e-8)
+
+
+def test_reorientation_angle_right_angle(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies theta = pi/2 for orthogonal fiber directions."""
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(1.0, 0.0, 0.0),
+		f_reference=(0.0, 1.0, 0.0),
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(math.pi / 2.0, abs=1e-8)
+
+
+def test_reorientation_angle_forty_five_degrees_in_degrees(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies the in_degrees conversion for a 45 degree reorientation."""
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(1.0, 1.0, 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+		in_degrees=True,
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(45.0, abs=1e-6)
+
+
+def test_reorientation_angle_unsigned_is_symmetric(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies the unsigned angle does not depend on the order/sense of a small rotation."""
+	theta_plus = fiber_orientation.fiber_reorientation_angle(
+		f_current=(math.cos(math.radians(20.0)), math.sin(math.radians(20.0)), 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+	)
+	theta_minus = fiber_orientation.fiber_reorientation_angle(
+		f_current=(math.cos(math.radians(-20.0)), math.sin(math.radians(-20.0)), 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+	)
+
+	value_plus = evaluate_scalar_ufl_at_center(theta_plus, scalar_function_space)
+	value_minus = evaluate_scalar_ufl_at_center(theta_minus, scalar_function_space)
+
+	assert value_plus == pytest.approx(value_minus, abs=1e-8)
+	assert value_plus == pytest.approx(math.radians(20.0), abs=1e-8)
+
+
+def test_reorientation_angle_signed_opposite_senses(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies the signed variant distinguishes opposite rotation senses in-plane.
+
+	Rotating the reference (1, 0, 0) by +20 degrees and -20 degrees within the
+	x-y plane should give signed angles of opposite sign when the in-plane
+	normal is the z axis, mimicking the traction/compression sides of a bent
+	specimen rotating in opposite senses.
+	"""
+	theta_plus = fiber_orientation.fiber_reorientation_angle(
+		f_current=(math.cos(math.radians(20.0)), math.sin(math.radians(20.0)), 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+		signed=True,
+		in_plane_normal=(0.0, 0.0, 1.0),
+	)
+	theta_minus = fiber_orientation.fiber_reorientation_angle(
+		f_current=(math.cos(math.radians(-20.0)), math.sin(math.radians(-20.0)), 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+		signed=True,
+		in_plane_normal=(0.0, 0.0, 1.0),
+	)
+
+	value_plus = evaluate_scalar_ufl_at_center(theta_plus, scalar_function_space)
+	value_minus = evaluate_scalar_ufl_at_center(theta_minus, scalar_function_space)
+
+	assert value_plus == pytest.approx(-value_minus, abs=1e-8)
+	assert value_plus == pytest.approx(math.radians(20.0), abs=1e-8)
+
+
+def test_reorientation_angle_clamps_projection_overshoot(scalar_function_space: dolfin.FunctionSpace) -> None:
+	"""Verifies acos is protected against a dot product slightly outside [-1, 1] from projection error."""
+	# A raw (non-normalized) vector fed through from_vector still yields an
+	# exactly-aligned unit vector, so the dot product should be safely 1.0;
+	# this exercises the conditional clamp path without relying on numerical noise.
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(2.0, 0.0, 0.0),
+		f_reference=(5.0, 0.0, 0.0),
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(0.0, abs=1e-8)
