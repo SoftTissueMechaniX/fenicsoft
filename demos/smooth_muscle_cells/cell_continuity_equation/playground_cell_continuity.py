@@ -6,10 +6,24 @@
 # ----------------------------------- #
 
 
-"""-----------------------------------.
+r"""Cell continuity alone: diffusion, haptotaxis up a collagen gradient and saturated proliferation.
 
-This module simulates pure haptotaxis of cells within a hydrogel
-using FEniCS/dolfin and dolfin_mech.
+Cylinder of radius :math:`R` and height :math:`h`, no mechanics (:math:`\mathbf u = \mathbf 0`), no cell flux on the
+boundary. Fixed collagen fraction :math:`\Phi_s(z) = 0.01 + 0.04\,(h - z)/h`; initial Gaussian cell blob at mid-height:
+
+.. image:: /_static/resources/cell_continuity_bcs.svg
+	:alt: Cylinder section with a collagen gradient denser at the bottom and a Gaussian cell blob at the centre
+	:width: 70%
+	:align: center
+
+.. math::
+	R_c = \int_{\Omega_0} \frac{\Phi_c - \Phi_c^n}{\Delta t}\,\delta\Phi_c
+	- (\mathbf Q_{diff} + s\,\mathbf Q_{hapt}) \cdot \nabla\delta\Phi_c
+	- r\, s\, \Phi_c\, \delta\Phi_c \,\mathrm dV = 0,
+	\qquad s = 1 - \frac{\Phi_c}{\Phi_{c,max}}
+
+with :math:`\mathbf Q_{diff} = -D \nabla\Phi_c` and :math:`\mathbf Q_{hapt} = h_c\, \Phi_c \nabla(\Phi_s \rho_s)`
+(:math:`\mathbf F = \mathbf I`).
 """
 
 import logging
@@ -38,35 +52,36 @@ rank = dolfin.MPI.rank(comm)
 # =====================================================================
 @dataclass(frozen=True)
 class UserInputs:
-	"""Configuration parameters for the pure haptotaxis simulation.
+	r"""Inputs of the demo (time in days).
 
 	Attributes:
-	    project_prefix: Base directory for output files.
-	    stem_name: Base name for the simulation outputs.
-	    stem_mesh_name: Base name for the mesh files.
-	    regenerate_mesh: Flag to force mesh regeneration.
-	    radius: Radius of the cylinder geometry.
-	    height: Height of the cylinder geometry.
-	    min_char_length: Minimum characteristic length for the mesh.
-	    max_char_length: Maximum characteristic length for the mesh.
-	    loc_bc: Local boundary condition coordinates (x, y, z).
-	    steps: Sequence of simulation steps.
-	    v_ci: Cell intrinsic velocity.
-	    hapt_coeff: Pure haptotaxis coefficient.
-	    rho_s: Density of the solid phase.
-	    phi_c_init: Initial central cell volume fraction.
-	    phi_c_max: Maximum cell volume fraction.
-	    quadrature_degree: Quadrature degree for integration.
-	    n_iter_max: Maximum number of nonlinear solver iterations.
-	    sol_tol: Tolerances for the solver (1 single unknown: Phi_c).
-	    time_integrator_param: Parameters for the time integrator.
-	    cell_fraction_family: Finite element family (e.g. "CG", "DG") for the cell fraction subsol.
-	    cell_fraction_name: Name given to the cell fraction subsol.
-	    cell_fraction_degree: Polynomial degree for the cell fraction subsol.
-	    dummy_displacement_family: Finite element family (e.g. "CG", "DG") for the dummy (zero)
-	        displacement function used to build the kinematics.
-	    dummy_displacement_name: Name given to the dummy (zero) displacement function.
-	    dummy_displacement_degree: Polynomial degree for the dummy (zero) displacement function.
+	    project_prefix: Output root folder.
+	    stem_name: Base name of the outputs.
+	    stem_mesh_name: Base name of the mesh files.
+	    regenerate_mesh: Regenerate the mesh even if it exists.
+	    radius: :math:`R`.
+	    height: :math:`h`.
+	    min_char_length: Minimal mesh size.
+	    max_char_length: Maximal mesh size.
+	    loc_bc: Centre :math:`(x_0, y_0)` of the blob (its :math:`z` is :math:`h/2`).
+	    steps: Time steps.
+	    v_ci: Volume of one cell (unused).
+	    hapt_coeff: :math:`h_c`.
+	    diff_coeff: :math:`D`.
+	    prol_coeff: :math:`r`.
+	    rho_s: :math:`\rho_s`.
+	    phi_c_init: Blob amplitude :math:`A`.
+	    phi_c_max: :math:`\Phi_{c,max}`.
+	    quadrature_degree: Quadrature degree.
+	    n_iter_max: Maximal Newton iterations.
+	    cell_fraction_family: Element family of :math:`\Phi_c`.
+	    cell_fraction_name: Name of :math:`\Phi_c`.
+	    cell_fraction_degree: Degree of :math:`\Phi_c`.
+	    dummy_displacement_family: Element family of the zero displacement (kinematics).
+	    dummy_displacement_name: Name of the zero displacement.
+	    dummy_displacement_degree: Degree of the zero displacement.
+	    sol_tol: Newton tolerance on :math:`\Phi_c`.
+	    time_integrator_param: Adaptive time-stepping parameters.
 	"""
 
 	project_prefix: Path = Path("./outputs_cells_playground")
@@ -121,17 +136,13 @@ class UserInputs:
 # 3. MAIN ROUTINE
 # =====================================================================
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Executes the pure haptotaxis simulation.
-
-	Initializes the mesh, sets up the FEniCS/dolfin_mech problem,
-	applies static fields and initial conditions, and runs the time integration.
+	r"""Run the demo: mesh, fields, :math:`R_c`, solve.
 
 	Args:
-	    user_inputs: An instance of UserInputs containing simulation parameters.
-	        Defaults to the standard UserInputs().
+	    user_inputs: Inputs.
 
 	Returns:
-	    bool: True if the integration completes successfully, False otherwise.
+	    True if the time integration completed.
 	"""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
