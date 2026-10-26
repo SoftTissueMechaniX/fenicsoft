@@ -32,7 +32,8 @@ Example:
 
         import dolfin
         from dolfin_mech.kinematics import Kinematics
-        from archives.src.fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
+        from archives.src.fenicsoft.materials.cell.active.aniso.law import Constitutive, Parameters
+        from fenicsoft.materials.cell.active.iso.law import ActivePowerConfig
         from fenicsoft.materials import fiber_orientation
 
         # 1. Define kinematics from displacement u

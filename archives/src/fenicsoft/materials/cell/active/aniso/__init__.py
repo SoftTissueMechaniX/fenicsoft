@@ -8,10 +8,9 @@ Date:
     18-12-2025
 """
 
-from .law import ActivePowerConfig, Constitutive, Parameters
+from .law import Constitutive, Parameters
 
 __all__ = [
-	"ActivePowerConfig",
 	"Constitutive",
 	"Parameters",
 ]

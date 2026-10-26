@@ -81,7 +81,7 @@ def load_stage_a_solution(stage_a_inputs: stage_a.UserInputs) -> StageASolution:
 	of this same convention).
 
 	Args:
-	    stage_a_inputs (playground_biaxial_porous_spherical.UserInputs): Stage A's own configuration.
+	    stage_a_inputs: Stage A's own configuration.
 
 	Returns:
 	    StageASolution: The full mesh, its tags, and Stage A's converged
@@ -187,8 +187,8 @@ def cut(
 	"""Run the full serial cut, transferring all five converged Stage A fields.
 
 	Args:
-	    stage_a_inputs (playground_biaxial_porous_spherical.UserInputs): Stage A's configuration.
-	    stage_b_inputs (playground_uniaxial_release_porous_spherical.UserInputs): Stage B's configuration.
+	    stage_a_inputs: Stage A's configuration.
+	    stage_b_inputs: Stage B's configuration.
 
 	Raises:
 	    RuntimeError: If run under ``mpirun -n P`` for ``P > 1``.

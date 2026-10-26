@@ -38,7 +38,7 @@ import fenicsoft.operators.cell.rotation.orientation_change as orientation_chang
 _REPO_ROOT = str(Path(__file__).resolve().parents[5])
 if _REPO_ROOT not in sys.path:
 	sys.path.insert(0, _REPO_ROOT)
-from archives.src.fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig  # noqa: E402
+from fenicsoft.materials.cell.active.iso.law import ActivePowerConfig  # noqa: E402
 from fenicsoft.mesh_geometries.microtissue_pillars import MicrotissuePillarsMarker
 
 comm = dolfin.MPI.comm_world

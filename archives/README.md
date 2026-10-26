@@ -1,6 +1,6 @@
 # Archives
 
-Code kept for reference only: not installed, not tested, not linted, not documented.
+Code kept for reference only: not installed, not tested, not linted, not maintained. Listed in the documentation under "Archives (not maintained)".
 
 - `src/`: the anisotropic active law (`materials/cell/active/aniso`), replaced by the Hill chain law.
 - `tests/`: its unit test.
