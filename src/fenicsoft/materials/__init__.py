@@ -1,8 +1,12 @@
-"""Material utilities for ANR ROSALY.
+r"""Material parameters, constitutive laws and moduli conversions.
 
-This sub-package provides functions to calculate and convert elastic material
-properties, such as Young's modulus, Poisson's ratio, and longitudinal moduli and provides the
-constitutive laws.
+* :mod:`iso`: isotropic hyperelastic laws (neo-Hooke, Kirchhoff, exponential).
+* :mod:`volumetric`: volumetric penalties :math:`\Psi_{vol}(J)`.
+* :mod:`cell`: active cell stress; ``cell_fraction``: cell volume fraction fields.
+* :mod:`orientation`: fiber direction :math:`\mathbf{f}_0`.
+* :mod:`parameters_conversions`: :math:`E, \nu, \lambda, \mu, \kappa` conversions.
+
+Laws sum with ``+`` into a :class:`~fenicsoft.materials.materials.CompositeConstitutiveLaw`.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

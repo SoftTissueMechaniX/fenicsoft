@@ -157,8 +157,8 @@ def transfer_dg0_field_by_gather(
 ) -> dolfin.Function:
 	r"""Exact per-cell gather of a DG0 field (theta, phi) from the full mesh onto the CORE submesh.
 
-	Thin wrapper around the shared, tested :func:`fenicsoft.io.build_dg0_gather_map` /
-	:func:`fenicsoft.io.transfer_dg0_field` -- the same pair the monophasic sibling's own
+	Thin wrapper around the shared, tested :func:`fenicsoft.mesh.build_dg0_gather_map` /
+	:func:`fenicsoft.mesh.transfer_dg0_field` -- the same pair the monophasic sibling's own
 	``transfer_theta_field``/``transfer_phi_field`` use (``cut_to_core_spherical.py``).
 
 	Args:
@@ -174,8 +174,8 @@ def transfer_dg0_field_by_gather(
 	sub_space = dolfin.FunctionSpace(submesh, family, degree)
 	transferred = dolfin.Function(sub_space)
 
-	gather_map = fenicsoft.io.build_dg0_gather_map(submesh, parent_field.function_space(), sub_space)
-	fenicsoft.io.transfer_dg0_field(parent_field, transferred, gather_map)
+	gather_map = fenicsoft.mesh.build_dg0_gather_map(submesh, parent_field.function_space(), sub_space)
+	fenicsoft.mesh.transfer_dg0_field(parent_field, transferred, gather_map)
 	transferred.rename(name, name)
 	return transferred
 
@@ -202,10 +202,10 @@ def cut(
 	solution = load_stage_a_solution(stage_a_inputs)
 
 	# Extract the submesh and domain (volume) tags
-	submesh, sub_domains_mf = fenicsoft.io.extract_submesh_by_tags(solution.mesh, solution.domains_mf, tags=_CORE_TAGS)
+	submesh, sub_domains_mf = fenicsoft.mesh.extract_submesh_by_tags(solution.mesh, solution.domains_mf, tags=_CORE_TAGS)
 
 	# Project the boundary (facet) tags onto the newly extracted submesh
-	sub_boundaries_mf = fenicsoft.io.project_facet_tags(submesh, solution.boundaries_mf)
+	sub_boundaries_mf = fenicsoft.mesh.project_facet_tags(submesh, solution.boundaries_mf)
 
 	pressure_degree = stage_a_inputs.displacement_degree - 1
 

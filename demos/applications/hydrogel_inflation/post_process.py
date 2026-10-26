@@ -1,4 +1,4 @@
-"""Plot utilities."""
+r"""Plots of the hydrogel inflation demo: radial strain dynamics and 3D channel-wall GIFs."""
 # Use plt.show() only if in an interactive environment
 # plt.show()
 
@@ -30,30 +30,27 @@ def plot_3d_xz_angled_evolution(
 	magnify_factor: Any = "auto",
 	output_folder: Path = Path("./coupled_plots"),
 ) -> None:
-	r"""Generates dual 3D evolution GIFs for displacement and local strain.
+	r"""Write 3D GIFs (and PNG frames) of the deformed channel wall, coloured by displacement and by local strain.
 
-	This function reconstructs the microchannel deformation and calculates the
-	local radial strain :math:`\epsilon_\theta(x)` along the channel.
-	It produces two GIFs and two folders of PNG frames, including the
-	un-deformed reference state and transversal ellipses.
-
-	**Local Radial Strain Calculation:**
+	Uses the four wall probe lines (``disp_cyl_*`` QOIs) with an amplification factor, and the local radial strain
 
 	.. math::
+		\varepsilon(x) = 100\,\frac{|u_z^{top}| + |u_z^{bottom}| + |u_y^{front}| + |u_y^{back}|}{4 R_0}
+		\quad [\%]
 
-	   \epsilon_\theta(x) = \frac{|u_{r, top}| + |u_{r, bottom}| + |u_{r, front}| + |u_{r, back}|}{4 R_0} \times 100
+	Also prints the maximal displacement and local strain at the end of each step (0.5, 1, 1.5 s).
 
 	Args:
-	    dat_file (str | Path): Path to the .dat file.
-	    length (float): Longitudinal dimension of the channel.
-	    radius (float): Initial reference radius :math:`R_0`.
-	    y_c (float): Y-coordinate of the center.
-	    z_c (float): Z-coordinate of the center.
-	    n_pts (int): Number of points along X.
-	    n_ellipses (int): Number of transversal rings to display.
-	    frame_step (int): Time-step sampling rate.
-	    magnify_factor (Any): Scaling factor or "auto".
-	    output_folder (Path): Root directory for outputs.
+	    dat_file: QOI ``.dat`` file.
+	    length: Channel length :math:`L`.
+	    radius: :math:`R_0`.
+	    y_c: :math:`y` of the channel axis.
+	    z_c: :math:`z` of the channel axis.
+	    n_pts: Probes per line.
+	    n_ellipses: Cross-section rings drawn.
+	    frame_step: Keep one time step out of ``frame_step``.
+	    magnify_factor: Displacement amplification, or ``"auto"`` (max displacement shown as :math:`0.4 R_0`).
+	    output_folder: Output folder.
 	"""
 	plt.switch_backend("Agg")
 	plt.rcParams["figure.max_open_warning"] = 0
@@ -258,7 +255,12 @@ def plot_3aiii_dynamics(
 	dat_file: str | Path,
 	output_folder: Path = Path("./plots"),
 ) -> None:
-	"""Robustly reproduces Fig 3aiii with phase markers."""
+	r"""Plot the mean radial strain (%) vs time with its three phases (Dessalles et al. 2022, Fig. 3a-iii).
+
+	Args:
+	    dat_file: QOI ``.dat`` file.
+	    output_folder: Output folder.
+	"""
 	try:
 		df = pd.read_csv(dat_file, sep=r"\s+", skiprows=1, header=None)
 	except Exception as e:

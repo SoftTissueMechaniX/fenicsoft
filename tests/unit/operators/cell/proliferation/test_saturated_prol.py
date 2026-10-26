@@ -1,4 +1,4 @@
-"""Unit tests for the saturated cell proliferation operator."""
+r"""Unit tests for :class:`~fenicsoft.operators.cell.SaturatedProliferation` (requires ``dolfin``)."""
 
 from typing import Any
 from unittest.mock import MagicMock
@@ -15,7 +15,7 @@ from fenicsoft.operators.cell import SaturatedProliferation
 
 @pytest.fixture
 def mock_dolfin_objects() -> dict[str, MagicMock]:
-	"""Provides standard mocked FEniCS objects needed for the operator."""
+	r"""Mocked ``phi_c``, test function and measure, with ``r = 2`` and ``phi_c_max = 1``."""
 	return {
 		"phi_c": MagicMock(),
 		"r": 2.0,
@@ -31,11 +31,7 @@ def mock_dolfin_objects() -> dict[str, MagicMock]:
 
 
 def test_saturated_proliferation_construction(mock_dolfin_objects: dict[str, Any]) -> None:
-	"""Tests the structural UFL assembly of the saturated proliferation operator.
-
-	Verifies that the saturation logic (1.0 - phi_c / phi_c_max) is built
-	correctly in the symbolic tree.
-	"""
+	r"""Logistic residual :math:`-r (1 - \phi_c/\phi_{c,max}) \phi_c \delta\phi` builds from mocks."""
 	op = SaturatedProliferation(
 		phi_c=mock_dolfin_objects["phi_c"],
 		r=mock_dolfin_objects["r"],
@@ -55,20 +51,7 @@ def test_saturated_proliferation_construction(mock_dolfin_objects: dict[str, Any
 
 
 def test_saturated_proliferation_assembly_active_growth() -> None:
-	"""Verify the logistic growth residual evaluates to the exact analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- phi_c = 0.5 (Half capacity)
-	- phi_c_max = 1.0  => Saturation = 1.0 - (0.5/1.0) = 0.5
-	- r = 2.0
-	- test_action = 4.0 (applied via dolfin.action)
-
-	Residual Integrand = - (r * Saturation * phi_c * test)
-	                   = - (2.0 * 0.5 * 0.5 * 4.0)
-	                   = -2.0
-
-	Total integral over the unit cube = -2.0.
-	"""
+	r"""Unit cube, :math:`\phi_c = 0.5`, :math:`\phi_{c,max} = 1`, :math:`r = 2`, :math:`\delta\phi = 4`: -2."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 
@@ -90,11 +73,7 @@ def test_saturated_proliferation_assembly_active_growth() -> None:
 
 
 def test_saturated_proliferation_assembly_fully_saturated() -> None:
-	"""Verify that proliferation stops completely when capacity is reached.
-
-	If phi_c equals phi_c_max, the saturation multiplier must be exactly 0.0,
-	resulting in a zero residual contribution.
-	"""
+	r"""At :math:`\phi_c = \phi_{c,max}` the residual is 0."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 
@@ -116,11 +95,7 @@ def test_saturated_proliferation_assembly_fully_saturated() -> None:
 
 
 def test_saturated_proliferation_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_saturated_proliferation_assembly_active_growth
-	(unscaled result: -2.0).
-	"""
+	r"""``scale_factor`` defaults to 1: same setup gives the unscaled residual -2."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 
@@ -141,7 +116,7 @@ def test_saturated_proliferation_default_scale_factor_is_backward_compatible() -
 
 
 def test_saturated_proliferation_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`-2 k`."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 

@@ -1,4 +1,16 @@
-"""Module file for the "push_cornea" demo that handles the problem initialization."""
+r"""Default push-cornea problem: displacement, BCs, pressure loading, QOIs (no material).
+
+Cornea held on its WALL (blue), pressure :math:`P` on its BOTTOM face (red), apex displacement monitored (green):
+
+.. image:: /_static/resources/push_cornea_diagram.svg
+	:alt: Cornea held on its wall, pressure on its bottom face, apex displacement monitored
+	:width: 100%
+	:align: center
+
+.. math::
+	R_u = \int_{\Omega_0} \mathbf P : \nabla\delta\mathbf u \,\mathrm dV
+	      + \int_{\Gamma_{bot}} P\, J \mathbf F^{-T} \mathbf N \cdot \delta\mathbf u \,\mathrm dS = 0
+"""
 
 from __future__ import annotations
 
@@ -26,23 +38,19 @@ def initialize_default_problem(
 	xdmf_base_filepath: Path,
 	user_inputs: UserInputs,
 ) -> Problem:
-	"""Helper function to initialize the problem.
+	r"""Build the :math:`\mathbf u` problem without its material operator.
 
-	Handles:
-		Problem initialization
-		Steps
-		Boundary conditions
-		Operators (external pressure)
-		Qualities of interests (QOI)
+	:math:`\mathbf u = \mathbf 0` on WALL; pressure :math:`P` ramped from 0 to ``pressure_final`` on BOTTOM in one step.
+	FOIs: :math:`\mathbf F, J, \mathbf C, \mathbf E, \bar I_C - 3`. QOIs: apex :math:`u_z` at
+	:math:`(0, 0, \text{spacing})`, :math:`P`.
 
 	Args:
-		_material_parameters (Dict[str, float]): Dictionary containing the variables names and their associated values
-			(unused here).
-		xdmf_base_filepath (Path): path to the mesh files.
-		user_inputs (UserInputs): Simulation configuration.
+	    _material_parameters: Unused (common constructor signature).
+	    xdmf_base_filepath: Base path of the mesh files.
+	    user_inputs: Inputs.
 
 	Returns:
-		Problem: The created problem.
+	    The problem.
 	"""
 	mesh, domains, boundaries, points = fenicsoft.io.load_mesh_data(xdmf_base_filepath)
 

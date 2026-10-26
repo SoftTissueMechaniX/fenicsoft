@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Saint Venant-Kirchhoff law with field-valued Lamé parameters.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

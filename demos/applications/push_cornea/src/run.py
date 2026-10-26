@@ -1,4 +1,4 @@
-"""Module file for the "push_cornea" demo that handles the problem running."""
+r"""Simulation and optimisation loop of the push-cornea demo."""
 
 import logging
 
@@ -33,17 +33,15 @@ def run_problem(
 	user_inputs: UserInputs,
 	simulation_paths: SimulationPaths,
 ) -> bool:
-	"""Helper function to run the given problem.
-
-	Handles the initialization/configuration of the integrator and solver.
+	r"""Solve the problem with Newton and the adaptive time integrator.
 
 	Args:
-		problem (dolfin_mech.Problem): Problem to be solved.
-		user_inputs (UserInputs): Simulation configuration.
-		simulation_paths (SimulationPaths): Paths to the outputs files.
+	    problem: Problem.
+	    user_inputs: Inputs (solver and integrator parameters).
+	    simulation_paths: Output paths.
 
 	Returns:
-		bool: Whether the integrator succeeded or not.
+	    True if the integration completed.
 	"""
 	integrator = dolfin_mech.core.TimeIntegrator(
 		problem=problem,
@@ -69,21 +67,22 @@ def run_test_push_cornea(
 	experimental_data: DataFrame,
 	plot_result: bool,
 ) -> float:
-	"""Function ran using `scipy.optimize.minimize` to find the appropriate `data_args`.
+	r"""Objective of :func:`scipy.optimize.minimize`: simulate with the given parameters and return the error.
 
-		Handles everything from initialising the problem, solver, integrator, and error computation.
+	Error :math:`E` of :func:`~demos.applications.push_cornea.src.error.compute_error_from_interpolated_data`, or
+	1000 if the solve fails. Appends to the histories and, if ``write_status``, to ``status.txt``.
 
 	Args:
-		material_parameters (Dict[str, float]): The material parameters names with their associated values.
-		error_history (List[float]): Past values of the error.
-		user_inputs (BaseUserInputs): User-provided configuration.
-		simulation_paths (SimulationPaths): Container for output directories and filename prefixes.
-		xdmf_base_file_path (Path): Path to the XDMF mesh files.
-		experimental_data (DataFrame): Experimental data compared to the simulation results for error minimization.
-		plot_result (bool): Whether to generate and save plots of the results.
+	    material_parameters: Values, in the order of ``user_inputs.material_parameters``.
+	    error_history: Error history (appended).
+	    user_inputs: Inputs.
+	    simulation_paths: Output paths.
+	    xdmf_base_file_path: Base path of the mesh files.
+	    experimental_data: Experimental data.
+	    plot_result: Plot the status and the results.
 
 	Returns:
-		float: The computed error norm (L2) between the experimental data and the simulation result.
+	    :math:`E`.
 	"""
 	reconstructed_vars = dict(zip((var.name for var in user_inputs.material_parameters), material_parameters))
 	logger.log(logging.INFO, f"Running simulation with arguments: {reconstructed_vars}")
@@ -136,10 +135,10 @@ def run_test_push_cornea(
 
 
 def run_optimization(user_inputs: UserInputs) -> None:
-	"""Main function of the program.
+	r"""Run the demo: mesh, data, optimisation (if ``optimize``), final run with plots.
 
 	Args:
-		user_inputs (UserInputs): User-provided configuration for the simulation.
+	    user_inputs: Inputs.
 	"""
 	simulation_paths = fenicsoft.io.configure_environment(user_inputs.outputs_prefix, user_inputs.stem_name)
 

@@ -1,4 +1,4 @@
-"""Module file for the "push_cornea" demo that handles the definition of a base class for the user inputs."""
+r"""Inputs of the push-cornea demo."""
 
 from __future__ import annotations
 
@@ -21,13 +21,13 @@ import demos.applications.push_cornea.src.problem as problem  # isort: skip # no
 
 @dataclass(slots=True, frozen=True)
 class MaterialParameter:
-	"""Base Class for material parameters.
+	r"""Material parameter to identify.
 
 	Attributes:
-		name (str): Name of the material.
-		initial_guess (float): initial guess for this value
-		bounds (Tuple[Optional[float], Optional[float]]): Bounds for this values (min, max).
-		history (List[float]): List of values previously taken by this parameter.
+	    name: Key in the parameter dictionary.
+	    initial_guess: Initial value.
+	    bounds: ``(min, max)``, ``None`` for unbounded.
+	    history: Values taken during the optimisation.
 	"""
 
 	name: str
@@ -42,45 +42,31 @@ ProblemConstructor = Callable[[Dict[str, float], Path, "UserInputs"], Problem]
 
 @dataclass(slots=True, frozen=True)
 class UserInputs:
-	"""Configuration parameters for the cornea simulation.
-
-	This class centralizes all geometric, material, and numerical settings.
-	It uses a frozen dataclass to ensure parameters remain constant throughout
-	the simulation execution.
+	r"""Inputs of the demo (mm, MPa).
 
 	Attributes:
-		optimize (bool): Whether to optimize the parameters or just run the simulation.
-
-		outputs_prefix (Path): Base folder for all output files.
-		stem_name (str): Base filename for output files.
-		stem_mesh_name (str): Base name for the generated mesh files.
-		experimental_data_path (Path): Path to the experimental data file.
-
-		geometry (CorneaGeometry): Geometry values for the cornea.
-		mesh_options (MeshOptions): Mesh generation options.
-
-		displacement_degree (int): Polynomial degree for the displacement field.
-		quadrature_degree (int): Polynomial degree for the quadrature.
-		foi_degree (int): Polynomial degree for the fields of interests (foi).
-
-		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
-		displacement_name (str): Name given to the displacement subsol.
-		gradient_family (str): Finite element family (e.g. "CG", "DG") used for the auxiliary Laplacian gradient
-			subsol computed in :func:`demos.applications.push_cornea.src.gradient.compute_gradient`.
-		gradient_name (str): Name given to the auxiliary Laplacian gradient subsol.
-
-		problem_constructor (ProblemConstructor): Function to create the problem.
-		material_parameters: List[MaterialParameter]: List of material parameters required for this problems.
-			These are the parameters to be optimized.
-
-		nb_steps (int): Number of substeps the simulation takes each time (to reach the target pressure).
-		pressure_final (float): Target pressure.
-
-		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
-		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
-		optimize_parameters (Dict[str, Any]): scipy optimizer parameters.
-
-		write_status (bool): Whether to plot/write the status at each iteration
+	    optimize: Optimise the parameters, else one run at the initial guess.
+	    outputs_prefix: Output root folder.
+	    stem_name: Base name of results and logs.
+	    stem_mesh_name: Base name of the mesh files.
+	    experimental_data_path: Experimental CSV (pressure in mmHg, apex displacement).
+	    geometry: Cornea geometry.
+	    mesh_options: Gmsh options.
+	    problem_constructor: ``(parameters, mesh path, inputs) -> Problem``.
+	    material_parameters: Parameters to identify.
+	    displacement_degree: Degree of :math:`\mathbf u`.
+	    quadrature_degree: Quadrature degree.
+	    foi_degree: Degree of the output fields.
+	    displacement_family: Element family of :math:`\mathbf u`.
+	    displacement_name: Name of :math:`\mathbf u`.
+	    gradient_family: Element family of :math:`g` (:mod:`~demos.applications.push_cornea.src.gradient`).
+	    gradient_name: Name of :math:`g`.
+	    nb_steps: Loading step duration: ``nb_steps`` increments of initial size 1 (adaptive).
+	    pressure_final: Final pressure :math:`P` (MPa).
+	    solver_parameters: Newton parameters.
+	    integrator_parameters: Adaptive time-stepping parameters.
+	    optimize_parameters: Options of :func:`scipy.optimize.minimize`.
+	    write_status: Append the error and parameters to ``status.txt`` at each evaluation.
 	"""
 
 	optimize: bool = True

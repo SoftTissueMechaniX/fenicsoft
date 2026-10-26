@@ -1,4 +1,4 @@
-"""Collection of helper functions to load and parse files."""
+r"""Loading of the experimental and simulated pressure--apex displacement data."""
 
 from pathlib import Path
 
@@ -6,15 +6,13 @@ import pandas
 
 
 def load_experimental_data(filepath: Path) -> pandas.DataFrame:
-	"""Helper function to load (and prepare) the experimental data.
-
-	The experimental pressure values are given in mmHg, and are shifted by some delta value.
-	This function removes the shift, and converts the values in compatible units (MPa) for the demo
+	r"""Load the experimental CSV: pressure converted from mmHg to MPa and shifted to start at 0.
 
 	Args:
-		filepath (Path): Path to the csv file that contains the data.
+	    filepath: CSV file.
 
-	Returns: Dictionary-like pd.DataFrame object containing the data (keys: {"internal_pressure", apex_displacement"})
+	Returns:
+	    Data with ``internal_pressure`` and ``apex_displacement`` columns.
 	"""
 	experimental_data = pandas.read_csv(filepath)
 
@@ -27,13 +25,13 @@ def load_experimental_data(filepath: Path) -> pandas.DataFrame:
 
 
 def load_simulation_data(filepath: Path) -> pandas.DataFrame:
-	"""Helper function to load (and prepare) the simulation data.
+	r"""Load the simulated QOI ``.dat`` file.
 
 	Args:
-		filepath (Path): Path to the csv file that contains the data.
+	    filepath: ``.dat`` file.
 
-		Returns: Dictionary-like pd.DataFrame object containing the data
-			(keys: {"internal_pressure", apex_displacement", "t"})
+	Returns:
+	    Data with ``t``, ``apex_displacement`` and ``internal_pressure`` columns.
 	"""
 	return pandas.read_csv(
 		filepath,

@@ -1,4 +1,4 @@
-"""Material parameters for volumetric penalty laws."""
+r"""Bulk modulus :math:`\kappa` of the volumetric penalty laws."""
 
 from dataclasses import dataclass
 
@@ -13,15 +13,10 @@ from ..parameters_conversions import (
 
 @dataclass(slots=True, frozen=True)
 class VolumetricPenaltyParameters(MaterialParameters):
-	"""Parameters for enforcing near-incompressibility.
-
-	Example:
-	    params = VolumetricPenaltyParameters(kappa=1e6)
-	    params = VolumetricPenaltyParameters.from_young_poisson(young=210e9, poisson=0.49)
-	    params = VolumetricPenaltyParameters.from_lame(lame_lambda=215e3, lame_mu=1356)
+	r"""Bulk modulus of a volumetric penalty, given directly or from (E, nu) / Lamé.
 
 	Attributes:
-	    kappa: Bulk modulus (volumetric penalty parameter).
+	    kappa: Bulk modulus :math:`\kappa` (penalty parameter).
 	"""
 
 	kappa: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
@@ -32,7 +27,7 @@ class VolumetricPenaltyParameters(MaterialParameters):
 		young: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "VolumetricPenaltyParameters":
-		"""Factory method to create parameters from Young's Modulus and Poisson ratio."""
+		r"""Build from Young's modulus and Poisson's ratio, :math:`\kappa = E / (3(1-2\nu))`."""
 		kappa = bulk_modulus_from_young_poisson(young, poisson)
 		return cls(kappa=kappa)
 
@@ -42,6 +37,6 @@ class VolumetricPenaltyParameters(MaterialParameters):
 		lame_lambda: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		lame_mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "VolumetricPenaltyParameters":
-		"""Factory method to create parameters from Lamé parameters."""
+		r"""Build from Lamé parameters, :math:`\kappa = \lambda + 2\mu/3`."""
 		kappa = bulk_modulus_from_lame(lame_lambda, lame_mu)
 		return cls(kappa=kappa)

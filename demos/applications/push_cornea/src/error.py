@@ -1,23 +1,23 @@
-"""Module file for the "push_cornea" demo that handles the error computation."""
+r"""Error between simulated and experimental pressure--apex displacement curves."""
 
 import numpy
 from pandas import DataFrame
 
 
 def compute_error_from_interpolated_data(test: DataFrame, ref: DataFrame) -> float:
-	r"""Helper function to compute the error between two data sets.
-
-	Linearly interpolates when the two points are not on the same pressure.
+	r"""Discrete :math:`L^2` error on the test pressures, the reference being linearly interpolated.
 
 	.. math::
-		E = \sqrt{ \sum_i \left(d_{test} \left(p_{ref, i}\right) - d_{ref} \left(p_{ref, i}\right)\right)^2}
+		E = \sqrt{\sum_i \big(d_{test}(p_i) - d_{ref}(p_i)\big)^2}
 
+	Test points outside the reference pressure range are skipped.
 
 	Args:
-		test (DataFrame): data to compare
-		ref (DataFrame): data to be compared to
+	    test: Simulated data (``internal_pressure``, ``apex_displacement``).
+	    ref: Reference data, sorted by increasing pressure.
 
-	Returns: The computed error.
+	Returns:
+	    :math:`E`.
 	"""
 	res = 0
 

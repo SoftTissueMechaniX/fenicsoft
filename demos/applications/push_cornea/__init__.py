@@ -1,4 +1,1 @@
-"""Demos.
-
-Empty __init__ for global import.
-"""
+r"""Push-cornea demo: identify the cornea material parameters from an inflation test (``README.md``)."""

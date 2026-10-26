@@ -58,7 +58,7 @@ from typing import Any, Sequence
 import dolfin
 import dolfin_mech
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	BoxGeometry,
@@ -139,10 +139,10 @@ class UserInputs:
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
 	# duration_total: float = 21.0
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=0.1, init_dt=0.01, min_dt=0.005),
-			io.Step(duration=10.0, init_dt=0.1, min_dt=0.01),
+			integration.Step(duration=0.1, init_dt=0.01, min_dt=0.005),
+			integration.Step(duration=10.0, init_dt=0.1, min_dt=0.01),
 		]
 	)
 

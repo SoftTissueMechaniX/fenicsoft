@@ -1,4 +1,4 @@
-"""Cell level operators.
+r"""Cell operators: diffusion, haptotaxis, proliferation and fiber reorientation.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

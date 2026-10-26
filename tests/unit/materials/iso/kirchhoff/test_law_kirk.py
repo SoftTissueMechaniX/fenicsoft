@@ -1,4 +1,4 @@
-"""Unit tests for the St. Venant-Kirchhoff elastic material law."""
+r"""Unit tests for the Saint Venant-Kirchhoff law, on mocked kinematics. Requires ``dolfin``."""
 
 from unittest.mock import MagicMock, patch
 
@@ -17,7 +17,7 @@ from fenicsoft.materials.iso.kirchhoff import (
 
 @patch("fenicsoft.materials.iso.kirchhoff.law.young_from_lame")
 def test_parameters_young_property(mock_young_from_lame: MagicMock) -> None:
-	"""Tests that the young property correctly calls the conversion function."""
+	r"""``young`` is ``young_from_lame(lame_lambda, lame_mu)``."""
 	mock_young_from_lame.return_value = 210e9
 
 	params = Parameters(lame_lambda=100.0, lame_mu=50.0)
@@ -29,7 +29,7 @@ def test_parameters_young_property(mock_young_from_lame: MagicMock) -> None:
 
 @patch("fenicsoft.materials.iso.kirchhoff.law.poisson_from_lame")
 def test_parameters_poisson_property(mock_poisson_from_lame: MagicMock) -> None:
-	"""Tests that the poisson property correctly calls the conversion function."""
+	r"""``poisson`` is ``poisson_from_lame(lame_lambda, lame_mu)``."""
 	mock_poisson_from_lame.return_value = 0.3
 
 	params = Parameters(lame_lambda=100.0, lame_mu=50.0)
@@ -42,7 +42,7 @@ def test_parameters_poisson_property(mock_poisson_from_lame: MagicMock) -> None:
 @patch("fenicsoft.materials.iso.kirchhoff.law.lame_lambda_from_young_poisson")
 @patch("fenicsoft.materials.iso.kirchhoff.law.lame_mu_from_young_poisson")
 def test_parameters_from_young_poisson(mock_mu_from_young: MagicMock, mock_lambda_from_young: MagicMock) -> None:
-	"""Tests the factory method for creating parameters from E and nu."""
+	r"""from_young_poisson stores the converted Lame coefficients as dolfin.Constant."""
 	mock_mu_from_young.return_value = 80e9
 	mock_lambda_from_young.return_value = 110e9
 
@@ -66,15 +66,12 @@ def test_parameters_from_young_poisson(mock_mu_from_young: MagicMock, mock_lambd
 
 @pytest.fixture
 def base_parameters() -> Parameters:
-	"""Provides a basic Parameters instance for testing tensor construction."""
+	r"""Parameters with :math:`\lambda = 10`, :math:`\mu = 5`."""
 	return Parameters(lame_lambda=10.0, lame_mu=5.0)
 
 
 def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object.
-
-	Provides the specific tensors required by the Kirchhoff formulation.
-	"""
+	r"""MagicMock kinematics with ``E``, ``I``, ``F``, ``J``."""
 	kin = MagicMock()
 
 	# Tensors required for St. Venant-Kirchhoff
@@ -97,12 +94,7 @@ def create_mock_kinematics() -> MagicMock:
 def test_constitutive_base_tensors(
 	mock_dolfin_tr: MagicMock, mock_dolfin_inner: MagicMock, base_parameters: Parameters
 ) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	We patch `dolfin.tr` and `dolfin.inner` to return MagicMocks so that the
-	subsequent mathematical operations (+, *, **) succeed without requiring
-	an actual FEniCS UFL expression.
-	"""
+	r"""ener, pk2, pk1, cauchy build; ener uses :math:`\mathrm{tr}\,\mathbf{E}` and :math:`\mathbf{E}:\mathbf{E}`."""
 	mock_trace_result = MagicMock()
 	mock_inner_result = MagicMock()
 	mock_dolfin_tr.return_value = mock_trace_result
@@ -132,7 +124,7 @@ def test_constitutive_base_tensors(
 
 
 def test_parameters_float_conversion() -> None:
-	"""Verify that float inputs are automatically cast to dolfin.Constant."""
+	r"""Float Lame coefficients become dolfin.Constant."""
 	params = Parameters(lame_lambda=100.0, lame_mu=50.0)
 
 	assert isinstance(params.lame_lambda, dolfin.Constant)
@@ -143,7 +135,7 @@ def test_parameters_float_conversion() -> None:
 
 
 def test_parameters_keep_fenics_objects() -> None:
-	"""Verify that FEniCS objects (Function, Constant) are not overridden."""
+	r"""Dolfin Function and Constant coefficients are kept as given."""
 	mock_func = MagicMock(spec=dolfin.Function)
 	const = dolfin.Constant(42.0)
 

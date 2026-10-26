@@ -246,7 +246,7 @@ import numpy as np
 import fenicsoft
 import fenicsoft.materials.orientation.spherical as spherical_mod
 import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
-from fenicsoft import io
+from fenicsoft import integration
 # Archived law: import it from the repository root (archives/ is not installed).
 import sys  # noqa: E402
 _REPO_ROOT = str(Path(__file__).resolve().parents[5])
@@ -432,7 +432,7 @@ class UserInputs:
 	        relaxation with :math:`\tau` = 1 h reaches ~63% alignment after 1 h, ~86% after 2 h, and
 	        ~95% after 3 h -- consistent with that reported window.
 
-	    steps (Sequence[fenicsoft.io.Step]):
+	    steps (Sequence[fenicsoft.integration.Step]):
 	        The two dolfin_mech load steps driving Stage A, in real physical seconds.
 	        Step 0 is the activation ramp (:attr:`activation_ini` -> :attr:`activation_fin`) over
 	        600 s (10 minutes). Step 1 is the constant-activation hold at :attr:`activation_fin`,
@@ -591,12 +591,12 @@ class UserInputs:
 
 	remodel_tau: float = 3600.0
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: (
-			io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
-			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			# io.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
+			integration.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# integration.Step(duration=30.0, init_dt=30.0, min_dt=5.0),  # debug one step
+			integration.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# integration.Step(duration=100.0, init_dt=100.0, min_dt=10.0),  # debug one step
 		)
 	)
 

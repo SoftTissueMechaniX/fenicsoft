@@ -1,8 +1,4 @@
-"""Poroelastic finite element operators for ROSALY.
-
-This sub-package provides a collection of weak form operators for modeling
-coupled fluid-solid interactions, including mass balance rates, Darcy
-diffusion, and fluid-to-solid stress coupling.
+r"""Weak-form operators: mass balance rate, Darcy flux, fluid stress, hyper-elasticity, interface and cell terms.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

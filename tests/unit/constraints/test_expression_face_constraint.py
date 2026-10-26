@@ -1,15 +1,6 @@
-"""Unit tests for ExpressionFaceConstraint.
+r"""Unit tests for :class:`~fenicsoft.constraints.ExpressionFaceConstraint` (requires ``dolfin``).
 
-These tests build real ``dolfin`` meshes/function spaces/DirichletBCs (no
-mocking of ``dolfin`` internals), since the whole point of this class is its
-interaction with genuine ``dolfin.Expression``/``dolfin.DirichletBC``
-machinery. They must run inside the project's FEniCS devcontainer.
-
-Applied boundary values are checked via point evaluation (``u(point)``) at
-exact mesh vertices of a coarse, regular ``UnitCubeMesh``, rather than by
-indexing into raw dof arrays: since the displacement space is CG1
-(nodal/Lagrange), a point evaluation at a mesh vertex equals the nodal value
-there, without any need to reason about dof-to-coordinate index mappings.
+Imposed values are checked by point evaluation at vertices of a CG1 ``UnitCubeMesh(4, 4, 4)``.
 """
 
 import math
@@ -25,7 +16,7 @@ from fenicsoft.constraints import ExpressionFaceConstraint
 
 
 class _BottomFace(dolfin.SubDomain):
-	"""The z=0 face of the unit cube."""
+	r"""The z=0 face of the unit cube."""
 
 	def inside(self, x: object, on_boundary: bool) -> bool:  # noqa: D102
 		return on_boundary and dolfin.near(x[2], 0.0)  # type: ignore[index]
@@ -33,19 +24,19 @@ class _BottomFace(dolfin.SubDomain):
 
 @pytest.fixture
 def mesh() -> dolfin.Mesh:
-	"""A unit-cube mesh with vertices on a regular 0.25 grid (4 divisions per side)."""
+	r"""Unit-cube mesh, 4 divisions per side (vertex grid step 0.25)."""
 	return dolfin.UnitCubeMesh(4, 4, 4)
 
 
 @pytest.fixture
 def vector_space(mesh: dolfin.Mesh) -> dolfin.FunctionSpace:
-	"""A CG1 vector displacement space over the unit cube."""
+	r"""CG1 vector displacement space over the unit cube."""
 	return dolfin.VectorFunctionSpace(mesh, "CG", 1)
 
 
 @pytest.fixture
 def boundary_markers(mesh: dolfin.Mesh) -> dolfin.MeshFunction:
-	"""A facet MeshFunction with the bottom face (z=0) tagged ``1``."""
+	r"""Facet markers with the bottom face (z=0) tagged ``1``."""
 	markers = dolfin.MeshFunction("size_t", mesh, mesh.topology().dim() - 1, 0)
 	_BottomFace().mark(markers, 1)
 	return markers
@@ -61,7 +52,7 @@ def _apply_and_evaluate(
 	points: list[tuple[float, float, float]],
 	component_index: int,
 ) -> list[float]:
-	"""Applies `constraint.bc` to a fresh zero Function and point-evaluates one component."""
+	r"""Applies ``constraint.bc`` to a zero Function and point-evaluates one component."""
 	u = dolfin.Function(function_space)
 	constraint.bc.apply(u.vector())
 	return [float(u(dolfin.Point(*point))[component_index]) for point in points]
@@ -73,7 +64,7 @@ def _apply_and_evaluate(
 
 
 def test_bc_is_a_real_dirichletbc_via_sub_domain(vector_space: dolfin.FunctionSpace) -> None:
-	"""With `sub_domain`, `.bc` must be a genuine `dolfin.DirichletBC` consumable by `assemble_system`."""
+	r"""With ``sub_domain``, ``.bc`` is a ``dolfin.DirichletBC``."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -86,7 +77,7 @@ def test_bc_is_a_real_dirichletbc_via_sub_domain(vector_space: dolfin.FunctionSp
 def test_bc_is_a_real_dirichletbc_via_sub_domains_marker(
 	vector_space: dolfin.FunctionSpace, boundary_markers: dolfin.MeshFunction
 ) -> None:
-	"""With `sub_domains`/`sub_domain_id` (the path used by the flexion demo), `.bc` is also a real DirichletBC."""
+	r"""With ``sub_domains``/``sub_domain_id``, ``.bc`` is a ``dolfin.DirichletBC``."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -98,7 +89,7 @@ def test_bc_is_a_real_dirichletbc_via_sub_domains_marker(
 
 
 def test_raises_without_any_domain_spec(vector_space: dolfin.FunctionSpace) -> None:
-	"""Neither `sub_domain` nor (`sub_domains`, `sub_domain_id`) provided must fail loudly."""
+	r"""No domain specification raises ``AssertionError``."""
 	with pytest.raises(AssertionError):
 		ExpressionFaceConstraint(
 			function_space=vector_space.sub(1),
@@ -110,7 +101,7 @@ def test_raises_without_any_domain_spec(vector_space: dolfin.FunctionSpace) -> N
 def test_raises_with_both_domain_specs(
 	vector_space: dolfin.FunctionSpace, boundary_markers: dolfin.MeshFunction
 ) -> None:
-	"""Providing both `sub_domain` and `sub_domains`/`sub_domain_id` at once must also fail loudly."""
+	r"""Both ``sub_domain`` and ``sub_domains``/``sub_domain_id`` raise ``AssertionError``."""
 	with pytest.raises(AssertionError):
 		ExpressionFaceConstraint(
 			function_space=vector_space.sub(1),
@@ -128,7 +119,7 @@ def test_raises_with_both_domain_specs(
 
 
 def test_field_varies_with_y_not_uniform(vector_space: dolfin.FunctionSpace) -> None:
-	"""Boundary points at different y must get different imposed values, matching u_y = dtau * y exactly."""
+	r"""Imposed field varies over the face: :math:`u_y = \Delta\tau\, y` with :math:`\Delta\tau = 1`."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -148,7 +139,7 @@ def test_field_varies_with_y_not_uniform(vector_space: dolfin.FunctionSpace) -> 
 
 
 def test_spatial_kwargs_are_baked_in(vector_space: dolfin.FunctionSpace) -> None:
-	"""`spatial_kwargs` (e.g. `theta0`) must be usable as ordinary constants inside `cppcode`."""
+	r"""``spatial_kwargs`` (``theta0``) act as constants in ``cppcode``: :math:`u_z = -\Delta\tau\, y \sin\theta_0`."""
 	theta0 = math.pi / 6.0
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(2),
@@ -172,7 +163,7 @@ def test_spatial_kwargs_are_baked_in(vector_space: dolfin.FunctionSpace) -> None
 
 
 def test_first_substep_applies_the_full_increment_from_tau_ini(vector_space: dolfin.FunctionSpace) -> None:
-	"""The very first `set_value_at_t_step` call must yield `dtau = tau(t_step) - tau_ini`."""
+	r"""First ``set_value_at_t_step(0.4)`` gives ``dtau = tau(0.4) - tau_ini = 0.4``."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -186,7 +177,7 @@ def test_first_substep_applies_the_full_increment_from_tau_ini(vector_space: dol
 
 
 def test_second_substep_applies_only_the_new_increment(vector_space: dolfin.FunctionSpace) -> None:
-	"""A later call must yield the *increment* since the previous call, not the absolute ramped value."""
+	r"""A second call (0.4 then 0.7) gives the increment ``dtau = 0.3``, not the absolute value."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -201,7 +192,7 @@ def test_second_substep_applies_only_the_new_increment(vector_space: dolfin.Func
 
 
 def test_restore_old_value_rewinds_bookkeeping_for_a_retry(vector_space: dolfin.FunctionSpace) -> None:
-	"""After a failed substep, the next (smaller) retry must compute its increment from the last accepted state."""
+	r"""After ``restore_old_value``, a retry at 0.5 gives ``dtau`` from the last accepted state (0.1)."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -218,7 +209,7 @@ def test_restore_old_value_rewinds_bookkeeping_for_a_retry(vector_space: dolfin.
 
 
 def test_homogenize_zeroes_dtau(vector_space: dolfin.FunctionSpace) -> None:
-	"""`homogenize` must zero the live increment (used for Newton iterations 2+ within a substep)."""
+	r"""``homogenize`` sets ``dtau = 0`` (Newton iterations 2+)."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",
@@ -233,7 +224,7 @@ def test_homogenize_zeroes_dtau(vector_space: dolfin.FunctionSpace) -> None:
 
 
 def test_held_step_never_applies_a_further_increment(vector_space: dolfin.FunctionSpace) -> None:
-	"""`tau_ini == tau_fin` (mirroring a plain Constraint's `val=...`) must never move the field again."""
+	r"""``tau_ini == tau_fin`` gives ``dtau = 0`` at every step."""
 	constraint = ExpressionFaceConstraint(
 		function_space=vector_space.sub(1),
 		cppcode="dtau*x[1]",

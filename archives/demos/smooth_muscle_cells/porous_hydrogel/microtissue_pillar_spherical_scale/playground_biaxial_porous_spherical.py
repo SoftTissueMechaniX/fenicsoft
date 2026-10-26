@@ -712,7 +712,7 @@ class UserInputs:
 	    stem_name (str): Base filename for output/results files.
 	    stem_mesh_name (str): Base name for the generated mesh files (see :func:`build_mesh`).
 
-	    steps (Sequence[fenicsoft.io.Step]):
+	    steps (Sequence[fenicsoft.integration.Step]):
 	        The two ``dolfin_mech`` load steps driving Stage A, in real physical seconds: a ramp
 	        (``activation_ini`` -> ``activation_fin``) then a constant-activation hold (module
 	        docstring, section 8, "Loading"). Same ``duration``s as the monophasic sibling, but
@@ -722,7 +722,7 @@ class UserInputs:
 	        fail to converge (see the inline comment on the ``steps`` field itself). Its own
 	        ``max_dt=500.0`` is what still lets ``dt`` reach that same value -- gradually, via
 	        ``dolfin_mech.core.TimeIntegrator``'s own acceleration -- instead of stopping cold at
-	        ``init_dt`` for the whole 42000 s hold (``fenicsoft.io.Step.max_dt``'s own docstring
+	        ``init_dt`` for the whole 42000 s hold (``fenicsoft.integration.Step.max_dt``'s own docstring
 	        explains why that would otherwise happen silently).
 	    activation_configs (Sequence[Any]):
 	        Active material's per-step ``ActivePowerConfig`` schedule, matching ``steps``.
@@ -888,14 +888,14 @@ class UserInputs:
 	stem_name: str = "microtissue_biaxial_porous_spherical"
 	stem_mesh_name: str = "microtissue_biaxial_porous_spherical_mesh"
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: (
 			# debug
-			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
-			io.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			integration.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
+			integration.Step(duration=90.0, init_dt=30.0, min_dt=5.0),
 			#
-			# io.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
-			# io.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100.0, min_simu_seconds=3 * 3600),
+			# integration.Step(duration=600.0, init_dt=30.0, min_dt=5.0),  # step 0: 0% -> 100% ramp, 10 min
+			# integration.Step(duration=42000.0, init_dt=30.0, min_dt=1.0, max_dt=100.0, min_simu_seconds=3 * 3600),
 		)
 	)
 	activation_configs: Sequence[Any] = field(

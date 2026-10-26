@@ -1,6 +1,6 @@
-"""Integration and regression tests for the 1D Consolidation simulation.
+r"""Terzaghi consolidation with an initialising step (``main_two_steps.py``): convergence, accuracy, MPI consistency.
 
-Tests cover solver convergence, physical validity, and MPI consistency.
+Requires ``dolfin``, ``dolfin_mech``, Gmsh and ``mpirun``.
 """
 
 import subprocess
@@ -18,18 +18,7 @@ from main_two_steps import UserInputs, main_two_steps
 
 @pytest.fixture(scope="module")
 def simulation_results(tmp_path_factory: pytest.TempPathFactory) -> Dict[str, Any]:
-	"""Standard physics check fixture that runs the primary simulation once.
-
-	Args:
-	    tmp_path_factory: pytest fixture for creating session-scoped temporary directories.
-
-	Returns:
-	    A dictionary containing:
-	        - "success" (bool): Whether the solver finished without error.
-	        - "metrics" (dict): Numerical error norms from the solver.
-	        - "dat_file" (Path or None): Path to the generated QOI file.
-	        - "inputs" (UserInputs): The configuration used for the run.
-	"""
+	r"""Run ``main_two_steps`` once per module; return ``success``, ``metrics``, ``dat_file`` and ``inputs``."""
 	tmp_output = tmp_path_factory.mktemp("sim_data")
 	inputs = UserInputs(project_prefix=tmp_output)
 	success, metrics = main_two_steps(inputs)
@@ -41,12 +30,12 @@ def simulation_results(tmp_path_factory: pytest.TempPathFactory) -> Dict[str, An
 
 
 def test_solver_convergence(simulation_results: Dict[str, Any]) -> None:
-	"""Verifies that the main solver flag returns True."""
+	r"""The time integration completes."""
 	assert simulation_results["success"] is True
 
 
 def test_pressure_error_norm(simulation_results: Dict[str, Any]) -> None:
-	"""Checks if the L2 pressure error is within 1% of the load magnitude."""
+	r"""The mean :math:`L^2` pressure error over time is below :math:`5 \times 10^{-4}`."""
 	l2_errors = simulation_results["metrics"].get("l2_errors", [])
 	assert len(l2_errors) > 0
 	# assert np.mean(l2_errors) < (0.01 * simulation_results["inputs"].load_magnitude)
@@ -54,7 +43,7 @@ def test_pressure_error_norm(simulation_results: Dict[str, Any]) -> None:
 
 
 def test_physical_displacement_sign(simulation_results: Dict[str, Any]) -> None:
-	"""Ensures that the soil settles (positive displacement) under load."""
+	r"""The final :math:`u_x` at :math:`x = 0` is positive (settlement under the load)."""
 	dat_file = simulation_results["dat_file"]
 	assert dat_file is not None, "QOI .dat file was never created!"
 
@@ -64,11 +53,7 @@ def test_physical_displacement_sign(simulation_results: Dict[str, Any]) -> None:
 
 
 def test_mpi_vs_serial_consistency(tmp_path: Path) -> None:
-	"""Verify Serial and MPI results match numerically.
-
-	This test executes the simulation as a separate subprocess to verify
-	the CLI entry point and MPI rank partitioning.
-	"""
+	r"""Under ``mpirun -n 2`` the QOI ``.dat`` matches the serial one (atol = rtol = :math:`10^{-8}`)."""
 	# Path to main.py relative to this test
 	main_path = Path(__file__).parent / "main_two_steps.py"
 

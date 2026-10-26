@@ -1,20 +1,6 @@
-"""Dolfin-dependent unit tests for ``fenicsoft.materials.orientation.planar``.
+r"""Unit tests for :mod:`fenicsoft.materials.orientation.planar`. Requires ``dolfin``.
 
-Mirrors this project's own ``tests/unit/operators/test_change_rate_unit.py`` style (a
-minimal mesh fixture, ``dolfin.project``/``dolfin.assemble`` on the resulting
-expression/form). ``dolfin`` must be importable for this module to be collected --
-this project's usual FEniCS devcontainer provides it.
-
-The pure-``numpy`` verification of the *mathematical* core this module's
-reparametrization relies on (the ``Q(theta)``/eigenvector equivalence) lives
-separately, in ``test_theta_alignment_maths.py`` in this same folder, specifically
-so it can run without ``dolfin``.
-
-The operator built on top of this module's ``f0_from_theta``
-(:class:`fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`) is
-tested separately, in
-``tests/unit/operators/cell/rotation/test_orientation_change.py``, mirroring this
-project's convention of keeping operator tests next to their own operator module.
+The ``dolfin``-free check of the alignment maths is in ``test_theta_alignment_maths.py``.
 """
 
 import math
@@ -27,7 +13,7 @@ import fenicsoft.materials.orientation.planar as planar_mod
 
 
 def test_f0_from_theta_is_unit_norm() -> None:
-	"""f0(theta) must be a unit vector for any theta, by construction (module docstring)."""
+	r"""f0(theta) is unit-norm for any theta."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	for angle in [0.0, 0.3, 1.2, 2.5, -1.0]:
@@ -41,7 +27,7 @@ def test_f0_from_theta_is_unit_norm() -> None:
 
 
 def test_theta_from_planar_vector_recovers_angle() -> None:
-	"""Verify theta_from_planar_vector correctly recovers the angle using ufl_legacy.atan_2."""
+	r"""theta_from_planar_vector returns atan2(f_y, f_x) on the axes and diagonals."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 
@@ -69,7 +55,7 @@ def test_theta_from_planar_vector_recovers_angle() -> None:
 
 
 def test_wrapped_theta_degrees_collapses_branches() -> None:
-	"""Verify wrapped_theta_degrees maps any physical angle to [0, 180) degrees."""
+	r"""wrapped_theta_degrees maps theta to [0, 180) deg, pi-periodically."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 

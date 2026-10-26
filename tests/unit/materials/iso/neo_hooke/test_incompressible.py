@@ -1,4 +1,4 @@
-"""Unit tests for the strictly Incompressible Neo-Hookean material law."""
+r"""Unit tests for the incompressible Neo-Hookean law, on mocked kinematics. Requires ``dolfin``."""
 
 from unittest.mock import MagicMock, patch
 
@@ -16,7 +16,7 @@ from fenicsoft.materials.iso.neo_hooke import (
 
 
 def test_parameters_float_conversion() -> None:
-	"""Verify that a float 'c1' is automatically cast to dolfin.Constant, but 'p' is untouched."""
+	r"""A float ``c1`` becomes a dolfin.Constant; ``p`` is kept as given."""
 	mock_p = MagicMock()
 	params = IncompressibleParameters(c1=100.0, p=mock_p)
 
@@ -26,7 +26,7 @@ def test_parameters_float_conversion() -> None:
 
 
 def test_parameters_keep_fenics_objects() -> None:
-	"""Verify that FEniCS objects (Function) passed to c1 are not overridden."""
+	r"""A dolfin.Function ``c1`` and ``p`` are kept as given."""
 	mock_c1_func = MagicMock(spec=dolfin.Function)
 	mock_p = MagicMock()
 
@@ -37,7 +37,7 @@ def test_parameters_keep_fenics_objects() -> None:
 
 
 def test_incompressible_parameters_property_mu() -> None:
-	"""Tests that the mu property correctly converts from C1."""
+	r""":math:`\mu = 2 C_1`: ``c1 = 50`` gives ``mu = 100``."""
 	mock_p = MagicMock()
 	params = IncompressibleParameters(c1=50.0, p=mock_p)
 
@@ -45,7 +45,7 @@ def test_incompressible_parameters_property_mu() -> None:
 
 
 def test_incompressible_parameters_from_shear_modulus() -> None:
-	"""Tests the factory method for creating parameters from the shear modulus."""
+	r"""from_shear_modulus(mu=84) gives ``c1 = 42`` as a dolfin.Constant."""
 	mock_p = MagicMock()
 	params = IncompressibleParameters.from_shear_modulus(mu=84.0, p=mock_p)
 
@@ -57,7 +57,7 @@ def test_incompressible_parameters_from_shear_modulus() -> None:
 
 
 def test_incompressible_parameters_from_young_poisson() -> None:
-	"""Tests the factory method for creating parameters from E and nu."""
+	r"""from_young_poisson(E=1000, nu=0.5) gives :math:`C_1 = E/(4(1+\nu)) \approx 166.7`."""
 	mock_p = MagicMock()
 	params = IncompressibleParameters.from_young_poisson(young=1000.0, poisson=0.5, p=mock_p)
 
@@ -76,18 +76,18 @@ def test_incompressible_parameters_from_young_poisson() -> None:
 
 @pytest.fixture
 def mock_pressure() -> MagicMock:
-	"""Provides a mocked FEniCS Function representing the hydrostatic pressure."""
+	r"""MagicMock pressure field."""
 	return MagicMock()
 
 
 @pytest.fixture
 def base_parameters(mock_pressure: MagicMock) -> IncompressibleParameters:
-	"""Provides a basic IncompressibleParameters instance for easy math testing."""
+	r"""IncompressibleParameters with :math:`C_1 = 2`."""
 	return IncompressibleParameters(c1=2.0, p=mock_pressure)
 
 
 def create_mock_kinematics(dim: int) -> MagicMock:
-	"""Helper to generate a mock Kinematics object with a specific spatial dimension."""
+	r"""MagicMock kinematics of dimension ``dim`` (``J``, ``IC``, ``I``, ``C_inv``, ``F``)."""
 	kin = MagicMock()
 	kin.dim = dim
 
@@ -108,11 +108,7 @@ def create_mock_kinematics(dim: int) -> MagicMock:
 
 
 def test_incompressible_base_tensors(base_parameters: IncompressibleParameters) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	This ensures that the inclusion of the pressure term (p) correctly
-	integrates with the UFL mathematics without causing structural TypeErrors.
-	"""
+	r"""ener, pk2, pk1, cauchy build with the pressure term."""
 	kin_3d = create_mock_kinematics(dim=3)
 	law = Incompressible(kinematics=kin_3d, parameters=base_parameters)
 
@@ -141,10 +137,7 @@ def test_incompressible_base_tensors(base_parameters: IncompressibleParameters) 
 def test_incompressible_pk2_zz_3d_branch(
 	mock_dolfin_constant: MagicMock, base_parameters: IncompressibleParameters
 ) -> None:
-	"""Tests the pk2_zz property when the dimension is NOT 2 (e.g., 3D).
-
-	It should return a dolfin.Constant(0.0).
-	"""
+	r"""In 3D pk2_zz is ``dolfin.Constant(0.0)``."""
 	mock_zero = MagicMock()
 	mock_dolfin_constant.return_value = mock_zero
 
@@ -158,10 +151,7 @@ def test_incompressible_pk2_zz_3d_branch(
 
 
 def test_incompressible_pk2_zz_2d_branch(base_parameters: IncompressibleParameters) -> None:
-	"""Tests the pk2_zz property when the dimension is exactly 2 (Plane Strain).
-
-	It should execute the mathematical formula using C1, p, and J.
-	"""
+	r"""In 2D (plane strain) pk2_zz is built from :math:`C_1`, p and J."""
 	kin_2d = create_mock_kinematics(dim=2)
 	law = Incompressible(kinematics=kin_2d, parameters=base_parameters)
 

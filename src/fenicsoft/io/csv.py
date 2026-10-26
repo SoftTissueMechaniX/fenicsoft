@@ -1,28 +1,15 @@
-"""CSV Processing Utilities for ANR ROSALY.
-
-This module provides tools for manipulating CSV files, specifically for
-transposing data structures and exporting datasets for LaTeX-ready
-documentation.
-"""
+r"""CSV utilities: transpose and export tables (e.g. for LaTeX tables)."""
 
 import csv
 from typing import Any, List, Optional
 
 
 def transpose_csv(input_file: str, output_file: str) -> None:
-	"""Transposes the data rows of a CSV while keeping the header intact.
-
-	This function reads a CSV, preserves the first row as a header, and
-	rotates the subsequent data rows (turning columns into rows).
+	r"""Transpose the data rows of a CSV (columns become rows), keeping the first row as header.
 
 	Args:
-	    input_file (str): Path to the source CSV file.
-	    output_file (str): Path where the transposed CSV will be saved.
-
-	Note:
-	    This is particularly useful for preparing datasets where LaTeX
-	    table packages require a specific orientation.
-
+	    input_file: Source CSV path.
+	    output_file: Transposed CSV path.
 	"""
 	with open(input_file, newline="") as f:
 		reader = csv.reader(f)
@@ -41,21 +28,14 @@ def transpose_csv(input_file: str, output_file: str) -> None:
 
 
 def export_to_csv(data: List[List[Any]], filename: str, header: Optional[List[str]] = None):
-	"""Export data to a CSV file with an optional header.
+	r"""Write rows to a CSV file (overwritten), with an optional header row.
+
+	Errors are printed, not raised.
 
 	Args:
-	    data (list of list): The data to be written to the CSV file.
-	        Each inner list represents a row.
-	    filename (str): The name/path of the CSV file to be created.
-	    header (list, optional): A list representing the header row.
-	        Defaults to None.
-
-	Raises:
-	    IOError: If the file cannot be opened or written to.
-
-	Note:
-	    The file is opened in 'w' mode, which overwrites existing files.
-
+	    data: Rows, one inner list per row.
+	    filename: Output CSV path.
+	    header: Header row. Defaults to None (no header).
 	"""
 	import csv
 

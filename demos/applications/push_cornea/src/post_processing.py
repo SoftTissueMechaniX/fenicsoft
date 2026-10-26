@@ -1,4 +1,4 @@
-"""Module file for the "push_cornea" demo that handles the post processing."""
+r"""Post-processing of the push-cornea optimisation."""
 
 import sys
 from pathlib import Path
@@ -16,12 +16,12 @@ from demos.applications.push_cornea.src.user_inputs import MaterialParameter  # 
 
 
 def plot_results(simulation_data: pandas.DataFrame, experimental_data: pandas.DataFrame, filepath: Path) -> None:
-	"""Helper function to plot both experimental data and simulation results using matplotlib.
+	r"""Plot the simulated and experimental apex displacement against pressure.
 
 	Args:
-		simulation_data (pandas.DataFrame): Simulation data
-		experimental_data (pandas.DataFrame): Experimental data
-		filepath (Path): Path to save output figure
+	    simulation_data: Simulated data.
+	    experimental_data: Experimental data.
+	    filepath: Output figure.
 	"""
 	plt.plot(
 		simulation_data["internal_pressure"],
@@ -47,16 +47,12 @@ def plot_results(simulation_data: pandas.DataFrame, experimental_data: pandas.Da
 
 
 def write_status(vars: Dict[str, float], error: float, filepath: Path) -> None:
-	"""Appends the status to the specified file (csv format).
-
-	Writes header if file is empty or missing.
-
-	Will write the error first and then the variables status.
+	r"""Append ``error, parameters...`` to a CSV file (header written if empty or missing).
 
 	Args:
-		vars (Dict[str, float]): Dictionary containing the variables names with their assotiated values.
-		error (float): Current error value.
-		filepath (Path): Path to the file to write to.
+	    vars: Parameter names and values.
+	    error: Current error.
+	    filepath: CSV file.
 	"""
 	if (not filepath.exists()) or filepath.stat().st_size == 0:
 		with open(filepath, "w") as outfile:
@@ -69,12 +65,12 @@ def write_status(vars: Dict[str, float], error: float, filepath: Path) -> None:
 
 
 def plot_status(material_parameters: Sequence[MaterialParameter], error_history: List[float], filepath: Path) -> None:
-	"""Plots the current values (with their history) and saves it.
+	r"""Plot the history of the error and of the parameters.
 
 	Args:
-		material_parameters (Sequence[MaterialParameters]): Sequence of material parameters to plot.
-		error_history (List[float]): Sequence of values the error took.
-		filepath (Path): Path to save output figure to.
+	    material_parameters: Parameters (with their history).
+	    error_history: Error history.
+	    filepath: Output figure.
 	"""
 	plt.plot(error_history, "-s")
 

@@ -32,7 +32,7 @@ Terzaghi's solution (``terzaghi_analytics.py``), with :math:`T_v = c_v (t - t_{s
 .. math::
 	p_T(x, t) = \frac{4 p_0}{\pi}\sum_{k \ge 1} \frac{(-1)^{k-1}}{2k-1}
 	\cos\Big(\frac{(2k-1)\pi}{2} \frac{L-x}{L}\Big) \exp\Big(-\Big[\frac{(2k-1)\pi}{2}\Big]^2 T_v\Big),
-	\qquad e(t) = \int_{\Omega_0} |p - p_T| \,\mathrm dV
+	\qquad e(t) = \lVert p - p_T \rVert_{L^2(\Omega_0)}
 """
 
 import logging
@@ -48,7 +48,7 @@ import dolfin_mech
 import numpy
 import pandas
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	GmshKeys,
@@ -120,9 +120,9 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
+			integration.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
 		]
 	)
 
@@ -360,7 +360,7 @@ def set_boundary_dirichlet(
 
 
 def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.problems.Problem:
-	r"""Apply the load :math:`p_0` on LEFT (``SurfacePressureLoadingOperator``), at every step.
+	r"""Apply the load :math:`p_0` on LEFT (``dolfin_mech.operators.loading.SurfacePressure``), at every step.
 
 	Args:
 	    problem: Problem.

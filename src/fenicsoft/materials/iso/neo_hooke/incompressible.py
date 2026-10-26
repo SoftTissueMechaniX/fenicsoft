@@ -1,4 +1,4 @@
-"""Implementation of the strictly Incompressible Neo-Hookean material law."""
+r"""Incompressible neo-Hookean law :math:`\Psi = C_1(I_C - d) - p(J - 1)` (mixed formulation)."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -18,7 +18,7 @@ from ...parameters_conversions import (
 def _as_coefficient(
 	value: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 ) -> dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
-	"""Helper to convert a float to a dolfin.Constant, keeping FEniCS objects unchanged."""
+	r"""Wrap a float in a ``dolfin.Constant``; return ``dolfin`` coefficients unchanged."""
 	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
 		return value
 	return dolfin.Constant(value)
@@ -26,33 +26,27 @@ def _as_coefficient(
 
 @dataclass(slots=True, frozen=True)
 class IncompressibleParameters(MaterialParameters):
-	"""Material parameters for the strictly Incompressible Neo-Hookean energy.
+	r"""Parameter :math:`C_1 = \mu/2` and pressure :math:`p` of the incompressible neo-Hookean energy.
 
-	Note:
-		Because this is a strictly incompressible formulation, the hydrostatic
-		pressure 'p' (Lagrange multiplier) must be provided from the mixed solver space.
-
-	Example:
-	    material_param = IncompressibleParameters.from_shear_modulus(mu=1356, p=pressure_func)
-	    material_param = IncompressibleParameters(c1=678, p=pressure_func)
+	:math:`p` is the Lagrange multiplier of :math:`J = 1`: pass the pressure unknown of the mixed space.
 
 	Attributes:
-	    c1: The C1 material constant (equal to mu / 2).
-	    p: The hydrostatic pressure field (Lagrange multiplier from FEniCS).
-	    mu (read-only property): Shear modulus, computed from C1.
+	    c1: :math:`C_1` (floats become ``dolfin.Constant``).
+	    p: Hydrostatic pressure :math:`p` (``Function`` or ``Argument``), left untouched.
+	    mu: Read-only, shear modulus :math:`\mu = 2 C_1`.
 	"""
 
 	c1: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
 	p: Any  # FEniCS Function or Argument representing the pressure unknown
 
 	def __post_init__(self) -> None:
-		"""Ensure c1 is strictly a UFL-compatible coefficient."""
+		r"""Convert a float ``c1`` to ``dolfin.Constant`` (UFL-compatible)."""
 		object.__setattr__(self, "c1", _as_coefficient(self.c1))
 		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property
 	def mu(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
-		"""Calculate the shear modulus: mu = 2 * C1."""
+		r"""Shear modulus :math:`\mu = 2 C_1`."""
 		return shear_modulus_from_c1(self.c1)
 
 	@classmethod
@@ -61,7 +55,7 @@ class IncompressibleParameters(MaterialParameters):
 		mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		p: Any,
 	) -> "IncompressibleParameters":
-		"""Factory method to create parameters directly from the shear modulus."""
+		r"""Build from the shear modulus, :math:`C_1 = \mu/2`."""
 		c1 = c1_from_shear_modulus(mu)
 		return cls(c1=c1, p=p)
 
@@ -72,34 +66,26 @@ class IncompressibleParameters(MaterialParameters):
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		p: Any,
 	) -> "IncompressibleParameters":
-		"""Factory method to create parameters from Young's Modulus and Poisson ratio."""
+		r"""Build from Young's modulus and Poisson's ratio, :math:`C_1 = \frac{E}{4(1+\nu)}`."""
 		mu = lame_mu_from_young_poisson(young, poisson)
 		c1 = c1_from_shear_modulus(mu)
 		return cls(c1=c1, p=p)
 
 
 class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
-	r"""Class representing a strictly Incompressible Neo-Hookean material.
-
-	This formulation uses a Lagrange multiplier (p) to enforce the incompressibility
-	constraint (J = 1). It uses the standard invariant I_C (not the isochoric one).
-
-	The strain energy density is defined as:
+	r"""Incompressible neo-Hookean energy on the full invariant :math:`I_C` (not the isochoric one).
 
 	.. math::
-	   \Psi = C_1 (I_C - d) - p(J - 1)
-
-	Where :math:`I_C` is the first invariant of the right Cauchy-Green tensor,
-	and :math:`p` is the hydrostatic pressure.
+		\Psi = C_1 (I_C - d) - p (J - 1), \qquad \mathbf{S} = 2 C_1 \mathbf{I} - p J \mathbf{C}^{-1}
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: IncompressibleParameters, name: str | None = None):
-		"""Initializes the Incompressible Neo-Hookean material."""
+		r"""Build the law on ``kinematics`` with ``parameters``."""
 		super().__init__(kinematics, parameters, name=name)
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
-		"""Strain energy density functional (Psi)."""
+		r"""Strain energy density :math:`\Psi`."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
 		dim = self._kinematics.dim
@@ -111,7 +97,7 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
-		"""Second Piola-Kirchhoff stress tensor (S)."""
+		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
 		j = self._kinematics.J
@@ -123,17 +109,17 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
-		"""First Piola-Kirchhoff stress tensor (P)."""
+		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
-		"""Cauchy stress tensor (sigma)."""
+		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 
 	@cached_property
 	def pk2_zz(self) -> dolfin.Form | dolfin.Constant:
-		"""Out-of-plane Second Piola-Kirchhoff stress (Only meaningful in 2D Plane Strain)."""
+		r"""Out-of-plane stress :math:`S_{zz} = 2 C_1 - p J` in 2D plane strain (:math:`C_{zz} = 1`); 0 in 3D."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
 		dim = self._kinematics.dim

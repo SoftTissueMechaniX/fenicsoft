@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Isotropic exponential law (isotropic part of HGO).
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

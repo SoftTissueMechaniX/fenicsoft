@@ -7,12 +7,7 @@
 # Date:            23-03-2026         #
 # ----------------------------------- #
 
-"""Fluid stress coupling operator for poroelasticity in ROSALY.
-
-This module provides the FluidStress class, which implements the mechanical
-interaction between pore fluid pressure and the solid skeleton when cells are considered.
-
-"""
+r"""Triphasic fluid stress in :math:`R_u`, PK1 form: pressure acting on the non-cell part, :math:`(1-\phi_c)`."""
 
 from typing import Any
 
@@ -23,45 +18,27 @@ from dolfin_mech import kinematics, operators
 
 
 class FluidStress(operators.Operator):
-	r"""Implement the mechanical contribution of fluid pressure on the solid skeleton.
-
-	This operator adds the work done by the fluid pressure (pore pressure) to
-	the solid equilibrium equation, representing the coupling term where
-	fluid pressure induces stress in the solid.
-
-	**Constitutive Relation:**
-
-	The fluid stress contribution to the total Cauchy stress is isotropic:
+	r"""Pressure term of the momentum row with cells, PK1 form.
 
 	.. math::
-	    \boldsymbol{\sigma}_f = - (1-\phi_c) p \mathbf{I}
+		\boldsymbol\sigma_f = -(1-\phi_c)\, p\, \mathbf{I}, \quad \phi_c = \frac{\Phi_c}{J}
+		\quad\Rightarrow\quad \mathbf{P}_f = -p\,(J - \Phi_c)\, \mathbf{F}^{-T}
 
-	**Weak Formulation (Piola Kirchhoff):**
-
-	    The stress is :math:`\mathbf{P}_f = J \boldsymbol{\sigma}_f \mathbf{F}^{-T} = -p (J - \Phi_c)  \mathbf{F}^{-T}`.
-
-	    .. math::
-	        R = \int_{\Omega_0} -p (J - \Phi_c) \mathbf{F}^{-T} : \delta \mathbf{F} \, dX
+	.. math::
+		R_u \mathrel{+}= s \int_{\Omega_0} \mathbf{P}_f : \nabla\delta\mathbf{u} \, \mathrm{d}V
 
 	Args:
-	    kinematics (dolfin_mech.Kinematics): Kinematics object containing :math:`F, J, C^{-1}`, etc.
-	    function (Union[dolfin.Function, dolfin.Argument]): The fluid pressure
-	        function :math:`p`.
-	    Phi_c (dolfin.Function): The cell fraction in reference configuration.
-	    test (dolfin.TestFunction): The test function for displacement (:math:`\delta U`).
-	    measure (dolfin.Measure): The integration measure (:math:`dx`).
-	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
-	        (backward compatible with every existing caller). Lets a caller inject a
-	        block-specific normalization constant directly at the operator level, e.g. to make
-	        this term's magnitude consistent with a nondimensionalized problem's other residual
-	        blocks.
+	    kinematics: Kinematics exposing ``F``, ``J``.
+	    function: Pressure :math:`p`.
+	    phi_c: Cell fraction :math:`\Phi_c` (reference).
+	    test: Displacement test function :math:`\delta\mathbf{u}`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure used for the form.
-	    scale_factor (float): The scale factor actually used for this instance (see the
-	        ``Args`` entry above); stored so it can be inspected or asserted against in tests.
-	    res_form (dolfin.Form): The UFL form representing the fluid stress residual.
-
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -73,7 +50,7 @@ class FluidStress(operators.Operator):
 		measure: dolfin.Measure,
 		scale_factor: float = 1.0,
 	) -> None:
-		"""Initialize the fluid stress operator."""
+		r"""Build the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
 		# P_fluid = -p * (J-phi_c) * F^(-T)

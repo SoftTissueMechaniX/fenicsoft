@@ -1,4 +1,4 @@
-"""Implementation of the Isochoric Neo-Hookean material law."""
+r"""Isochoric neo-Hookean law :math:`\Psi = C_1(\bar{I}_C - d)`."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -17,7 +17,7 @@ from ...parameters_conversions import (
 def _as_coefficient(
 	value: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 ) -> dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
-	"""Helper to convert a float to a dolfin.Constant, keeping FEniCS objects unchanged."""
+	r"""Wrap a float in a ``dolfin.Constant``; return ``dolfin`` coefficients unchanged."""
 	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
 		return value
 	return dolfin.Constant(value)
@@ -25,28 +25,25 @@ def _as_coefficient(
 
 @dataclass(slots=True, frozen=True)
 class Parameters(MaterialParameters):
-	"""Material parameters for the Isochoric Neo-Hookean energy.
+	r"""Parameter :math:`C_1 = \mu/2` of the isochoric neo-Hookean energy.
 
-	Example:
-		material_param = IsochoricParameters.from_young_poisson(young=210e9, poisson=0.3)
-		material_param = IsochoricParameters.from_shear_modulus(mu=1356)
-		material_param = IsochoricParameters(c1=678)
+	Also built by :meth:`from_shear_modulus` or :meth:`from_young_poisson`.
 
 	Attributes:
-		c1: The C1 material constant (equal to mu / 2).
-		mu (read-only property): Shear modulus, computed from C1.
+	    c1: :math:`C_1` (floats become ``dolfin.Constant``).
+	    mu: Read-only, shear modulus :math:`\mu = 2 C_1`.
 	"""
 
 	c1: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
 
 	def __post_init__(self) -> None:
-		"""Ensure c1 is strictly a UFL-compatible coefficient."""
+		r"""Convert a float ``c1`` to ``dolfin.Constant`` (UFL-compatible)."""
 		object.__setattr__(self, "c1", _as_coefficient(self.c1))
 		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property
 	def mu(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
-		"""Calculate the shear modulus: mu = 2 * C1."""
+		r"""Shear modulus :math:`\mu = 2 C_1`."""
 		return shear_modulus_from_c1(self.c1)
 
 	@classmethod
@@ -54,7 +51,7 @@ class Parameters(MaterialParameters):
 		cls,
 		mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "Parameters":
-		"""Factory method to create parameters directly from the shear modulus."""
+		r"""Build from the shear modulus, :math:`C_1 = \mu/2`."""
 		c1 = c1_from_shear_modulus(mu)
 		return cls(c1=c1)
 
@@ -64,7 +61,7 @@ class Parameters(MaterialParameters):
 		young: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "Parameters":
-		"""Factory method to create parameters from Young's Modulus and Poisson ratio."""
+		r"""Build from Young's modulus and Poisson's ratio, :math:`C_1 = \frac{E}{4(1+\nu)}`."""
 		# On extrait d'abord le module de cisaillement, puis on calcule C1
 		mu = lame_mu_from_young_poisson(young, poisson)
 		c1 = c1_from_shear_modulus(mu)
@@ -72,27 +69,22 @@ class Parameters(MaterialParameters):
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):
-	r"""Class representing a Isochoric Neo-Hookean material.
-
-	This formulation represents the isochoric (decoupled) part of the Neo-Hookean
-	strain energy density, generalized for arbitrary spatial dimensions (d).
-
-	The strain energy density is defined as:
+	r"""Isochoric (decoupled) neo-Hookean energy in dimension :math:`d`.
 
 	.. math::
-	   \Psi = C_1 (\bar{I}_C - d)
+		\Psi = C_1 (\bar{I}_C - d), \quad \bar{I}_C = J^{-2/d} I_C, \qquad
+		\mathbf{S} = 2 C_1 J^{-2/d} \left(\mathbf{I} - \tfrac{1}{d} I_C \mathbf{C}^{-1}\right)
 
-	Where :math:`\bar{I}_C = J^{-2/d} I_C` is the first invariant of the isochoric
-	right Cauchy-Green deformation tensor.
+	Combine with a volumetric penalty (:mod:`fenicsoft.materials.volumetric`) for compressibility.
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: Parameters, name: str | None = None):
-		"""Initializes the Isochoric Neo-Hookean material."""
+		r"""Build the law on ``kinematics`` with ``parameters``."""
 		super().__init__(kinematics, parameters, name=name)
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
-		"""Strain energy density functional (Psi)."""
+		r"""Strain energy density :math:`\Psi`."""
 		c1 = self._parameters.c1
 		dim = self._kinematics.dim
 		ic_bar = self._kinematics.IC_bar
@@ -101,7 +93,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
-		"""Second Piola-Kirchhoff stress tensor (S)."""
+		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		c1 = self._parameters.c1
 		dim = self._kinematics.dim
 		j = self._kinematics.J
@@ -114,19 +106,20 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
-		"""First Piola-Kirchhoff stress tensor (P)."""
+		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
-		"""Cauchy stress tensor (sigma)."""
+		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 
 	@cached_property
 	def pk2_zz(self) -> dolfin.Form | dolfin.Constant:
-		"""Out-of-plane Second Piola-Kirchhoff stress (Only meaningful in 2D Plane Strain).
+		r"""Out-of-plane stress :math:`S_{zz}` in 2D plane strain (0 in 3D); extra to the base interface.
 
-		This is provided as an extra property outside the base interface.
+		.. math::
+			S_{zz} = 2 C_1 J^{-2/d} \left(1 - \tfrac{I_C + 1}{3}\right)
 		"""
 		c1 = self._parameters.c1
 		dim = self._kinematics.dim

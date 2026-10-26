@@ -1,4 +1,4 @@
-"""Abstract base classes for material parameter containers and constitutive laws."""
+r"""Base classes of material parameters and constitutive laws, and their sum (composite law)."""
 
 import operator
 from abc import ABC
@@ -15,46 +15,20 @@ from dolfin_mech.kinematics import Kinematics
 
 
 class MaterialParameters(ABC):
-	"""Abstract base class for all material parameter containers.
-
-	This class serves as a structural type for material parameters, ensuring
-	consistency across different material models (e.g., HGO, Neo-Hookean).
-	"""
+	r"""Base type of every material parameter container."""
 
 	pass
 
 
 @dataclass(slots=True, frozen=True)
 class CompositeParameters(MaterialParameters):
-	"""Container that groups the parameters of multiple summed materials.
-
-	This is automatically generated when summing constitutive laws.
+	r"""Parameters of a composite law, keyed by component name; built by ``law_a + law_b``.
 
 	Example:
-		Combining multiple materials into a composite structure using the overloaded
-		addition operator:
+	    ``(law_bot + law_top).parameters.components["bottom_layer"].lame_mu``
 
-		.. code-block:: python
-
-	                from fenicsoft.materials import Kirchhoff
-
-	                # Define individual layers
-	                mat_bot = Kirchhoff(kinematics=problem.kinematics, parameters=params_bot, name="bottom_layer")
-
-	                mat_top = Kirchhoff(kinematics=problem.kinematics, parameters=params_top, name="top_layer")
-
-	                # Create a composite material (stresses are summed automatically)
-	                cornea_material = mat_bot + mat_top
-
-	                # Verification of stress summation logic
-	                assert cornea_material.pk1 == mat_bot.pk1 + mat_top.pk1
-
-	                # Accessing nested parameters via the named components dictionary
-	                mu_bot = cornea_material.parameters.components["bottom_layer"].lame_mu
-	                lambda_top = cornea_material.parameters.components["top_layer"].lame_lambda
-
-	                print(f"Bottom mu: {mu_bot}, Top lambda: {lambda_top}")
-
+	Attributes:
+	    components: ``{law.name: law.parameters}``.
 	"""
 
 	components: dict[str, MaterialParameters]
@@ -68,56 +42,51 @@ T_Params = TypeVar("T_Params", bound=MaterialParameters, covariant=True)
 
 
 class ConstitutiveLaw(ABC, Generic[T_Params]):
-	"""Abstract base class for all material constitutive law containers.
+	r"""Base constitutive law: ``ener``, ``pk2``, ``pk1``, ``cauchy`` on a ``dolfin_mech`` kinematics.
 
-	This class enforces a strict physics contract: all subclasses MUST
-	implement strain energy, PK1, PK2, and Cauchy stress tensors.
+	Each stress/energy property raises ``NotImplementedError`` unless overridden. Laws sharing the same kinematics
+	are summed with ``+`` into a :class:`CompositeConstitutiveLaw`.
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: T_Params, name: str | None = None):
-		"""Initializes the material with its kinematics and specific typed parameters."""
+		r"""Store kinematics and parameters.
+
+		Args:
+		    kinematics: ``dolfin_mech`` kinematics.
+		    parameters: Typed parameter container.
+		    name: Name in a composite (default ``<ClassName>_<id>``).
+		"""
 		self._kinematics = kinematics
 		self._parameters = parameters
 		self.name = name or f"{self.__class__.__name__}_{id(self)}"
 
 	@property
 	def kinematics(self) -> Kinematics:
-		"""Read-only access to the underlying kinematics object."""
+		r"""Kinematics (read-only)."""
 		return self._kinematics
 
 	@property
 	def parameters(self) -> T_Params:
-		"""Read-only access to the material parameters container."""
+		r"""Parameter container (read-only)."""
 		return self._parameters
 
 	def set_k_step(self, k_step: int) -> None:
-		"""Hook called when a new simulation phase/step starts.
-
-		By default, does nothing. To be overridden by materials that
-		depend on step-specific configurations (e.g., active materials).
-		"""
+		r"""Hook at the start of step ``k_step``; no-op, overridden by step-dependent (active) laws."""
 		pass
 
 	def set_dt(self, dt: float) -> None:
-		"""Store the dynamic time increment provided by the integrator."""
+		r"""Store the time increment of the integrator as ``current_dt``."""
 		self.current_dt = dt
 
 	def update_time(self, t_step: float) -> None:
-		"""Update time-dependent parameters (to be overridden by active materials).
-
-		By default, does nothing. This allows calling update_time on any material
-		without checking its type.
-		"""
+		r"""Hook to update time-dependent parameters at normalized step time ``t_step``; no-op by default."""
 		pass
 
 	def __add__(self, other: Any) -> "CompositeConstitutiveLaw":
-		"""Allows summing material laws together using the '+' operator.
+		r"""Sum two laws into a flat :class:`CompositeConstitutiveLaw` (no nested composites).
 
-		Ensure they are acting on the same kinematic field and flatten components to avoid deeply nested trees
-		when summing N materials.
-
-		Example:
-		    total_material = matrix_law + fiber_law_1 + fiber_law_2
+		Raises:
+		    ValueError: If the laws do not share the same ``Kinematics`` object.
 		"""
 		if not isinstance(other, ConstitutiveLaw):
 			return NotImplemented
@@ -132,58 +101,47 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
-		"""Strain energy density functional (Psi)."""
+		r"""Strain energy density :math:`\Psi`."""
 		raise NotImplementedError(
 			f"'ener' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
-		"""Second Piola-Kirchhoff stress tensor (S)."""
+		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		raise NotImplementedError(
 			f"'pk2' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
-		"""First Piola-Kirchhoff stress tensor (P)."""
+		r"""First Piola-Kirchhoff stress :math:`\mathbf{P}`."""
 		raise NotImplementedError(
 			f"'pk1' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
-		"""Cauchy stress tensor (sigma)."""
+		r"""Cauchy stress :math:`\boldsymbol{\sigma}`."""
 		raise NotImplementedError(
 			f"'cauchy' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 
 class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
-	"""Dynamically generated material representing the sum of N constitutive laws.
+	r"""Sum of N constitutive laws: energy and stresses are the sums of the components' UFL forms.
 
-	Its stresses and energy are the direct sum of its components' UFL graphs.
+	Step and time hooks are propagated to every component, so an active law inside a composite is still updated.
 
 	Args:
-		*components (Any): A variable number of MaterialConstitutiveLaw instances
-			that will be summed together.
+	    *components: Constitutive laws to sum (same kinematics).
 
 	Raises:
-		ValueError: If fewer than two material components are provided, as a
-			composite naturally requires at least two materials to sum.
+	    ValueError: If fewer than two components are given.
 	"""
 
 	def __init__(self, *components: Any):
-		"""Initializes the composite material by combining multiple constitutive laws.
-
-		Args:
-			*components (Any): A variable number of MaterialConstitutiveLaw instances
-				that will be summed together.
-
-		Raises:
-			ValueError: If fewer than two material components are provided, as a
-				composite naturally requires at least two materials to sum.
-		"""
+		r"""Group the components and their parameters (:class:`CompositeParameters`) under the name ``composite``."""
 		if len(components) < 2:
 			raise ValueError("A CompositeMaterial requires at least two materials to sum.")
 
@@ -196,61 +154,41 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 		self.components: Sequence[ConstitutiveLaw[MaterialParameters]] = components
 
 	def set_k_step(self, k_step: int) -> None:
-		"""Propagate the step update to every material in the composite."""
+		r"""Propagate ``set_k_step`` to every component."""
 		for mat in self.components:
 			mat.set_k_step(k_step)
 
 	def set_dt(self, dt: float) -> None:
-		"""Propagate the dt update to every material in the composite."""
+		r"""Propagate ``set_dt`` to every component that has it."""
 		for mat in self.components:
 			if hasattr(mat, "set_dt"):
 				mat.set_dt(dt)
 
 	def update_time(self, t_step: float) -> None:
-		"""Propagate the time update to every material in the composite.
-
-		This is the magic link: it ensures that if an ActiveStressMaterial is
-		hidden inside the composite, it will still receive its update signal.
-		"""
+		r"""Propagate ``update_time`` to every component."""
 		for mat in self.components:
 			mat.update_time(t_step)
 
 	@cached_property
 	def ener(self) -> dolfin.Form:
-		"""Strain energy density functional (Psi) for the composite material.
-
-		Returns:
-			dolfin.Form: The sum of the strain energy density UFL forms from all components.
-		"""
+		r""":math:`\Psi = \sum_i \Psi_i`."""
 		forms = [m.ener for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
-		"""Second Piola-Kirchhoff stress tensor (S) for the composite material.
-
-		Returns:
-			dolfin.Form: The sum of the Second Piola-Kirchhoff UFL forms from all components.
-		"""
+		r""":math:`\mathbf{S} = \sum_i \mathbf{S}_i`."""
 		forms = [m.pk2 for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
-		"""First Piola-Kirchhoff stress tensor (P) for the composite material.
-
-		Returns:
-			dolfin.Form: The sum of the First Piola-Kirchhoff UFL forms from all components.
-		"""
+		r""":math:`\mathbf{P} = \sum_i \mathbf{P}_i`."""
 		forms = [m.pk1 for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
-		"""Cauchy stress tensor (sigma) for the composite material.
-
-		Returns:
-			dolfin.Form: The sum of the Cauchy stress UFL forms from all components.
-		"""
+		r""":math:`\boldsymbol{\sigma} = \sum_i \boldsymbol{\sigma}_i`."""
 		forms = [m.cauchy for m in self.components]
 		return reduce(operator.add, forms)

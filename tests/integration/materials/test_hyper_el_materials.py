@@ -1,71 +1,18 @@
-r"""Integration and regression tests for hyperelastic material laws.
+r"""Hyperelastic laws on a 3D cantilever beam against linear beam theory (5 % tolerance).
 
-This module validates the proper implementation of all hyperelastic
-constitutive laws by simulating both the bending and the torsion of a
-3D cantilever beam and comparing the numerical results against analytical
-theories (Euler-Bernoulli for bending, Saint-Venant for torsion).
+Beam :math:`L \times W \times H`, clamped at :math:`x = 0`. The laws are compared through their small-strain
+equivalent moduli :math:`E` and :math:`G`: Kirchhoff, isochoric Neo-Hookean + log-quadratic penalty,
+exponential + Ogden penalty, incompressible Neo-Hookean (:math:`P_2/P_1` mixed).
 
-Boundary Conditions
--------------------
-The simulations are performed on a 3D box mesh (cantilever beam) with the following
-boundary conditions:
-
-* **Bending Test:**
-    * **Clamped Edge:** The left face (:math:`x = 0`) is fully clamped (Dirichlet :math:`\mathbf{u} = \mathbf{0}`).
-    * **Loading:** A uniform pressure :math:`P` is applied to the top face (:math:`z = H`) via a Neumann BC.
-
-* **Torsion Test:**
-    * **Clamped Edge:** The left face (:math:`x = 0`) is fully clamped (Dirichlet :math:`\mathbf{u} = \mathbf{0}`).
-    * **Loading:** A pure torsional moment :math:`T` is applied to the right face (:math:`x = L`).
-
-Analytical Solutions
---------------------
-The numerical results are validated against linear analytical theories with a tolerance
-margin of 5% to account for 3D anticlastic bending, Timoshenko shear deformations, and
-Poynting effects (non-linear warping coupling).
-
-**1. Euler-Bernoulli Bending**
-
-The maximum vertical deflection at the free end is given by:
+* Bending: pressure :math:`P` on the top face, Euler--Bernoulli deflection at the free end
+  (:math:`q = P W`, :math:`I = W H^3 / 12`).
+* Torsion: moment :math:`T` on :math:`x = L`, Saint-Venant twist
+  (:math:`K = \beta W H^3`, :math:`\beta = \frac13 - 0.21 \frac HW (1 - \frac{H^4}{12 W^4})`, :math:`W \ge H`).
 
 .. math::
-    \delta_{max} = \frac{q L^4}{8 E I}
+	\delta_{max} = \frac{q L^4}{8 E I}, \qquad \theta = \frac{T L}{G K}
 
-where:
-	* :math:`q` is the linear load (:math:`P \times W`).
-	* :math:`L` is the beam length.
-	* :math:`E` is the equivalent small-strain Young's modulus.
-	* :math:`I` is the area moment of inertia (:math:`I = \frac{W H^3}{12}`).
-
-**2. Saint-Venant Torsion**
-
-The twist angle :math:`\theta` at the free end for a rectangular cross-section is:
-
-.. math::
-    \theta = \frac{T L}{G K}
-
-where:
-	* :math:`T` is the applied torsional moment.
-	* :math:`G` is the equivalent shear modulus (or :math:`\mu`).
-	* :math:`K` is the torsional constant given by :math:`K = \beta W H^3`
-	* with :math:`\beta = \frac{1}{3} - 0.21 \frac{H}{W} \left(1 - \frac{H^4}{12 W^4}\right)` (assuming :math:`W \ge H`)
-
-Tested Materials
-----------------
-The following hyperelastic material formulations are mapped to their equivalent small-strain
-properties and validated:
-
-+-------------------------------+---------------------------------------------------------+
-| Material Model                | Formulation Details                                     |
-+===============================+=========================================================+
-| Kirchhoff                     | Standard St. Venant-Kirchhoff (pure displacement).      |
-+-------------------------------+---------------------------------------------------------+
-| Isochoric Neo-Hookean         | Deviatoric Neo-Hookean + Logarithmic Volumetric Penalty.|
-+-------------------------------+---------------------------------------------------------+
-| Exponential (HGO-iso)         | Isotropic Exponential + Ogden Volumetric Penalty.       |
-+-------------------------------+---------------------------------------------------------+
-| Incompressible Neo-Hookean    | Strictly incompressible (Mixed P2-P1 Taylor-Hood space).|
-+-------------------------------+---------------------------------------------------------+
+The 5 % margin covers shear (Timoshenko), anticlastic bending and warping effects.
 """
 
 from dataclasses import dataclass
@@ -117,7 +64,7 @@ dolfin.parameters["form_compiler"]["cpp_optimize_flags"] = "-O3 -ffast-math"
 
 @dataclass(frozen=True)
 class BeamConfig:
-	"""Configuration parameters for the cantilever beam tests."""
+	r"""Beam dimensions, loads :math:`P`, :math:`T` and mesh size."""
 
 	length: float = 10.0
 	width: float = 1.0
@@ -133,22 +80,14 @@ class BeamConfig:
 
 
 def get_analytical_deflection(config: BeamConfig, equivalent_youngs: float) -> float:
-	r"""Compute the analytical maximum deflection of a cantilever beam."""
+	r"""Euler--Bernoulli deflection :math:`q L^4 / (8 E I)` (module docstring)."""
 	inertia = (config.width * (config.height**3)) / 12.0
 	linear_load = config.pressure_load * config.width
 	return (linear_load * (config.length**4)) / (8.0 * equivalent_youngs * inertia)
 
 
 def get_analytical_twist(config: BeamConfig, shear_modulus: float) -> float:
-	r"""Compute the analytical twist angle of a rectangular cantilever beam.
-
-	Using Saint-Venant's torsion theory for a rectangular cross-section.
-	The twist angle theta is given by:
-
-	.. math::
-	    \theta = (T * L) / (G * K)
-
-	"""
+	r"""Saint-Venant twist :math:`T L / (G K)` of a rectangular section (module docstring)."""
 	w = max(config.width, config.height)
 	h = min(config.width, config.height)
 
@@ -166,14 +105,10 @@ def get_analytical_twist(config: BeamConfig, shear_modulus: float) -> float:
 
 
 class StaticTorsionLoad(Operator):
-	r"""Custom Neumann boundary operator to apply a pure torsional moment.
-
-	Applies a shear traction field :math:`\mathbf{t}` that generates a
-	pure moment around the X-axis.
-	"""
+	r"""Traction :math:`\mathbf t = \frac{T}{I_p}(0, -(z - z_c), y - y_c)`: pure moment :math:`T` about :math:`x`."""
 
 	def __init__(self, u_test: Any, measure: dolfin.Measure, mesh: dolfin.Mesh, config: BeamConfig):
-		"""Initialises the operator."""
+		r"""Build the residual :math:`-\int \mathbf t \cdot \delta\mathbf u \,\mathrm dS`."""
 		self.measure = measure
 		coord = dolfin.SpatialCoordinate(mesh)
 
@@ -198,7 +133,7 @@ class StaticTorsionLoad(Operator):
 def setup_material_and_operators(
 	problem: dolfin_mech.problems.Problem, mat_type: str, mat_params: Dict[str, float]
 ) -> Tuple[Any, List[Operator]]:
-	"""Factory to build the requested material law and its specific operators."""
+	r"""Build the law ``mat_type`` and its operators (ValueError if unknown)."""
 	operators = []
 
 	if mat_type == "kirchhoff":
@@ -243,7 +178,7 @@ def setup_material_and_operators(
 def run_simulation(
 	config: BeamConfig, output_dir: Path, mat_type: str, mat_params: Dict[str, float], sim_type: str
 ) -> Dict[str, Any]:
-	"""Unified runner for both bending and torsion, supporting all materials."""
+	r"""Solve one step; return ``success`` and the tip deflection (bending) or twist :math:`u_z / (W/2)` (torsion)."""
 	mesh_folder = output_dir / "mesh"
 	stem_name = f"{sim_type}_mesh"
 	xdmf_base_path = mesh_folder / stem_name
@@ -399,7 +334,7 @@ TEST_MATERIALS = [
 
 @pytest.mark.parametrize("mat_type, mat_params, eq_youngs, _", TEST_MATERIALS)
 def test_material_bending(tmp_path: Path, mat_type: str, mat_params: Dict[str, float], eq_youngs: float, _) -> None:
-	"""Ensure hyperelastic laws converge and match Euler-Bernoulli."""
+	r"""Each law converges and its tip deflection matches Euler--Bernoulli within 5 %."""
 	config = BeamConfig()
 	results = run_simulation(config, tmp_path, mat_type, mat_params, sim_type="bending")
 
@@ -421,7 +356,7 @@ def test_material_bending(tmp_path: Path, mat_type: str, mat_params: Dict[str, f
 
 @pytest.mark.parametrize("mat_type, mat_params, _, eq_shear", TEST_MATERIALS)
 def test_material_torsion(tmp_path: Path, mat_type: str, mat_params: Dict[str, float], _, eq_shear: float) -> None:
-	"""Ensure hyperelastic laws converge and match Saint-Venant Torsion."""
+	r"""Each law converges and its twist matches Saint-Venant within 5 %."""
 	config = BeamConfig()
 	results = run_simulation(config, tmp_path, mat_type, mat_params, sim_type="torsion")
 

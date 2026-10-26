@@ -1,7 +1,6 @@
-"""Unit tests for the InterfaceResistance operator.
+r"""Unit tests for ``InterfaceResistance``, residual :math:`\int q\, (p - p_{lum}) / R\, ds`.
 
-This module validates the initialization of the hydraulic resistance term,
-ensuring robust handling of input types and strictly positive parameters.
+:class:`~fenicsoft.operators.interface_resistance.InterfaceResistance` (requires ``dolfin``).
 """
 
 from unittest.mock import MagicMock
@@ -14,7 +13,7 @@ from fenicsoft.operators.interface_resistance import InterfaceResistance
 
 @pytest.fixture
 def setup_basics() -> tuple:  # type:ignore
-	"""Provide minimal FEniCS objects for interface testing."""
+	r"""``(p, q, ds)`` on CG1 over ``UnitSquareMesh(1, 1)``."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	press = dolfin.FunctionSpace(mesh, "CG", 1)
 	p = dolfin.Function(press)
@@ -24,11 +23,7 @@ def setup_basics() -> tuple:  # type:ignore
 
 
 def test_interface_initialization_types(setup_basics: tuple) -> None:  # type:ignore
-	"""Verify that p_lumen is correctly handled as float or Constant.
-
-	Args:
-	    setup_basics: Fixture providing FEniCS objects.
-	"""
+	r"""``p_lumen`` as float or ``Constant`` builds a form."""
 	p, q, ds = setup_basics
 
 	op_float = InterfaceResistance(p, q, 10.0, resistance=1.0, measure=ds)
@@ -39,21 +34,21 @@ def test_interface_initialization_types(setup_basics: tuple) -> None:  # type:ig
 
 
 def test_interface_resistance_validation(setup_basics: tuple) -> None:  # type:ignore
-	"""Ensure that non-positive resistance raises an AssertionError."""
+	r"""``resistance = 0`` raises ``AssertionError``."""
 	p, q, ds = setup_basics
 	with pytest.raises(AssertionError, match="Resistance must be strictly positive"):
 		InterfaceResistance(p, q, 10.0, resistance=0.0, measure=ds)
 
 
 def test_interface_missing_measure(setup_basics: tuple) -> None:  # type:ignore
-	"""Ensure that missing measure raises an AssertionError."""
+	r"""``measure=None`` raises ``AssertionError``."""
 	p, q, _ = setup_basics
 	with pytest.raises(AssertionError, match="provide an interface measure"):
 		InterfaceResistance(p, q, 10.0, resistance=1.0, measure=None)
 
 
 def test_interface_initialization_expression(setup_basics: tuple) -> None:  # type:ignore
-	"""Verify that p_lumen is correctly handled when passed as an Expression."""
+	r"""``p_lumen`` as an ``Expression`` builds a form."""
 	p, q, ds = setup_basics
 
 	p_expr = dolfin.Expression("10.0 * x[0]", degree=1)
@@ -64,7 +59,7 @@ def test_interface_initialization_expression(setup_basics: tuple) -> None:  # ty
 
 
 def test_interface_initialization_with_val_attribute(setup_basics: tuple) -> None:  # type: ignore
-	"""Trigger the 'p_lum_const = p_lumen.val' branch."""
+	r"""``p_lumen`` with a ``.val`` attribute is unwrapped to that value."""
 	p, q, ds = setup_basics
 
 	mock_lumen_pressure = MagicMock()
@@ -76,12 +71,7 @@ def test_interface_initialization_with_val_attribute(setup_basics: tuple) -> Non
 
 
 def test_interface_flux_assembly_value() -> None:
-	"""Verify the assembled flux for a constant pressure difference.
-
-	Formula: Action of R(p, q) on w where R = Integral_ds( q * (p - p_lum)/R_cell * ds )
-	Given: p=10.0, p_lum=5.0, R_cell=2.5, w=1.0, Boundary_Length=4.0
-	Result: 1.0 * (10.0 - 5.0)/2.5 * 4.0 = 8.0
-	"""
+	r"""Unit square boundary (length 4), :math:`p = 10`, :math:`p_{lum} = 5`, :math:`R = 2.5`: residual 8."""
 	mesh = dolfin.UnitSquareMesh(4, 4)
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	ds = dolfin.Measure("ds", domain=mesh)
@@ -98,7 +88,7 @@ def test_interface_flux_assembly_value() -> None:
 
 
 def test_zero_pressure_difference() -> None:
-	"""Verify that flux is zero when pore and lumen pressures are equal."""
+	r"""With :math:`p = p_{lum}` the residual is 0."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	ds = dolfin.Measure("ds", domain=mesh)
@@ -116,10 +106,7 @@ def test_zero_pressure_difference() -> None:
 
 
 def test_interface_resistance_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same setup as test_interface_flux_assembly_value (unscaled result: 8.0).
-	"""
+	r"""``scale_factor`` defaults to 1: unscaled residual 8."""
 	mesh = dolfin.UnitSquareMesh(4, 4)
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	ds = dolfin.Measure("ds", domain=mesh)
@@ -136,7 +123,7 @@ def test_interface_resistance_default_scale_factor_is_backward_compatible() -> N
 
 
 def test_interface_resistance_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`8 k`."""
 	mesh = dolfin.UnitSquareMesh(4, 4)
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	ds = dolfin.Measure("ds", domain=mesh)

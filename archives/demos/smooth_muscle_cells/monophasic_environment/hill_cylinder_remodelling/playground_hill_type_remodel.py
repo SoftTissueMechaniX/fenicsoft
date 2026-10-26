@@ -179,7 +179,7 @@ import dolfin
 import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
-from fenicsoft import io
+from fenicsoft import integration, io
 from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 from fenicsoft.materials import fiber_orientation, parameters_conversions
 # Archived law: import it from the repository root (archives/ is not installed).
@@ -272,14 +272,14 @@ class UserInputs:
 	sol_tol: list[float] = field(default_factory=lambda: [1e-6, 1e-6])
 	n_iter_max: int = 15
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 0: contraction
-			io.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 1: hold (remodeling)
-			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 2: relaxation
-			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 3: contraction
-			io.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 4: hold (remodeling)
-			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 5: relaxation
+			integration.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 0: contraction
+			integration.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 1: hold (remodeling)
+			integration.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 2: relaxation
+			integration.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 3: contraction
+			integration.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 4: hold (remodeling)
+			integration.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 5: relaxation
 		]
 	)
 

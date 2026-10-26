@@ -1,20 +1,13 @@
-"""Unit tests for the parent-mesh-to-submesh solution transfer utilities.
+r"""Unit tests for :mod:`fenicsoft.mesh.transfer`: parent mesh to submesh tags and fields.
 
-Uses ``dolfin.UnitCubeMesh`` (no Gmsh dependency needed) split by the plane
-``x <= 0.5`` / ``x > 0.5`` as a stand-in for the Stage A (full) / Stage B
-(``CORE``-only) mesh pair, so the transfer utilities in
-``fenicsoft.io.mesh_transfer`` can be exercised end to end: indicator
-construction, submesh extraction with tag preservation, the exact P1 gather
-map, the exact DG0 (cell-wise) gather map used for fields like the fiber
-orientation ``f0``, and the ``LagrangeInterpolator``-based fallback for
-higher-degree fields.
+``UnitCubeMesh(4, 4, 4)`` split at ``x = 0.5`` (stand-in for a full / core mesh pair). Requires ``dolfin``.
 """
 
 import dolfin
 import numpy as np
 import pytest
 
-from fenicsoft.io.mesh_transfer import (
+from fenicsoft.mesh.transfer import (
 	build_dg0_gather_map,
 	build_indicator_meshfunction,
 	build_p1_gather_map,
@@ -31,7 +24,7 @@ RIGHT_TAG = 2
 
 @pytest.fixture
 def half_tagged_mesh():
-	"""A UnitCubeMesh with cells tagged 1 (x_mid <= 0.5) or 2 (x_mid > 0.5)."""
+	r"""UnitCubeMesh with cells tagged 1 (``x_mid <= 0.5``) or 2 (``x_mid > 0.5``)."""
 	mesh = dolfin.UnitCubeMesh(4, 4, 4)
 	domains_mf = dolfin.MeshFunction("size_t", mesh, mesh.topology().dim())
 	for cell in dolfin.cells(mesh):
@@ -40,7 +33,7 @@ def half_tagged_mesh():
 
 
 def test_build_indicator_meshfunction_marks_only_selected_tags(half_tagged_mesh) -> None:
-	"""Verify the indicator is 1 exactly on cells whose tag is in the requested set."""
+	r"""The indicator is 1 on cells of the requested tag and 0 elsewhere."""
 	mesh, domains_mf = half_tagged_mesh
 
 	indicator = build_indicator_meshfunction(mesh, domains_mf, tags=[LEFT_TAG])
@@ -51,7 +44,7 @@ def test_build_indicator_meshfunction_marks_only_selected_tags(half_tagged_mesh)
 
 
 def test_build_indicator_meshfunction_multiple_tags(half_tagged_mesh) -> None:
-	"""Verify several tags can be combined into a single indicator."""
+	r"""Several tags combine into one indicator."""
 	mesh, domains_mf = half_tagged_mesh
 
 	indicator = build_indicator_meshfunction(mesh, domains_mf, tags=[LEFT_TAG, RIGHT_TAG])
@@ -60,7 +53,7 @@ def test_build_indicator_meshfunction_multiple_tags(half_tagged_mesh) -> None:
 
 
 def test_extract_submesh_by_tags_keeps_only_selected_region(half_tagged_mesh) -> None:
-	"""Verify the extracted submesh contains only the requested tag's cells."""
+	r"""The submesh holds only the requested tag's cells (all at ``x <= 0.5``)."""
 	mesh, domains_mf = half_tagged_mesh
 	n_left_cells = sum(1 for cell in dolfin.cells(mesh) if domains_mf[cell] == LEFT_TAG)
 
@@ -72,12 +65,7 @@ def test_extract_submesh_by_tags_keeps_only_selected_region(half_tagged_mesh) ->
 
 
 def test_extract_submesh_by_tags_preserves_fine_grained_tags() -> None:
-	"""Verify a submesh built from *two* tags keeps them distinguishable afterwards.
-
-	This is the exact use case needed for a "CORE" submesh spanning both
-	GEL_CORE and PILLAR_CORE: extracting by both tags must not collapse the
-	distinction needed to reassign the two different materials.
-	"""
+	r"""A submesh extracted from two tags keeps both tags distinct and drops the excluded one."""
 	mesh = dolfin.UnitCubeMesh(4, 4, 4)
 	domains_mf = dolfin.MeshFunction("size_t", mesh, mesh.topology().dim())
 	for cell in dolfin.cells(mesh):
@@ -96,11 +84,7 @@ def test_extract_submesh_by_tags_preserves_fine_grained_tags() -> None:
 
 
 def test_p1_gather_map_transfers_field_exactly(half_tagged_mesh) -> None:
-	"""Verify build_p1_gather_map + transfer_p1_field reproduce the parent field exactly.
-
-	Uses a smooth analytic field (not aligned with mesh symmetries) so an
-	incorrect index mapping would very likely produce a mismatch.
-	"""
+	r"""The P1 gather map reproduces a linear parent field on the submesh to 1e-12."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -119,7 +103,7 @@ def test_p1_gather_map_transfers_field_exactly(half_tagged_mesh) -> None:
 
 
 def test_p1_gather_map_rejects_non_p1_spaces(half_tagged_mesh) -> None:
-	"""Verify build_p1_gather_map raises for degree != 1 or non-scalar spaces."""
+	r"""build_p1_gather_map raises ValueError for P2 or vector spaces."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -135,7 +119,7 @@ def test_p1_gather_map_rejects_non_p1_spaces(half_tagged_mesh) -> None:
 
 
 def test_dg0_gather_map_transfers_scalar_field_exactly(half_tagged_mesh) -> None:
-	"""Verify build_dg0_gather_map + transfer_dg0_field reproduce a scalar DG0 field exactly."""
+	r"""The DG0 gather map reproduces a scalar DG0 field to 1e-10."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -155,12 +139,7 @@ def test_dg0_gather_map_transfers_scalar_field_exactly(half_tagged_mesh) -> None
 
 
 def test_dg0_gather_map_transfers_vector_field_exactly(half_tagged_mesh) -> None:
-	"""Verify build_dg0_gather_map + transfer_dg0_field reproduce a vector DG0 field exactly.
-
-	This is the exact use case needed for the microtissue demos' fiber
-	orientation field ``f0`` (see ``playground_uniaxial_release.
-	build_transferred_fiber_field``).
-	"""
+	r"""The DG0 gather map reproduces a vector DG0 field (e.g. ``f0``) to 1e-10."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -180,7 +159,7 @@ def test_dg0_gather_map_transfers_vector_field_exactly(half_tagged_mesh) -> None
 
 
 def test_dg0_gather_map_rejects_non_degree_zero_spaces(half_tagged_mesh) -> None:
-	"""Verify build_dg0_gather_map raises for degree != 0 spaces."""
+	r"""build_dg0_gather_map raises ValueError for a CG1 space."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -191,7 +170,7 @@ def test_dg0_gather_map_rejects_non_degree_zero_spaces(half_tagged_mesh) -> None
 
 
 def test_dg0_gather_map_rejects_mismatched_value_shape(half_tagged_mesh) -> None:
-	"""Verify build_dg0_gather_map raises if the two spaces have different value shapes."""
+	r"""build_dg0_gather_map raises ValueError for scalar vs vector spaces."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 
@@ -202,12 +181,7 @@ def test_dg0_gather_map_rejects_mismatched_value_shape(half_tagged_mesh) -> None
 
 
 def test_project_facet_tags_preserves_boundary_marker(half_tagged_mesh) -> None:
-	"""Verify a facet tag on the parent mesh survives submesh extraction.
-
-	Tags the x=0 face (facet-level, e.g. standing in for a pillar-base clamp
-	marker) on the parent mesh, extracts the x<=0.5 submesh, and checks the
-	same physical face is still tagged on the submesh afterwards.
-	"""
+	r"""A facet tag on the ``x = 0`` face survives submesh extraction on the same face."""
 	mesh, domains_mf = half_tagged_mesh
 	# ``Facet.exterior()`` reports False for every facet until facet-cell
 	# connectivity has been built -- ``mesh.init()`` (with no arguments,
@@ -230,7 +204,7 @@ def test_project_facet_tags_preserves_boundary_marker(half_tagged_mesh) -> None:
 
 
 def test_transfer_field_by_interpolation_matches_p2_field(half_tagged_mesh) -> None:
-	"""Verify the LagrangeInterpolator fallback correctly transfers a P2 field."""
+	r"""The interpolation fallback transfers a quadratic P2 field to 1e-10."""
 	mesh, domains_mf = half_tagged_mesh
 	submesh, _ = extract_submesh_by_tags(mesh, domains_mf, tags=[LEFT_TAG])
 

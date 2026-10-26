@@ -1,4 +1,4 @@
-"""Operator to enforce the strict incompressibility constraint."""
+r"""Incompressibility constraint :math:`R_p`: :math:`J = 1` enforced by a pressure Lagrange multiplier."""
 
 from typing import Any
 
@@ -8,26 +8,21 @@ from dolfin_mech.operators import Operator
 
 
 class VolumetricConstraint(Operator):
-	r"""Operator to enforce the strict incompressibility constraint.
-
-	This assembles the residual for the Lagrange multiplier (pressure)
-	associated with the volumetric constraint :math:`J = 1`.
+	r"""Constraint row of the pressure multiplier.
 
 	.. math::
-	    \mathcal{R}_p = \int_{\Omega_0} (J - 1) \delta p \, d\Omega_0 = 0
+		R_p = s \int_{\Omega_0} (J - 1)\, \delta p \, \mathrm{d}V
 
 	Args:
-	    kinematics (dolfin_mech.kinematics.Kinematics): Kinematics object containing :math:`J`.
-	    p_test (Any): The test function conjugate to the pressure Lagrange multiplier.
-	    measure (dolfin.Measure): The integration measure.
-	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
-	        (backward compatible with every existing caller).
+	    kinematics: Kinematics exposing ``J``.
+	    p_test: Test function :math:`\delta p` of the multiplier.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure used for the form.
-	    scale_factor (float): The scale factor actually used for this instance; stored so it
-	        can be inspected or asserted against in tests.
-	    res_form (dolfin.Form): The UFL form representing the volumetric constraint residual.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -37,7 +32,7 @@ class VolumetricConstraint(Operator):
 		measure: dolfin.Measure,
 		scale_factor: float = 1.0,
 	) -> None:
-		"""Initializes the volumetric constraint operator."""
+		r"""Build the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
 		self.res_form = scale_factor * (kinematics.J - 1.0) * p_test * self.measure

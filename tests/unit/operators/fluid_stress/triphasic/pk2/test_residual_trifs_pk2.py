@@ -1,4 +1,14 @@
-"""Unit tests for the explicit PK2 fluid stress coupling operator with cells."""
+r"""Unit tests for the triphasic PK2 ``FluidStress``.
+
+:class:`~fenicsoft.operators.fluid_stress.triphasic.pk2.FluidStress` (requires ``dolfin``, ``dolfin_mech``).
+
+Manufactured case: unit cube, u = 0, p = 10, :math:`\phi_c = 0.2`, :math:`\delta\mathbf{u} = (x, y, z)`, so
+:math:`\delta\mathbf{C} = \delta\mathbf{F}^T \mathbf{F} + \mathbf{F}^T \delta\mathbf{F} = 2\mathbf{I}`:
+
+.. math::
+	\tfrac{1}{2} \mathbf{S}_f : \delta\mathbf{C}, \quad \mathbf{S}_f = -p (J - \phi_c) \mathbf{C}^{-1} = -8\mathbf{I}
+	\quad \Rightarrow \quad -24
+"""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -16,7 +26,7 @@ from fenicsoft.operators.fluid_stress.triphasic.pk2 import FluidStress
 
 @pytest.fixture
 def mock_problem_objects() -> dict[str, MagicMock]:
-	"""Provides standard mocked FEniCS objects needed for the operator."""
+	r"""Mocked kinematics, pressure, ``phi_c``, test function and measure."""
 	kin = MagicMock()
 	kin.F = MagicMock()
 	kin.J = MagicMock()
@@ -43,11 +53,7 @@ def test_fluid_stress_explicit_pk2_construction(
 	mock_dolfin_inner: MagicMock,
 	mock_problem_objects: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly of the explicit PK2 operator.
-
-	Verifies that the spatial gradient is computed to build delta_C manually,
-	and that the 0.5 * inner(S, delta_C) operation is structured correctly.
-	"""
+	r"""The residual builds :math:`\delta\mathbf{C}` from ``grad(test)`` and calls ``inner(S_f, delta_C)``."""
 	mock_grad_test = MagicMock()
 	mock_dolfin_grad.return_value = mock_grad_test
 
@@ -81,26 +87,7 @@ def test_fluid_stress_explicit_pk2_construction(
 
 
 def test_fluid_stress_explicit_pk2_assembly_value() -> None:
-	"""Verify that the explicit PK2 residual evaluates to the exact analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Displacement u = 0, meaning F = I, J = 1.0, and C_inv = I.
-	- Pressure p = 10.0
-	- Cell volume fraction phi_c = 0.2
-	- Test action delta_u = [x, y, z]^T => dF = grad(delta_u) = I.
-
-	Math derivation for the explicit form:
-	delta_C = dF^T * F + F^T * dF = I^T * I + I^T * I = 2 * I
-	S_fluid = -p * (J - phi_c) * C_inv = -10.0 * (1.0 - 0.2) * I = -8.0 * I
-
-	Residual Integrand = 0.5 * S_fluid : delta_C
-	                   = 0.5 * (-8.0 * I) : (2.0 * I)
-	                   = 0.5 * (-16.0 * I : I)
-	                   = 0.5 * (-16.0 * 3)
-	                   = -24.0
-
-	Total integral over the unit cube = -24.0.
-	"""
+	r"""Manufactured case (module docstring): residual -24, as in PK1."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -136,11 +123,7 @@ def test_fluid_stress_explicit_pk2_assembly_value() -> None:
 
 
 def test_fluid_stress_explicit_pk2_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_fluid_stress_explicit_pk2_assembly_value
-	(unscaled: -24.0).
-	"""
+	r"""``scale_factor`` defaults to 1: unscaled residual -24."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -164,7 +147,7 @@ def test_fluid_stress_explicit_pk2_default_scale_factor_is_backward_compatible()
 
 
 def test_fluid_stress_explicit_pk2_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`-24 k`."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)

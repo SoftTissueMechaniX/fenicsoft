@@ -1,4 +1,4 @@
-"""Unit tests for the Isotropic Exponential (isochoric HGO) material law."""
+r"""Unit tests for the isotropic exponential (isochoric HGO) law, on mocked kinematics."""
 
 from unittest.mock import MagicMock, patch
 
@@ -15,7 +15,7 @@ from fenicsoft.materials.iso.exponential import (
 
 
 def test_parameters_initialization() -> None:
-	"""Tests that the parameters container stores values correctly."""
+	r"""Parameters stores ``k1`` and ``k2``."""
 	params = Parameters(k1=15.0, k2=5.0)
 
 	assert params.k1 == 15.0
@@ -29,15 +29,12 @@ def test_parameters_initialization() -> None:
 
 @pytest.fixture
 def base_parameters() -> Parameters:
-	"""Provides a basic Parameters instance for testing tensor construction."""
+	r"""Parameters with :math:`k_1 = 10`, :math:`k_2 = 2`."""
 	return Parameters(k1=10.0, k2=2.0)
 
 
 def create_mock_kinematics(dim: int) -> MagicMock:
-	"""Helper to generate a mock Kinematics object.
-
-	Provides the specific tensors required by the HGO exponential formulation.
-	"""
+	r"""MagicMock kinematics with ``IC_bar``, ``IC``, ``J``, ``I``, ``C_inv``, ``F``."""
 	kin = MagicMock()
 	kin.dim = dim
 
@@ -59,11 +56,7 @@ def create_mock_kinematics(dim: int) -> MagicMock:
 
 @patch("fenicsoft.materials.iso.exponential.law.dolfin.exp")
 def test_constitutive_base_tensors(mock_dolfin_exp: MagicMock, base_parameters: Parameters) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	We patch `dolfin.exp` to return a MagicMock, preventing the need for an
-	active FEniCS UFL environment while validating the mathematical graph operations.
-	"""
+	r"""ener, pk2, pk1, cauchy build; ener and pk2 call :math:`\exp(k_2(\bar{I}_C - 3))`."""
 	mock_exp_result = MagicMock()
 	mock_dolfin_exp.return_value = mock_exp_result
 
@@ -97,11 +90,7 @@ def test_constitutive_base_tensors(mock_dolfin_exp: MagicMock, base_parameters: 
 
 @patch("fenicsoft.materials.iso.exponential.law.dolfin.exp")
 def test_k2_zero_division_singularity(mock_dolfin_exp: MagicMock) -> None:
-	"""Tests that a singularity (k2 = 0) correctly raises a division by zero error.
-
-	In the HGO formula, Psi = (k1 / (2 * k2)) * ...
-	If k2 is strictly zero, this algebraic form cannot be evaluated.
-	"""
+	r"""``k2 = 0`` makes ener raise ZeroDivisionError (factor :math:`k_1/(2k_2)`)."""
 	params = Parameters(k1=10.0, k2=0.0)
 	kin_3d = create_mock_kinematics(dim=3)
 	law = Constitutive(kinematics=kin_3d, parameters=params)

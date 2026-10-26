@@ -1,7 +1,6 @@
-"""Unit tests for the mesh processing module.
+r"""Unit tests for :func:`~fenicsoft.io.mesh.convert_msh_to_xdmf` and :func:`~fenicsoft.io.mesh.load_mesh_data`.
 
-This module validates the conversion of GMSH files to XDMF format and
-ensures dimensionality detection and point pruning logic functions correctly.
+Requires ``dolfin`` and ``meshio``.
 """
 
 from pathlib import Path
@@ -16,7 +15,7 @@ from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 
 @pytest.fixture
 def dummy_msh_2d(tmp_path: Path) -> Path:
-	"""Create a temporary 2D .msh file (Triangle + Line)."""
+	r"""2D ``.msh`` file: one triangle (tag 1) and one line (tag 2)."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]])), ("line", np.array([[0, 1]]))]
 	cell_data = {"gmsh:physical": [np.array([1]), np.array([2])]}
@@ -28,7 +27,7 @@ def dummy_msh_2d(tmp_path: Path) -> Path:
 
 
 def test_convert_msh_to_xdmf_2d_creation(dummy_msh_2d: Path) -> None:
-	"""Verify that a 2D msh creates both domain and boundary XDMF files."""
+	r"""A 2D mesh produces ``*_domain.xdmf`` and ``*_boundaries.xdmf``."""
 	convert_msh_to_xdmf(dummy_msh_2d, prune_z=True)
 
 	assert (dummy_msh_2d.parent / "test_2d_domain.xdmf").exists()
@@ -36,7 +35,7 @@ def test_convert_msh_to_xdmf_2d_creation(dummy_msh_2d: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_pruning(dummy_msh_2d: Path) -> None:
-	"""Verify that prune_z actually removes the third coordinate."""
+	r"""prune_z=True leaves 2D points."""
 	convert_msh_to_xdmf(dummy_msh_2d, prune_z=True)
 
 	domain_mesh = meshio.read(str(dummy_msh_2d.parent / "test_2d_domain.xdmf"))
@@ -44,13 +43,13 @@ def test_convert_msh_to_xdmf_pruning(dummy_msh_2d: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_missing_file() -> None:
-	"""Verify FileNotFoundError is raised for non-existent paths."""
+	r"""A missing ``.msh`` raises FileNotFoundError."""
 	with pytest.raises(FileNotFoundError):
 		convert_msh_to_xdmf(Path("non_existent.msh"))
 
 
 def test_convert_msh_to_xdmf_3d_with_pruning_warning(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning when prune_z is attempted on a 3D mesh."""
+	r"""prune_z=True on a 3D mesh is ignored with a warning."""
 	caplog.set_level("WARNING", logger="fenicsoft.io.mesh")
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]])
 	cells = [("tetra", np.array([[0, 1, 2, 3]]))]
@@ -63,7 +62,7 @@ def test_convert_msh_to_xdmf_3d_with_pruning_warning(tmp_path: Path, caplog) -> 
 
 
 def test_convert_msh_to_xdmf_mixed_elements_naming(tmp_path: Path) -> None:
-	"""Trigger mixed-element naming logic."""
+	r"""Mixed triangle/quad meshes give one ``*_domain_<type>.xdmf`` per cell type."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 1.5, 0]])
 	cells = [("triangle", np.array([[2, 3, 4]])), ("quad", np.array([[0, 1, 2, 3]]))]
 	msh = meshio.Mesh(points, cells)  # type: ignore
@@ -76,7 +75,7 @@ def test_convert_msh_to_xdmf_mixed_elements_naming(tmp_path: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_mixed_elements_content(tmp_path: Path) -> None:
-	"""Verify that mixed-element conversion preserves connectivity and coordinates."""
+	r"""Each per-type file keeps the points and the cell connectivity."""
 	expected_points = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0.5, 1.5, 0]])
 	expected_tri = np.array([[2, 3, 4]])
 	expected_quad = np.array([[0, 1, 2, 3]])
@@ -100,7 +99,7 @@ def test_convert_msh_to_xdmf_mixed_elements_content(tmp_path: Path) -> None:
 
 
 def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning for missing physical tags."""
+	r"""A mesh without ``gmsh:physical`` tags converts without error."""
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
 	# Intentionally omitted cell_data (no gmsh:physical)
@@ -112,21 +111,14 @@ def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> No
 
 
 def test_load_mesh_data_missing_domain_exact(tmp_path: Path) -> None:
-	"""Trigger the FileNotFoundError for missing domain file."""
+	r"""A missing domain file raises FileNotFoundError ("Domain mesh not found")."""
 	base_path = tmp_path / "completely_missing"
 	with pytest.raises(FileNotFoundError, match="Domain mesh not found"):
 		load_mesh_data(base_path)
 
 
 def test_mesh_round_trip_integration(tmp_path: Path) -> None:
-	"""Test the complete flow from .msh creation to DOLFIN object loading.
-
-	This ensures that physical tags (markers) are preserved through the
-	meshio-to-dolfin transition.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""``.msh`` to dolfin keeps coordinates, cells, domain tag 11, boundary tag 22 and zero point tags."""
 	msh_path = tmp_path / "integration.msh"
 
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0], [1, 1, 0]])
@@ -159,7 +151,7 @@ def test_mesh_round_trip_integration(tmp_path: Path) -> None:
 
 
 def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
-	"""Trigger dolfin.warning when boundary file is missing."""
+	r"""Without a boundary file, load_mesh_data returns a mesh and a single-valued boundary function."""
 	msh_path = tmp_path / "test_missing_b.msh"
 	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
 	cells = [("triangle", np.array([[0, 1, 2]]))]
@@ -185,11 +177,7 @@ def test_load_mesh_data_missing_boundary_warning(tmp_path: Path) -> None:
 
 
 def test_mesh_geometric_integrity(tmp_path: Path):
-	"""Verify that vertex coordinates and cell-vertex mapping are preserved.
-
-	This addresses the requirement to verify point positions and vertex
-	indices for both primitives (cells) and boundaries (facets).
-	"""
+	r"""Pruned coordinates, cell vertices and the tagged facet (tag 202) are preserved."""
 	msh_path = tmp_path / "integrity.msh"
 
 	points = np.array([[0.1, 0.2, 0.0], [1.1, 0.2, 0.0], [0.1, 1.2, 0.0]])

@@ -35,7 +35,7 @@ from typing import Sequence
 import dolfin
 import dolfin_mech
 
-from fenicsoft import io, operators
+from fenicsoft import integration, io, operators
 from fenicsoft.mesh_geometries import (
 	CylinderGeometry,
 	CylinderMeshGenerator,
@@ -96,9 +96,9 @@ class UserInputs:
 	loc_bc: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
 	# Simulation parameters (1 single 10-day step for clear observation)
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=30.0, init_dt=0.1, min_dt=0.01),
+			integration.Step(duration=30.0, init_dt=0.1, min_dt=0.01),
 		]
 	)
 

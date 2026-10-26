@@ -1,4 +1,4 @@
-"""Hyper-elastic operators.
+r"""Hyper-elastic operator, energy form.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

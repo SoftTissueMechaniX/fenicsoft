@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Isotropic active cell stress with a step-wise contractile power.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

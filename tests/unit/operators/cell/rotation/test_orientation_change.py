@@ -1,23 +1,7 @@
-r"""Tests for ``fenicsoft.operators.cell.rotation.orientation_change``.
+r"""Unit tests for :mod:`fenicsoft.operators.cell.rotation.orientation_change`.
 
-Requires ``dolfin``, ``ufl_legacy``, and ``dolfin_mech`` (this project's usual FEniCS
-environment).
-
-Two groups of tests live here:
-
-* The single-angle (2D, purely in-plane) behavior of :class:`OrientationChange`,
-  using its default ``f0_builder`` (:func:`fenicsoft.materials.orientation.planar.f0_from_theta`)
-  -- this is exactly what the now-removed ``ThetaRelaxation`` class used to be.
-* The 3D, two-instance usage documented in the module docstring:
-  building one ``OrientationChange`` for ``theta`` and one for ``phi``, each with a
-  custom ``f0_builder`` closing over :func:`fenicsoft.materials.orientation.spherical.f0_from_theta_phi`
-  and the *other* angle's current value. Ground-truth numeric values for ``Q``,
-  ``dQ/dtheta``, ``dQ/dphi`` below were computed independently with ``sympy``
-  (symbolic differentiation of the exact Rayleigh-quotient formula, substituted at a
-  concrete ``(theta, phi)`` and a concrete SPD ``C = F^T F``), matching the ones the
-  now-removed, monolithic ``SphericalRelaxation`` operator's own tests used to pin --
-  proving the two-instance split is termwise identical to that removed operator, not
-  merely a documentation-level analogy.
+Requires ``dolfin``, ``ufl_legacy``, ``dolfin_mech``. Single in-plane angle with the default ``f0_builder``, and the
+3D (theta, phi) pair of instances checked against sympy ground truth for ``Q``, ``dQ/dtheta``, ``dQ/dphi``.
 """
 
 import math
@@ -32,12 +16,7 @@ import fenicsoft.operators.cell.rotation.orientation_change as orientation_chang
 
 @pytest.fixture
 def basic_setup() -> tuple:  # type: ignore
-	"""Minimal FEniCS setup mirroring test_change_rate_unit.py's own fixture.
-
-	Returns:
-	    tuple: (theta, theta_old, test_function, measure), all on a DG0 scalar
-	    space over a 1x1-cell UnitSquareMesh.
-	"""
+	r"""``(theta, theta_old, test, dx)`` on a DG0 space over ``UnitSquareMesh(1, 1)``."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	theta = dolfin.Function(space)
@@ -48,7 +27,7 @@ def basic_setup() -> tuple:  # type: ignore
 
 
 class _FakeKinematics:
-	"""Stand-in for a dolfin_mech kinematics object exposing only .C."""
+	r"""Kinematics stand-in exposing only ``.C``."""
 
 	def __init__(self, cauchy_green: object) -> None:
 		self.C = cauchy_green
@@ -60,7 +39,7 @@ class _FakeKinematics:
 
 
 def test_orientation_change_initialization(basic_setup: tuple) -> None:  # type: ignore
-	"""Verify OrientationChange builds a residual form and a TimeVaryingConstant, mirroring ChangeRate."""
+	r"""``OrientationChange`` builds a residual form and a ``TimeVaryingConstant``."""
 	from dolfin_mech import core
 
 	theta, theta_old, delta_theta, dx = basic_setup
@@ -79,7 +58,7 @@ def test_orientation_change_initialization(basic_setup: tuple) -> None:  # type:
 
 
 def test_orientation_change_missing_dx(basic_setup: tuple) -> None:  # type: ignore
-	"""Verify the same dx-required assertion as ChangeRate/DarcyGradient."""
+	r"""Missing ``dx`` raises ``AssertionError``."""
 	theta, theta_old, delta_theta, _ = basic_setup
 
 	with pytest.raises(AssertionError, match="You must provide a global measure dx"):
@@ -95,12 +74,7 @@ def test_orientation_change_missing_dx(basic_setup: tuple) -> None:  # type: ign
 
 
 def test_orientation_change_zero_residual_at_equilibrium() -> None:
-	"""Residual should vanish when theta already equals its own value and C is isotropic.
-
-	Under C=Identity, Q(theta) = 1 for every theta (isotropic in-plane block), so
-	dQ/dtheta = 0 everywhere; with theta == theta_old (no time change either), the
-	whole residual should assemble to zero.
-	"""
+	r"""With :math:`\mathbf{C} = \mathbf{I}` (:math:`dQ/d\theta = 0`) and :math:`\theta = \theta_{old}`: residual 0."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	dx = dolfin.Measure("dx", domain=mesh)
@@ -124,12 +98,7 @@ def test_orientation_change_zero_residual_at_equilibrium() -> None:
 
 
 def test_alignment_potential_floor_default_matches_class_constant(basic_setup: tuple) -> None:  # type: ignore
-	"""Default alignment_potential_floor must come from, and stay pinned to, the class constant.
-
-	Regression guard: if ALIGNMENT_POTENTIAL_FLOOR_DEFAULT is ever retuned without
-	also retuning law.py's own `inv4` floor, this test's failure is the tripwire
-	that should force that cross-check.
-	"""
+	r"""Default floor is ``ALIGNMENT_POTENTIAL_FLOOR_DEFAULT = 1e-6`` (keep in sync with law.py's ``inv4`` floor)."""
 	theta, theta_old, delta_theta, dx = basic_setup
 
 	op = orientation_change_op.OrientationChange(
@@ -146,7 +115,7 @@ def test_alignment_potential_floor_default_matches_class_constant(basic_setup: t
 
 
 def test_alignment_potential_floor_is_overridable(basic_setup: tuple) -> None:  # type: ignore
-	"""A custom floor must be stored as-given, not silently coerced back to the default."""
+	r"""A custom floor is stored as given; the class default is unchanged."""
 	theta, theta_old, delta_theta, dx = basic_setup
 	custom_floor = 1.0e-3
 
@@ -166,27 +135,12 @@ def test_alignment_potential_floor_is_overridable(basic_setup: tuple) -> None:  
 
 
 def _degenerate_cauchy_green_with_negative_q() -> object:
-	"""A 3x3 tensor engineered so Q(theta=0) = f0.C.f0 is negative.
-
-	Not a physically valid Cauchy-Green tensor (C should be SPD) -- deliberately
-	degenerate, the same way law.py's own
-	`test_f_force_length_floors_non_positive_inv4` drives `inv4` to 0 via an
-	unphysical F_xx=0 field: the point is to isolate the floor guard's numerics,
-	not to model a real deformation. With theta=0, f0=(1,0,0), so only C[0,0]
-	(=Q) and C[0,1]/C[1,0] (=dQ/dtheta contribution, see the module docstring's
-	formula dQ/dtheta = 2*C12 at theta=0) matter; C[2,*]/C[*,2] are
-	irrelevant since f0's z-component is 0.
-	"""
+	r"""Non-SPD :math:`\mathbf{C}` with :math:`Q(\theta = 0) = C_{11} = -1` and :math:`dQ/d\theta = 2 C_{12} = 1`."""
 	return dolfin.as_matrix([[-1.0, 0.5, 0.0], [0.5, 0.0, 0.0], [0.0, 0.0, 1.0]])
 
 
 def test_orientation_change_floors_negative_alignment_potential() -> None:
-	"""Assembling the residual must not NaN/Inf when Q(theta) goes negative.
-
-	Exercises the `alignment_potential <= floor` branch of the
-	`dolfin.conditional` guard: without the floor, `sqrt` of a negative
-	argument is exactly the failure mode that guard exists to prevent.
-	"""
+	r"""With :math:`Q < 0` the residual is finite and equals :math:`-(\sqrt{Q_{floor}}/\tau)\, dQ/d\theta` per cell."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	dx = dolfin.Measure("dx", domain=mesh)
@@ -220,11 +174,7 @@ def test_orientation_change_floors_negative_alignment_potential() -> None:
 
 
 def test_orientation_change_custom_floor_changes_residual_when_engaged() -> None:
-	"""A different floor must actually change the assembled residual, not just self.alignment_potential_floor.
-
-	Guards against a regression where the constructor argument is stored but
-	never actually threaded into `safe_alignment_potential`'s own conditional.
-	"""
+	r"""Floors 1e-6 and 1e-2 give different residuals when the floor is active."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	dx = dolfin.Measure("dx", domain=mesh)
@@ -253,11 +203,10 @@ def test_orientation_change_custom_floor_changes_residual_when_engaged() -> None
 
 # ---------------------------------------------------------------------------
 # 3D usage: two OrientationChange instances via a custom f0_builder
-# (module docstring) -- reproduces the removed SphericalRelaxation.
+# (module docstring): coupled (theta, phi) relaxation.
 # ---------------------------------------------------------------------------
 
-# Ground truth, independently derived via sympy (see the module docstring above
-# and the former ``test_spherical_relaxation.py``'s own derivation comment):
+# Ground truth, independently derived via sympy:
 #
 #   import sympy as sp
 #   theta, phi = sp.symbols('theta phi', real=True)
@@ -280,14 +229,14 @@ _DQ_DPHI_EXPECTED = 0.2702780733101506
 
 
 def _eval_scalar_dg0(expr: object, mesh: dolfin.Mesh) -> float:
-	"""Projects a DG0-valued UFL scalar expression and reads back its (uniform) value."""
+	r"""Value of a uniform scalar expression projected on DG0."""
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	projected = dolfin.project(expr, space)
 	return float(projected.vector().get_local()[0])
 
 
 def test_build_alignment_potential_theta_matches_spherical_reference() -> None:
-	"""dQ/dtheta at fixed phi (custom f0_builder) matches the sympy ground truth."""
+	r""":math:`dQ/d\theta` at fixed :math:`\phi` (custom ``f0_builder``) matches the sympy ground truth."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	theta_fun = dolfin.Function(space)
@@ -305,7 +254,7 @@ def test_build_alignment_potential_theta_matches_spherical_reference() -> None:
 
 
 def test_build_alignment_potential_phi_matches_spherical_reference() -> None:
-	"""dQ/dphi at fixed theta (custom f0_builder) matches the sympy ground truth."""
+	r""":math:`dQ/d\phi` at fixed :math:`\theta` (custom ``f0_builder``) matches the sympy ground truth."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	theta_fun = dolfin.Function(space)
@@ -325,11 +274,7 @@ def test_build_alignment_potential_phi_matches_spherical_reference() -> None:
 def _make_mixed_theta_phi(
 	mesh: dolfin.Mesh, theta_val: float, phi_val: float, theta_old_val: float, phi_old_val: float
 ):
-	"""Builds a genuine mixed (theta, phi) function space + split trial/test views.
-
-	Mirrors how ``dolfin_mech`` subsols expose ``.subfunc``/``.dsubtest`` on a shared
-	mixed function space (see the two-instance usage in the module docstring).
-	"""
+	r"""Mixed (theta, phi) space with split trial/test views, as ``dolfin_mech`` subsols expose them."""
 	scalar_dg0 = dolfin.FunctionSpace(mesh, "DG", 0)
 	element = dolfin.MixedElement([scalar_dg0.ufl_element(), scalar_dg0.ufl_element()])
 	mixed_space = dolfin.FunctionSpace(mesh, element)
@@ -358,14 +303,7 @@ def _make_mixed_theta_phi(
 
 
 def test_two_orientation_change_instances_reproduce_spherical_residual() -> None:
-	r"""Two ``OrientationChange`` instances (theta, phi) must reproduce the removed ``SphericalRelaxation``.
-
-	Isolates the alignment-driving term (theta == theta_old, phi == phi_old, so the
-	``(x - x_old)/dt`` accumulation term is exactly 0 for both equations) and checks
-	the assembled residual, per subsol block, against the same sympy ground truth the
-	former monolithic operator's own tests pinned -- i.e. the split is termwise exact,
-	not merely equivalent in spirit.
-	"""
+	r"""With no time change, the (theta, phi) residual blocks match the sympy alignment terms."""
 	mesh = dolfin.UnitIntervalMesh(1)  # measure = 1.0, single cell -> DG0 test basis == 1 on it
 	mixed_space, theta, phi, theta_old, phi_old, theta_test, phi_test = _make_mixed_theta_phi(
 		mesh, _THETA0, _PHI0, _THETA0, _PHI0
@@ -409,12 +347,7 @@ def test_two_orientation_change_instances_reproduce_spherical_residual() -> None
 
 
 def test_two_orientation_change_instances_accumulation_term_only() -> None:
-	r"""Isolates the backward-Euler accumulation term: activation = 0.
-
-	So the alignment-driving term vanishes and each residual reduces to exactly
-	``(x - x_old) / dt``, times the (unit) cell measure -- mirrors the former
-	``SphericalRelaxation``'s own equivalent regression test.
-	"""
+	r"""With activation = 0, each block reduces to :math:`(x - x_{old})/\Delta t`."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	theta_val, phi_val = 0.6, 0.9
 	theta_old_val, phi_old_val = 0.5, 0.8
@@ -462,13 +395,7 @@ def test_two_orientation_change_instances_accumulation_term_only() -> None:
 
 
 def test_orientation_change_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Isolates the backward-Euler accumulation term (activation=0, mirroring
-	test_two_orientation_change_instances_accumulation_term_only) for a clean,
-	closed-form baseline: density = (theta - theta_old) / dt, integrated over the
-	whole (unit-area) mesh with a unit weight.
-	"""
+	r"""``scale_factor`` defaults to 1: activation = 0 gives :math:`(0.7 - 0.5)/2 = 0.1` on the unit square."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	dx = dolfin.Measure("dx", domain=mesh)
@@ -495,7 +422,7 @@ def test_orientation_change_default_scale_factor_is_backward_compatible() -> Non
 
 
 def test_orientation_change_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`0.1 k`."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	dx = dolfin.Measure("dx", domain=mesh)

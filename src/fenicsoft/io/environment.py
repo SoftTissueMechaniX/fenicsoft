@@ -1,4 +1,4 @@
-"""Module for managing simulation environment and path structures."""
+r"""Simulation workspace: folders and file prefixes (MPI-aware)."""
 
 import logging
 import shutil
@@ -13,14 +13,14 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class SimulationPaths:
-	"""Standardized paths for simulation input and output.
+	r"""Standard input/output paths of a simulation.
 
 	Attributes:
-		mesh_folder (Path): Path to store generated .msh and .xml meshes.
-		results_folder (Path): Path for simulation data (XDMF/HDF5).
-		images_folder (Path): Path for exported PNGs and Matplotlib plots.
-		outputs_base_name (Path): Root-level file prefix for general logs.
-		results_base_name (Path): Result-specific prefix within results folder.
+	    mesh_folder: ``<prefix>/mesh`` (meshes).
+	    results_folder: ``<prefix>/results`` (XDMF/HDF5).
+	    images_folder: ``<prefix>/images`` (plots).
+	    outputs_base_name: ``<prefix>/<base_name>`` (logs prefix).
+	    results_base_name: ``<prefix>/results/<base_name>`` (results prefix).
 	"""
 
 	mesh_folder: Path
@@ -31,36 +31,17 @@ class SimulationPaths:
 
 
 def configure_environment(project_prefix: Path, base_name: str) -> SimulationPaths:
-	"""Initialize the simulation workspace and establish path conventions.
+	r"""Create a clean simulation workspace and return its paths.
 
-	This function sets up a standardized directory structure for poromechanical
-	simulations. It ensures that output directories exist and provides
-	fully qualified paths for mesh files, XDMF results, and plot exports.
-
-	.. note::
-		This function is MPI-aware. Directory creation is performed exclusively
-		by the root process (rank 0), followed by a global barrier to ensure
-		all processes proceed only once the filesystem is ready.
+	On rank 0 only: delete existing ``results``/``images`` folders and ``*.sta``/``*.out`` files of the prefix, then
+	create ``mesh``, ``results``, ``images``; all ranks then wait on a barrier.
 
 	Args:
-		project_prefix (Path): The root directory where the simulation
-			workspace will be established.
-		base_name (str): The common naming prefix used for generated
-			files (e.g., 'poromechanics_case_01').
+	    project_prefix: Root folder of the workspace.
+	    base_name: Common file prefix (e.g. ``"case_01"``).
 
 	Returns:
-		Tuple[Path, Path, Path, Path, Path]: A collection of paths structured as:
-			* ``mesh_folder``: Path to store generated .msh and .xml meshes.
-			* ``results_folder``: Path for simulation data (XDMF/HDF5).
-			* ``images_folder``: Path for exported PNGs and Matplotlib plots.
-			* ``outputs_base_name``: Root-level file prefix for general logs.
-			* ``results_base_name``: Result-specific prefix (includes the results folder).
-
-	Example:
-		>>> mesh, res, img, out_prefix, res_prefix = configure_environment(Path("./sim"), "test")
-		>>> print(res_prefix)
-		PosixPath('sim/results/test')
-
+	    :class:`SimulationPaths` of the workspace.
 	"""
 	results_folder = project_prefix / "results"
 	mesh_folder = project_prefix / "mesh"

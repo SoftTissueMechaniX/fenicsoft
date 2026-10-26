@@ -49,7 +49,7 @@ import playground_biaxial_spherical as stage_a  # noqa: E402
 import fenicsoft
 import fenicsoft.materials.orientation.spherical as spherical_mod  # noqa: E402
 import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op  # noqa: E402
-from fenicsoft import io
+from fenicsoft import integration
 from fenicsoft.mesh_geometries import MicrotissuePillarsMarker
 
 comm = dolfin.MPI.comm_world
@@ -73,7 +73,7 @@ class UserInputs(stage_a.UserInputs):
 	        (``J = det(F)``) over the whole submesh.
 	    foi_alignment_potential_name (str): Diagnostic spatial FOI exporting ``Q(theta, phi)``.
 	    foi_jacobian_name (str): Diagnostic spatial FOI exporting ``J = det(F)``.
-	    steps (Sequence[fenicsoft.io.Step]): Defines the load schedule. Step 0 is a
+	    steps (Sequence[fenicsoft.integration.Step]): Defines the load schedule. Step 0 is a
 	        short 10 s release transient; Step 1 is the extended uniaxial hold.
 	    activation_configs (Sequence[Any]): Active material's per-step ``ActivePowerConfig`` schedule.
 	"""
@@ -84,11 +84,11 @@ class UserInputs(stage_a.UserInputs):
 	qoi_min_jacobian_name: str = "min_jacobian"
 	foi_alignment_potential_name: str = "alignment_potential_field"
 	foi_jacobian_name: str = "jacobian_field"
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: (
 			# step 0: uniaxial hold
-			io.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
-			# io.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
+			integration.Step(duration=42000.0, init_dt=500.0, min_dt=20.0),
+			# integration.Step(duration=1000.0, init_dt=1000.0, min_dt=20.0),  # debug
 		)
 	)
 

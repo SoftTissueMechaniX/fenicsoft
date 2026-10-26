@@ -1,4 +1,4 @@
-"""Unit tests for the LogQuadratic Volumetric Penalty material law."""
+r"""Unit tests for the log-quadratic volumetric penalty, on mocked kinematics."""
 
 from unittest.mock import MagicMock, patch
 
@@ -16,15 +16,12 @@ from fenicsoft.materials.volumetric import (
 
 @pytest.fixture
 def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
+	r"""Penalty parameters with :math:`\kappa = 10^6`."""
 	return VolumetricPenaltyParameters(kappa=1e6)
 
 
 def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object.
-
-	Provides the specific tensors required by volumetric penalties.
-	"""
+	r"""MagicMock kinematics with ``J``, ``C_inv``, ``F``."""
 	kin = MagicMock()
 
 	kin.J = MagicMock()
@@ -41,7 +38,7 @@ def create_mock_kinematics() -> MagicMock:
 
 
 def test_log_quadratic_initialization(penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that the penalty law initializes its base attributes correctly."""
+	r"""The law stores name, kinematics and parameters."""
 	kin = create_mock_kinematics()
 	law = LogQuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters, name="vol_penalty")
 
@@ -57,11 +54,7 @@ def test_log_quadratic_initialization(penalty_parameters: VolumetricPenaltyParam
 
 @patch("fenicsoft.materials.volumetric.log_quad.dolfin.ln")
 def test_log_quadratic_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	We patch `dolfin.ln` to return a MagicMock, preventing the need for an
-	active FEniCS UFL environment while validating the mathematical graph operations.
-	"""
+	r"""ener, pk2, pk1, cauchy build; ener and pk2 call :math:`\ln J`."""
 	mock_ln_result = MagicMock()
 	mock_dolfin_ln.return_value = mock_ln_result
 
@@ -100,11 +93,7 @@ def test_log_quadratic_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: Vo
 def test_log_quadratic_jacobian_singularity(
 	mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters
 ) -> None:
-	"""Tests that a non-physical inverted element (J <= 0) propagates errors.
-
-	If FEniCS evaluation attempts to compute ln(J) where J <= 0, it raises a ValueError
-	or math domain error. We verify the class doesn't swallow this exception.
-	"""
+	r"""An error from :math:`\ln J` (J <= 0) propagates out of ener."""
 	# Simulate a math domain error when ln() receives an invalid J
 	mock_dolfin_ln.side_effect = ValueError("math domain error: J <= 0")
 

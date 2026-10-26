@@ -282,7 +282,7 @@ import dolfin_mech
 from analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 from dolfin_mech.kinematics import Kinematics
 
-from fenicsoft import io
+from fenicsoft import integration, io
 from fenicsoft.constraints import ExpressionFaceConstraint
 from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 from fenicsoft.materials import fiber_orientation, parameters_conversions
@@ -415,11 +415,11 @@ class UserInputs:
 	sol_tol: list[float] = field(default_factory=lambda: [1e-6, 1e-6])
 	n_iter_max: int = 15
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=1.0, init_dt=0.1, min_dt=0.01),  # step 0: flexion onset
-			io.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 1: contraction
-			io.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 2: sustainment (remodeling)
+			integration.Step(duration=1.0, init_dt=0.1, min_dt=0.01),  # step 0: flexion onset
+			integration.Step(duration=2.0, init_dt=0.2, min_dt=0.01),  # step 1: contraction
+			integration.Step(duration=5.0, init_dt=0.2, min_dt=0.01),  # step 2: sustainment (remodeling)
 		]
 	)
 

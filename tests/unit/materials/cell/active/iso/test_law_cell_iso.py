@@ -1,4 +1,4 @@
-"""Unit tests for the active stress constitutive law and parameter configs."""
+r"""Unit tests for the isotropic active cell law (:mod:`fenicsoft.materials.cell.active.iso`). Requires ``dolfin``."""
 
 import math
 from typing import Any
@@ -20,7 +20,7 @@ from fenicsoft.materials.cell.active.iso import (
 
 
 def test_active_power_config_constant() -> None:
-	"""Tests that the constant factory method sets correct attributes."""
+	r"""ActivePowerConfig.constant sets only ``val``."""
 	config = ActivePowerConfig.constant(k_step=0, value=15.0)
 
 	assert config.k_step == 0
@@ -33,7 +33,7 @@ def test_active_power_config_constant() -> None:
 
 
 def test_active_power_config_ramp() -> None:
-	"""Tests that the ramp factory method sets correct attributes."""
+	r"""ActivePowerConfig.ramp sets only ``val_ini`` and ``val_fin``."""
 	config = ActivePowerConfig.ramp(k_step=1, ini=0.0, fin=20.0)
 
 	assert config.k_step == 1
@@ -51,21 +51,17 @@ def test_active_power_config_ramp() -> None:
 
 
 class MockStep:
-	"""Mocked Step class to provide time boundaries for f(t) time reconstruction."""
+	r"""Fake step with ``t_ini`` and ``t_fin`` (global time reconstruction)."""
 
 	def __init__(self, t_ini: float, t_fin: float):
-		"""MockStep."""
+		r"""Store the step bounds."""
 		self.t_ini = t_ini
 		self.t_fin = t_fin
 
 
 @pytest.fixture
 def mock_kinematics() -> MagicMock:
-	r"""Provides a mocked kinematics object with necessary tensor properties.
-
-	Using MagicMock allows us to simulate UFL graph operations (+, \*, /)
-	without actually importing or instantiating FEniCS objects.
-	"""
+	r"""MagicMock kinematics (``J``, ``C_inv``, ``F``) accepting any UFL-like operation."""
 	kin = MagicMock()
 	kin.J = MagicMock()
 	kin.C_inv = MagicMock()
@@ -77,7 +73,7 @@ def mock_kinematics() -> MagicMock:
 
 @pytest.fixture
 def standard_parameters() -> Parameters:
-	"""Provides a standard parameter set with two time steps."""
+	r"""Parameters with a constant step 0 and a ramp step 1, :math:`\lambda = 50`."""
 	phi_c_mock = MagicMock()
 	steps_mock = [MagicMock(), MagicMock()]
 	configs = [
@@ -89,7 +85,7 @@ def standard_parameters() -> Parameters:
 
 @pytest.fixture
 def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
-	"""Provides a Kinematics object based on a 1x1x1 FEniCS UnitCubeMesh."""
+	r"""Kinematics on a ``UnitCubeMesh(1, 1, 1)`` with a CG1 displacement."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	u = dolfin.Function(v_vec)
@@ -98,7 +94,7 @@ def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
 
 @pytest.fixture
 def empty_parameters() -> Parameters:
-	"""Provides an empty parameter set for edge case testing."""
+	r"""Parameters without power configs or steps."""
 	return Parameters(
 		phi_c=MagicMock(),
 		power_configs=[],
@@ -116,7 +112,7 @@ def empty_parameters() -> Parameters:
 def test_constitutive_initialization(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
-	"""Tests that initialization correctly maps step managers and finds the initial step."""
+	r"""Init creates one manager per step, selects step 0 and a power Constant at 0."""
 	mock_tvc_0 = MagicMock()
 	mock_tvc_1 = MagicMock()
 	mock_tvc.side_effect = [mock_tvc_0, mock_tvc_1]
@@ -135,7 +131,7 @@ def test_constitutive_initialization(
 def test_constitutive_empty_configs_branch(
 	mock_dolfin_constant: MagicMock, mock_kinematics: MagicMock, empty_parameters: Parameters
 ) -> None:
-	"""Tests the edge case where no power configs are provided."""
+	r"""Without configs there is no manager and update_time does not fail."""
 	law = Constitutive(mock_kinematics, empty_parameters)
 
 	assert law._current_manager is None  # type:ignore
@@ -151,7 +147,7 @@ def test_constitutive_empty_configs_branch(
 def test_constitutive_set_k_step(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
-	"""Tests switching between simulation steps (known and unknown keys)."""
+	r"""set_k_step selects the step manager; an unknown step gives None."""
 	mock_tvc_0 = MagicMock()
 	mock_tvc_1 = MagicMock()
 	mock_tvc.side_effect = [mock_tvc_0, mock_tvc_1]
@@ -175,7 +171,7 @@ def test_constitutive_set_k_step(
 def test_constitutive_update_time_moch(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
-	"""Tests that update_time propagates the signal and assigns the numerical value."""
+	r"""update_time forwards ``t_step`` to the manager and assigns its value to the power Constant."""
 	# Setup the mocked TimeVaryingConstant to have a specific 'val'
 	mock_tvc_instance = MagicMock()
 	mock_tvc_instance.val = 42.0
@@ -205,12 +201,7 @@ def test_constitutive_update_time_moch(
 def test_constitutive_stress_tensors(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
-	r"""Tests that pk1, pk2, and cauchy UFL tensor constructions execute without error.
-
-	Because we are using MagicMocks for the kinematics tensors and phi_c,
-	any mathematical operation (+, \*, /) will simply return another MagicMock.
-	This test proves the equations are structurally valid Python expressions.
-	"""
+	r"""pk2, pk1 and cauchy build without error on mocked kinematics."""
 	law = Constitutive(mock_kinematics, standard_parameters)
 
 	# Trigger cached properties
@@ -230,7 +221,7 @@ def test_constitutive_stress_tensors(
 
 
 def test_constitutive_update_time(mock_kinematics: MagicMock) -> None:
-	"""Tests the actual mathematical interpolation of the contractile power."""
+	r"""A ramp 10 -> 30 gives power 10, 20, 30 at t_step = 0, 0.5, 1."""
 	# We use a real ramp config: 10.0 at the start, 30.0 at the end
 	configs = [ActivePowerConfig.ramp(k_step=0, ini=10.0, fin=30.0)]
 
@@ -254,7 +245,7 @@ def test_constitutive_update_time(mock_kinematics: MagicMock) -> None:
 
 
 def test_constitutive_update_time_function(mock_kinematics: MagicMock) -> None:
-	"""Tests the evaluation of an arbitrary time-dependent function by reconstructing global time."""
+	r"""A function config is evaluated at global time :math:`t_{ini} + t_{step}(t_{fin} - t_{ini})`."""
 	steps = [
 		MockStep(0.0, 2.0),  # Duration 2.0
 		MockStep(2.0, 5.0),  # Duration 3.0
@@ -297,51 +288,10 @@ def test_constitutive_update_time_function(mock_kinematics: MagicMock) -> None:
 
 
 def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.kinematics.Kinematics) -> None:
-	r"""Tests the exact evaluation of the isotropic active stress tensors.
+	r"""Assembled S, P, sigma match the closed form for F = diag(1.1, 1, 1), phi_c0 = 0.22, p = 50, lambda = 10.
 
-	This test prescribes a specific non-trivial displacement on a 1x1x1 cube:
-
-	.. math::
-		\mathbf{u}(x, y, z) = [0.1x, 0.0, 0.0]^T
-
-	This yields the following macroscopic kinematics:
-
-	.. math::
-		\mathbf{F} &= \text{diag}(1.1, 1.0, 1.0) \\
-		J &= 1.1 \\
-		\mathbf{C} &= \text{diag}(1.21, 1.0, 1.0) \\
-		\mathbf{C}^{-1} &= \text{diag}(0.826446, 1.0, 1.0)
-
-	Given the biological material parameters:
-
-	.. math::
-		\phi_{c,ref} &= 0.22 \implies \phi_{c,euler} = \frac{0.22}{1.1} = 0.2 \\
-		p_{cell}(t) &= 50.0 \\
-		\lambda &= 10.0
-
-	The pure isotropic active stress scalar :math:`\sigma_{act}` becomes:
-
-	.. math::
-		\sigma_{act} &= \frac{p_{cell} \phi_{c,euler}}{1 + \lambda \phi_{c,euler}} \\
-						&= \frac{50.0 \times 0.2}{1 + 10.0 \times 0.2} \\
-						&= \frac{10.0}{1 + 2.0} = \frac{10.0}{3.0} \approx 3.333333
-
-	The active PK2 stress :math:`\mathbf{S}_c` is:
-
-	.. math::
-		\mathbf{S}_c &= J \sigma_{act} \mathbf{C}^{-1} \\
-		S_{xx} &= 1.1 \times \frac{10.0}{3.0} \times \frac{1}{1.21} \approx 3.030303
-
-	The active PK1 stress :math:`\mathbf{P}_c` is (:math:`\mathbf{P}_c = \mathbf{F} \mathbf{S}_c`):
-
-	.. math::
-		P_{xx} = F_{xx} S_{xx} = 1.1 \times 3.030303 \approx 3.333333
-
-	The active Cauchy stress :math:`\boldsymbol{\sigma}_c= J^{-1} \mathbf{P}_c \mathbf{F}^T`:
-	Because :math:`\mathbf{F} \mathbf{C}^{-1} \mathbf{F}^T = \mathbf{I}`, the Cauchy stress is purely spherical:
-
-	.. math::
-		\sigma_{xx} = \sigma_{act} \approx 3.333333
+	Expected: :math:`\sigma_{act} = p\phi_c/(1 + \lambda\phi_c) = 10/3` with :math:`\phi_c = 0.22/J = 0.2`,
+	:math:`S_{xx} = J\sigma_{act}/1.21`, :math:`P_{xx} = 1.1 S_{xx}`, :math:`\sigma_{xx} = \sigma_{act}`.
 	"""
 	# Prescribe the exact displacement field u = [0.1*x, 0, 0]
 	mesh = unit_cube_kinematics.U.function_space().mesh()
@@ -388,7 +338,7 @@ def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.
 
 
 def dummy_func(t: float) -> float:
-	"""Factice function."""
+	r"""Identity :math:`t \mapsto t`."""
 	return t
 
 
@@ -402,7 +352,7 @@ def dummy_func(t: float) -> float:
 	],
 )
 def test_active_power_config_func_and_constants(invalid_kwargs: dict[str, Any]) -> None:
-	"""Verify ValueError is raised if func is mixed with constants."""
+	r"""Mixing ``func`` with constant values raises ValueError."""
 	with pytest.raises(ValueError, match="cannot have both a 'func' and constant values defined"):
 		ActivePowerConfig(k_step=0, **invalid_kwargs)
 
@@ -412,14 +362,14 @@ def test_active_power_config_func_and_constants(invalid_kwargs: dict[str, Any]) 
 	[{"val": 5.0, "val_ini": 0.0}, {"val": 5.0, "val_fin": 5.0}, {"val": 5.0, "val_ini": 0.0, "val_fin": 5.0}],
 )
 def test_active_power_config_val_and_ramp(invalid_kwargs: dict[str, Any]) -> None:
-	"""Verify ValueError is raised if val is mixed with ramp values."""
+	r"""Mixing ``val`` with ``val_ini``/``val_fin`` raises ValueError."""
 	with pytest.raises(ValueError, match="cannot define 'val' alongside 'val_ini' or 'val_fin'"):
 		ActivePowerConfig(k_step=0, **invalid_kwargs)
 
 
 @pytest.mark.parametrize("invalid_kwargs", [{"val_ini": 0.0}, {"val_fin": 5.0}])
 def test_active_power_config_incomplete_ramp(invalid_kwargs: dict[str, Any]) -> None:
-	"""Verify ValueError is raised if a ramp is missing either ini or fin."""
+	r"""A ramp missing ``val_ini`` or ``val_fin`` raises ValueError."""
 	with pytest.raises(ValueError, match="ramp requires both 'val_ini' and 'val_fin' to be defined"):
 		ActivePowerConfig(k_step=0, **invalid_kwargs)
 
@@ -429,12 +379,12 @@ def test_active_power_config_incomplete_ramp(invalid_kwargs: dict[str, Any]) -> 
 # ==========================================
 @pytest.fixture
 def base_parameters_kwargs() -> dict[str, Any]:
-	"""Fixture providing common baseline arguments for Parameters initialization."""
+	r"""Baseline Parameters kwargs (:math:`\phi_c = 0.2`, no configs, no steps)."""
 	return {"phi_c": dolfin.Constant(0.2), "power_configs": [], "simulation_steps": []}
 
 
 def test_parameters_lmbda_conversion_from_float(base_parameters_kwargs: dict[str, Any]) -> None:
-	"""Verify that a float lmbda is properly converted to a dolfin.Constant."""
+	r"""A float ``lmbda`` becomes a dolfin.Constant of the same value."""
 	params = Parameters(**base_parameters_kwargs, lmbda=20.0)
 
 	assert isinstance(params.lmbda, dolfin.Constant)
@@ -442,7 +392,7 @@ def test_parameters_lmbda_conversion_from_float(base_parameters_kwargs: dict[str
 
 
 def test_parameters_lmbda_conversion_from_constant(base_parameters_kwargs: dict[str, Any]) -> None:
-	"""Verify that a dolfin.Constant lmbda remains unchanged."""
+	r"""A dolfin.Constant ``lmbda`` is kept."""
 	const = dolfin.Constant(30.0)
 	params = Parameters(**base_parameters_kwargs, lmbda=const)
 
@@ -451,7 +401,7 @@ def test_parameters_lmbda_conversion_from_constant(base_parameters_kwargs: dict[
 
 
 def test_parameters_lmbda_conversion_with_function(base_parameters_kwargs: dict[str, Any]) -> None:
-	"""Verify that lmbda accepts a dolfin.Function without altering it."""
+	r"""A dolfin.Function ``lmbda`` is kept unchanged."""
 	mock_function = MagicMock(spec=dolfin.Function)
 
 	params = Parameters(**base_parameters_kwargs, lmbda=mock_function)
@@ -460,6 +410,6 @@ def test_parameters_lmbda_conversion_with_function(base_parameters_kwargs: dict[
 
 
 def test_active_power_config_empty() -> None:
-	"""Verify ValueError is raised if nothing is defined (covers the final else branch)."""
+	r"""A config with no value, function or ramp raises ValueError."""
 	with pytest.raises(ValueError, match="must define either 'val', 'func', or a ramp"):
 		ActivePowerConfig(k_step=0)

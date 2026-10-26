@@ -1,8 +1,4 @@
-"""Provide utility functions for mesh validation and discretization statistics.
-
-This module includes tools to verify the consistency of FEniCS MeshFunctions
-across MPI ranks and calculate volume-weighted cell size statistics.
-"""
+r"""Mesh checks: MPI-global tag consistency, volume-weighted element size, radius-ratio quality."""
 
 from pathlib import Path
 from typing import Sequence, Tuple, Union
@@ -20,24 +16,18 @@ def tagging_sanity_check(
 	boundaries_mf: dolfin.MeshFunction,
 	markers: Sequence[Marker],
 ) -> None:
-	"""Perform a global consistency check between mesh tags and expected markers.
+	r"""Check that the domain and boundary tags found on all MPI ranks are exactly ``markers``.
 
-	Aggregate unique integer tags from domain and boundary MeshFunctions across
-	all MPI ranks and compare them against the provided `markers`.
-
-	Note:
-	    - This is a **collective MPI operation**. It must be called by all
-	        ranks in the communicator to avoid a deadlock.
-	    - Tags > 9999 are ignored (assumed to be uninitialized FEniCS default values).
+	Collective MPI operation: call it on every rank (``allgather``). Tags :math:`\geq 9999` are ignored
+	(uninitialized ``MeshFunction`` values).
 
 	Args:
-		domains_mf: MeshFunction defining cell/volume markers (topological dim N).
-		boundaries_mf: MeshFunction defining facet/boundary markers (dim N-1).
-		markers: A sequence or set of integer tags expected to be present.
+	    domains_mf: Cell markers.
+	    boundaries_mf: Facet markers.
+	    markers: Expected tags.
 
 	Raises:
-		ValueError: If expected tags are missing or if the mesh contains unrecognized/unmapped tags.
-
+	    RuntimeError: Through ``dolfin.error``, if an expected tag is missing or an unexpected tag is found.
 	"""
 	# Collect Local Tags (found on this processor)
 	local_domain_tags = set(domains_mf.array())
@@ -82,38 +72,17 @@ def tagging_sanity_check(
 
 
 def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
-	r"""Calculate the volume-weighted mean and standard deviation of element size (h).
-
-	Provide a discretization metric that weights larger cells more heavily,
-	offering a more physically representative measure than a simple arithmetic
-	mean. This supports both 2D and 3D meshes via FEniCS UFL.
-
-	The volume-weighted mean is defined as:
+	r"""Volume-weighted mean and standard deviation of the cell diameter :math:`h` (2D or 3D).
 
 	.. math::
-		\bar{h}_v = \frac{\sum h_i V_i}{\sum V_i}
-
-	The volume-weighted standard deviation is defined as:
-
-	.. math::
-		\sigma_v = \sqrt{\frac{\sum (h_i - \bar{h}_v)^2 V_i}{\sum V_i}}
+		\bar{h}_v = \frac{\sum_i h_i V_i}{\sum_i V_i}, \qquad
+		\sigma_v = \sqrt{\frac{\sum_i (h_i - \bar{h}_v)^2 V_i}{\sum_i V_i}}
 
 	Args:
-	    mesh_obj: The FEniCS/DOLFIN Mesh object.
+	    mesh_obj: Mesh.
 
 	Returns:
-	    A tuple containing:
-	        - `mean_h`: The volume-weighted average cell diameter.
-	        - `std_h`: The volume-weighted standard deviation.
-
-	Note:
-	    Both values are 0.0 if the total mesh volume is zero. Nan if the mesh is empty.
-
-	Example:
-	    >>> mesh = dolfin.UnitSquareMesh(10, 10)
-	    >>> stats = get_element_size_stats_legacy(mesh)
-	    >>> print(f"Mean size: {stats['mean_h']:.4f}")
-
+	    ``(mean_h, std_h)``; ``(0, 0)`` for a zero-volume mesh, ``(nan, nan)`` for an empty one.
 	"""
 	if mesh_obj.num_cells() == 0:
 		return float("nan"), float("nan")
@@ -146,36 +115,19 @@ def check_mesh_quality(
 	threshold: float = 1e-4,
 	output_dir: Union[str, Path] = "outputs/mesh",
 ) -> float:
-	"""Check the geometric quality of the mesh and export bad elements.
+	r"""Minimum cell radius ratio; warn and export bad cells below ``threshold``.
 
-	This function calculates the radius ratio (inscribed radius / circumscribed radius)
-	for all cells. A ratio of 1.0 represents a perfect tetrahedron,
-	while a ratio near 0.0 indicates a degenerate "sliver" element.
-	Low quality elements often cause the assembly matrix to explode or the
-	Newton solver to fail.
-
-	The normalization follows the FEniCS convention:
-
-	- 2D: q = 2 * (inscribed_radius / circumscribed_radius)
-	- 3D: q = 3 * (inscribed_radius / circumscribed_radius)
-
-	If the minimum quality is below `threshold`, the function logs a warning
-	and exports a 'bad_elements.pvd' file to `output_dir` for visual inspection.
+	Radius ratio from ``MeshQuality.radius_ratios``: :math:`q = d\, r_{in} / r_{out}` (1: regular simplex, ~0: sliver,
+	which makes the assembly or Newton fail). If :math:`\min q <` ``threshold``, cells with :math:`q < 10\,`
+	``threshold`` are written to ``output_dir/bad_elements.pvd`` for Paraview.
 
 	Args:
-	    mesh (Mesh): The FEniCS mesh object to analyze.
-	    threshold (float): The quality limit below which a warning is
-	        triggered. Defaults to 1e-4.
-	    output_dir (Union[str, Path]): Directory where the 'bad_elements.pvd'
-	        file will be saved. Defaults to "outputs/mesh".
+	    mesh: Mesh.
+	    threshold: Quality warning limit.
+	    output_dir: Folder of ``bad_elements.pvd``.
 
 	Returns:
-	    float: The minimum radius ratio found in the mesh.
-
-	Example:
-	    >>> min_q = check_mesh_quality(mesh)
-	    >>> if min_q < 1e-7:
-	    >>>     raise ValueError("Matrix assembly will fail due to slivers.")
+	    Minimum radius ratio.
 	"""
 	# Compute the radius ratio: R_in / R_out (normalized by dimension)
 	# FEniCS provides this directly via MeshQuality

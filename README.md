@@ -12,13 +12,13 @@
 
 This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
 
-The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). this library provides specialized operators for porous media, automated mesh generation for complex biological geometries, and rigorous benchmark verification. It aims in solving **Porous Elastic** problems to analyze the consolidation and mechanics of biological tissues (and collagen fibres hydrogels) as well as **Material** identification for **cornea** description. 
+The codebase is built upon [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). It adds constitutive laws, weak-form operators for (poro)elastic and cell-populated media, mesh generators for biological geometries and benchmark verification. It solves **poroelastic** problems (consolidation and mechanics of collagen hydrogels and soft tissues, cell contraction, migration and proliferation) and **material identification** problems (cornea). 
 
 > This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft` operators.
 
 > Name | Module | Version | Source / Documentation |
 >| --- | --- | --- | --- |
->| **Dolfin Mech** | `dolfin_mech` | `>=2026.2.17` (restructured) | [![Docs_restructure_lavigne](https://img.shields.io/badge/docs_restructure-orange)](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne) |
+>| **Dolfin Mech** | `dolfin_mech` | `>=2025.12.5` (restructured, `master` of `dolfin_mech_devel_lavigne`) | [![Docs_restructure_lavigne](https://img.shields.io/badge/docs_restructure-orange)](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne) |
 >| **FEniCS** | `dolfin` | `2019.2.0.dev0` | [![`FEniCS 2019`](https://img.shields.io/badge/FEniCS-orange)](https://fenicsproject.org/) |
 >| **NLopt** | `nlopt` | `2.7.1` | [![`nlopt v2.7.1`](https://img.shields.io/badge/nlopt_v2.7.1-green)](https://github.com/stevengj/nlopt/releases/tag/v2.7.1) |
 >| **Trimesh** | `trimesh` | `4.11.2` | [![`trimesh`](https://img.shields.io/badge/trimesh-green)](https://trimesh.org/) |
@@ -26,238 +26,190 @@ The codebase is built upon  [`dolfin_mech`](https://github.com/mgenet/dolfin_mec
 >| **Statsmodels** | `statsmodels` | `0.14.6` | [![`statsmodels`](https://img.shields.io/badge/statsmodels-green)](https://www.statsmodels.org/stable/index.html) |
 >| **Rtree** | `rtree` | `1.4.1` | [![`rtree`](https://img.shields.io/badge/rtree-green)](https://pypi.org/project/rtree/) |
 >| **Scipy** | `scipy` | `1.8.0` | [![`scipy`](https://img.shields.io/badge/scipy-orange)](https://scipy.org/) |
->| **Numpy** | `numpy` | `1.24.4` | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
+>| **Numpy** | `numpy` | `>=1.21,<1.23` (pinned in the Docker images) | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
 >| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
 >| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
 
 > [!CAUTION]
 > **MANDATORY DEPENDENCIES:**
-> This code requires a working installation of `dolfin_mech` and [`fenics`](https://fenicsproject.org/).
-
-> [!IMPORTANT]
-> **REMARK DEPENDENCIES:**
-> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
+> This code requires a working installation of `dolfin_mech` (restructured version) and [`fenics`](https://fenicsproject.org/) 2019.
+> Until the restructured version is merged into `dolfin_mech`, install it with
+> `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` (done by `make install`).
 
 ---
 
 ## The Core Idea: Compositional Mechanics
 
-The design philosophy of `fenicsoft` is to decouple the physics of a mechanical problem into independent, reusable components. Instead of monolithic solvers, simulations are "composed" by selecting specific modules from the framework:
+A simulation is *composed*: `dolfin_mech` provides the problem container (`Problem`), the kinematics
+(`Kinematics`), the nonlinear solver and the time integrator; `fenicsoft` provides the physics blocks plugged into it.
+The weak form is the sum of independent operators, each one fed by a constitutive law.
 
-### 0. Mesh & Geometries (`mesh_geometries/`)
+| Sub-package | Role | Main content |
+| --- | --- | --- |
+| `mesh_geometries` | Tagged Gmsh meshes (domains, boundaries, refinement zones) | `Box`, `Rectangle`, `Cylinder`, `CubeMinusCylinder`, `Cornea`, `MicrotissuePillars` geometries and generators |
+| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties), `cell.active.iso` (cell prestress), `orientation` (fibre direction $\mathbf f_0$), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
+| `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (bi/triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, proliferation, `OrientationChange`) |
+| `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
+| `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit) |
+| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint` |
+| `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
+| `debug` | Mesh verification | quality and tagging checks |
 
-The foundation of the simulation. The library provides automated wrappers for complex biological shapes.
-
-* **Role:** Generates tagged meshes for **Cornea**, **Cylinders**, and **Boxes** using Gmsh, ensuring boundary conditions are correctly mapped to physical surfaces.
-
-### 1. Kinematics (`kinematics/`)
-
-Defines the **geometric transformation** and the measure of strain.
-
-* **Role:** Computes the deformation gradient  or Green-Lagrange strain . This is critical for **Inverse Problems** where we identify the stress-free configuration from medical imaging.
-
-### 2. Operators (`operators/`)
-
-These represent **individual terms in the weak form** of the Partial Differential Equations (PDEs).
-
-* **Role:** Specialized for hydrogels, including `fluid_stress`, `darcy_gradient`, and `change_rate`. Equilibrium is built by summing these "plug-and-play" operators.
-
-### 3. Materials (`materials/`)
-
-The **constitutive laws** relating kinematics to stresses.
-
-* **Role:** Manages material parameters and constitutive behavior (Hyperelasticity, Poroelasticity) specifically tuned for collagen matrices and smooth muscle cell populations.
-
-### 4. Problems (`problems/`)
-
-The **orchestrator** that brings everything together.
-
-* **Role:** Links the mesh, kinematics, and operators into a FEniCS `NonlinearVariationalProblem`.
-
-### 5. Time Integrator (`core/`)
-
-Manages the **evolution of the system** over time.
-
-* **Role:** Handles incremental stepping and Newton-Raphson iterations, essential for capturing the **transient** nature of poroelastic consolidation.
+Docstrings (Sphinx, Google style) give for each object its objective and its equation: start from the API documentation.
 
 ---
 
 ## Repository Structure
 
-The project follows a standard Python package structure:
-
 ```text
 .
-├── docker/                # Multi-stage Dockerfiles (Stable, Dev, FEniCSx)
-├── docs/                  # Sphinx documentation & geometry resources
-├── src/fenicsoft/  # MAIN PACKAGE
-│   ├── materials/         # Constitutive laws & parameters
-│   ├── mesh_geometries/   # Gmsh templates (Cornea, Box, Cylinder)
-│   ├── operators/         # Fluid stress, Darcy, and rate operators
-│   ├── io/                # XDMF, CSV, and logging utilities
-│   └── debug/             # Mesh verification tools
-├── tests/                 # VALIDATION SUITE
-│   ├── integration/       # Integration tests
-│   └── unit/              # Component-level tests
-└── demos/                 # EXAMPLE APPLICATIONS
-
+├── src/fenicsoft/          # MAIN PACKAGE (sub-packages above)
+├── demos/                  # ELEMENTARY DEMOS (simple geometries, one physics each)
+│   └── applications/       # Complex demos (real geometries, reproduced experiments)
+├── tests/
+│   ├── unit/               # Component-level tests
+│   ├── integration/        # Full solves (Terzaghi, materials, meshing, plateau exit)
+│   └── environment/        # Installation checks
+├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
+├── archives/               # Superseded code kept for reference (not installed, tested, linted nor documented)
+├── docker/                 # Dockerfiles: dolfin, dolfin_mech, fenicsoft, fenicsx
+├── .devcontainer/          # VS Code dev container
+└── asimov/                 # How to connect to and run jobs on the LMS server asimov
 ```
 
-## Installation & Usage
+### Demos
 
-> [!WARNING]
-> **Python 3 Pip Usage:**
-> In recent Python environments, `pip` might not run; you should use `pip3`. `pip` has been kept in the following documentation for general reference.
+Elementary demos (`demos/`):
 
-> [!IMPORTANT]
-> **Remark on Dependencies:**
-> You might have to reinstall `dolfin_mech` using `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` after the initial installation is complete. This is required until the minimal version is merged into the main `dolfin_mech` project.
+| Demo | Physics |
+| --- | --- |
+| `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step |
+| `transient_thermic` | Transient heat diffusion in a rectangle |
+| `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
+| `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
+| `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
+| `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |
 
+Applications (`demos/applications/`):
 
-### Docker
+| Demo | Physics |
+| --- | --- |
+| `hydrogel_inflation` | Inflation of a channel in a poroelastic hydrogel (full and reduced meshes) |
+| `cylinder_jellyfish_contraction` | Cell-seeded collagen cylinder contraction (Manzano et al. 2015), three variants |
+| `push_cornea` | Cornea indentation: material identification (SVK / HGO-type, constant, linear or exponential through-thickness gradient), see its `README.md` |
+| `gradient` | Through-thickness gradient fields on the cornea |
 
-FEniCS dependencies are complex. The easiest way to run the code is using the provided [Docker](https://docs.docker.com/) images (either `dolfin`, `dolfin_mech` or `fenicsoft` depending on your need for a specific `dolfin_mech`, or `fenicsoft` version and installing pipeline.).
-
-1. **Build the image:**
-
-A fenicsoft project image dircetly (from branch main) is provided. After cloning the repo and moving inside its root:
-```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .
-```
-
-
-DockerFiles including a working installation of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/) from pypi and [`dolfin_mech@devel`](https://pypi.org/project/dolfin-mech/) from the github devel branch are provided:
-```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .
-```
-
-If you aim in modifying or targetting a specific version of [`dolfin_mech`](https://pypi.org/project/dolfin-mech/):
-```bash
-docker build  --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .
-```
-
-Inside the environment, install [`dolfin_mech`](https://pypi.org/project/dolfin-mech/): `pip install dolfin_mech` for user-only usage or `git clone https://github.com/mgenet/dolfin_mech && cd dolfin_mech && pip install -e .[dev,docs]` for dolfin_mech developers.
-
-
-2. **Run the container:**
-Assuming the following folder organization:
-```bash
-project
-├── outputs
-└── source
-```
-You can run the project image by mounting the `source` and the `outputs` as
-```bash
-docker run -ti --rm -u $(id -u):$(id -g) --mount type=bind,src=$(pwd)/source,dst=/hydrogels/source --mount type=bind,src=$(pwd)/outputs,dst=/hydrogels/outputs dolfin:v2019.2.0.dev0
-```
-
-3. **Install the package:**
-
-You can install the package for use only from the `root` of the project:
-```bash
-pip install .
-```
-
-You can install this package in editable mode:
-```bash
-pip install -e .[dev,docs]
-```
-
-> [!NOTE]
-> If you use `vscode`, coupled with the `DevContainer` extension, the `.devcontainer/` folder can be used to dynamically couple your vscode environment and the docker environment (see `.devcontainer/devcontainer.json`). 
-
-> [!WARNING]
-> **ARM64 (mac) force x86_64 Architecture (Rosetta 2):**
-> 
-> `docker build --platform linux/amd64 --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .`
-
-
-
-<!--
-
-### Option 2: Local Installation
-
-If you have a working `FEniCS + dolfin_mech` installation (via Conda or Spack or locally), you can install the package for use only from the `root` of the project:
-
-```bash
-pip install .
-
-```
-
-You can install this package in editable mode:
-
-```bash
-pip install -e .[dev,docs]
-
-```
+Each demo module docstring states the geometry, the boundary conditions (with a figure), the residuals and the validation.
 
 ---
 
-### Option 3: Conda installation
-
-In order to install both `dolfin_mech` and `hydrogels` libraries using `conda`, run:
-
-```bash
-conda create -y -c conda-forge -n hydrogels fenics=2019.1.0 matplotlib=3.5 meshio=5.3 mpi4py=3.1.3 numpy=1.23 pandas=1.3 pip python=3.10 vtk=9.2
-conda activate hydrogels
-pip install dolfin_mech
-pip install .
-
-```
+## Installation
 
 > [!WARNING]
-> Currently, we use an unpushed version of `dolfin_mech`. Replace `pip install dolfin_mech` with `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"`
+> **Python 3 Pip Usage:** in recent Python environments, use `pip3` if `pip` is not available.
 
-To install the development dependencies (`pytest`, `ruff`) run:
+### Docker images
+
+FEniCS dependencies are complex: use the provided [Docker](https://docs.docker.com/) images. From the root of the repository:
+
+| Image | Content | Build |
+| --- | --- | --- |
+| `fenicsoft:latest` | FEniCS 2019 + restructured `dolfin_mech` + `fenicsoft` (installed from the current source) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .` |
+| `dolfin_mech:latest` | FEniCS 2019 + `dolfin_mech` from PyPI | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .` |
+| `dolfin:v2019.2.0.dev0` | FEniCS 2019 only (used by the dev container) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .` |
+
+> [!WARNING]
+> **ARM64 (Apple silicon):** add `--platform linux/amd64` to `docker build` (x86_64 emulation with Rosetta 2).
+
+Run a container with the repository mounted (example with the `dolfin` image, user `fenics_user`):
 
 ```bash
-pip install -e .[dev]
-
+docker run -ti --rm -u $(id -u):$(id -g) \
+    --mount type=bind,src=$(pwd),dst=/home/fenics_user/fenicsoft \
+    -w /home/fenics_user/fenicsoft dolfin:v2019.2.0.dev0
 ```
 
-To install the documentation dependencies (`sphinx`) run:
+then install the package (next section). In the `fenicsoft` image, the package is already installed and the user is `fenicsoft_user`.
+
+### Package
+
+From the root of the repository, inside an environment with FEniCS 2019:
 
 ```bash
-pip install -e .[docs]
-
-```
-
-To install all:
-
-```bash
+make install            # editable install with [dev,docs], pre-commit hooks, restructured dolfin_mech
+# or, by hand:
 pip install -e .[dev,docs]
-
+pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"
 ```
 
--->
+`pip install .` installs the package for use only.
 
---- 
+### VS Code dev container
 
-## Developping
-Development
+`.devcontainer/devcontainer.json` opens the repository in the `dolfin:v2019.2.0.dev0` image (build it first, see above),
+runs `make install` and configures Python, Pylance and Ruff (tabs, Google docstrings, format on save).
+The documentation built by `make docs` is written to `/home/fenics_user/docs_output`, bound to
+`../../local/build_docs` on the host.
 
-The project includes a `Makefile` to streamline common tasks (accessible using `make help`):
+---
 
-* `make install`: Install the package and dependencies.
-* `make test`: Run the full test suite (Integration + Unit).
-* `make docs`: Build the Sphinx documentation.
+## Usage
 
-
-## Running a Simulation
-
-To run for example the Terzaghi consolidation benchmark:
+### Running a demo
 
 ```bash
 cd demos/analytical_consolidation_1D/single_step/
-python3 main.py
+python3 main.py              # writes ./outputs (relative to the current folder)
+mpirun -n 4 python3 main.py  # parallel run
 ```
 
-# Documentation
+### Development tasks
 
-Documentation is generated using `sphinx` (TODO add link). You can build it locally by running (from root folder):
-```bash
-sphinx-build -d html docs/src/ ../build_docs/
-```
+The `Makefile` gathers the common tasks (`make help`):
+
+| Target | Action |
+| --- | --- |
+| `make install` | Editable install with `[dev,docs]`, `pre-commit install`, restructured `dolfin_mech` |
+| `make linter` / `make format` | `ruff check` / `ruff format` |
+| `make test` | Full test suite (`pytest`) |
+| `make cov` | Tests with coverage report (fails under 90 %) |
+| `make docs` | Sphinx HTML documentation (warnings are errors), in `~/docs_output` |
+| `make clean` | Remove build artefacts, caches and every `outputs/` folder |
+
+### Documentation
+
+`make docs` builds the documentation (this README, then the API of `src/fenicsoft`, `demos` and `tests`, generated by
+`sphinx-autoapi`).
+
+---
+
+## Contributing
+
+> [!WARNING]
+> **PRE-COMMIT REQUIRED FOR CONTRIBUTORS:**
+> `pre-commit` (ruff check and format) must be installed before submitting code (`make install` does it).
+>
+> ```bash
+> sudo apt update && sudo apt install pipx
+> pipx ensurepath
+> pipx install pre-commit
+> source ~/.bashrc
+> pre-commit install
+> ```
+> *Note: if you encounter permission issues with the .git directory, run `sudo chown -R $USER:$USER .`*
+
+Conventions:
+
+* **Docstrings:** Sphinx autodoc, Google style, short. First line = objective; then the equation (`.. math::`);
+  `Args`/`Returns` without types (the type hints carry them); no history. Tests: one line stating what is verified.
+* **Demos:** elementary cases on simple geometries in `demos/`, complex cases in `demos/applications/`. The module
+  docstring gives the problem, the boundary conditions (figure), the residuals and the validation.
+* **Schematics:** TikZ sources in `docs/src/_static/resources/<name>.tex`, committed with their `.svg`
+  (build command in the header of each `.tex`: `pdflatex <name>.tex && pdftocairo -svg <name>.pdf <name>.svg`).
+* **Archives:** superseded code goes to `archives/` (see `archives/README.md`), out of the package, tests and docs.
+* **Line length:** 120 columns, tabs for indentation (`ruff`).
+
+---
 
 ## Authors & Funding
 
@@ -266,19 +218,4 @@ sphinx-build -d html docs/src/ ../build_docs/
 * **Affiliation:** LMS, École Polytechnique
 * **Funding:** ANR ROSALY
 
----
-
-*Date: 14/01/2026*
-
-> [!WARNING]
-> **PRE-COMMIT REQUIRED FOR CONTRIBUTORS:**
-> To maintain code quality and consistent formatting, `pre-commit` must be installed before submitting code.
-> 
-> ```bash
-> sudo apt update && sudo apt install pipx
-> pipx ensurepath
-> pipx install pre-commit
-> source ~/.bashrc
-> pre-commit install
-> ```
-> *Note: If you encounter permission issues with the .git directory, run: `sudo chown -R $USER:$USER .`*
+*Date: 26/10/2026*

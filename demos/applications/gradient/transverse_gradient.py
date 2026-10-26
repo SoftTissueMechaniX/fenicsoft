@@ -1,45 +1,29 @@
-r"""Demo about defining a gradient of values between two faces of a complex geometry (here cornea).
+r"""Transverse gradient :math:`g \in [0, 1]` across the cornea, from its bottom face (0) to its top face (1).
 
-This demo sets a gradient (ie: values continuously distibutes between 0 and 1) between the faces (resp. bottom and top)
-of the cornea.
+Linear gradient, solution of a Laplace problem (``DarcyGradient`` with :math:`\mathbf K = \mathbf I`):
 
-The three types of gradients outputed are:
-
-Linear
+.. math::
+	R_g = \int_{\Omega} \nabla g \cdot \nabla \delta g \,\mathrm dV = 0, \qquad g = 0 \text{ on BOTTOM}, \quad
+	g = 1 \text{ on TOP}
 
 .. image:: /_static/resources/cornea_gradient_linear.png
 	:align: center
 	:alt: Cut of the cornea geometry with a linear gradient
 	:width: 600px
 
-We use dolfin_mech to solve the following equation
-
-.. math::
-	\Delta g_{\text{linear}} = 0
-
-Square
+Square gradient :math:`g^2`:
 
 .. image:: /_static/resources/cornea_gradient_square.png
 	:align: center
 	:alt: Cut of the cornea geometry with a square gradient
 	:width: 600px
 
-We compute this field from the formula
-
-.. math::
-	g_{\text{square}} = g_{\text{linear}}^2
-
-Exponential.
+Exponential gradient :math:`(e^{g} - 1)/(e - 1)`:
 
 .. image:: /_static/resources/conrea_gradient_exponential.png
 	:align: center
 	:alt: Cut of the cornea geometry with a exponential gradient
 	:width: 600px
-
-We compute this field from the formula
-
-.. math::
-	g_{\text{exp}} = \frac{\exp\left(g_{\text{linear}}\right) - 1}{\exp(0) - 1}
 """
 
 from dataclasses import dataclass, field
@@ -62,31 +46,27 @@ from fenicsoft.mesh_geometries import (
 
 @dataclass(slots=True, frozen=True)
 class UserInputs:
-	"""Configuration parameters for the transverse gradient demo.
+	r"""Inputs of the demo.
 
 	Attributes:
-		project_prefix (Path): Root directory for simulation outputs.
-		stem_name (str): Base filename for output files.
-		stem_mesh_name (str): Base name for the generated mesh files.
-
-		geometry (CorneaGeometry): Geometry values for the cornea.
-		mesh_min_size (float): Minimum element size for the mesh.
-		mesh_max_size (float): Maximum element size for the mesh.
-
-		gradient_family (str): Finite element family (e.g. "CG", "DG") for the gradient subsol.
-		gradient_name (str): Name given to the gradient subsol.
-		gradient_degree (int): Polynomial degree for the gradient subsol.
-		foi_degree (int): Polynomial degree for the fields of interests (foi).
-		square_gradient_name (str): Name given to the squared-gradient FOI.
-		exponential_gradient_name (str): Name given to the exponential-gradient FOI.
-
-		nb_steps (float): Number of substeps (Deltat) for the single loading step.
-		dt_ini (float): Initial pseudo-time increment for the loading step.
-		top_val (float): Prescribed gradient value on the top boundary.
-		bottom_val (float): Prescribed gradient value on the bottom boundary.
-
-		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
-		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
+	    project_prefix: Output root folder.
+	    stem_name: Base name of the outputs.
+	    stem_mesh_name: Base name of the mesh files.
+	    geometry: Cornea geometry.
+	    mesh_min_size: Minimal mesh size.
+	    mesh_max_size: Maximal mesh size.
+	    gradient_family: Element family of :math:`g`.
+	    gradient_name: Name of :math:`g`.
+	    gradient_degree: Degree of :math:`g`.
+	    foi_degree: Degree of the output fields.
+	    square_gradient_name: Name of :math:`g^2`.
+	    exponential_gradient_name: Name of the exponential gradient.
+	    nb_steps: Pseudo-time duration of the single step.
+	    dt_ini: Initial pseudo-time increment.
+	    top_val: :math:`g` on TOP.
+	    bottom_val: :math:`g` on BOTTOM.
+	    solver_parameters: Newton parameters.
+	    integrator_parameters: Adaptive time-stepping parameters.
 	"""
 
 	project_prefix: Path = Path("outputs")
@@ -137,16 +117,23 @@ class UserInputs:
 
 
 def normalised_function(x: Any, f: Any):
-	r"""Returns the value of a function between 0 and 1 interpolated between 0 and 1.
+	r"""Rescale :math:`f` so that :math:`[0, 1] \mapsto [0, 1]`.
 
 	.. math::
 		f_{norm}(x) = \frac{f(x) - f(0)}{f(1) - f(0)}
+
+	Args:
+	    x: Argument (UFL or float).
+	    f: Function, e.g. ``dolfin.exp``.
+
+	Returns:
+	    :math:`f_{norm}(x)`.
 	"""
 	return (f(x) - f(0)) / (f(1) - f(0))
 
 
 def main():
-	"""Main function."""
+	r"""Run the demo: mesh, Laplace problem, output of the three gradients."""
 	user_inputs = UserInputs()
 
 	mesh_options = MeshOptions(

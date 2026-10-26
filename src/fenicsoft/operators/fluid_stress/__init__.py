@@ -1,4 +1,4 @@
-"""Fluid stress (pressure) operators.
+r"""Fluid stress (pressure) operators of the momentum row, biphasic and triphasic.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

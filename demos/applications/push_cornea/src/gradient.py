@@ -1,4 +1,10 @@
-"""Module file for the "push_cornea" demo that handles the gradient computation."""
+r"""Through-thickness coordinate :math:`g` of the cornea, used for the graded material parameters.
+
+.. image:: /_static/resources/gradient_cornea_diagram.svg
+	:alt: g = 0 on the bottom face, g = 1 on the top face
+	:width: 100%
+	:align: center
+"""
 
 import logging
 import sys
@@ -21,26 +27,23 @@ logger = logging.getLogger(__name__)
 
 
 def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Function:
-	r"""Main function.
-
-	Solves the following differential field equation on the cornea mesh and returns the solution.
-
-	The boundary conditions are 0 at on the bottom face and 1 on the top face of the cornea.
+	r"""Solve :math:`\Delta g = 0` on the cornea, :math:`g = 0` on BOTTOM and :math:`g = 1` on TOP.
 
 	.. math::
-		\Delta g = 0
+		\int_{\Omega_0} \nabla g \cdot \nabla \delta g \,\mathrm dV = 0
 
-	Introduces its own dolfin problem in order to solve it.
-
-	Does not saves anything to the disk.
+	Own problem (``DarcyGradient`` with :math:`\mathbf K = \mathbf I`, :math:`P_2`), nothing written to disk. The
+	result is cached on the function: the mesh is assumed unchanged between calls.
 
 	Args:
-		xdmf_base_filepath (Path): base path for the cornea mesh files.
-		user_inputs (UserInputs): User-provided configuration options.
+	    xdmf_base_filepath: Base path of the mesh files.
+	    user_inputs: Inputs.
 
 	Returns:
-		Function: The field function defined over the cornea that verifies
-			the differential equation with the boundary conditions.
+	    :math:`g`.
+
+	Raises:
+	    AssertionError: If the solve fails.
 	"""
 	logger.log(logging.INFO, "Computing gradient.")
 

@@ -1,7 +1,6 @@
-"""Unit tests for the VolumetricConstraint operator.
+r"""Unit tests for ``VolumetricConstraint``, residual :math:`(J - 1)\,\delta p`.
 
-This module tests the strict incompressibility constraint residual assembly
-using FEniCS and dolfin_mech.
+:class:`~fenicsoft.operators.hyper_elasticity.VolumetricConstraint` (requires ``dolfin``, ``dolfin_mech``).
 """
 
 from typing import Any, Tuple
@@ -25,19 +24,7 @@ def setup_fenics_environment() -> (
 		dolfin.Measure,
 	]
 ):
-	r"""Provide a minimal FEniCS environment for testing mechanics operators.
-
-	Creates a 3D unit cube mesh, a vector function space for displacement,
-	a scalar function space for pressure, and the integration measure.
-
-	Returns:
-	    Tuple containing:
-	        - The computational mesh.
-	        - The displacement function (:math:`\mathbf{u}`).
-	        - The kinematics object.
-	        - The pressure test function (:math:`\delta p`).
-	        - The integration measure (:math:`dx`).
-	"""
+	r"""``(mesh, u, kinematics, p_test, dx)`` on a CG1 unit cube."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 
 	v_space = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -61,11 +48,7 @@ def test_volumetric_constraint_initialization(
 		dolfin.Measure,
 	],
 ) -> None:
-	"""Verify that the VolumetricConstraint initializes with the correct attributes.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""The operator stores ``measure`` and builds ``res_form``."""
 	_, _, kinematics, p_test, dx = setup_fenics_environment
 
 	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
@@ -84,16 +67,7 @@ def test_volumetric_constraint_undeformed_state(
 		dolfin.Measure,
 	],
 ) -> None:
-	r"""Verify that the residual is strictly zero for an undeformed state.
-
-	When displacement :math:`\mathbf{u} = \mathbf{0}`, the deformation gradient
-	is the identity :math:`\mathbf{F} = \mathbf{I}`, meaning the Jacobian
-	:math:`J = 1`. Consequently, the residual :math:`(J - 1) \delta p` must assemble
-	to a null vector.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""With u = 0 (:math:`J = 1`) the residual vector is 0."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 
 	# Ensure displacement is zero
@@ -115,20 +89,7 @@ def test_volumetric_constraint_expanded_state(
 		dolfin.Measure,
 	],
 ) -> None:
-	r"""Verify that the residual computes correctly for a volumetric expansion.
-
-	If we apply a uniform displacement field :math:`\mathbf{u}(\mathbf{X}) = \mathbf{X}`,
-	the current coordinates become :math:`\mathbf{x} = 2\mathbf{X}`.
-	This yields :math:`\mathbf{F} = 2\mathbf{I}` and :math:`J = 8`.
-	The residual form integrates to :math:`\int (8 - 1) \delta p \, dx = 7 \int \delta p \, dx`.
-
-	For CG1 elements on a unit volume, the sum of the integrated test functions
-	equals the total volume (1.0). Therefore, the sum of the residual vector
-	components must equal exactly 7.0.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""With :math:`\mathbf{u} = \mathbf{X}` (:math:`J = 8`) the residual entries sum to :math:`(8 - 1) \cdot 1 = 7`."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 
 	# Apply uniform expansion u = (X, Y, Z)
@@ -153,14 +114,7 @@ def test_volumetric_constraint_default_scale_factor_is_backward_compatible(
 		dolfin.Measure,
 	],
 ) -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_volumetric_constraint_expanded_state
-	(unscaled residual sum: 7.0).
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""``scale_factor`` defaults to 1: expanded case sums to 7."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 
 	expansion_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
@@ -182,11 +136,7 @@ def test_volumetric_constraint_scale_factor_scales_the_assembled_residual(
 		dolfin.Measure,
 	],
 ) -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""``scale_factor = k`` gives the sum :math:`7 k`."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 	k = 2.5e-1
 

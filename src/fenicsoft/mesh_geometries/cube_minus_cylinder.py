@@ -1,14 +1,12 @@
-"""Cylinder-subtracted cube geometry and mesh generation.
+r"""Box :math:`[0, L] \times [0, W] \times [0, H]` with a cylindrical hole, plus a coaxial sleeve for local refinement.
 
-This module provides the 3D primitives and GMSH logic to generate a mesh
-for a box scaffold containing a cylindrical hole. Add a protection sleeve to help
-local refinement.
+The sleeve (radius ``sleeve_radius`` > ``cyl_radius``) is a separate volume fragmented with the box, so that a
+:class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone` can target the hole.
 
 .. image:: /_static/resources/cubeminuscylinder_geometry.png
    :align: center
    :alt: Cylinder Substracted Cube Geometry
    :width: 600px
-
 """
 
 from dataclasses import dataclass
@@ -23,17 +21,17 @@ from .mesh_geometries import Everything, Geometry, InBoundingBox, Marker, MeshGe
 
 @unique
 class CubeMinusCylinderMarker(Marker):
-	"""Represent boundary and domain markers for a cube with a cylindrical hole.
+	r"""Cube-minus-cylinder markers.
 
 	Attributes:
-	    LEFT: Face facing -x.
-	    RIGHT: Face facing +x.
-	    FRONT: Face facing -y.
-	    BACK: Face facing +y.
-	    BOTTOM: Face facing -z.
-	    TOP: Face facing +z.
-	    CYL_WALL: The internal curved surface created by the cylindrical cut.
-	    DOMAIN: The remaining 3D volume of the cube.
+	    LEFT: Face :math:`x = 0`.
+	    RIGHT: Face :math:`x = L`.
+	    FRONT: Face :math:`y = 0`.
+	    BACK: Face :math:`y = W`.
+	    BOTTOM: Face :math:`z = 0`.
+	    TOP: Face :math:`z = H`.
+	    CYL_WALL: Hole wall.
+	    DOMAIN: All volumes (box remainder and sleeve).
 	"""
 
 	LEFT = auto()  # -x
@@ -48,17 +46,17 @@ class CubeMinusCylinderMarker(Marker):
 
 @dataclass(slots=True, frozen=True)
 class CubeMinusCylinderGeometry(Geometry):
-	"""Define the dimensions and identifiers for a cube minus a cylindrical volume.
+	r"""Box and hole dimensions.
 
 	Args:
-	    length (float): Dimension of the cube along the x-axis.
-	    width (float): Dimension of the cube along the y-axis.
-	    height (float): Dimension of the cube along the z-axis.
-	    cyl_center (Tuple[float, float, float]): The starting (x, y, z) coordinates of the cylinder.
-	    cyl_vector (Tuple[float, float, float]): The direction and length vector (dx, dy, dz) of the cylinder.
-	    cyl_radius (float): The radius of the cylindrical hole.
-	    sleeve_radius (float): The radius of the cylindrical shell for local refinement.
-	    epsilon: Small tolerance for the bounding box "thickness"
+	    length: :math:`L` along x.
+	    width: :math:`W` along y.
+	    height: :math:`H` along z.
+	    cyl_center: Start point (x, y, z) of the cylinder axis.
+	    cyl_vector: Axis vector (dx, dy, dz); the axis ends at ``cyl_center + cyl_vector``.
+	    cyl_radius: Hole radius.
+	    sleeve_radius: Refinement sleeve radius (> ``cyl_radius``).
+	    epsilon: Half-thickness of the face search boxes.
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -73,11 +71,10 @@ class CubeMinusCylinderGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return the mapping of markers to geometric bounding boxes and edge counts.
+		r"""Return the taggers.
 
-		Returns:
-		    Sequence[Tagger]: List containing markers,
-		        dimensions (2 for surfaces, 3 for volumes), and their Identifiers.
+		Faces: thin search boxes of half-thickness ``epsilon``. ``CYL_WALL``: axis-aligned box around the axis padded by
+		:math:`(R_{cyl} + R_{sleeve})/2`, which keeps the hole wall and excludes the sleeve wall.
 		"""
 		eps = self.epsilon
 		length, width, height = self.length, self.width, self.height
@@ -127,26 +124,26 @@ class CubeMinusCylinderGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the reference lengths for relative tolerance calculations."""
+		r"""Return ``(length, width, height)``."""
 		return (self.length, self.width, self.height)
 
 
 class CubeMinusCylinderMeshGenerator(MeshGenerator):
-	"""Generate a 3D mesh for a cube containing a cylindrical hole.
+	r"""Mesh a :class:`CubeMinusCylinderGeometry` (OCC intersect, cut and fragment).
 
-	This generator utilizes boolean operations to cut a cylinder from a
-	rectangular prism, allowing for complex internal boundary markers.
-	Use fragment to enforce a geometric refinement zone.
+	Attributes:
+	    fraction_offset: The cylinders start ``fraction_offset * cyl_vector`` before ``cyl_center`` so the cut opens
+	        cleanly through the box face.
 	"""
 
 	geometry: CubeMinusCylinderGeometry
 	fraction_offset: float = 0.2
 
 	def initialize(self) -> None:
-		"""Create the geometry by intersecting over-extended cylinders with the box.
+		r"""Build box minus hole, fragmented with the sleeve.
 
-		This ensures the vessel and sleeve are perfectly clipped to the cube's
-		dimensions before subtraction, creating clean apertures on the boundaries.
+		Hole and sleeve cylinders are first intersected with the box (clipped to it), then the hole is cut from the box
+		and the sleeve, and the two remaining volumes are fragmented (conforming interface).
 		"""
 		geom = self.geometry
 

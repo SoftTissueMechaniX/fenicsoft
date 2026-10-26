@@ -1,10 +1,19 @@
-r"""A fenicsoft demo about finding the mechanical properties of a cornea.
+r"""Cornea inflation test: identify the Saint Venant--Kirchhoff parameters (linear through the thickness).
 
-Refer to the `README.md` file for instructions/general information.
+Problem (figure), data and optimisation loop: ``src``, ``README.md``.
+Identified parameters: :math:`\mu_{bot}, \mu_{top}`.
 
-Material Law used: Saint Venant-Kirchhoff
+.. math::
+	\Psi = \frac{\lambda}{2} \operatorname{tr}(\mathbf E)^2 + \mu \operatorname{tr}(\mathbf E^2), \qquad
+	\lambda = 100\,\mu
 
-Material gradient type: Linear
+Near-incompressible (:math:`\lambda \propto \mu`): only :math:`\mu` (not :math:`\lambda`) is identified.
+
+Through-thickness profile with :math:`g` of :func:`~demos.applications.push_cornea.src.gradient.compute_gradient`
+(:math:`g = 0` bottom, 1 top), projected on the space of :math:`g`:
+
+.. math::
+	\mu = \mu_{bot} + (\mu_{top} - \mu_{bot})\, g, \qquad \lambda = 100\,\mu
 """
 
 import argparse
@@ -31,15 +40,17 @@ from demos.applications.push_cornea.src.user_inputs import MaterialParameter, Us
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
-	"""Function_initialising the problem.
+	r"""Default problem + ``HyperElasticity`` with the SVK law, linear profile (module docstring).
+
+	Extra FOIs: ``MuGradient``, ``LambdaGradient``.
 
 	Args:
-		material_parameters (Dict[str, float]): Dictionary containing the variables names and their associated values
-		xdmf_base_filepath (Path): path to the mesh files.
-		user_inputs (UserInputs): Simulation configuration.
+	    material_parameters: Current values (``mu_bot``, ``mu_top``).
+	    xdmf_base_filepath: Base path of the mesh files.
+	    user_inputs: Inputs.
 
 	Returns:
-		Problem: The created problem.
+	    The problem.
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 

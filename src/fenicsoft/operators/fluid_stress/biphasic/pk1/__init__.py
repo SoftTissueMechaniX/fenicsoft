@@ -1,4 +1,4 @@
-"""Hyper-elastic operators.
+r"""Biphasic fluid stress operator, PK1 form.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

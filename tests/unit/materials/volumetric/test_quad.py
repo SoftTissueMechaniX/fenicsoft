@@ -1,4 +1,4 @@
-"""Unit tests for the Quadratic Volumetric Penalty material law."""
+r"""Unit tests for the quadratic volumetric penalty. Requires ``dolfin``."""
 
 from unittest.mock import MagicMock, patch
 
@@ -18,12 +18,12 @@ from fenicsoft.materials.volumetric import (
 
 @pytest.fixture
 def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
+	r"""Penalty parameters with :math:`\kappa = 10^6`."""
 	return VolumetricPenaltyParameters(kappa=1e6)
 
 
 def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object."""
+	r"""MagicMock kinematics with ``J``, ``C_inv``, ``F``."""
 	kin = MagicMock()
 	kin.J = MagicMock()  # Jacobian
 	kin.C_inv = MagicMock()  # Inverse Right Cauchy-Green tensor
@@ -41,10 +41,7 @@ def create_mock_kinematics() -> MagicMock:
 def test_quadratic_penalty_tensors(
 	mock_dolfin_inner: MagicMock, penalty_parameters: VolumetricPenaltyParameters
 ) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	Verifies the algebraic structure of the UFL tree using MagicMocks.
-	"""
+	r"""ener, pk2, pk1, cauchy build on mocked kinematics."""
 	kin = create_mock_kinematics()
 	law = QuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
 
@@ -64,18 +61,7 @@ def test_quadratic_penalty_tensors(
 
 
 def test_quadratic_penalty_assembly_value() -> None:
-	"""Verify the quadratic penalty residual with 'mental-math' values.
-
-	Setup on a unit cube:
-	- Expansion factor s = 2.0  => F = 2*I, J = 8.0
-	- Stiffness kappa = 1.0
-	- Displacement u = (s-1)*x = 1.0*x
-	- Test function delta_u = x => grad(delta_u) = I
-
-	Analytical Calculation:
-	dPi = 3 * kappa * s^2 * (s^3 - 1)
-	dPi = 3 * 1.0 * 4.0 * (8.0 - 1.0) = 12.0 * 7.0 = 84.0
-	"""
+	r"""Residual for F = 2I, kappa = 1, du = x is :math:`3\kappa s^2(s^3 - 1) = 84` (s = 2)."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 

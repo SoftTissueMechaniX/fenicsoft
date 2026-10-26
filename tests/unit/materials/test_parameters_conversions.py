@@ -1,4 +1,4 @@
-"""Unit tests for the elasticity property calculations."""
+r"""Unit tests for the elastic parameter conversions (:mod:`fenicsoft.materials.parameters_conversions`)."""
 
 import pytest
 
@@ -20,25 +20,25 @@ from fenicsoft.materials import (
 
 
 def test_lame_lambda_from_young_poisson() -> None:
-	"""Tests lambda calculation. For E=10, nu=0.25, lambda should be 4.0."""
+	r"""E = 10, nu = 0.25 give :math:`\lambda = 4`."""
 	# (10 * 0.25) / (1.25 * 0.5) = 2.5 / 0.625 = 4.0
 	assert lame_lambda_from_young_poisson(10.0, 0.25) == pytest.approx(4.0)
 
 
 def test_lame_mu_from_young_poisson() -> None:
-	"""Tests shear modulus calculation. For E=10, nu=0.25, mu should be 4.0."""
+	r"""E = 10, nu = 0.25 give :math:`\mu = 4`."""
 	# 10 / (2 * 1.25) = 10 / 2.5 = 4.0
 	assert lame_mu_from_young_poisson(10.0, 0.25) == pytest.approx(4.0)
 
 
 def test_bulk_modulus_from_young_poisson() -> None:
-	"""Tests bulk modulus calculation. For E=10, nu=0.25, K should be 6.666..."""
+	r"""E = 10, nu = 0.25 give K = 20/3."""
 	# 10 / (3 * 0.5) = 10 / 1.5 = 6.666666666666667
 	assert bulk_modulus_from_young_poisson(10.0, 0.25) == pytest.approx(6.666666666666667)
 
 
 def test_get_longitudinal_modulus_young_poisson() -> None:
-	"""Tests longitudinal modulus. For E=10, nu=0.25, M should be 12.0."""
+	r"""E = 10, nu = 0.25 give :math:`M = \lambda + 2\mu = 12`."""
 	# M = lambda + 2*mu = 4.0 + 8.0 = 12.0
 	assert get_longitudinal_modulus_young_poisson(10.0, 0.25) == pytest.approx(12.0)
 
@@ -49,17 +49,17 @@ def test_get_longitudinal_modulus_young_poisson() -> None:
 
 
 def test_young_from_lame() -> None:
-	"""Tests E from Lame. For lambda=4, mu=4, E should be 10.0."""
+	r""":math:`\lambda = \mu = 4` give E = 10."""
 	assert young_from_lame(4.0, 4.0) == pytest.approx(10.0)
 
 
 def test_poisson_from_lame() -> None:
-	"""Tests nu from Lame. For lambda=4, mu=4, nu should be 0.25."""
+	r""":math:`\lambda = \mu = 4` give nu = 0.25."""
 	assert poisson_from_lame(4.0, 4.0) == pytest.approx(0.25)
 
 
 def test_bulk_modulus_from_lame() -> None:
-	"""Tests K from Lame. For lambda=4, mu=4, K should be 6.666..."""
+	r""":math:`\lambda = \mu = 4` give :math:`K = \lambda + 2\mu/3 = 20/3`."""
 	# K = lambda + 2/3 * mu = 4 + 2.666... = 6.666...
 	assert bulk_modulus_from_lame(4.0, 4.0) == pytest.approx(6.666666666666667)
 
@@ -70,7 +70,7 @@ def test_bulk_modulus_from_lame() -> None:
 
 
 def test_c1_shear_modulus_conversions() -> None:
-	"""Tests C1 (Neo-Hookean) conversion. For mu=4.0, C1 should be 2.0."""
+	r""":math:`C_1 = \mu/2`: mu = 4 <-> C1 = 2."""
 	assert c1_from_shear_modulus(4.0) == pytest.approx(2.0)
 	assert shear_modulus_from_c1(2.0) == pytest.approx(4.0)
 
@@ -81,7 +81,7 @@ def test_c1_shear_modulus_conversions() -> None:
 
 
 def test_circular_consistency() -> None:
-	"""Ensures a round-trip conversion returns original values."""
+	r"""(E, nu) -> (lambda, mu) -> (E, nu) is the identity."""
 	e_in, nu_in = 15.0, 0.3
 	lam = lame_lambda_from_young_poisson(e_in, nu_in)
 	mu = lame_mu_from_young_poisson(e_in, nu_in)
@@ -91,7 +91,7 @@ def test_circular_consistency() -> None:
 
 
 def test_young_poisson_singularities() -> None:
-	"""Tests division by zero at physical limits (nu = 0.5 and nu = -1.0)."""
+	r"""Nu = 0.5 (lambda) and nu = -1 (mu) raise ZeroDivisionError."""
 	# Incompressible limit
 	with pytest.raises(ZeroDivisionError):
 		lame_lambda_from_young_poisson(10.0, 0.5)
@@ -102,6 +102,6 @@ def test_young_poisson_singularities() -> None:
 
 
 def test_lame_singularities() -> None:
-	"""Tests that lambda + mu = 0 correctly raises a division by zero error."""
+	r""":math:`\lambda + \mu = 0` raises ZeroDivisionError in young_from_lame."""
 	with pytest.raises(ZeroDivisionError):
 		young_from_lame(100.0, -100.0)

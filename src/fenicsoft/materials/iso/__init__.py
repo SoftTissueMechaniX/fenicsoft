@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Isotropic hyperelastic laws: neo-Hooke, Saint Venant-Kirchhoff, exponential.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

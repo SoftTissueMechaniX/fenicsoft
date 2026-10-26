@@ -1,4 +1,4 @@
-"""Hyper-elastic operators.
+r"""Hyper-elastic operators (energy, PK1, PK2 forms) and the incompressibility constraint.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

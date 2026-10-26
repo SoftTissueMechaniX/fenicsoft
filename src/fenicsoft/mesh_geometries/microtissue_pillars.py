@@ -1,189 +1,46 @@
-r"""Three-patch micropillar-constrained microtissue geometry and mesh generation.
+r"""Gel slab on 12 micropillars, split into three patches, for the biaxial-to-uniaxial release experiment.
 
-This module builds the constrained-microtissue geometry used to reproduce the
-biaxial-to-uniaxial micropillar release experiment of Mostert et al. (2026),
-*Restoration of structural organization in engineered cardiac microtissues is
-promoted by cardiomyocyte beating*, Commun Biol,
-https://doi.org/10.1038/s42003-026-10121-2 (see the Supplementary Information,
-Fig. S3, for the finite element schematic this geometry mirrors).
+Reproduces the FE model of Mostert et al. (2026), Commun Biol, https://doi.org/10.1038/s42003-026-10121-2
+(Suppl. Fig. S3). Releasing the two side patches (Stage A to Stage B) turns the biaxial constraint into a uniaxial
+one carried by the core pillars.
 
-1. Geometric layout
---------------------
-The gel slab is built as three axis-aligned rectangular patches concatenated
-along :math:`x`:
+**Patches.** Three boxes concatenated along x, :math:`L_x = 2 L_{side} + L_{core}`:
 
 .. math::
+	x \in [0, L_{side}] \cup [L_{side}, L_{side} + L_{core}] \cup [L_{side} + L_{core}, L_x], \quad
+	y \in [0, W], \quad z \in [0, T]
 
-    \Omega_{gel} = \Omega_{side,-} \cup \Omega_{core} \cup \Omega_{side,+}
+**Pillar layout.** Inset :math:`m` from the outer edges of :math:`[0, L_x] \times [0, W]`, four evenly spaced
+posts per edge, :math:`s_x = (L_x - 2m)/3`, :math:`s_y = (W - 2m)/3`:
 
-with :math:`\Omega_{side,-} = [0, L_{side}] \times [0, W] \times [0, T]`,
-:math:`\Omega_{core} = [L_{side}, L_{side} + L_{core}] \times [0, W] \times [0, T]`
-and :math:`\Omega_{side,+} = [L_{side} + L_{core}, 2 L_{side} + L_{core}]
-\times [0, W] \times [0, T]`, where :math:`L_{side}` is
-:attr:`MicrotissuePillarsGeometry.side_length_x`, :math:`L_{core}` is
-:attr:`MicrotissuePillarsGeometry.core_length_x`, :math:`W` is
-:attr:`MicrotissuePillarsGeometry.width_y` and :math:`T` is
-:attr:`MicrotissuePillarsGeometry.gel_thickness_z`.
+- ``GEL_SIDE_LEFT``: :math:`x = m`, :math:`y \in \{m, m + s_y, W - m - s_y, W - m\}`;
+- ``GEL_SIDE_RIGHT``: same at :math:`x = L_x - m`;
+- ``GEL_CORE``: :math:`x \in \{m + s_x, L_x - m - s_x\}`, :math:`y \in \{m, W - m\}`.
 
-Each patch is supported by four cylindrical micropillars, inset by a margin
-:math:`m` = :attr:`MicrotissuePillarsGeometry.pillar_edge_margin` from every
-outer edge of the assembled 3-patch rectangle :math:`[0, L_x] \times [0, W]`
-(never from a patch's own, possibly interior, boundary), reproducing the
-paper's 12-pillar (4 corner + 8 edge-post) biaxial layout (Suppl. Fig. S3B-C).
-Along any one edge, the 4 posts on it (2 corners + 2 edge-posts) are spaced
-**evenly**: writing :math:`s = (L - 2m) / 3` for the equal spacing along an
-edge of length :math:`L` (:math:`L_x` for the front/back edges, :math:`W` for
-the left/right edges), the four points along that edge sit at
-:math:`m,\ m+s,\ m+2s,\ L-m` -- by construction :math:`m + 2s = L - m - s`,
-so all three gaps equal :math:`s`:
+**Pillars.** Cylinder of radius :math:`r_p` through the gel (cut as a through-hole), clamped at its base
+:math:`z_b < 0` (free leg below the gel). With ``create_lids``, a disc lid of radius :math:`r_l > r_p` and
+thickness :math:`t_l` sits on the gel top:
 
 .. math::
+	\text{shaft: } z \in [z_b, T], \quad \text{lid: } z \in [T, T + t_l], \quad z_b = T - (h_p - t_l)
 
-    \text{corners:}\quad (m, m),\ (m, W-m),\ (L_x - m, m),\ (L_x - m, W - m)
+Without lids, the shaft spans :math:`[T - h_p, T]`. Paper values: :math:`2 r_p = 75\,\mu m`,
+:math:`2 r_l = 125\,\mu m`, :math:`h_p = 200\,\mu m`; :math:`t_l` is not given (placeholder).
 
-.. math::
+**Tagging.** All volumes (3 patches, 12 pillars) are disjoint touching OCC solids, fragmented together: conformal
+interfaces, separately taggable volumes. Order of :attr:`MicrotissuePillarsGeometry.identifiers` (required by
+:class:`~fenicsoft.mesh_geometries.mesh_geometries.InBoundingBoxExcludingClaimed`): per patch, pillar volume,
+base, lid top, pillar side (by exclusion); then the six envelope faces; then the gel volumes (by exclusion,
+since a holed box keeps the bounding box of the full box).
 
-    \text{front/back edges:}\quad (m + s_x, m),\ (L_x - m - s_x, m),\
-    (m + s_x, W - m),\ (L_x - m - s_x, W - m), \quad s_x = (L_x - 2m)/3
-
-.. math::
-
-    \text{left/right edges:}\quad (m, m + s_y),\ (m, W - m - s_y),\
-    (L_x - m, m + s_y),\ (L_x - m, W - m - s_y), \quad s_y = (W - 2m)/3
-
-where :math:`L_x` is :attr:`MicrotissuePillarsGeometry.total_length_x`. Each
-of the three patches ends up owning exactly 4 of these 12 points: the two
-corner and two own-edge points at :math:`x = m` belong to ``GEL_SIDE_LEFT``,
-those at :math:`x = L_x - m` belong to ``GEL_SIDE_RIGHT``, and the four
-front/back mid-edge points at :math:`x \in \{m + s_x, L_x - m - s_x\}`
-belong to ``GEL_CORE`` (validated, in
-:meth:`MicrotissuePillarsGeometry.__post_init__`, to fall strictly inside
-``GEL_CORE``'s own :math:`x`-extent with clearance to spare for the lid's own
-footprint -- see :attr:`MicrotissuePillarsGeometry.pillar_lid_radius`
-below). This mirrors the paper's own quarter-symmetry FE model (Suppl. Fig.
-S3B), which decomposes the gel into a **core** region carrying the pillar
-row that survives the release (the retained, uniaxial-constraint axis) and
-two **side** regions each carrying a pillar row that is released when going
-from the biaxially constrained ("BMT") to the uniaxially constrained
-("BUMT") configuration.
-
-
-
-2. Micropillars: through-holes with an anchoring lid
---------------------------------------------------------
-Each micropillar is a **mushroom-shaped** rigid support that passes fully
-through the gel thickness, matching the manuscript's own description
-(a cylindrical post of diameter :math:`2 r_p` = 75 :math:`\mu m` and length
-:math:`h_p` = 200 :math:`\mu m`, capped with a disc-shaped lid of diameter
-:math:`2 r_l` = 125 :math:`\mu m` "to avoid tissue detachment") and the finite
-element schematic (Suppl. Fig. S3C-E), where each pillar's lid is the only
-part visible from the gel's top face:
-
-.. math::
-
-    z \in [z_{base}, z_{base} + h_p - t_l]: \quad \text{shaft, radius } r_p
-
-.. math::
-
-    z \in [z_{base} + h_p - t_l, z_{base} + h_p]: \quad \text{lid, radius } r_l > r_p
-
-where :math:`z_{base} = T - h_p` is the pillar's clamped base (the
-``PILLAR_BASE_*`` boundary, where the Dirichlet clamp to the rigid support is
-applied) and :math:`t_l` is :attr:`MicrotissuePillarsGeometry.lid_thickness`.
-Since :math:`h_p > T` (the shaft is longer than the gel is thick, validated in
-:meth:`MicrotissuePillarsGeometry.__post_init__`), :math:`z_{base} < 0`: the
-pillar protrudes :math:`h_p - T` below the gel's own bottom face
-(:math:`z = 0`) as the free-standing, compliant support leg that actually
-bends under tissue traction, while the lid's top face sits flush with the
-gel's top face at :math:`z = T` — exactly the "small circles on the gel's top
-surface" appearance of Suppl. Fig. S3C. Each pillar is cut directly from its
-patch's gel box as a plain through-hole: there is no separate geometric
-buffer volume around it (see the note below on why not).
-
-.. note::
-    **Unconfirmed placeholder: lid thickness.** The manuscript gives the
-    lid's *diameter* but not its thickness along :math:`z`; :attr:`
-    MicrotissuePillarsGeometry.lid_thickness` is a geometric placeholder
-    (thin relative to :math:`h_p`).
-
-
-3. Physical group tagging
---------------------------
-Because every volume (gel patch, pillar) is built as a genuine, disjoint OCC
-solid (mutually touching, never overlapping) and then run through a single
-:func:`gmsh.model.occ.fragment` call, they remain distinct, independently
-taggable volumes while sharing conformal mesh nodes at every interface — the
-property the "Stage A to Stage B" solution-transfer step depends on.
-
-Since a gel patch's own bounding box coincides with the *entire* original
-patch box (removing four small pillar holes from a box does not change its
-outer extent), it cannot be distinguished from its own pillar volumes by an
-axis-aligned bounding-box query alone. :attr:`MicrotissuePillarsGeometry.identifiers`
-tags each ``GEL_*`` marker with
-:class:`~fenicsoft.mesh_geometries.mesh_geometries.InBoundingBoxExcludingClaimed`
-— a plain "rest of the patch's own bounding box, minus whatever an
-earlier-listed Tagger already claimed" query — which requires the pillar and
-pillar-base Taggers to be listed *before* any ``GEL_*`` Tagger in the
-sequence :attr:`identifiers` returns (see that property's own implementation
-for the exact ordering). The pillar volumes, being small and localized, are
-tagged by an ordinary padded bounding box instead.
-
-The gel's top face (``GEL_TOP`` in earlier versions of this module) is
-**no longer tagged**: it served only as the target of a placeholder surface
-pressure load, since removed in favor of cell-contraction-driven loading (see
-``demos/.../playground_biaxial.py``'s module docstring), and a naive
-z-slice bounding-box query for it would ambiguously also match the twelve
-lid-top faces (flush with the gel's top face at the same :math:`z = T`),
-which genuinely belong to the ``PILLAR_*`` volumes, not the gel. Rather than
-introduce a new exclusion-aware identifier for a marker with no remaining
-use, it is simply dropped; the corresponding facets are left untagged
-(physical id 0), which is harmless since no operator or constraint targets
-them.
-
-The twelve lid-top faces themselves (:math:`z = T`, footprint padded by
-:attr:`MicrotissuePillarsGeometry.pillar_lid_radius`) *are* tagged, grouped
-by patch into ``PILLAR_LID_TOP_SIDE_LEFT``/``PILLAR_LID_TOP_CORE``/
-``PILLAR_LID_TOP_SIDE_RIGHT`` -- not for any BC or constraint (unlike
-``PILLAR_BASE_*``), but purely as a local mesh-refinement target: a
-disc-shaped lid this thin (see :attr:`MicrotissuePillarsGeometry.lid_thickness`)
-needs several element layers through its own thickness to avoid degenerate
-tetrahedra, which would be prohibitively expensive to enforce with a small
-*global* element size over the whole gel. Instead,
-``demos/.../playground_biaxial.py``'s :func:`build_mesh` attaches a
-:class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone` to each of
-these three markers, so the mesh only refines down near each pillar's lid
-and relaxes back to the coarser global size a short distance away (see that
-function's own implementation for the exact distance/size parameters).
-
-Each pillar's own **lateral surface** -- the curved shaft wall, plus (when
-``create_lids`` is True) the flat shoulder annulus where the shaft meets its
-wider lid -- is tagged by patch into ``SIDE_PILLARS_LEFT``/``SIDE_PILLARS_CORE``/
-``SIDE_PILLARS_RIGHT``: this is the genuine gel/pillar *interface*, the
-target of a poromechanics ``Phi_c = 0`` Dirichlet BC in porous extensions of
-the demo (cells cannot cross into the rigid, impermeable pillar). It is
-tagged the same way as the ``GEL_*`` volumes -- by exclusion over the
-pillar's own padded bounding box, once ``PILLAR_BASE_*``/``PILLAR_LID_TOP_*``
-have already claimed their own flat end-cap faces from within that same box
--- since an axis-aligned bounding-box query cannot otherwise distinguish a
-cylinder's curved lateral face from its flat end caps (they share
-essentially the same 3D extent).
-
-Finally, the six outer faces of the assembled 3-patch rectangular box are
-tagged as ``LEFT_GEL``/``RIGHT_GEL`` (:math:`x=0`/:math:`x=L_x`),
-``FRONT_GEL``/``BACK_GEL`` (:math:`y=0`/:math:`y=W`), and
-``TOP_GEL``/``BOTTOM_GEL`` (:math:`z=T`/:math:`z=0`) -- the gel's own *free*
-exterior boundary. Each is a single marker spanning every patch that reaches that
-plane (all three for ``FRONT_GEL``/``BACK_GEL``/``TOP_GEL``/``BOTTOM_GEL``;
-only ``GEL_SIDE_LEFT``/``GEL_SIDE_RIGHT`` respectively for
-``LEFT_GEL``/``RIGHT_GEL``, since the two side patches are the only ones that
-reach :math:`x=0`/:math:`x=L_x`). No pillar footprint ever reaches the four
-lateral planes (validated in :meth:`MicrotissuePillarsGeometry.__post_init__`:
-``pillar_edge_margin`` exceeds ``pillar_lid_radius``), and none reaches
-:math:`z=0` either (a pillar shaft's own bounding box always spans well past
-that plane, so it never sits *within* a thin bounding-box slice there); only
-``TOP_GEL`` needs the exclusion (``InBoundingBoxExcludingClaimed``) to matter
-in practice, for the ``create_lids=False`` case where a lid's own top cap
-sits exactly at :math:`z=T`, coincident with the gel top.
+- ``PILLAR_BASE_*``: clamp (Dirichlet) target.
+- ``PILLAR_LID_TOP_*``: refinement target only: attach a
+  :class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone` so the thin lid gets several element layers
+  without a small global size.
+- ``SIDE_PILLARS_*``: rest of the pillar boundary, containing the gel/pillar interface (e.g. ``Phi_c = 0`` in
+  porous extensions: cells cannot enter the pillar).
+- ``*_GEL`` faces: free exterior boundary of the slab; pillar footprints never reach :math:`x \in \{0, L_x\}`,
+  :math:`y \in \{0, W\}` (:math:`m > r_l`); at :math:`z = T` the pillar faces already claimed are excluded.
 
 .. image:: /_static/resources/microtissue_pillars_geometry.png
    :align: center
@@ -210,60 +67,33 @@ from .mesh_geometries import (
 
 @unique
 class MicrotissuePillarsMarker(Marker):
-	r"""Represent volume and boundary markers for the 3-patch microtissue geometry.
+	r"""Microtissue markers (module docstring for the layout and tagging order).
 
 	Attributes:
-	    GEL_SIDE_LEFT: Gel volume of the patch nearest :math:`x = 0` (released
-	        in Stage B), excluding its own four pillar holes.
-	    GEL_CORE: Gel volume of the central patch (kept in Stage B), excluding
-	        its own four pillar holes.
-	    GEL_SIDE_RIGHT: Gel volume of the patch nearest :math:`x = x_{max}`
-	        (released in Stage B), excluding its own four pillar holes.
-	    PILLAR_SIDE_LEFT: Volume (shaft + anchoring lid) of the four micropillars
-	        supporting the ``GEL_SIDE_LEFT`` patch.
-	    PILLAR_CORE: Volume of the four micropillars supporting ``GEL_CORE``.
-	    PILLAR_SIDE_RIGHT: Volume of the four micropillars supporting ``GEL_SIDE_RIGHT``.
-	    PILLAR_BASE_SIDE_LEFT: Bottom (:math:`z = T - h_p`) faces of the ``PILLAR_SIDE_LEFT``
-	        micropillars -- where the Dirichlet clamp to the rigid support is applied.
-	    PILLAR_BASE_CORE: Bottom faces of the ``PILLAR_CORE`` micropillars.
-	    PILLAR_BASE_SIDE_RIGHT: Bottom faces of the ``PILLAR_SIDE_RIGHT`` micropillars.
-	    PILLAR_LID_TOP_SIDE_LEFT: Top (:math:`z = T`) faces of the ``PILLAR_SIDE_LEFT``
-	        micropillars' lids -- flush with the gel's own top face, used only as a
-	        local mesh-refinement target (see
-	        :class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone`), not for
-	        any BC or constraint.
-	    PILLAR_LID_TOP_CORE: Top faces of the ``PILLAR_CORE`` micropillars' lids.
-	    PILLAR_LID_TOP_SIDE_RIGHT: Top faces of the ``PILLAR_SIDE_RIGHT`` micropillars' lids.
-	    SIDE_PILLARS_LEFT: Lateral (curved shaft, plus the shaft/lid shoulder
-	        annulus when ``create_lids`` is True) surface of the ``PILLAR_SIDE_LEFT``
-	        micropillars -- i.e. the pillar's own boundary minus its base and lid-top
-	        faces. This is the gel/pillar *interface* wherever a pillar's shaft
-	        (radius ``pillar_radius``) passes through the gel slab, for
-	        :math:`0 \le z \le T`; tagged by exclusion over the same padded
-	        bounding box as ``PILLAR_SIDE_LEFT``'s own volume, once
-	        ``PILLAR_BASE_SIDE_LEFT``/``PILLAR_LID_TOP_SIDE_LEFT`` have already
-	        claimed their own (flat) faces.
-	    SIDE_PILLARS_CORE: Lateral surface of the ``PILLAR_CORE`` micropillars.
-	    SIDE_PILLARS_RIGHT: Lateral surface of the ``PILLAR_SIDE_RIGHT`` micropillars.
-	    LEFT_GEL: The gel's own exterior face at :math:`x = 0` (only
-	        ``GEL_SIDE_LEFT`` reaches this plane; pillar footprints never do, see
-	        the module docstring, section 1).
-	    RIGHT_GEL: The gel's own exterior face at :math:`x = L_x` (``total_length_x``;
-	        only ``GEL_SIDE_RIGHT`` reaches this plane).
-	    FRONT_GEL: The gel's own exterior face at :math:`y = 0`, across all three
-	        patches (this module's own "front" convention, matching
-	        :meth:`MicrotissuePillarsGeometry.pillar_centers`'s own front/back
-	        terminology).
-	    BACK_GEL: The gel's own exterior face at :math:`y = W` (``width_y``),
-	        across all three patches.
-	    TOP_GEL: The gel's own exterior face at :math:`z = T` (``gel_thickness_z``),
-	        across all three patches, excluding every ``PILLAR_LID_TOP_*`` footprint
-	        (relevant only when ``create_lids`` is False -- see the module docstring,
-	        section 2 -- since a lid's own exterior cap otherwise sits strictly above
-	        this plane).
-	    BOTTOM_GEL: The gel's own exterior face at :math:`z = 0`, across all three
-	        patches, excluding every pillar-shaft footprint there (the hole each
-	        pillar passes through).
+	    GEL_SIDE_LEFT: Gel of the patch at :math:`x \in [0, L_{side}]` (released in Stage B), without its holes.
+	    GEL_CORE: Gel of the central patch (kept in Stage B), without its holes.
+	    GEL_SIDE_RIGHT: Gel of the patch at :math:`x \in [L_x - L_{side}, L_x]` (released in Stage B).
+	    PILLAR_SIDE_LEFT: The four pillars (shaft + lid) of ``GEL_SIDE_LEFT``.
+	    PILLAR_CORE: The four pillars of ``GEL_CORE``.
+	    PILLAR_SIDE_RIGHT: The four pillars of ``GEL_SIDE_RIGHT``.
+	    PILLAR_BASE_SIDE_LEFT: Base discs :math:`z = z_b` of ``PILLAR_SIDE_LEFT`` (clamp).
+	    PILLAR_BASE_CORE: Base discs of ``PILLAR_CORE``.
+	    PILLAR_BASE_SIDE_RIGHT: Base discs of ``PILLAR_SIDE_RIGHT``.
+	    PILLAR_LID_TOP_SIDE_LEFT: Top discs of ``PILLAR_SIDE_LEFT`` (:math:`z = T + t_l` with lids, :math:`T`
+	        without); refinement target only.
+	    PILLAR_LID_TOP_CORE: Top discs of ``PILLAR_CORE``.
+	    PILLAR_LID_TOP_SIDE_RIGHT: Top discs of ``PILLAR_SIDE_RIGHT``.
+	    SIDE_PILLARS_LEFT: Boundary of ``PILLAR_SIDE_LEFT`` minus base and top discs: shaft wall (gel interface for
+	        :math:`0 \le z \le T`, free leg below) and, with lids, lid rim and shoulder annulus on the gel top.
+	    SIDE_PILLARS_CORE: Same for ``PILLAR_CORE``.
+	    SIDE_PILLARS_RIGHT: Same for ``PILLAR_SIDE_RIGHT``.
+	    LEFT_GEL: Face :math:`x = 0` (``GEL_SIDE_LEFT`` only).
+	    RIGHT_GEL: Face :math:`x = L_x` (``GEL_SIDE_RIGHT`` only).
+	    FRONT_GEL: Face :math:`y = 0`, all patches.
+	    BACK_GEL: Face :math:`y = W`, all patches.
+	    TOP_GEL: Face :math:`z = T`, all patches, minus the pillar faces claimed before (shoulder annuli with lids,
+	        shaft-top discs without).
+	    BOTTOM_GEL: Face :math:`z = 0`, all patches (with the shaft holes).
 	"""
 
 	GEL_SIDE_LEFT = auto()
@@ -336,61 +166,26 @@ porous extension of the demo (cells cannot cross into the rigid, impermeable pil
 
 @dataclass(slots=True, frozen=True)
 class MicrotissuePillarsGeometry(Geometry):
-	r"""Define the dimensions, pillar layout and identifiers for the 3-patch microtissue.
+	r"""Microtissue dimensions and pillar layout (module docstring).
 
 	Args:
-	    side_length_x (float): Extent along :math:`x` of each of the two side patches
-	        (``GEL_SIDE_LEFT``, ``GEL_SIDE_RIGHT``) — the patches discarded in Stage B.
-	    core_length_x (float): Extent along :math:`x` of the central patch (``GEL_CORE``)
-	        — the patch kept in Stage B.
-	    width_y (float): Extent along :math:`y` of all three patches.
-	    gel_thickness_z (float): Extent along :math:`z` (thickness) of the gel slab, :math:`T`.
-	    pillar_radius (float): Shaft radius :math:`r_p` of each micropillar.
-	    pillar_lid_radius (float): Radius :math:`r_l` of each micropillar's
-	        anchoring disc lid, embedded flush with the gel's top face.
-	        Must be strictly greater than ``pillar_radius``.
-	    lid_thickness (float): Thickness :math:`t_l` (along :math:`z`) of the
-	        disc lid. Must be strictly less than ``pillar_height``.
-	    pillar_height (float): Total length :math:`h_p` of each micropillar
-	        (shaft + lid), measured from its clamped base up to the gel's top
-	        face. Must be strictly greater than ``gel_thickness_z`` (so the
-	        pillar has a nonzero free length below the gel, the compliant
-	        support leg) and strictly greater than ``lid_thickness``.
-	    pillar_edge_margin (float): Inset distance :math:`m` from every outer
-	        edge of the assembled 3-patch rectangle (:math:`x \in \{0, L_x\}`
-	        and :math:`y \in \{0, W\}`) to the nearest pillar center --
-	        shared by all 12 pillars (corners and edge posts alike). Must be
-	        strictly greater than ``pillar_lid_radius`` (so every lid stays
-	        within :math:`[0, W]` along :math:`y`, and the two side patches'
-	        own lids stay within their own :math:`x`-extent) and strictly less
-	        than ``width_y / 2`` (so the two edge rows on a given side remain
-	        distinct).
-	    epsilon (float): Tolerance used to pad the bounding boxes used for
-	        physical-group tagging (see :attr:`identifiers`), in the same length
-	        unit as the other dimensions. Defaults to ``1e-6``. Must safely
-	        exceed GMSH/OCC's own internal geometric tolerance: confirmed
-	        against a real Gmsh run that ``gmsh.model.occ.getBoundingBox``
-	        reports boolean-cut (non-primitive) shapes' extents enlarged by
-	        roughly that tolerance (empirically ~1e-7 m here) relative to
-	        their exact analytic extent, so a padding of the *same* order of
-	        magnitude (a previous default, ``1e-7``) could be entirely
-	        cancelled out, leaving :func:`gmsh.model.occ.getEntitiesInBoundingBox`
-	        unable to confirm containment and raising "Couldn't match the
-	        identifier".
-	    create_lids (bool): Create the lids or not. Deafults to True.
+	    side_length_x: :math:`L_{side}`, x-extent of each side patch.
+	    core_length_x: :math:`L_{core}`, x-extent of the core patch.
+	    width_y: :math:`W`.
+	    gel_thickness_z: :math:`T`.
+	    pillar_radius: :math:`r_p`, shaft radius.
+	    pillar_lid_radius: :math:`r_l > r_p`, lid radius.
+	    lid_thickness: :math:`t_l < h_p`.
+	    pillar_height: :math:`h_p > T`, pillar length from base to top (lid included).
+	    pillar_edge_margin: :math:`m \in (r_l, W/2)`, inset of the pillar centers from the outer edges.
+	    epsilon: Padding of the tagging boxes. Must exceed the OCC enlargement of the bounding boxes of cut shapes
+	        (~1e-7 observed), otherwise an identifier matches nothing.
+	    create_lids: Add the lids.
 
 	Raises:
-	    ValueError: If any length is not strictly positive, if ``pillar_edge_margin``
-	        is not in :math:`(0, W/2)`, if the pillar radii are not strictly
-	        increasing (``pillar_radius < pillar_lid_radius``), if
-	        ``pillar_height`` does not exceed both ``gel_thickness_z`` and
-	        ``lid_thickness``, if ``pillar_lid_radius`` is not strictly less
-	        than ``pillar_edge_margin``, if ``GEL_CORE``'s own front/back
-	        pillar lids would not fall strictly inside ``GEL_CORE``'s own
-	        :math:`x`-extent, if the side patches' own pillar lids would not
-	        stay within their own :math:`x`-extent, or if any two pillars
-	        within the same patch sit closer together than
-	        ``2 * pillar_lid_radius`` (their lids would overlap).
+	    ValueError: If a length is <= 0, :math:`m \notin (0, W/2)`, :math:`r_p \ge r_l`, :math:`h_p \le T`,
+	        :math:`h_p \le t_l`, :math:`r_l \ge m`, a core lid crosses into a side patch,
+	        :math:`m + r_l \ge L_{side}`, or two lids of a patch overlap (center distance :math:`\le 2 r_l`).
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -408,7 +203,7 @@ class MicrotissuePillarsGeometry(Geometry):
 	create_lids: bool = True
 
 	def __post_init__(self) -> None:
-		"""Validate the geometry parameters upon initialization."""
+		r"""Check the parameters (see Raises in the class docstring)."""
 		for name, value in (
 			("side_length_x", self.side_length_x),
 			("core_length_x", self.core_length_x),
@@ -491,28 +286,26 @@ class MicrotissuePillarsGeometry(Geometry):
 
 	@property
 	def total_length_x(self) -> float:
-		"""Total extent along :math:`x` of the assembled 3-patch gel slab."""
+		r""":math:`L_x = 2 L_{side} + L_{core}`."""
 		return 2.0 * self.side_length_x + self.core_length_x
 
 	@property
 	def shaft_height(self) -> float:
-		"""Length of each pillar's cylindrical shaft, excluding its lid: :math:`h_p - t_l`."""
+		r"""Shaft length: :math:`h_p - t_l` with lids, :math:`h_p` without."""
 		if self.create_lids:
 			return self.pillar_height - self.lid_thickness
 		return self.pillar_height
 
 	@property
 	def pillar_base_z(self) -> float:
-		"""The :math:`z` coordinate of each pillar's clamped base: :math:`T - h_p`."""
+		r"""Base height :math:`z_b = T -` :attr:`shaft_height` (negative when the leg is free)."""
 		return self.gel_thickness_z - self.shaft_height
 
 	def patch_x_bounds(self) -> Dict[MicrotissuePillarsMarker, Tuple[float, float]]:
-		"""Return the :math:`(x_{min}, x_{max})` extent of each gel patch.
+		r"""Return the x-bounds of the patches, left to right, contiguous.
 
 		Returns:
-		    Dict[MicrotissuePillarsMarker, Tuple[float, float]]: Ordered mapping
-		    (``GEL_SIDE_LEFT``, ``GEL_CORE``, ``GEL_SIDE_RIGHT``) to their
-		    :math:`x`-bounds, concatenated left to right with no gap or overlap.
+		    ``{GEL_SIDE_LEFT: (0, L_side), GEL_CORE: (...), GEL_SIDE_RIGHT: (..., L_x)}``.
 		"""
 		x0 = 0.0
 		bounds: Dict[MicrotissuePillarsMarker, Tuple[float, float]] = {}
@@ -526,22 +319,10 @@ class MicrotissuePillarsGeometry(Geometry):
 		return bounds
 
 	def pillar_centers(self) -> List[Tuple[float, float, MicrotissuePillarsMarker]]:
-		r"""Return the :math:`(x, y)` center and target volume marker of every pillar.
-
-		Each of the three patches is supported by exactly four pillars (12
-		total), reproducing the paper's 4-corner + 8-edge-post biaxial layout,
-		with all four posts along any one edge **evenly spaced** (see the
-		module docstring, section 1, for the full derivation):
-		``GEL_SIDE_LEFT`` owns the two domain corners and two own-edge
-		midpoints at :math:`x = m`, ``GEL_SIDE_RIGHT`` owns the analogous
-		four points at :math:`x = L_x - m`, and ``GEL_CORE`` owns the four
-		front/back mid-edge points at :math:`x \in \{m + s_x, L_x - m - s_x\}`,
-		:math:`s_x = (L_x - 2m) / 3`.
+		r"""Return the 12 pillar centers (module docstring layout).
 
 		Returns:
-		    List[Tuple[float, float, MicrotissuePillarsMarker]]: One entry per
-		    pillar (12 total), giving its :math:`(x, y)` center and the volume
-		    marker it should be tagged with.
+		    List of ``(x, y, pillar volume marker)``.
 		"""
 		m = self.pillar_edge_margin
 		lx = self.total_length_x
@@ -573,17 +354,10 @@ class MicrotissuePillarsGeometry(Geometry):
 		]
 
 	def patch_pillar_centers(self) -> Dict[MicrotissuePillarsMarker, List[Tuple[float, float]]]:
-		"""Return each gel patch's own four pillar :math:`(x, y)` centers.
-
-		The same information as :meth:`pillar_centers`, regrouped by gel-patch
-		marker instead of pillar-volume marker -- the shape
-		:meth:`MicrotissuePillarsMeshGenerator.initialize` needs to iterate
-		"for each patch, for each of its own pillars".
+		r"""Return :meth:`pillar_centers` grouped by gel patch.
 
 		Returns:
-		    Dict[MicrotissuePillarsMarker, List[Tuple[float, float]]]: Mapping
-		    from ``GEL_SIDE_LEFT``/``GEL_CORE``/``GEL_SIDE_RIGHT`` to a
-		    length-4 list of :math:`(x, y)` pillar centers.
+		    ``{gel patch marker: [(x, y)] * 4}``.
 		"""
 		gel_for_pillar_volume = {v: k for k, v in _PILLAR_VOLUME_FOR_PATCH.items()}
 		grouped: Dict[MicrotissuePillarsMarker, List[Tuple[float, float]]] = {
@@ -595,27 +369,10 @@ class MicrotissuePillarsGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return the mapping of markers to geometric identifiers.
+		r"""Return the taggers in the required order (module docstring).
 
-		The pillar-volume, pillar-base, pillar-lid-top and pillar-side taggers
-		(localized, padded-bounding-box queries) are returned first, followed by
-		the six gel-envelope face taggers and then the three gel-patch volume
-		taggers (all ``InBoundingBoxExcludingClaimed`` queries). This ordering is
-		required: ``InBoundingBoxExcludingClaimed`` only excludes entities claimed
-		by *earlier*-listed taggers, so every localized (pillar-related) tagger
-		must precede both the envelope-face and the gel-patch taggers for its
-		exclusion to take effect.
-
-		Returns:
-		    Sequence[Tagger]: Volume taggers for the three pillar groups (by padded
-		    bounding box); boundary taggers for the three pillar-base groups
-		    (Dirichlet clamp target), the three pillar-lid-top groups (local
-		    mesh-refinement target only), and the three pillar-side groups (the
-		    gel/pillar interface, by exclusion over each pillar's own box); the six
-		    gel-envelope face taggers (also by exclusion, over the assembled
-		    3-patch box's own six outer planes); and finally the three gel-patch
-		    volume taggers (by exclusion from what every earlier tagger already
-		    claimed).
+		Pillar-related boxes enclose the patch's four pillars padded by :math:`r_l` (:math:`r_p` without lids, and
+		always :math:`r_p` for the bases) plus ``epsilon``.
 		"""
 		eps = self.epsilon
 		localized_ids: List[Tagger] = []
@@ -772,45 +529,20 @@ class MicrotissuePillarsGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the reference lengths for relative tolerance calculations.
-
-		Returns:
-		    Tuple[float, float, float]: (total length along x, width along y,
-		    total pillar length along z -- which equals the full assembly's
-		    z-extent, since the gel is nested within each pillar's z-span).
-		"""
+		r"""Return ``(L_x, W, h_p)``; :math:`h_p` is the z-extent of the assembly."""
 		return (self.total_length_x, self.width_y, self.pillar_height)
 
 
 class MicrotissuePillarsMeshGenerator(MeshGenerator):
-	"""Generate the conformal 3-patch gel + micropillar mesh via GMSH/OCC.
-
-	Every volume (the three gel patches and the twelve -- fused shaft+lid --
-	pillars) is built as a mutually touching, never-overlapping OCC solid,
-	then fused into a single conformal mesh with :func:`gmsh.model.occ.fragment`,
-	so every interface shares mesh nodes while the volumes remain
-	independently taggable (see :class:`MicrotissuePillarsMarker`).
-
-	Attributes:
-	    geometry (MicrotissuePillarsGeometry): The microtissue geometry to mesh.
-	"""
+	r"""Mesh a :class:`MicrotissuePillarsGeometry` (OCC cut and fragment, conformal interfaces)."""
 
 	geometry: MicrotissuePillarsGeometry
 
 	def initialize(self) -> None:
-		r"""Build the 3-patch gel slab and its through-pillars.
+		r"""Build the patches with their through-holes and the 12 pillars, then fragment all 15 solids.
 
-		For each gel patch, and for each of its four pillars in turn: build
-		the pillar's solid (shaft cylinder fused with its wider lid cylinder)
-		-- this becomes the final ``PILLAR_*`` volume -- then cut it directly
-		from the patch box, keeping the pillar itself alive
-		(``removeTool=False``) since it must survive as its own, independently
-		tagged volume. After all four pillars of a patch are processed this
-		way, the patch box has become the final ``GEL_*`` volume.
-
-		All resulting volumes (3 gel patches + 12 pillars = 15 raw OCC solids,
-		tagged into 6 distinct volume markers) are then fragmented together in
-		one call so every touching interface becomes mesh-conformal.
+		Each pillar (shaft fused with its lid) is cut from its patch box with ``removeTool=False`` so it survives as its
+		own volume.
 		"""
 		geom = self.geometry
 		patch_pillars = geom.patch_pillar_centers()

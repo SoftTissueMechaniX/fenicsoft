@@ -1,10 +1,16 @@
-r"""A fenicsoft demo about finding the mechanical properties of a cornea.
+r"""Cornea inflation test: identify the HGO-type parameters (constant through the thickness).
 
-Refer to the `README.md` file for instructions/general information.
+Problem (figure), data and optimisation loop: ``src``, ``README.md``.
+Identified parameters: :math:`k_1, k_2`.
+Runs with ``optimize=False``: one simulation at the initial guess.
 
-Material Law used: Holzapfel-Gasser-Ogden (IsotropicExponential + QuadraticVolumetricPenalty)
+HGO-type isotropic matrix (no fibre term) with a volumetric penalty:
 
-Material gradient type: Constant
+.. math::
+	\Psi = \frac{k_1}{2 k_2} \left(e^{k_2 (\bar I_C - 3)} - 1\right) + \frac{\kappa}{2} (J - 1)^2, \qquad
+	\kappa = 10^3\, k_1
+
+The large :math:`\kappa / k_1` keeps the volumetric term non-negligible (near-incompressibility).
 """
 
 import argparse
@@ -30,15 +36,15 @@ from demos.applications.push_cornea.src.user_inputs import MaterialParameter, Us
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
-	"""Function_initialising the problem.
+	r"""Default problem + ``HyperElasticity`` with the HGO-type law, constant profile (module docstring).
 
 	Args:
-		material_parameters (Dict[str, float]): Dictionary containing the variables names and their associated values
-		xdmf_base_filepath (Path): path to the mesh files.
-		user_inputs (UserInputs): Simulation configuration.
+	    material_parameters: Current values (``k_1``, ``k_2``).
+	    xdmf_base_filepath: Base path of the mesh files.
+	    user_inputs: Inputs.
 
 	Returns:
-		Problem: The created problem.
+	    The problem.
 	"""
 	problem = initialize_default_problem(material_parameters, xdmf_base_filepath, user_inputs)
 

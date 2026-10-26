@@ -185,8 +185,8 @@ def build_core_submesh(
 			``GEL_CORE``/``PILLAR_CORE``), and its projected boundary tags (still carrying
 			``PILLAR_BASE_CORE``).
 	"""
-	submesh, sub_domains_mf = fenicsoft.io.extract_submesh_by_tags(mesh, domains_mf, tags=_CORE_TAGS)
-	sub_boundaries_mf = fenicsoft.io.project_facet_tags(submesh, boundaries_mf)
+	submesh, sub_domains_mf = fenicsoft.mesh.extract_submesh_by_tags(mesh, domains_mf, tags=_CORE_TAGS)
+	sub_boundaries_mf = fenicsoft.mesh.project_facet_tags(submesh, boundaries_mf)
 	return submesh, sub_domains_mf, sub_boundaries_mf
 
 
@@ -212,7 +212,7 @@ def transfer_displacement(
 		submesh, stage_a_inputs.displacement_family, stage_a_inputs.displacement_degree
 	)
 	transferred = dolfin.Function(transfer_space)
-	fenicsoft.io.transfer_field_by_interpolation(stage_a_displacement, transferred)
+	fenicsoft.mesh.transfer_field_by_interpolation(stage_a_displacement, transferred)
 	transferred.rename(stage_a_inputs.displacement_name, stage_a_inputs.displacement_name)
 	return transferred
 
@@ -224,9 +224,9 @@ def transfer_theta_field(
 ) -> dolfin.Function:
 	r"""Transfer Stage A's (possibly remodeled) scalar fiber angle onto the CORE submesh.
 
-	Uses the exact cell-wise DG0 gather (:func:`fenicsoft.io.build_dg0_gather_map` /
-	:func:`fenicsoft.io.transfer_dg0_field`), **not**
-	:func:`fenicsoft.io.transfer_field_by_interpolation`: :math:`\theta` is
+	Uses the exact cell-wise DG0 gather (:func:`fenicsoft.mesh.build_dg0_gather_map` /
+	:func:`fenicsoft.mesh.transfer_dg0_field`), **not**
+	:func:`fenicsoft.mesh.transfer_field_by_interpolation`: :math:`\theta` is
 	piecewise-constant per cell, not a coordinate-sampled field, so the exact
 	index gather is both the correct *and* the efficient choice.
 
@@ -245,9 +245,9 @@ def transfer_theta_field(
 	parent_space = stage_a_theta.function_space()
 	sub_space = dolfin.FunctionSpace(submesh, stage_a_inputs.theta_family, stage_a_inputs.theta_degree)
 
-	gather_map = fenicsoft.io.build_dg0_gather_map(submesh, parent_space, sub_space)
+	gather_map = fenicsoft.mesh.build_dg0_gather_map(submesh, parent_space, sub_space)
 	transferred = dolfin.Function(sub_space)
-	fenicsoft.io.transfer_dg0_field(stage_a_theta, transferred, gather_map)
+	fenicsoft.mesh.transfer_dg0_field(stage_a_theta, transferred, gather_map)
 	transferred.rename(stage_a_inputs.theta_name, stage_a_inputs.theta_name)
 	return transferred
 

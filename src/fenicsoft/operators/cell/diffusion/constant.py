@@ -5,12 +5,7 @@
 # Date:            23-03-2026         #
 # ----------------------------------- #
 
-"""Module for cell diffusion operators in a biomechanical context.
-
-This module provides classes to define the diffusion flux and residual forms
-for cellular concentrations within a deforming manifold, accounting for
-kinematic transformations.
-"""
+r"""Cell diffusion :math:`R_c`: isotropic Fickian flux of :math:`\Phi_c`, pulled back to the reference configuration."""
 
 from __future__ import annotations
 
@@ -21,33 +16,27 @@ import dolfin_mech
 
 
 class IsotropicDiffusion(dolfin_mech.operators.Operator):
-	r"""Operator representing the diffusion of cells within a mechanical continuum.
+	r"""Diffusion term of the cell row (reference configuration).
 
-	This class computes the diffusion flux vector :math:`\mathbf{Q}` based on
-	the concentration gradient in the current configuration, pulled back to
-	the reference configuration.
+	.. math::
+		\mathbf{Q} = -D_\phi\, J\, \mathbf{C}^{-1} \nabla\Big(\frac{\Phi_c}{J}\Big), \qquad
+		R_c \mathrel{+}= -s \int_{\Omega_0} \mathbf{Q} \cdot \nabla\delta\Phi_c \, \mathrm{d}V
 
-	The flux is defined as:
-	:math:`\mathbf{Q} = -D_{\phi} J \mathbf{C}^{-1} \nabla (\Phi_c / J)`
+	The gradient acts on the current-configuration fraction :math:`\Phi_c / J`.
 
 	Args:
-	    Phi_c (dolfin.Function): The cell volume fraction or concentration.
-	    problem (dolfin_mech.problems.Problem): The mechanics problem containing
-	        kinematic variables (J, C_inv).
-	    D_phi (float | dolfin.Constant): The diffusion coefficient.
-	    test (dolfin.TestFunction): The test function associated with the
-	        concentration field.
-	    measure (dolfin.Measure): The FEniCS measure used for integration.
-	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
-	        (backward compatible with every existing caller). Lets a caller inject a
-	        block-specific normalization constant directly at the operator level.
+	    phi_c: Cell fraction :math:`\Phi_c` (per unit reference volume).
+	    problem: Mechanics problem exposing ``kinematics.J`` and ``kinematics.C_inv``.
+	    d_phi: Diffusion coefficient :math:`D_\phi`.
+	    test: Test function :math:`\delta\Phi_c`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure (e.g., ``dx``).
-	    scale_factor (float): The scale factor actually used for this instance (see the
-	        ``Args`` entry above); stored so it can be inspected or asserted against in tests.
-	    Q (dolfin.Form): The diffusion flux vector expression.
-	    res_form (dolfin.Form): The resulting residual form for the weak formulation.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    Q: Flux :math:`\mathbf{Q}`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -59,22 +48,7 @@ class IsotropicDiffusion(dolfin_mech.operators.Operator):
 		measure: dolfin.Measure,
 		scale_factor: float = 1.0,
 	) -> None:
-		r"""Initializes the CellDiffusion operator.
-
-		The flux is defined as:
-		:math:`\mathbf{Q} = -D_{\phi} J \mathbf{C}^{-1} \nabla (\Phi_c / J)`
-
-		Args:
-		    phi_c (dolfin.Function): The cell volume fraction or concentration.
-		    problem (dolfin_mech.problems.Problem): The mechanics problem containing
-		        kinematic variables (J, C_inv).
-		    d_phi (float | dolfin.Constant): The diffusion coefficient.
-		    test (dolfin.TestFunction): The test function associated with the
-		        concentration field.
-		    measure (dolfin.Measure): The FEniCS measure used for integration.
-		    scale_factor (float): Multiplies the whole residual contribution. Defaults to
-		        ``1.0``. See the class docstring's own ``Args`` entry.
-		"""
+		r"""Build :math:`\mathbf{Q}` and the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
 		kin = problem.kinematics
