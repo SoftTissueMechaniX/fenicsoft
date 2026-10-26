@@ -34,7 +34,11 @@ import fenicsoft
 import fenicsoft.materials.orientation.spherical as spherical_mod
 import fenicsoft.operators.cell as cell_ops
 import fenicsoft.operators.cell.rotation.orientation_change as orientation_change_op
-from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig
+# Archived law: import it from the repository root (archives/ is not installed).
+_REPO_ROOT = str(Path(__file__).resolve().parents[5])
+if _REPO_ROOT not in sys.path:
+	sys.path.insert(0, _REPO_ROOT)
+from archives.src.fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig  # noqa: E402
 from fenicsoft.mesh_geometries.microtissue_pillars import MicrotissuePillarsMarker
 
 comm = dolfin.MPI.comm_world

@@ -32,7 +32,7 @@ Example:
 
         import dolfin
         from dolfin_mech.kinematics import Kinematics
-        from fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
+        from archives.src.fenicsoft.materials.cell.active.aniso.law import ActivePowerConfig, Constitutive, Parameters
         from fenicsoft.materials import fiber_orientation
 
         # 1. Define kinematics from displacement u
@@ -73,8 +73,8 @@ import dolfin_mech as dmech
 from dolfin_mech.kinematics import Kinematics
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from ....materials import ConstitutiveLaw, MaterialParameters
-from ..iso.law import ActivePowerConfig
+from fenicsoft.materials import ConstitutiveLaw, MaterialParameters
+from fenicsoft.materials.cell.active.iso.law import ActivePowerConfig
 
 
 @dataclass(slots=True, frozen=True)

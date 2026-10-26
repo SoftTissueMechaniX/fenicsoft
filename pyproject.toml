@@ -92,9 +92,11 @@ filterwarnings = [
 line-length = 120
 target-version = "py310"
 src = ["src"]
+force-exclude = true  # pre-commit passes file names explicitly: keep `exclude` effective
 exclude = [
     "tests/integration/analytical_consolidation_1D/debug_ressources",
     "docs/",
+    "archives/",
 	"src/fenicsoft/operators/hyper_elasticity.py"
 ]
 [tool.ruff.lint.pydocstyle]

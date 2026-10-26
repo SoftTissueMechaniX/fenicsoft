@@ -11,11 +11,11 @@ from dolfin import Function
 import fenicsoft
 from fenicsoft.mesh_geometries import CorneaMarker
 
-project_root = str(Path(__file__).resolve().parents[3])
+project_root = str(Path(__file__).resolve().parents[4])
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-from demos.push_cornea.src.user_inputs import UserInputs  # noqa: E402
+from demos.applications.push_cornea.src.user_inputs import UserInputs  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

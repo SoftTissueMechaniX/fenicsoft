@@ -12,7 +12,13 @@ import dolfin
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
-from fenicsoft.materials.cell.active.aniso.law import Constitutive, Parameters
+# Archived law: import it from the repository root (archives/ is not installed).
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+_REPO_ROOT = str(Path(__file__).resolve().parents[7])
+if _REPO_ROOT not in sys.path:
+	sys.path.insert(0, _REPO_ROOT)
+from archives.src.fenicsoft.materials.cell.active.aniso.law import Constitutive, Parameters  # noqa: E402
 from fenicsoft.materials.cell.active.iso.law import ActivePowerConfig
 
 # =============================================================================

@@ -142,12 +142,15 @@ from fenicsoft.mesh_geometries import (
 	RefinementZone,
 )
 
-project_root = str(Path(__file__).resolve().parents[2])
+project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
 
-from demos.hydrogel_inflation.post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution  # noqa: E402
+from demos.applications.hydrogel_inflation.post_process import (  # noqa: E402
+	plot_3aiii_dynamics,
+	plot_3d_xz_angled_evolution,
+)
 
 matplotlib.use("Agg")
 # MPI Setup

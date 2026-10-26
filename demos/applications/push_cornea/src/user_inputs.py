@@ -12,11 +12,11 @@ from dolfin_mech.problems import Problem
 
 from fenicsoft.mesh_geometries import Bicone, CorneaGeometry, GmshKeys, MeshOptions
 
-project_root = str(Path(__file__).resolve().parents[3])
+project_root = str(Path(__file__).resolve().parents[4])
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-import demos.push_cornea.src.problem as problem  # isort: skip # noqa: E402
+import demos.applications.push_cornea.src.problem as problem  # isort: skip # noqa: E402
 
 
 @dataclass(slots=True, frozen=True)
@@ -66,7 +66,7 @@ class UserInputs:
 		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
 		displacement_name (str): Name given to the displacement subsol.
 		gradient_family (str): Finite element family (e.g. "CG", "DG") used for the auxiliary Laplacian gradient
-			subsol computed in :func:`demos.push_cornea.src.gradient.compute_gradient`.
+			subsol computed in :func:`demos.applications.push_cornea.src.gradient.compute_gradient`.
 		gradient_name (str): Name given to the auxiliary Laplacian gradient subsol.
 
 		problem_constructor (ProblemConstructor): Function to create the problem.

@@ -8,22 +8,22 @@ from pathlib import Path
 from typing import List
 
 import dolfin_mech
-from demos.push_cornea.src.user_inputs import UserInputs
 from dolfin_mech.problems import Problem
 from pandas import DataFrame
 from scipy.optimize import minimize
 
 import fenicsoft
+from demos.applications.push_cornea.src.user_inputs import UserInputs
 from fenicsoft.io import SimulationPaths
 
-project_root = str(Path(__file__).resolve().parents[3])
+project_root = str(Path(__file__).resolve().parents[4])
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-from demos.push_cornea.src.post_processing import plot_status, plot_results, write_status  # isort: skip # noqa: E402
-from demos.push_cornea.src.parse import load_simulation_data, load_experimental_data  # isort: skip # noqa: E402
-from demos.push_cornea.src.error import compute_error_from_interpolated_data  # isort: skip # noqa: E402
-from demos.push_cornea.src.mesh import generate_mesh  # noqa: E402
+from demos.applications.push_cornea.src.post_processing import plot_status, plot_results, write_status  # isort: skip # noqa: E402
+from demos.applications.push_cornea.src.parse import load_simulation_data, load_experimental_data  # isort: skip # noqa: E402
+from demos.applications.push_cornea.src.error import compute_error_from_interpolated_data  # isort: skip # noqa: E402
+from demos.applications.push_cornea.src.mesh import generate_mesh  # noqa: E402
 
 logger = logging.getLogger(__name__)
 

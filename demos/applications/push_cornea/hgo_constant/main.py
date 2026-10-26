@@ -18,15 +18,15 @@ import fenicsoft
 
 # Reconfigure for importing
 
-project_root = str(Path(__file__).resolve().parents[3])
+project_root = str(Path(__file__).resolve().parents[4])
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
 # Local files
 
-from demos.push_cornea.src.problem import initialize_default_problem  # noqa: E402
-from demos.push_cornea.src.run import run_optimization  # noqa: E402
-from demos.push_cornea.src.user_inputs import MaterialParameter, UserInputs  # noqa: E402
+from demos.applications.push_cornea.src.problem import initialize_default_problem  # noqa: E402
+from demos.applications.push_cornea.src.run import run_optimization  # noqa: E402
+from demos.applications.push_cornea.src.user_inputs import MaterialParameter, UserInputs  # noqa: E402
 
 
 def initialize_problem(material_parameters: Dict[str, float], xdmf_base_filepath: Path, user_inputs: UserInputs):
