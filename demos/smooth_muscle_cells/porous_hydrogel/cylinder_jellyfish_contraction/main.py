@@ -53,24 +53,26 @@ The domain :math:`\Omega` is a fully saturated mixture of three incompressible p
 --------------------------------------
 The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c)` such that:
 
-**:math:`R_u` (Momentum Balance):**
+:math:`R_u` **(Momentum Balance):**
     .. math::
-       \int_{\Omega_0} ( \mathbf{P}_{eff} + \mathbf{P}_c - J p_l \mathbf{F}^{-T} ) : \nabla_X(\delta \mathbf{u}) dV
+       \int_{\Omega_0} ( \mathbf{P}_{eff} + \mathbf{P}_c - (J-\Phi_c) p_l \mathbf{F}^{-T} ) :
+	   \nabla_X(\delta \mathbf{u}) dV
        - \int_{\partial \Omega_0} \mathbf{t}_0 \cdot \delta \mathbf{u} dA = 0
 
     where :math:`\mathbf{P}_c = J \boldsymbol{\sigma}_c \mathbf{F}^{-T}`.
 
-**:math:`R_p` (Mixture Mass Balance):**
+:math:`R_p` **(Mixture Mass Balance):**
     .. math::
        \int_{\Omega_0} [ \frac{J - J^n}{\Delta t} \delta p + \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p
        - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
 
     where :math:`\mathbf{K}_L` is the hydraulic conductivity tensor in the reference configuration.
 
-**:math:`R_c` (Cell Species Conservation):**
+:math:`R_c` **(Cell Species Conservation):**
     .. math::
        \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
        - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
+
 
 3. Flux Operators (Lagrangian)
 ------------------------------

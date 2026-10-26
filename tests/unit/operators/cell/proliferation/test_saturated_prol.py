@@ -113,3 +113,50 @@ def test_saturated_proliferation_assembly_fully_saturated() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
 	assert scalar_residual == pytest.approx(0.0)
+
+
+def test_saturated_proliferation_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_saturated_proliferation_assembly_active_growth
+	(unscaled result: -2.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	phi_c_max = dolfin.Constant(1.0)
+	r = dolfin.Constant(2.0)
+
+	test_c = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = SaturatedProliferation(phi_c=phi_c, r=r, phi_c_max=phi_c_max, test_c=test_c, measure=dx)  # type: ignore
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
+
+	assert scalar_residual == pytest.approx(-2.0)
+
+
+def test_saturated_proliferation_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	phi_c = dolfin.interpolate(dolfin.Constant(0.5), v_scalar)
+	phi_c_max = dolfin.Constant(1.0)
+	r = dolfin.Constant(2.0)
+
+	test_c = dolfin.TestFunction(v_scalar)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 3.3e-5
+
+	op = SaturatedProliferation(phi_c=phi_c, r=r, phi_c_max=phi_c_max, test_c=test_c, measure=dx, scale_factor=k)  # type: ignore
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
+
+	assert scalar_residual == pytest.approx(k * -2.0)

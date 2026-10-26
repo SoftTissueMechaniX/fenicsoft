@@ -33,9 +33,13 @@ class Proliferation(dolfin_mech.operators.Operator):
 	        concentration field.
 	    measure (dolfin.Measure): The FEniCS measure used for integration
 	        (e.g., ``dx``).
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to
+	        ``1.0`` (backward compatible with every existing caller).
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure.
+	    scale_factor (float): The scale factor actually used for this instance; stored so
+	        it can be inspected or asserted against in tests.
 	    res_form (dolfin.Form): The resulting residual form:
 	        :math:`R = -\int r \Phi_c \psi \, d\Omega`.
 	"""
@@ -46,7 +50,9 @@ class Proliferation(dolfin_mech.operators.Operator):
 		r: float | dolfin.Constant | dolfin.Function,
 		test_c: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initializes the CellProliferation operator."""
 		self.measure = measure
-		self.res_form = -r * phi_c * test_c * self.measure
+		self.scale_factor = scale_factor
+		self.res_form = -scale_factor * r * phi_c * test_c * self.measure

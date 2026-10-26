@@ -54,9 +54,13 @@ class SubstrateProjection(dolfin_mech.operators.Operator):
 		phi_s0 (Union[float, dolfin.Constant]): The initial, reference solid
 			substrate volume fraction.
 		measure (dolfin.Measure): The integration measure used for the weak form.
+		scale_factor (float): Multiplies the whole residual contribution. Defaults to
+			``1.0`` (backward compatible with every existing caller).
 
 	Attributes:
 		measure (dolfin.Measure): The integration measure.
+		scale_factor (float): The scale factor actually used for this instance; stored so
+			it can be inspected or asserted against in tests.
 		res_form (dolfin.Form): The resulting residual weak form for the projection.
 	"""
 
@@ -67,10 +71,12 @@ class SubstrateProjection(dolfin_mech.operators.Operator):
 		kin_j: Any,
 		phi_s0: Union[float, dolfin.Constant],
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initialize the substrate projection operator."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 
 		cible = (phi_s0) / kin_j
 
-		self.res_form = (phi_s_func - cible) * test_phi_s * self.measure
+		self.res_form = scale_factor * (phi_s_func - cible) * test_phi_s * self.measure

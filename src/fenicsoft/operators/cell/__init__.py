@@ -20,17 +20,17 @@ from .haptotaxis.saturated import (
 )
 from .proliferation.constant import Proliferation
 from .proliferation.saturated import SaturatedProliferation
-from .rotation.theta_relaxation import ThetaRelaxation, build_alignment_potential
+from .rotation.orientation_change import OrientationChange, build_alignment_potential
 
 __all__ = [
 	"build_alignment_potential",
 	"HaptotaxisFlux",
 	"HaptotaxisFluxSmooth",
 	"IsotropicDiffusion",
+	"OrientationChange",
 	"Proliferation",
 	"SaturatedHaptotaxisFlux",
 	"SaturatedHaptotaxisFluxSmooth",
 	"SaturatedProliferation",
 	"SubstrateProjection",
-	"ThetaRelaxation",
 ]

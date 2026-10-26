@@ -53,11 +53,15 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		h_phi (float or dolfin.Constant): The haptotactic sensitivity coefficient.
 		test (dolfin.TestFunction): The test function associated with the cell transport equation.
 		measure  (dolfin.Measure): The integration measure (typically ``dx``).
+		scale_factor (float): Multiplies the whole residual contribution. Defaults to
+		   ``1.0`` (backward compatible with every existing caller).
 
 	Attributes:
 		Q (ufl.Form): The symbolic haptotactic flux vector.
 		res_form (ufl.Form): The resulting residual contribution
 		   :math:`-\int_{\Omega_0} \mathbf{Q}_{\text{hapt}} \cdot \nabla_X \psi \, dV`.
+		scale_factor (float): The scale factor actually used for this instance; stored so
+		   it can be inspected or asserted against in tests.
 	"""
 
 	def __init__(
@@ -69,9 +73,11 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		h_phi: Union[float, dolfin.Constant],
 		test: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initalise operator."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 		kin = problem.kinematics
 
 		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
@@ -80,7 +86,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		self.Q = h_phi * phi_c * kin.C_inv * grad_phi_s
 
 		# R_hapt = - integral( Q_hapt . grad_X(test) dV )
-		self.res_form = -dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
+		self.res_form = -scale_factor * dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
 
 
 class HaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
@@ -122,9 +128,13 @@ class HaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 			coefficient.
 		test (Any): The test function associated with the cell concentration field.
 		measure (dolfin.Measure): The FEniCS integration measure.
+		scale_factor (float): Multiplies the whole residual contribution. Defaults to
+		   ``1.0`` (backward compatible with every existing caller).
 
 	Attributes:
 		measure (dolfin.Measure): The integration measure.
+		scale_factor (float): The scale factor actually used for this instance; stored so
+		   it can be inspected or asserted against in tests.
 		Q (dolfin.Form): The symbolic haptotactic flux vector expression.
 		res_form (dolfin.Form): The resulting residual form added to the global
 			weak formulation.
@@ -139,9 +149,11 @@ class HaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 		h_phi: Union[float, dolfin.Constant],
 		test: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initalise operator."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 		kin = problem.kinematics
 
 		grad_phi_s = dolfin.grad(phi_s_smooth * rho_s)
@@ -150,4 +162,4 @@ class HaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 		self.Q = h_phi * phi_c * kin.C_inv * grad_phi_s
 
 		# R_hapt = - integral( Q_hapt . grad_X(test) dV )
-		self.res_form = -dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
+		self.res_form = -scale_factor * dolfin.dot(self.Q, dolfin.grad(test)) * self.measure

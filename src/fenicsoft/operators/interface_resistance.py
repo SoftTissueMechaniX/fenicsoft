@@ -39,9 +39,16 @@ class InterfaceResistance(operators.Operator):
 	        :math:`R_{cell}`.
 	    measure (Optional[dolfin.Measure]): The integration measure for the
 	        internal interface. Must be provided.
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
+	        (backward compatible with every existing caller). Lets a caller inject a
+	        block-specific normalization constant directly at the operator level, e.g. to make
+	        this term's magnitude consistent with a nondimensionalized problem's other residual
+	        blocks, without having to pre-scale ``resistance``/``p_lumen`` themselves.
 
 	Attributes:
 	    measure (dolfin.Measure): The surface integration measure.
+	    scale_factor (float): The scale factor actually used for this instance (see the
+	        ``Args`` entry above); stored so it can be inspected or asserted against in tests.
 	    res_form (dolfin.Form): The UFL form representing the interface flux.
 
 	"""
@@ -53,12 +60,14 @@ class InterfaceResistance(operators.Operator):
 		p_lumen: Any,
 		resistance: float,
 		measure: Optional[dolfin.Measure] = None,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initialize the operator with pressure fields and resistance value."""
 		assert measure is not None, "You must provide an interface measure dS."
 		assert resistance > 0, "Resistance must be strictly positive."
 
 		self.measure = measure
+		self.scale_factor = scale_factor
 
 		# Handle lumen pressure if passed as a raw float
 		if isinstance(p_lumen, (float, int)):
@@ -70,4 +79,4 @@ class InterfaceResistance(operators.Operator):
 
 		# Flux term: (p_pore - p_lumen) / R_cell
 		# Positive flux means fluid entering the gel from the lumen
-		self.res_form = ((p_pore - p_lum_const) / dolfin.Constant(resistance)) * p_test * self.measure
+		self.res_form = scale_factor * ((p_pore - p_lum_const) / dolfin.Constant(resistance)) * p_test * self.measure

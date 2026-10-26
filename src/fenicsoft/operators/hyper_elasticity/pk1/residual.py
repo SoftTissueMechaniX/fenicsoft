@@ -26,6 +26,8 @@ class HyperElasticity(Operator):
 
 	Attributes:
 		measure (dolfin.Measure): Integration measure (typically ``problem.dV`` or ``dx``).
+		scale_factor (float): The scale factor actually used for this instance (see the
+			``Args`` entry below); stored so it can be inspected or asserted against in tests.
 		res_form (dolfin.Form): The resulting residual variational form.
 
 	Args:
@@ -34,6 +36,10 @@ class HyperElasticity(Operator):
 		material: MaterialConstitutiveLaw object (e.g., "NeoHookean").
 		measure: Dolfin measure for domain integration.
 		k_step: int = 0, optional, the step id to pass the material.
+		scale_factor: float = 1.0, multiplies the whole residual contribution. Backward
+			compatible with every existing caller. Lets a caller inject a block-specific
+			normalization constant directly at the operator level, e.g. to make this term's
+			magnitude consistent with a nondimensionalized problem's other residual blocks.
 	"""
 
 	def __init__(
@@ -43,13 +49,15 @@ class HyperElasticity(Operator):
 		material: ConstitutiveLaw[MaterialParameters],
 		measure: dolfin.Measure,
 		k_step: int = 0,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initializes the HyperElasticityOperator."""
 		self.measure = measure
 		self.material = material
 		self.k_step = k_step
+		self.scale_factor = scale_factor
 		df_test = dolfin.derivative(material.kinematics.F, disp, disp_test)
-		self.res_form = dolfin.inner(material.pk1, df_test) * self.measure
+		self.res_form = scale_factor * dolfin.inner(material.pk1, df_test) * self.measure
 
 	def set_value_at_t_step(self, t_step: float) -> None:
 		"""Pass the time update command to the material(s)."""

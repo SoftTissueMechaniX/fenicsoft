@@ -113,3 +113,41 @@ def test_zero_pressure_difference() -> None:
 	val = dolfin.assemble(dolfin.action(op.res_form, w))
 
 	assert val == pytest.approx(0.0, abs=1e-12)
+
+
+def test_interface_resistance_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same setup as test_interface_flux_assembly_value (unscaled result: 8.0).
+	"""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	ds = dolfin.Measure("ds", domain=mesh)
+
+	p_pore = dolfin.interpolate(dolfin.Constant(10.0), fs)
+	q = dolfin.TestFunction(fs)
+	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
+
+	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=2.5, measure=ds)
+
+	assert op.scale_factor == pytest.approx(1.0)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(8.0, rel=1e-3)
+
+
+def test_interface_resistance_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	ds = dolfin.Measure("ds", domain=mesh)
+
+	p_pore = dolfin.interpolate(dolfin.Constant(10.0), fs)
+	q = dolfin.TestFunction(fs)
+	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
+	k = 1.5e-3
+
+	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=2.5, measure=ds, scale_factor=k)
+
+	assert op.scale_factor == pytest.approx(k)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(k * 8.0, rel=1e-3)

@@ -35,7 +35,7 @@ reduced mesh.
   cell-wise analogue of the :math:`P_1` gather above, for piecewise-constant
   (:math:`P_0`, "DG0") fields such as the fiber orientation field
   :math:`\mathbf{f}_0` used by
-  :mod:`fenicsoft.materials.orientation_factory_methods`. A :math:`P_0`
+  :mod:`fenicsoft.materials.orientation.generic`. A :math:`P_0`
   field's degrees of freedom coincide with *cells* rather than vertices, so
   the submesh's own ``parent_cell_indices`` map (the same map
   :func:`extract_submesh_by_tags` already uses to re-project domain tags) is
@@ -44,7 +44,7 @@ reduced mesh.
   fields: unlike stress (an algebraic function of the deformation gradient
   in a purely hyperelastic material), a remodeled fiber field is genuine
   persistent state updated by its own explicit ODE
-  (:func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain`)
+  (:func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain`)
   and is *not* recoverable from the displacement field alone — it must be
   transferred explicitly, exactly like :math:`p_l`/:math:`\phi_c` will need
   to be once the triphasic upgrade lands.
@@ -367,7 +367,7 @@ def build_dg0_gather_map(
 	For a piecewise-constant (:math:`P_0`, "DG0") space -- scalar or
 	vector-valued, such as the fiber orientation field :math:`\mathbf{f}_0`
 	updated in place by
-	:func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain`
+	:func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain`
 	-- every degree of freedom is owned by exactly one cell, so the submesh's
 	own ``parent_cell_indices`` map (computed once by ``dolfin.SubMesh`` at
 	extraction time, the same map :func:`extract_submesh_by_tags` uses to

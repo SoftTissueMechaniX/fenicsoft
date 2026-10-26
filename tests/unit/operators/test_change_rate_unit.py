@@ -103,3 +103,45 @@ def test_change_rate_zero_residual() -> None:
 	res_vector = dolfin.assemble(op.res_form)
 
 	assert res_vector.norm("l2") == pytest.approx(0.0, abs=1e-15)
+
+
+def test_change_rate_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual."""
+	mesh = dolfin.UnitSquareMesh(5, 5)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	f = dolfin.interpolate(dolfin.Constant(2.0), fs)
+	f_old = dolfin.interpolate(dolfin.Constant(1.0), fs)
+	q = dolfin.TestFunction(fs)
+	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
+
+	op = ChangeRate(f, f_old, q, dx=dx)
+	op.set_dt(0.5)
+
+	assert op.scale_factor == pytest.approx(1.0)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(2.0, rel=1e-12)
+
+
+def test_change_rate_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual.
+
+	Reuses the same setup as test_change_rate_assembly_value (unscaled result: 2.0).
+	"""
+	mesh = dolfin.UnitSquareMesh(5, 5)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	f = dolfin.interpolate(dolfin.Constant(2.0), fs)
+	f_old = dolfin.interpolate(dolfin.Constant(1.0), fs)
+	q = dolfin.TestFunction(fs)
+	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
+	k = 4.2
+
+	op = ChangeRate(f, f_old, q, dx=dx, scale_factor=k)
+	op.set_dt(0.5)
+
+	assert op.scale_factor == pytest.approx(k)
+	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
+	assert assembled_val == pytest.approx(k * 2.0, rel=1e-12)

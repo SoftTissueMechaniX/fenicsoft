@@ -1,4 +1,4 @@
-"""ROSALY: A utility package for mesh processing and CSV data handling.
+"""A utility package for mesh processing and CSV data handling and step definition.
 
 This package provides a suite of tools developed for the ANR ROSALY project,
 focusing on converting finite element meshes and managing data exports

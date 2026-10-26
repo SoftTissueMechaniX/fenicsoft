@@ -2,7 +2,7 @@ r"""Monolithic fiber-orientation remodeling via a scalar in-plane angle :math:`\
 
 1. Why a scalar angle instead of the existing vector ``f0``
 ----------------------------------------------------------------
-:func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain` updates a
+:func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain` updates a
 DG0 vector field ``f0`` toward the dominant eigenvector of :math:`\mathbf{C} = \mathbf{F}^T\mathbf{F}`
 via an explicit-Euler step, run as a ``dolfin_mech`` QOI callback *after* each
 converged Newton solve -- i.e. staggered from, and lagging, the mechanical state. This
@@ -17,7 +17,7 @@ expression for :math:`\mathbf{C}`'s eigenvector -- not built-in, and numerically
 delicate exactly at the eigenvalue degeneracies a real run's own post-hoc XDMF/H5
 diagnosis found in ~4% of actively-remodeling elements -- plus an explicit unit-norm
 enforcement mechanism), this module reparametrizes the (already assumed in-plane,
-see :func:`fenicsoft.materials.orientation_factory_methods.from_random_planar_field`)
+see :func:`fenicsoft.materials.orientation.generic.from_random_planar_field`)
 fiber direction by a single scalar DG0 angle field :math:`\theta`:
 
 .. math::
@@ -61,7 +61,7 @@ proportional to the in-plane anisotropy of :math:`\mathbf{C}` -- it vanishes smo
 near isotropy, replacing ``remodel_fibers_strain``'s hard
 ``active_mask = (lambda_max - lambda_min) >= trigger_threshold`` boolean gate with a
 built-in smooth one. The *other* existing gate (cellular activation level,
-:class:`fenicsoft.materials.orientation_factory_methods.RemodelTriggerStrain`'s
+:class:`fenicsoft.materials.orientation.generic.RemodelTriggerStrain`'s
 ``p_act > remodel_threshold``) still needs an explicit, smooth analog.
 
 3. Weak-form residual
@@ -75,7 +75,7 @@ tested against a scalar DG0 test function, following the same
         \left(\frac{\theta - \theta_{old}}{\Delta t} - \frac{p_{act}}{\tau_{eff}}\frac{dQ}{d\theta}\right)
         \delta\theta \, dX
 
-See :class:`ThetaRelaxation` below.
+See :class:`OrientationChange` below.
 
 4. A branch-collapsed, degrees-valued angle for visualization
 -------------------------------------------------------------
@@ -85,7 +85,7 @@ See :class:`ThetaRelaxation` below.
 head/tail, so :math:`\theta` and :math:`\theta + \pi` are physically
 identical) are actually constrained by the residual above, and that residual
 has **no spatial coupling term** (:math:`\theta` is DG0, with no
-``grad(theta)`` anywhere in :class:`ThetaRelaxation`'s own form) -- so nothing
+``grad(theta)`` anywhere in :class:`OrientationChange`'s own form) -- so nothing
 stops two neighboring elements from settling into different
 :math:`\theta`/:math:`\theta + n\pi` branches even when they represent the
 identical physical fiber direction. A raw ParaView plot of ``theta`` (or of
@@ -132,12 +132,12 @@ def f0_from_theta(theta: ExprType) -> Any:
 	Automatically unit-norm and :math:`\pi`-periodic (see the module docstring,
 	section 1) -- no separate normalization or 180-degree-flip guard is needed,
 	unlike the vector-``f0`` approach in
-	:func:`fenicsoft.materials.orientation_factory_methods.remodel_fibers_strain`.
+	:func:`fenicsoft.materials.orientation.generic.remodel_fibers_strain`.
 
 	Args:
 	    theta (ExprType): The scalar in-plane fiber angle, in radians. Typically a
 	        ``dolfin_mech`` subsol's own ``dolfin.Function`` (see
-	        :class:`ThetaRelaxation`), a ``dolfin.variable``-wrapped copy of one (for
+	        :class:`OrientationChange`), a ``dolfin.variable``-wrapped copy of one (for
 	        symbolic differentiation, see :func:`build_alignment_potential`), or any
 	        other UFL-compatible scalar expression.
 
@@ -155,7 +155,7 @@ def theta_from_planar_vector(f0_vector: Any) -> Any:
 	r"""Recovers the scalar in-plane angle :math:`\theta` from an existing planar unit vector field.
 
 	For initializing the ``theta`` subsol from
-	:func:`fenicsoft.materials.orientation_factory_methods.from_random_planar_field`'s
+	:func:`fenicsoft.materials.orientation.generic.from_random_planar_field`'s
 	output (or any other pre-existing planar ``f0``).
 
 	.. math::

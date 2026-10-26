@@ -133,3 +133,56 @@ def test_fluid_stress_explicit_pk2_assembly_value() -> None:
 
 	# Expecting -24.0, perfectly matching the physics of the implicit formulations!
 	assert scalar_residual == pytest.approx(-24.0)
+
+
+def test_fluid_stress_explicit_pk2_default_scale_factor_is_backward_compatible() -> None:
+	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
+
+	Reuses the same manufactured setup as test_fluid_stress_explicit_pk2_assembly_value
+	(unscaled: -24.0).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	kin = Kinematics(u)
+	p = dolfin.interpolate(dolfin.Constant(10.0), v_scalar)
+	phi_c = dolfin.interpolate(dolfin.Constant(0.2), v_scalar)
+
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	op = FluidStress(kinematics=kin, function=p, phi_c=phi_c, test=test_u, measure=dx)
+	assert op.scale_factor == pytest.approx(1.0)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(-24.0)
+
+
+def test_fluid_stress_explicit_pk2_scale_factor_scales_the_assembled_residual() -> None:
+	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	kin = Kinematics(u)
+	p = dolfin.interpolate(dolfin.Constant(10.0), v_scalar)
+	phi_c = dolfin.interpolate(dolfin.Constant(0.2), v_scalar)
+
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
+	k = 2.8e-3
+
+	op = FluidStress(kinematics=kin, function=p, phi_c=phi_c, test=test_u, measure=dx, scale_factor=k)
+	assert op.scale_factor == pytest.approx(k)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(k * -24.0)

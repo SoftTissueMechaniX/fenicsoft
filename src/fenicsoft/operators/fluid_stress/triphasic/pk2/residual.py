@@ -51,9 +51,13 @@ class FluidStress(operators.Operator):
 	    phi_c (Any): The cell fraction in reference configuration.
 	    test (Any): The test function for displacement (:math:`\delta \mathbf{u}`).
 	    measure (dolfin.Measure): The integration measure (:math:`dx`).
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
+	        (backward compatible with every existing caller).
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
+	    scale_factor (float): The scale factor actually used for this instance; stored so it
+	        can be inspected or asserted against in tests.
 	    res_form (dolfin.Form): The UFL form representing the fluid stress residual.
 	"""
 
@@ -64,13 +68,15 @@ class FluidStress(operators.Operator):
 		phi_c: Any,
 		test: Any,  # type: ignore
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initialize the fluid stress operator."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 
 		s_fluid = -function * (kinematics.J - phi_c) * kinematics.C_inv
 
 		d_f = dolfin.grad(test)
 		d_c = d_f.T * kinematics.F + kinematics.F.T * d_f
 
-		self.res_form = 0.5 * dolfin.inner(s_fluid, d_c) * self.measure
+		self.res_form = scale_factor * 0.5 * dolfin.inner(s_fluid, d_c) * self.measure

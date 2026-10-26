@@ -12,11 +12,11 @@ Date:
     18-12-2025
 """
 
-from . import cell, iso, volumetric
+from . import cell, iso, orientation, volumetric
 from . import cell_fraction_factory_methods as cell_fraction
-from . import orientation_factory_methods as fiber_orientation
-from . import orientation_factory_methods_theta as fiber_orientation_theta
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
+from .orientation import generic as fiber_orientation
+from .orientation import planar as fiber_orientation_planar
 from .parameters_conversions import (
 	bulk_modulus_from_lame,
 	bulk_modulus_from_young_poisson,
@@ -39,7 +39,8 @@ __all__ = [
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
 	"fiber_orientation",
-	"fiber_orientation_theta",
+	"fiber_orientation_planar",
+	"orientation",
 	"get_longitudinal_modulus_young_poisson",
 	"iso",
 	"lame_lambda_from_young_poisson",

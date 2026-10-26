@@ -35,9 +35,16 @@ class DarcyGradient(operators.Operator):
 	    conductivity (dolfin.as_tensor): The hydraulic conductivity tensor in
 	        the reference configuration (:math:`\mathbf{K}_l`).
 	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
+	    scale_factor (float): Multiplies the whole residual contribution. Defaults to ``1.0``
+	        (backward compatible with every existing caller). Lets a caller inject a
+	        block-specific normalization constant directly at the operator level, e.g. to make
+	        this term's magnitude consistent with a nondimensionalized problem's other residual
+	        blocks, without having to pre-scale ``conductivity`` itself.
 
 	Attributes:
 	    measure (dolfin.Measure): The integration measure used for the form.
+	    scale_factor (float): The scale factor actually used for this instance (see the
+	        ``Args`` entry above); stored so it can be inspected or asserted against in tests.
 	    res_form (dolfin.Form): The UFL form representing the Darcy flux residual.
 
 	"""
@@ -48,9 +55,11 @@ class DarcyGradient(operators.Operator):
 		test: Any,  # type: ignore
 		conductivity: dolfin.as_tensor,  # type: ignore
 		dx: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
 		"""Initialize the Darcy gradient operator with conductivity and measure."""
 		self.measure = dx  # typically dx(0) or full domain
+		self.scale_factor = scale_factor
 
 		# --- Gradients ---
 		# Gradient w.r.t reference coordinates X
@@ -59,4 +68,4 @@ class DarcyGradient(operators.Operator):
 
 		# Flux term (Darcy flow in reference config)
 		# Inner product: (grad_q)^T * K_l * grad_p
-		self.res_form = dolfin.inner(grad_pl_test, dolfin.dot((conductivity), grad_pl)) * self.measure
+		self.res_form = scale_factor * dolfin.inner(grad_pl_test, dolfin.dot((conductivity), grad_pl)) * self.measure
