@@ -8,7 +8,7 @@ Two groups of tests live here:
 * The single-angle (2D, purely in-plane) behavior of :class:`OrientationChange`,
   using its default ``f0_builder`` (:func:`fenicsoft.materials.orientation.planar.f0_from_theta`)
   -- this is exactly what the now-removed ``ThetaRelaxation`` class used to be.
-* The 3D, two-instance usage documented in the module's own docstring (section 5):
+* The 3D, two-instance usage documented in the module docstring:
   building one ``OrientationChange`` for ``theta`` and one for ``phi``, each with a
   custom ``f0_builder`` closing over :func:`fenicsoft.materials.orientation.spherical.f0_from_theta_phi`
   and the *other* angle's current value. Ground-truth numeric values for ``Q``,
@@ -174,7 +174,7 @@ def _degenerate_cauchy_green_with_negative_q() -> object:
 	unphysical F_xx=0 field: the point is to isolate the floor guard's numerics,
 	not to model a real deformation. With theta=0, f0=(1,0,0), so only C[0,0]
 	(=Q) and C[0,1]/C[1,0] (=dQ/dtheta contribution, see the module docstring's
-	section 2 formula dQ/dtheta = 2*C12 at theta=0) matter; C[2,*]/C[*,2] are
+	formula dQ/dtheta = 2*C12 at theta=0) matter; C[2,*]/C[*,2] are
 	irrelevant since f0's z-component is 0.
 	"""
 	return dolfin.as_matrix([[-1.0, 0.5, 0.0], [0.5, 0.0, 0.0], [0.0, 0.0, 1.0]])
@@ -210,7 +210,7 @@ def test_orientation_change_floors_negative_alignment_potential() -> None:
 	assert np.all(np.isfinite(values)), "Residual should be floored, not NaN/Inf, when Q(theta) < 0"
 
 	# theta == theta_old (time term vanishes); dQ/dtheta = 2*C12 = 1.0 at theta=0
-	# (module docstring, section 2); tau_eff = tau / sqrt(floor) since Q was
+	# (module docstring); tau_eff = tau / sqrt(floor) since Q was
 	# floored. R = -(activation/tau_eff) * dQ/dtheta, integrated per-cell.
 	expected_dq_dtheta = 1.0
 	expected_tau_eff = 3600.0 / np.sqrt(op.alignment_potential_floor)
@@ -253,7 +253,7 @@ def test_orientation_change_custom_floor_changes_residual_when_engaged() -> None
 
 # ---------------------------------------------------------------------------
 # 3D usage: two OrientationChange instances via a custom f0_builder
-# (module docstring, section 5) -- reproduces the removed SphericalRelaxation.
+# (module docstring) -- reproduces the removed SphericalRelaxation.
 # ---------------------------------------------------------------------------
 
 # Ground truth, independently derived via sympy (see the module docstring above
@@ -328,8 +328,7 @@ def _make_mixed_theta_phi(
 	"""Builds a genuine mixed (theta, phi) function space + split trial/test views.
 
 	Mirrors how ``dolfin_mech`` subsols expose ``.subfunc``/``.dsubtest`` on a shared
-	mixed function space (see the two-instance usage in the module docstring's own
-	section 5, and its call sites in the spherical demo playground scripts).
+	mixed function space (see the two-instance usage in the module docstring).
 	"""
 	scalar_dg0 = dolfin.FunctionSpace(mesh, "DG", 0)
 	element = dolfin.MixedElement([scalar_dg0.ufl_element(), scalar_dg0.ufl_element()])

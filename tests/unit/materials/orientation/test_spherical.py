@@ -313,7 +313,7 @@ def test_wrapped_theta_degrees_matches_planar_implementation() -> None:
 
 	Numerically confirms the two produce identical values for the same raw theta -- the
 	spherical module adds no logic of its own, only a domain-appropriate name/docstring
-	(see the module docstring, section 5).
+	(see the module docstring).
 	"""
 	rng = np.random.default_rng(6)
 	for theta_val in rng.uniform(-15.0, 15.0, 20):
@@ -348,7 +348,7 @@ def test_wrapped_theta_degrees_is_phi_independent_unlike_canonical_theta_phi_deg
 
 	For a fixed theta, nudging phi across the pi/2 equator flips
 	``canonical_theta_phi_degrees``'s hemisphere convention and shifts its theta_disp by
-	~180 degrees (see the module docstring, section 5) -- but ``wrapped_theta_degrees``
+	~180 degrees (see the module docstring) -- but ``wrapped_theta_degrees``
 	(no phi argument at all) is unaffected, which is exactly why it is the safer choice
 	for a single ParaView plane/slice straddling that equator.
 	"""

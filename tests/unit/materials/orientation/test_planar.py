@@ -27,7 +27,7 @@ import fenicsoft.materials.orientation.planar as planar_mod
 
 
 def test_f0_from_theta_is_unit_norm() -> None:
-	"""f0(theta) must be a unit vector for any theta, by construction (module docstring, section 1)."""
+	"""f0(theta) must be a unit vector for any theta, by construction (module docstring)."""
 	mesh = dolfin.UnitSquareMesh(2, 2)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	for angle in [0.0, 0.3, 1.2, 2.5, -1.0]:
