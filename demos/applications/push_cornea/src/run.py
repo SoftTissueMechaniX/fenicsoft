@@ -8,12 +8,12 @@ from pathlib import Path
 from typing import List
 
 import dolfin_mech
+from demos.push_cornea.src.user_inputs import UserInputs
 from dolfin_mech.problems import Problem
 from pandas import DataFrame
 from scipy.optimize import minimize
 
 import fenicsoft
-from demos.push_cornea.src.user_inputs import UserInputs
 from fenicsoft.io import SimulationPaths
 
 project_root = str(Path(__file__).resolve().parents[3])
