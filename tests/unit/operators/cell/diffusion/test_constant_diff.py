@@ -1,4 +1,4 @@
-"""Unit tests for the cellular diffusion operator in a deforming manifold."""
+r"""Unit tests for :class:`~fenicsoft.operators.cell.IsotropicDiffusion` (requires ``dolfin``, ``dolfin_mech``)."""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -16,7 +16,7 @@ from fenicsoft.operators.cell import IsotropicDiffusion
 
 @pytest.fixture
 def mock_problem() -> MagicMock:
-	"""Provides a mocked mechanics problem containing kinematic variables."""
+	r"""Mocked problem with ``kinematics.J`` and ``kinematics.C_inv``."""
 	problem = MagicMock()
 	kin = MagicMock()
 
@@ -29,7 +29,7 @@ def mock_problem() -> MagicMock:
 
 @pytest.fixture
 def mock_dolfin_objects() -> dict[str, MagicMock]:
-	"""Provides standard mocked FEniCS objects needed for the operator."""
+	r"""Mocked ``phi_c``, test function, measure, and ``d_phi = 1e-3``."""
 	return {
 		"phi_c": MagicMock(),
 		"test": MagicMock(),
@@ -51,11 +51,7 @@ def test_isotropic_diffusion_construction(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	"""Tests that the flux Q and residual res_form assemble correctly.
-
-	Verifies that FEniCS mathematical operators are called with the precise
-	arguments dictated by the pulled-back diffusion formula.
-	"""
+	r"""``Q`` and ``res_form`` are built from ``grad(phi_c / J)``, ``grad(test)`` and ``dot(Q, grad(test))``."""
 	mock_grad_phi_c_j = MagicMock()
 	mock_grad_test = MagicMock()
 	# grad() is called twice: once for (phi_c / J) and once for (test)
@@ -101,11 +97,7 @@ def test_isotropic_diffusion_jacobian_singularity(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	"""Tests that an inverted or collapsed element (J = 0) propagates errors.
-
-	The term grad(Phi_c / J) is undefined if J becomes exactly 0.0 during UFL
-	evaluation or construction (e.g., if passing standard floats).
-	"""
+	r"""A division error in :math:`\phi_c / J` (collapsed element) propagates."""
 	# Force the mocked Jacobian to evaluate to pure 0.0 to trigger Python's ZeroDivisionError
 	# when phi_c is divided by it (if phi_c is evaluated as a numeric type).
 	# To simulate this cleanly with MagicMocks, we attach a side_effect to the division.
@@ -122,23 +114,11 @@ def test_isotropic_diffusion_jacobian_singularity(
 
 
 def test_isotropic_diffusion_assembly_value() -> None:
-	"""Verify that the diffusion residual evaluates to the exact analytical value.
+	r"""Unit cube, :math:`u = 0`, :math:`D = 2`, :math:`\phi_c = 3x`, :math:`\delta\phi = 4x`: residual = 24.
 
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Displacement u = 0, meaning kinematics yield J = 1.0 and C_inv = I
-	- D_phi = 2.0
-	- phi_c = 3.0 * x (grad(phi_c) = [3.0, 0, 0])
-	- test_phi_c = 4.0 * x (grad(test) = [4.0, 0, 0]) applied via dolfin.action
-
-	Analytical Flux Q = -D * J * C^-1 * grad(phi_c / J)
-	                  = -2.0 * 1.0 * I * [3.0, 0, 0]^T
-	                  = [-6.0, 0, 0]^T
-
-	Residual integrand = -Q . grad(test)
-	                   = -[-6.0, 0, 0]^T . [4.0, 0, 0]^T
-	                   = 24.0
-
-	Total integral over unit cube = 24.0.
+	.. math::
+		\mathbf{Q} = -D J \mathbf{C}^{-1} \nabla(\phi_c / J) = (-6, 0, 0), \qquad
+		-\mathbf{Q} \cdot \nabla\delta\phi = 24
 	"""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -170,11 +150,7 @@ def test_isotropic_diffusion_assembly_value() -> None:
 
 
 def test_isotropic_diffusion_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_isotropic_diffusion_assembly_value
-	(unscaled result: 24.0).
-	"""
+	r"""``scale_factor`` defaults to 1: same setup gives the unscaled residual 24."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -200,7 +176,7 @@ def test_isotropic_diffusion_default_scale_factor_is_backward_compatible() -> No
 
 
 def test_isotropic_diffusion_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`24 k` (:math:`k = 6 \times 10^{-4}`)."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)

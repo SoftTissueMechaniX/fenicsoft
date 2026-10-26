@@ -1,4 +1,4 @@
-"""Fluid stress (pressure) operators.
+r"""Biphasic fluid stress operators, PK1 and PK2 forms.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

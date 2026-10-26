@@ -1,4 +1,4 @@
-"""Unit tests for the Ogden Volumetric Penalty material law."""
+r"""Unit tests for the Ogden volumetric penalty. Requires ``dolfin``."""
 
 import math
 from unittest.mock import MagicMock, patch
@@ -19,13 +19,13 @@ from fenicsoft.materials.volumetric import (
 
 @pytest.fixture
 def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
+	r"""Penalty parameters with :math:`\kappa = 1000`."""
 	return VolumetricPenaltyParameters(kappa=1000.0)
 
 
 @pytest.fixture
 def unit_cube_kinematics() -> Kinematics:
-	"""Provides a real Kinematics object based on a 1x1x1 FEniCS Mesh."""
+	r"""Kinematics on a ``UnitCubeMesh(1, 1, 1)`` with a CG1 displacement."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	u = dolfin.Function(v_vec)
@@ -33,7 +33,7 @@ def unit_cube_kinematics() -> Kinematics:
 
 
 def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object."""
+	r"""MagicMock kinematics with ``J``, ``C_inv``, ``F``."""
 	kin = MagicMock()
 	kin.J = MagicMock()
 	kin.C_inv = MagicMock()
@@ -50,18 +50,7 @@ def create_mock_kinematics() -> MagicMock:
 def test_ogden_assembly_exact(
 	unit_cube_kinematics: Kinematics, penalty_parameters: VolumetricPenaltyParameters
 ) -> None:
-	r"""Verifies the numerical output of the Ogden law against an analytical solution.
-
-	We prescribe a uniform displacement:
-
-	.. math::
-	    \mathbf{u} = [0.1x, 0, 0]^T \implies J = 1.1
-
-	With :math:`\kappa = 1000`, the expected volumetric Cauchy stress is:
-
-	.. math::
-	    \sigma_{xx} = \frac{\kappa (J^2 - 1)}{2J} = \frac{1000 (1.21 - 1)}{2.2} \approx 95.4545
-	"""
+	r"""J = 1.1, :math:`\kappa = 1000`: energy and :math:`\sigma_{xx} = \kappa(J^2 - 1)/(2J) \approx 95.45` match."""
 	# 1. Prescribe displacement u = [0.1*x, 0, 0]
 	v_space = unit_cube_kinematics.U.function_space()
 	u_expr = dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1)
@@ -94,7 +83,7 @@ def test_ogden_assembly_exact(
 
 
 def test_ogden_initialization(penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that the Ogden penalty law initializes its base attributes correctly."""
+	r"""The law stores name, kinematics and parameters."""
 	kin = create_mock_kinematics()
 	law = OgdenVolumetricPenalty(kinematics=kin, parameters=penalty_parameters, name="ogden_penalty")
 
@@ -105,7 +94,7 @@ def test_ogden_initialization(penalty_parameters: VolumetricPenaltyParameters) -
 
 @patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
 def test_ogden_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that tensors assemble without Python errors using mocks."""
+	r"""ener, pk2, pk1, cauchy build on mocked kinematics; ener calls :math:`\ln J`."""
 	mock_ln_result = MagicMock()
 	mock_dolfin_ln.return_value = mock_ln_result
 
@@ -127,7 +116,7 @@ def test_ogden_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: Volumetric
 
 @patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
 def test_ogden_jacobian_singularity(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that non-physical J <= 0 propagates errors via the ln() call."""
+	r"""An error from :math:`\ln J` (J <= 0) propagates out of ener."""
 	mock_dolfin_ln.side_effect = ValueError("math domain error: J <= 0")
 
 	kin = create_mock_kinematics()

@@ -1,8 +1,4 @@
-"""Unit tests for the debug.mesh module.
-
-This module verifies the correctness of mesh statistics and quality checks
-using standard FEniCS geometries.
-"""
+r"""Unit tests for :mod:`fenicsoft.debug.mesh`: size statistics, tag checks, quality check (requires ``dolfin``)."""
 
 import math
 from pathlib import Path
@@ -19,16 +15,12 @@ from fenicsoft.debug.mesh import (
 
 @pytest.fixture
 def simple_mesh() -> dolfin.Mesh:
-	"""Create a basic 2x2 unit square mesh for testing."""
+	r"""2x2 unit square mesh."""
 	return dolfin.UnitSquareMesh(2, 2)
 
 
 def test_get_mesh_object_size_stats_values(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify that size statistics return expected numeric types and ranges.
-
-	Args:
-	    simple_mesh: A fixture providing a dolfin Mesh.
-	"""
+	r"""Size statistics are floats with mean > 0 and std >= 0."""
 	mean_h, std_h = get_mesh_object_size_stats(simple_mesh)
 
 	assert isinstance(mean_h, float)
@@ -38,7 +30,7 @@ def test_get_mesh_object_size_stats_values(simple_mesh: dolfin.Mesh) -> None:
 
 
 def test_get_mesh_object_size_stats_zero_vol() -> None:
-	"""Verify statistics handle empty meshes gracefully."""
+	r"""An empty mesh gives NaN mean and std."""
 	mesh = dolfin.Mesh()
 	mean_h, std_h = get_mesh_object_size_stats(mesh)
 
@@ -47,7 +39,7 @@ def test_get_mesh_object_size_stats_zero_vol() -> None:
 
 
 def test_tagging_sanity_check_logic(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify that the check catches both missing and unexpected tags."""
+	r"""The tag check passes on matching tags and raises on missing or unexpected ones."""
 	dim = simple_mesh.topology().dim()
 	domains_mf = dolfin.MeshFunction("size_t", simple_mesh, dim, 1)
 	boundaries_mf = dolfin.MeshFunction("size_t", simple_mesh, dim - 1, 1)
@@ -62,11 +54,7 @@ def test_tagging_sanity_check_logic(simple_mesh: dolfin.Mesh) -> None:
 
 
 def test_tagging_sanity_check_fails_missing(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify ValueError is raised when an expected tag is missing.
-
-	Args:
-	    simple_mesh: A fixture providing a dolfin Mesh.
-	"""
+	r"""A missing expected tag raises ``RuntimeError("Missing expected tags")``."""
 	dim = simple_mesh.topology().dim()
 	domains_mf = dolfin.MeshFunction("size_t", simple_mesh, dim, 1)
 	boundaries_mf = dolfin.MeshFunction("size_t", simple_mesh, dim - 1, 2)
@@ -76,12 +64,7 @@ def test_tagging_sanity_check_fails_missing(simple_mesh: dolfin.Mesh) -> None:
 
 
 def test_check_mesh_quality_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> None:
-	"""Verify mesh quality check calculates ratios and handles file export.
-
-	Args:
-	    simple_mesh: A fixture providing a dolfin Mesh.
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""Quality is in [0, 1] and ``bad_elements.pvd`` is written when the threshold (2.0) is not met."""
 	# Force a "bad" threshold to trigger export logic
 	min_q = check_mesh_quality(simple_mesh, threshold=2.0, output_dir=tmp_path)
 
@@ -90,7 +73,7 @@ def test_check_mesh_quality_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> 
 
 
 def test_tagging_sanity_check_fails_unexpected(simple_mesh: dolfin.Mesh) -> None:
-	"""Verify ValueError is raised when an unlisted/unexpected tag is found."""
+	r"""An unlisted tag (99) raises ``RuntimeError("Found unexpected/undefined tags")``."""
 	dim = simple_mesh.topology().dim()
 	# Tag with 99, but only tell the checker to expect [1, 2]
 	domains_mf = dolfin.MeshFunction("size_t", simple_mesh, dim, 99)
@@ -101,7 +84,7 @@ def test_tagging_sanity_check_fails_unexpected(simple_mesh: dolfin.Mesh) -> None
 
 
 def test_get_mesh_object_size_stats_tiny_volume() -> None:
-	"""Verify statistics handle meshes with near-zero volume."""
+	r"""A collapsed mesh (all vertices at 0) gives mean = std = 0."""
 	# Create a 1D-like mesh in 2D space that has zero area/volume
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	# Move all vertices to 0 to collapse the volume
@@ -114,10 +97,7 @@ def test_get_mesh_object_size_stats_tiny_volume() -> None:
 
 
 def test_check_mesh_quality_trigger_warning_branch(simple_mesh, tmp_path):  # type: ignore
-	"""Force the execution of the 'bad elements' export branch.
-
-	By setting threshold to 1.1, we ensure min_q < threshold is True.
-	"""
+	r"""With threshold 1.1, the bad-elements ``.pvd`` collection is written in ``output_dir``."""
 	output_dir = tmp_path / "mesh_quality_report"
 
 	min_q = check_mesh_quality(simple_mesh, threshold=1.1, output_dir=output_dir)
@@ -132,11 +112,7 @@ def test_check_mesh_quality_trigger_warning_branch(simple_mesh, tmp_path):  # ty
 
 
 def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> None:
-	"""Verify that high-quality meshes do not trigger the export logic.
-
-	By setting the threshold to a very small value (e.g., 1e-9), the
-	if-branch will be skipped.
-	"""
+	r"""With threshold 1e-9, nothing is exported."""
 	output_dir = tmp_path / "high_quality_test"
 
 	# Execution with a very low threshold
@@ -148,13 +124,7 @@ def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp
 
 
 def test_exact_quality_value():
-	"""Test mesh quality for a known geometry.
-
-	For a right isosceles triangle:
-
-	- Pure r_in / r_out = sqrt(2) - 1
-	- FEniCS normalized ratio (2D) = 2 * (sqrt(2) - 1) ≈ 0.8284
-	"""
+	r"""Right isosceles triangles give the normalized 2D quality :math:`2(\sqrt{2} - 1)`."""
 	mesh = dolfin.UnitSquareMesh(1, 1)
 	min_q = check_mesh_quality(mesh)
 
@@ -163,22 +133,7 @@ def test_exact_quality_value():
 
 
 def test_pathological_mesh_detection(tmp_path: Path):
-	r"""Verify that a manually constructed sliver is accurately measured and exported.
-
-	For an isosceles triangle with base :math:`b` and height :math:`h`, the
-	inradius :math:`r` and circumradius :math:`R` result in a FEniCS
-	normalized quality :math:`q` defined as:
-
-	.. math::
-	    q = 2 \frac{r}{R} = 2 \frac{h(b + \sqrt{b^2 + 4h^2})}{2b + 2\sqrt{b^2 + 4h^2}} \dots
-
-	In the limit where :math:`h \ll b`, the ratio simplifies to:
-
-	.. math::
-	    q \approx \frac{8h^2}{b^2}
-
-	With :math:`b=1.0` and :math:`h=10^{-6}`, we expect :math:`q \approx 8 \times 10^{-12}`.
-	"""
+	r"""A sliver (base 1, height :math:`h = 10^{-6}`) has quality :math:`q \approx 8h^2` and is exported."""
 	h_geom = 1e-6
 	mesh = dolfin.Mesh()
 	editor = dolfin.MeshEditor()
@@ -200,11 +155,7 @@ def test_pathological_mesh_detection(tmp_path: Path):
 
 
 def test_mpi_tagging_consistency() -> None:
-	"""Verify that tagging_sanity_check works across MPI ranks.
-
-	This test simulates a scenario where different ranks might see different
-	parts of the mesh, ensuring the 'allgather' logic works correctly.
-	"""
+	r"""The tag check passes on a ``UnitCubeMesh`` with uniform tags (gathered over MPI ranks)."""
 	mesh = dolfin.UnitCubeMesh(4, 4, 4)
 	_comm = mesh.mpi_comm()
 

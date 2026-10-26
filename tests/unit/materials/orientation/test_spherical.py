@@ -1,13 +1,6 @@
-r"""Tests for ``fenicsoft.materials.orientation.spherical``.
+r"""Unit tests for :mod:`fenicsoft.materials.orientation.spherical`. Requires ``dolfin``.
 
-Requires a working ``dolfin``/``ufl_legacy`` install (this project's usual FEniCS
-environment) -- unlike ``test_nematic_measures_3d.py``, which is dolfin-free by
-design. Follows this project's existing convention for numerically evaluating a
-bare UFL scalar expression in a unit test: project it onto a single-cell mesh's
-``"Real"`` (space of constants) function space and pull out the one dof, via the
-:func:`_eval_scalar` helper below -- avoids needing a throwaway
-:class:`dolfin.Function` (with its own function space) for every literal-valued
-test expression built directly from Python floats.
+Bare UFL expressions are evaluated by projection on a ``"Real"`` space of a one-cell mesh.
 """
 
 import math
@@ -32,20 +25,19 @@ _REAL_SPACE = dolfin.FunctionSpace(_MESH, "Real", 0)
 
 
 def _eval_scalar(expr: Any) -> float:
-	"""Numerically evaluates a bare UFL scalar expression (no mesh-dependent fields inside).
+	r"""Value of a UFL scalar built only from floats and ``dolfin.Constant``.
 
 	Args:
-	    expr: A UFL scalar expression built purely from Python floats/``dolfin.Constant``s
-	    (no :class:`dolfin.Function`, which would need its own, matching mesh).
+	    expr: UFL scalar expression (no :class:`dolfin.Function`).
 
 	Returns:
-	    float: The expression's value.
+	    The value.
 	"""
 	return float(dolfin.project(expr, _REAL_SPACE)(0.0))  # type: ignore
 
 
 def _eval_vector(expr: Any, size: int = 3) -> np.ndarray:  # type: ignore
-	"""Vector counterpart of :func:`_eval_scalar`."""
+	r"""Vector counterpart of :func:`_eval_scalar`."""
 	real_vector_space = dolfin.VectorFunctionSpace(_MESH, "Real", 0, dim=size)
 	projected = dolfin.project(expr, real_vector_space)
 	return np.array([projected(0.0)[i] for i in range(size)])  # type: ignore
@@ -67,13 +59,13 @@ def _eval_vector(expr: Any, size: int = 3) -> np.ndarray:  # type: ignore
 	],
 )
 def test_f0_from_theta_phi_known_angles(theta: float, phi: float, expected: Tuple[float, float, float]) -> None:
-	"""Evaluates the construction of the 3D unit direction vector from known spherical coordinates."""
+	r"""f0(theta, phi) gives the expected axis vectors."""
 	f0_expr = f0_from_theta_phi(dolfin.Constant(theta), dolfin.Constant(phi))
 	np.testing.assert_allclose(_eval_vector(f0_expr), expected, atol=1e-10)
 
 
 def test_f0_from_theta_phi_unit_norm() -> None:
-	"""Ensures the generated fiber vector maintains a unit norm (magnitude of 1.0)."""
+	r"""f0(theta, phi) is unit-norm for random angles."""
 	rng = np.random.default_rng(0)
 	for theta_val, phi_val in zip(rng.uniform(-10.0, 10.0, 20), rng.uniform(-10.0, 10.0, 20)):
 		f0_expr = f0_from_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
@@ -82,7 +74,7 @@ def test_f0_from_theta_phi_unit_norm() -> None:
 
 
 def test_f0_from_theta_phi_accepts_dolfin_function() -> None:
-	r"""Sanity check that the typical call site (a subsol's own ``dolfin.Function``) works."""
+	r"""DG0 theta, phi Functions give :math:`(\cos\theta\sin\phi, \sin\theta\sin\phi, \cos\phi)`."""
 	mesh = dolfin.UnitIntervalMesh(1)
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	theta_fun = dolfin.Function(space)
@@ -106,7 +98,7 @@ def test_f0_from_theta_phi_accepts_dolfin_function() -> None:
 
 
 def test_theta_phi_from_vector_round_trip_away_from_poles() -> None:
-	"""Verifies recovery of original angles from a unit vector outside pole singularities."""
+	r"""theta_phi_from_vector recovers (theta mod 2 pi, phi) away from the poles."""
 	rng = np.random.default_rng(1)
 	for theta_val in rng.uniform(0.0, 2.0 * math.pi, 20):
 		for phi_val in [0.3, 1.0, 1.8, 2.8]:  # away from the phi=0/pi pole singularities
@@ -121,11 +113,7 @@ def test_theta_phi_from_vector_round_trip_away_from_poles() -> None:
 
 
 def test_theta_phi_from_vector_rebuilds_same_f0() -> None:
-	r"""Weaker, pole-safe round-trip check.
-
-	f0(theta_phi_from_vector(f0)) == f0 for ANY f0,
-	including at/near the poles where theta itself is ill-defined.
-	"""
+	r"""f0(theta_phi_from_vector(f0)) = f0, poles included."""
 	rng = np.random.default_rng(2)
 	for theta_val, phi_val in zip(rng.uniform(0.0, 2.0 * math.pi, 10), rng.uniform(0.0, math.pi, 10)):
 		f0_expr = f0_from_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
@@ -147,7 +135,7 @@ def _make_test_mesh(n: int = 8) -> dolfin.Mesh:
 
 
 def test_sample_isotropic_theta_phi_dg0_returns_dg0_functions() -> None:
-	"""Confirms the sampler constructs variables in the Discontinuous Lagrange degree 0 family."""
+	r"""The sampler returns DG0 Functions with one value per cell."""
 	mesh = _make_test_mesh(3)
 	theta_fun, phi_fun = sample_isotropic_theta_phi_dg0(mesh, seed=0)
 	assert theta_fun.function_space().ufl_element().family() == "Discontinuous Lagrange"
@@ -157,14 +145,14 @@ def test_sample_isotropic_theta_phi_dg0_returns_dg0_functions() -> None:
 
 
 def test_sample_isotropic_theta_phi_dg0_rejects_nonzero_degree() -> None:
-	"""Ensures a ValueError is raised when requesting a degree higher than 0."""
+	r"""``degree=1`` raises ValueError."""
 	mesh = _make_test_mesh(2)
 	with pytest.raises(ValueError):
 		sample_isotropic_theta_phi_dg0(mesh, degree=1)
 
 
 def test_sample_isotropic_theta_phi_dg0_reproducible_with_same_seed() -> None:
-	"""Checks that seeding with identical seeds leads to perfectly identical sampled fields."""
+	r"""The same seed gives identical fields."""
 	mesh = _make_test_mesh(4)
 	theta_a, phi_a = sample_isotropic_theta_phi_dg0(mesh, seed=123)
 	theta_b, phi_b = sample_isotropic_theta_phi_dg0(mesh, seed=123)
@@ -173,7 +161,7 @@ def test_sample_isotropic_theta_phi_dg0_reproducible_with_same_seed() -> None:
 
 
 def test_sample_isotropic_theta_phi_dg0_different_seeds_differ() -> None:
-	"""Validates that distinct random seeds produce non-matching angular fields."""
+	r"""Different seeds give different fields."""
 	mesh = _make_test_mesh(4)
 	theta_a, _ = sample_isotropic_theta_phi_dg0(mesh, seed=1)
 	theta_b, _ = sample_isotropic_theta_phi_dg0(mesh, seed=2)
@@ -181,7 +169,7 @@ def test_sample_isotropic_theta_phi_dg0_different_seeds_differ() -> None:
 
 
 def test_sample_isotropic_theta_phi_dg0_ranges() -> None:
-	"""Tests the angular limits of the isotropic output, enforcing bounds for both theta and phi."""
+	r""":math:`\theta \in [0, 2\pi)` and :math:`\phi \in [0, \pi]`."""
 	mesh = _make_test_mesh(6)
 	theta_fun, phi_fun = sample_isotropic_theta_phi_dg0(mesh, seed=7)
 	theta_vals = theta_fun.vector().get_local()
@@ -191,17 +179,7 @@ def test_sample_isotropic_theta_phi_dg0_ranges() -> None:
 
 
 def test_sample_isotropic_theta_phi_dg0_partition_independent_by_construction() -> None:
-	r"""Regression test for the "partition-independent.
-
-	reproducible seeding" claim in
-	the function's own docstring: each cell's draw is keyed on its GLOBAL index, so
-	recomputing that cell's own value independently (outside the loop the function
-	itself uses) must reproduce exactly what ended up in the assembled ``Function``,
-	for every cell -- this is what makes the result independent of how the mesh
-	happens to be partitioned across MPI ranks (verified here in serial, where local
-	index == global index, but the seeding logic itself never uses local order to
-	derive the random values, only to place them).
-	"""
+	r"""Each cell value is drawn from ``seed + global cell index`` (partition-independent)."""
 	mesh = _make_test_mesh(3)
 	theta_fun, phi_fun = sample_isotropic_theta_phi_dg0(mesh, seed=99)
 	space = theta_fun.function_space()
@@ -217,12 +195,7 @@ def test_sample_isotropic_theta_phi_dg0_partition_independent_by_construction() 
 
 
 def test_sample_isotropic_theta_phi_dg0_is_statistically_isotropic() -> None:
-	r"""Coarse statistical check that this is truly isotropic-on-the-sphere sampling.
-
-	not (e.g.) the pole-clustering trap of uniform-phi sampling flagged in the module
-	docstring: mean(cos(phi)) should be ~0 (uniform on [-1,1]) and mean(cos(2*theta)),
-	mean(sin(2*theta)) should both be ~0.
-	"""
+	r"""On 8000 cells the means of :math:`\cos\phi`, :math:`\cos 2\theta`, :math:`\sin 2\theta` are ~0."""
 	mesh = _make_test_mesh(20)  # 8000 cells: enough for a coarse statistical check
 	theta_fun, phi_fun = sample_isotropic_theta_phi_dg0(mesh, seed=0)
 	theta_vals = theta_fun.vector().get_local()
@@ -242,7 +215,7 @@ def test_sample_isotropic_theta_phi_dg0_is_statistically_isotropic() -> None:
 
 
 def test_canonical_theta_phi_output_ranges() -> None:
-	"""Validates the canonical transformer restricts output domain exclusively to [0, 2pi) and [0, pi/2]."""
+	r"""canonical_theta_phi returns :math:`\theta \in [0, 2\pi)`, :math:`\phi \in [0, \pi/2]`."""
 	rng = np.random.default_rng(3)
 	for theta_val, phi_val in zip(rng.uniform(-20.0, 20.0, 30), rng.uniform(-20.0, 20.0, 30)):
 		theta_disp_expr, phi_disp_expr = canonical_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
@@ -253,10 +226,7 @@ def test_canonical_theta_phi_output_ranges() -> None:
 
 
 def test_canonical_theta_phi_resolves_head_tail_symmetry() -> None:
-	r"""canonical_theta_phi(theta, phi) == canonical_theta_phi(theta + pi, pi - phi).
-
-	the exact symmetry documented in the module under test.
-	"""
+	r"""canonical(theta, phi) = canonical(theta + pi, pi - phi)."""
 	rng = np.random.default_rng(4)
 	for theta_val, phi_val in zip(rng.uniform(0.0, 2.0 * math.pi, 20), rng.uniform(0.0, math.pi, 20)):
 		theta_a, phi_a = canonical_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
@@ -266,11 +236,7 @@ def test_canonical_theta_phi_resolves_head_tail_symmetry() -> None:
 
 
 def test_canonical_theta_phi_matches_f0_up_to_sign() -> None:
-	r"""The canonicalized (theta_disp, phi_disp).
-
-	must reconstruct the same physical
-	director as the original (theta, phi) -- i.e. f0(theta_disp, phi_disp) == +/- f0(theta, phi).
-	"""
+	r"""The canonical angles rebuild :math:`\pm\mathbf{f}_0`."""
 	rng = np.random.default_rng(5)
 	for theta_val, phi_val in zip(rng.uniform(-15.0, 15.0, 20), rng.uniform(-15.0, 15.0, 20)):
 		f0_original = _eval_vector(f0_from_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val)))
@@ -284,7 +250,7 @@ def test_canonical_theta_phi_matches_f0_up_to_sign() -> None:
 
 
 def test_canonical_theta_phi_already_canonical_is_a_fixed_point() -> None:
-	"""Verifies that angles natively inside the bounds of upper hemisphere are unaltered."""
+	r"""Angles already in :math:`[0, 2\pi) \times [0, \pi/2]` are unchanged."""
 	theta_val, phi_val = 1.234, 0.789  # already in [0, 2*pi) x [0, pi/2]
 	theta_disp_expr, phi_disp_expr = canonical_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
 	assert _eval_scalar(theta_disp_expr) == pytest.approx(theta_val, abs=1e-8)
@@ -292,7 +258,7 @@ def test_canonical_theta_phi_already_canonical_is_a_fixed_point() -> None:
 
 
 def test_canonical_theta_phi_degrees_conversion() -> None:
-	"""Ensures accurate translation from radians bounds into normalized [0, 360) and [0, 90] degrees."""
+	r"""canonical_theta_phi_degrees is the degree version, in [0, 360) x [0, 90]."""
 	theta_val, phi_val = 1.234, 0.789
 	theta_disp_rad, phi_disp_rad = canonical_theta_phi(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
 	theta_disp_deg, phi_disp_deg = canonical_theta_phi_degrees(dolfin.Constant(theta_val), dolfin.Constant(phi_val))
@@ -309,12 +275,7 @@ def test_canonical_theta_phi_degrees_conversion() -> None:
 
 
 def test_wrapped_theta_degrees_matches_planar_implementation() -> None:
-	"""spherical.wrapped_theta_degrees is a pure delegation to planar.wrapped_theta_degrees.
-
-	Numerically confirms the two produce identical values for the same raw theta -- the
-	spherical module adds no logic of its own, only a domain-appropriate name/docstring
-	(see the module docstring, section 5).
-	"""
+	r"""spherical.wrapped_theta_degrees equals planar.wrapped_theta_degrees."""
 	rng = np.random.default_rng(6)
 	for theta_val in rng.uniform(-15.0, 15.0, 20):
 		spherical_out = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_val)))
@@ -336,7 +297,7 @@ def test_wrapped_theta_degrees_matches_planar_implementation() -> None:
 	],
 )
 def test_wrapped_theta_degrees_collapses_pi_branches(theta_rad: float, expected_deg: float) -> None:
-	"""wrapped_theta_degrees maps theta and theta + n*pi to the same [0, 180) value."""
+	r"""Theta and theta + n pi map to the same value in [0, 180)."""
 	result = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_rad)))
 	diff = abs(result - expected_deg) % 180.0
 	diff = min(diff, 180.0 - diff)
@@ -344,14 +305,7 @@ def test_wrapped_theta_degrees_collapses_pi_branches(theta_rad: float, expected_
 
 
 def test_wrapped_theta_degrees_is_phi_independent_unlike_canonical_theta_phi_degrees() -> None:
-	"""wrapped_theta_degrees ignores phi entirely, avoiding canonical_theta_phi_degrees's own equator branch cut.
-
-	For a fixed theta, nudging phi across the pi/2 equator flips
-	``canonical_theta_phi_degrees``'s hemisphere convention and shifts its theta_disp by
-	~180 degrees (see the module docstring, section 5) -- but ``wrapped_theta_degrees``
-	(no phi argument at all) is unaffected, which is exactly why it is the safer choice
-	for a single ParaView plane/slice straddling that equator.
-	"""
+	r"""Across the equator canonical theta jumps by 180 deg; wrapped_theta_degrees does not depend on phi."""
 	theta_val = 0.3
 	phi_just_below = math.pi / 2.0 - 1e-3
 	phi_just_above = math.pi / 2.0 + 1e-3

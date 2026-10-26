@@ -1,4 +1,15 @@
-"""Unit tests for the saturated haptotaxis flux operators."""
+r"""Unit tests for ``SaturatedHaptotaxisFlux`` and ``SaturatedHaptotaxisFluxSmooth``.
+
+:class:`~fenicsoft.operators.cell.SaturatedHaptotaxisFlux`,
+:class:`~fenicsoft.operators.cell.SaturatedHaptotaxisFluxSmooth` (requires ``dolfin``, ``dolfin_mech``).
+
+Manufactured case: unit cube, u = 0, :math:`\phi_c = 0.5`, :math:`\phi_{c,max} = 1`, :math:`h_\phi = 2`,
+:math:`\rho_s = 1`, substrate :math:`3x`, test :math:`4x`:
+
+.. math::
+	\mathbf{Q} = (1 - \phi_c/\phi_{c,max})\, h_\phi \phi_c \mathbf{C}^{-1} \nabla(\rho_s \phi_s) = (1.5, 0, 0),
+	\qquad -\mathbf{Q} \cdot \nabla\delta = -6
+"""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -19,13 +30,13 @@ from fenicsoft.operators.cell import (
 
 @pytest.fixture
 def mesh() -> dolfin.UnitCubeMesh:
-	"""Provides unit mesh."""
+	r"""1x1x1 unit cube mesh."""
 	return dolfin.UnitCubeMesh(1, 1, 1)
 
 
 @pytest.fixture
 def mock_problem() -> MagicMock:
-	"""Provides a mocked mechanics problem containing kinematic variables."""
+	r"""Mocked problem with :math:`J = 1` and :math:`\mathbf{C}^{-1} = \mathbf{I}`."""
 	problem = MagicMock()
 	kin = MagicMock()
 	kin.J = dolfin.Constant(1.0)
@@ -36,7 +47,7 @@ def mock_problem() -> MagicMock:
 
 @pytest.fixture
 def mock_dolfin_objects(mesh) -> dict[str, Any]:  # type:ignore
-	"""Provides standard mocked FEniCS objects needed for the operators."""
+	r"""Constant fields, CG1 test function and ``dx`` on :func:`mesh`."""
 	fs = dolfin.FunctionSpace(mesh, "CG", 1)
 	if not hasattr(fs, "_ufl_element"):
 		fs._ufl_element = fs.ufl_element()  # type: ignore
@@ -70,7 +81,7 @@ def test_haptotaxis_flux_smooth_construction(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly of the smoothed haptotaxis operator."""
+	r"""``SaturatedHaptotaxisFluxSmooth`` builds ``Q`` with a ``conditional`` and two ``grad`` calls."""
 	mock_dolfin_grad.side_effect = [MagicMock(), MagicMock()]
 	mock_dolfin_conditional.return_value = MagicMock()
 	data = mock_dolfin_objects.copy()
@@ -92,23 +103,7 @@ def test_haptotaxis_flux_smooth_construction(
 
 
 def test_haptotaxis_smooth_assembly_normal_state() -> None:
-	"""Verify that the haptotaxis residual evaluates to the exact analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Kinematics: u = 0 (J = 1.0, C_inv = I)
-	- phi_c = 0.5 (Constant)
-	- phi_c_max = 1.0  => Saturation multiplier = 1.0 - (0.5/1.0) = 0.5
-	- h_phi = 2.0
-	- rho_s = 1.0
-	- phi_s_smooth = 3.0 * x  => grad(phi_s) = [3.0, 0, 0]
-	- test_action = 4.0 * x   => grad(test) = [4.0, 0, 0]
-
-	Flux Q = Saturation * h_phi * phi_c * C_inv * grad(phi_s_smooth * rho_s)
-	       = 0.5 * 2.0 * 0.5 * I * [3.0, 0, 0]
-	       = [1.5, 0, 0]
-
-	Residual Integrand = -Q . grad(test) = - (1.5 * 4.0) = -6.0
-	"""
+	r"""Smooth flux, manufactured case (module docstring): residual -6."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -149,11 +144,7 @@ def test_haptotaxis_smooth_assembly_normal_state() -> None:
 
 
 def test_haptotaxis_smooth_assembly_saturated_state() -> None:
-	"""Verify the anti-diffusion safety check (Saturation clipping).
-
-	If phi_c exceeds phi_c_max, the saturation multiplier must strictly
-	evaluate to 0.0, completely shutting off the advection flux.
-	"""
+	r"""Smooth flux with :math:`\phi_c = 1.5 > \phi_{c,max} = 1`: the flux is clipped to 0."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -211,7 +202,7 @@ def test_haptotaxis_flux_standard_construction(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly of the standard haptotaxis operator."""
+	r"""``SaturatedHaptotaxisFlux`` builds ``Q`` with a ``conditional``."""
 	mock_dolfin_grad.side_effect = [MagicMock(), MagicMock()]
 	mock_dolfin_conditional.return_value = MagicMock()
 
@@ -229,20 +220,7 @@ def test_haptotaxis_flux_standard_construction(
 
 
 def test_haptotaxis_standard_assembly_normal_state() -> None:
-	"""Verify that the standard haptotaxis residual evaluates to the exact analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Kinematics: u = 0 (J = 1.0, C_inv = I)
-	- phi_c = 0.5 (Constant)
-	- phi_c_max = 1.0  => Saturation multiplier = 0.5
-	- h_phi = 2.0
-	- rho_s = 1.0
-	- phi_s_0 = 3.0 * x  => grad(phi_s_0 / J) = [3.0, 0, 0] since J=1.0
-	- test_action = 4.0 * x   => grad(test) = [4.0, 0, 0]
-
-	Flux Q = 0.5 * 2.0 * 0.5 * I * [3.0, 0, 0] = [1.5, 0, 0]
-	Residual = - (1.5 * 4.0) = -6.0
-	"""
+	r"""Standard flux, manufactured case (module docstring): residual -6."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -282,10 +260,7 @@ def test_haptotaxis_standard_assembly_normal_state() -> None:
 
 
 def test_haptotaxis_standard_assembly_saturated_state() -> None:
-	"""Verify the anti-diffusion safety check for the standard flux.
-
-	If phi_c (1.5) exceeds phi_c_max (1.0), the flux must be strictly 0.0.
-	"""
+	r"""Standard flux with :math:`\phi_c = 1.5 > \phi_{c,max} = 1`: the flux is clipped to 0."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -325,11 +300,7 @@ def test_haptotaxis_standard_assembly_saturated_state() -> None:
 
 
 def test_haptotaxis_smooth_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_haptotaxis_smooth_assembly_normal_state
-	(unscaled result: -6.0).
-	"""
+	r"""Smooth flux ``scale_factor`` defaults to 1: unscaled residual -6."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -366,7 +337,7 @@ def test_haptotaxis_smooth_default_scale_factor_is_backward_compatible() -> None
 
 
 def test_haptotaxis_smooth_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""Smooth flux with ``scale_factor = k`` gives :math:`-6 k`."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -405,11 +376,7 @@ def test_haptotaxis_smooth_scale_factor_scales_the_assembled_residual() -> None:
 
 
 def test_haptotaxis_standard_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_haptotaxis_standard_assembly_normal_state
-	(unscaled result: -6.0).
-	"""
+	r"""Standard flux ``scale_factor`` defaults to 1: unscaled residual -6."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -446,7 +413,7 @@ def test_haptotaxis_standard_default_scale_factor_is_backward_compatible() -> No
 
 
 def test_haptotaxis_standard_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""Standard flux with ``scale_factor = k`` gives :math:`-6 k`."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)

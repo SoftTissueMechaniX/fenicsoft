@@ -1,4 +1,4 @@
-"""Implementation of the Isotropic Exponential (isochoric HGO) material law."""
+r"""Isotropic exponential law (isotropic, isochoric part of the HGO model)."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -12,11 +12,11 @@ from ...materials import ConstitutiveLaw, MaterialParameters
 
 @dataclass(slots=True, frozen=True)
 class Parameters(MaterialParameters):
-	"""Material parameters for the Isotropic Exponential energy.
+	r"""Parameters of the isotropic exponential energy.
 
 	Attributes:
-	    k1: Stress-like material parameter (Pa).
-	    k2: Dimensionless material parameter controlling the nonlinearity.
+	    k1: Stress-like parameter :math:`k_1` (Pa).
+	    k2: Dimensionless stiffening parameter :math:`k_2`.
 	"""
 
 	k1: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
@@ -24,21 +24,20 @@ class Parameters(MaterialParameters):
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):
-	r"""Isotropic part of the Holzapfel-Gasser-Ogden (HGO) model.
-
-	This represents a purely isochoric material law with exponential stiffening.
+	r"""Isochoric exponential stiffening energy, :math:`d` the spatial dimension.
 
 	.. math::
-	   \Psi = \frac{k_1}{2 k_2} \left(\exp\left(k_2 \left(\bar{I}_C - d \right) \right) - 1 \right)
+		\Psi = \frac{k_1}{2 k_2} \left(e^{k_2 (\bar{I}_C - d)} - 1\right), \qquad
+		\mathbf{S} = k_1 e^{k_2 (\bar{I}_C - d)} J^{-2/d} \left(\mathbf{I} - \tfrac{1}{d} I_C \mathbf{C}^{-1}\right)
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: Parameters, name: str | None = None):
-		"""Initializes the Isotropic Exponential material law."""
+		r"""Build the law on ``kinematics`` with ``parameters``."""
 		super().__init__(kinematics, parameters, name=name)
 
 	@cached_property
 	def ener(self) -> dolfin.Form | Any:
-		"""Strain energy density functional (Psi)."""
+		r"""Strain energy density :math:`\Psi`."""
 		k1 = self._parameters.k1
 		k2 = self._parameters.k2
 		dim = self._kinematics.dim
@@ -48,7 +47,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
-		"""Second Piola-Kirchhoff stress tensor (S)."""
+		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		k1 = self._parameters.k1
 		k2 = self._parameters.k2
 		dim = self._kinematics.dim
@@ -63,10 +62,10 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 	@cached_property
 	def pk1(self) -> dolfin.Form:
-		"""First Piola-Kirchhoff stress tensor (P)."""
+		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
 	def cauchy(self) -> dolfin.Form:
-		"""Cauchy stress tensor (sigma)."""
+		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J

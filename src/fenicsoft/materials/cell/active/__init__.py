@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Active cell stress laws.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

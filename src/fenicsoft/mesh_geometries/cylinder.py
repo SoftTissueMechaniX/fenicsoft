@@ -1,7 +1,4 @@
-"""Cylinder geometry and mesh generation for ROSALY.
-
-This module defines the 3D cylinder primitives, boundary markers, and the
-corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
+r"""Cylinder of radius :math:`R` and height :math:`H`, axis z, base centered at the origin (3D).
 
 .. image:: /_static/resources/cylinder_geometry.png
    :align: center
@@ -24,14 +21,13 @@ from .mesh_geometries import CenterOfMass, Everything, Geometry, Marker, MeshGen
 
 @unique
 class CylinderMarker(Marker):
-	"""Represent boundary and domain markers for a cylinder geometry.
+	r"""Cylinder markers.
 
 	Attributes:
-	    BOTTOM: Face facing -z (2D surface).
-	    TOP: Face facing +z (2D surface).
-	    WALL: The curved lateral surface (2D surface).
-	    DOMAIN: The entire 3D volume.
-
+	    BOTTOM: Disc :math:`z = 0` (center of mass at the origin).
+	    TOP: Disc :math:`z = H`.
+	    WALL: Lateral surface (the surface with 2 boundary edges).
+	    DOMAIN: Whole volume (3D).
 	"""
 
 	BOTTOM = auto()  # Face facing -z (2D)
@@ -43,12 +39,11 @@ class CylinderMarker(Marker):
 
 @dataclass(slots=True, frozen=True)
 class CylinderGeometry(Geometry):
-	"""Define the dimensions and markers for a cylinder.
+	r"""Cylinder dimensions.
 
 	Args:
-	    radius (float): Radius of the cylinder in the xy-plane.
-	    height (float): Height of the cylinder along the z-axis.
-
+	    radius: :math:`R`, in the xy-plane.
+	    height: :math:`H`, along z.
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -58,11 +53,7 @@ class CylinderGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return the mapping of markers to geometric identifiers.
-
-		Returns:
-		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
-		"""
+		r"""Return the taggers (center of mass for the discs, edge count for the wall)."""
 		return [
 			# Surfaces
 			Tagger(CylinderMarker.BOTTOM, 2, CenterOfMass(0.0, 0.0, 0.0)),
@@ -74,29 +65,15 @@ class CylinderGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the reference lengths for the geometry.
-
-		Returns:
-		    Tuple[float, float, float]: (radius, radius, height).
-
-		"""
+		r"""Return ``(radius, radius, height)``."""
 		return (self.radius, self.radius, self.height)
 
 
 class CylinderMeshGenerator(MeshGenerator):
-	"""Generate a mesh for a cylinder geometry.
-
-	Attributes:
-	    geometry (CylinderGeometry): The cylinder dimensions used for generation.
-
-	"""
+	r"""Mesh a :class:`CylinderGeometry`."""
 
 	geometry: CylinderGeometry
 
 	def initialize(self) -> None:
-		"""Initialize the GMSH model with the cylinder geometry.
-
-		This uses the OpenCASCADE (OCC) kernel to add a cylinder primitive
-		aligned with the z-axis, starting at the origin.
-		"""
+		r"""Add the OCC cylinder from the origin along +z."""
 		gmsh.model.occ.addCylinder(0.0, 0.0, 0.0, 0.0, 0.0, self.geometry.height, self.geometry.radius)

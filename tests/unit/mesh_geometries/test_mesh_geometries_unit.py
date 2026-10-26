@@ -1,9 +1,6 @@
-"""Unit tests for the mesh generation infrastructure.
+r"""Unit tests for :mod:`fenicsoft.mesh_geometries.mesh_geometries`.
 
-This module validates the data containers for mesh options and the
-logic for geometric identifiers (BoundingBox, CenterOfMass).
-Validates the Gmsh context management and the physical group tagging
-mechanism using a mock concrete geometry.
+Mesh options, identifiers, gmsh context and physical group tagging (on a mock unit-square geometry).
 """
 
 from pathlib import Path
@@ -27,7 +24,7 @@ from fenicsoft.mesh_geometries.mesh_geometries import (
 
 
 def test_mesh_options_validation() -> None:
-	"""Verify that MeshOptions raises errors for invalid size parameters."""
+	r"""``min_size > max_size`` or a negative size raises ``ValueError``."""
 	with pytest.raises(ValueError, match="cannot be larger than max_size"):
 		MeshOptions(min_size=10.0, max_size=1.0)
 
@@ -36,7 +33,7 @@ def test_mesh_options_validation() -> None:
 
 
 def test_bounding_box_logic() -> None:
-	"""Verify the comparison logic of BoundingBox objects."""
+	r"""``BoundingBox.is_close_to`` accepts a 0.001 shift at ``rel_tol=0.1`` and rejects it at 1e-4."""
 	bbox1 = BoundingBox((0.0, 0.0, 0.0), (1.0, 1.0, 1.0))
 	bbox2 = BoundingBox((0.001, 0.0, 0.0), (1.001, 1.0, 1.0))
 
@@ -48,7 +45,7 @@ def test_bounding_box_logic() -> None:
 
 
 def test_center_of_mass_from_tuple() -> None:
-	"""Verify CenterOfMass initialization from Gmsh-style tuples."""
+	r"""``CenterOfMass.from_tuple`` sets x, y, z."""
 	com = CenterOfMass.from_tuple((1.5, 2.5, 3.5))
 	assert com.x == 1.5
 	assert com.y == 2.5
@@ -56,7 +53,7 @@ def test_center_of_mass_from_tuple() -> None:
 
 
 def test_mesh_options_invalid_extra_opt() -> None:
-	"""Trigger ValueError for invalid Gmsh option keys."""
+	r"""An unknown gmsh option key raises ``ValueError`` in ``configure_gmsh``."""
 	gmsh.initialize()
 	try:
 		opts = MeshOptions(min_size=1.0, max_size=2.0, extra_opts={"Invalid.Key": 1.0})
@@ -67,14 +64,14 @@ def test_mesh_options_invalid_extra_opt() -> None:
 
 
 def test_in_bounding_box_from_center() -> None:
-	"""Verify the center-and-dims helper for bounding boxes."""
+	r"""``InBoundingBox.from_center_and_dims`` gives half-dims plus ``eps`` (x in [-1.1, 1.1])."""
 	bbox = InBoundingBox.from_center_and_dims((0, 0, 0), (2, 2, 2), eps=0.1)
 	assert bbox.x_min == -1.1
 	assert bbox.x_max == 1.1
 
 
 def test_geometry_markers_property() -> None:
-	"""Verify the markers compatibility property."""
+	r"""``Geometry.markers`` lists the identifier markers."""
 	from fenicsoft.mesh_geometries.mesh_geometries import Geometry
 
 	class LocalMarker(Marker):
@@ -96,7 +93,7 @@ def test_geometry_markers_property() -> None:
 
 
 def test_abstract_base_class_coverage(tmp_path: Path):
-	"""Trigger the 'pass' statements in abstract methods."""
+	r"""Abstract ``identifiers``, ``ref_lengths`` and ``initialize`` run through ``super()``."""
 
 	class CoverageGeometry(Geometry):
 		dimension = 3
@@ -122,7 +119,7 @@ def test_abstract_base_class_coverage(tmp_path: Path):
 
 
 def test_mesh_generator_unmatched_identifier_error(tmp_path: Path) -> None:
-	"""Trigger ValueError when an identifier matches no entities."""
+	r"""An identifier matching no entity raises ``ValueError("Couldn't match the identifier: VOID")``."""
 
 	class FailMarker(Marker):
 		VOID = 99
@@ -152,42 +149,38 @@ def test_mesh_generator_unmatched_identifier_error(tmp_path: Path) -> None:
 
 
 class MockMarker(Marker):
-	"""Simple markers for testing."""
+	r"""Test markers."""
 
 	DOMAIN = 1
 	UNUSED = 99
 
 
 class MockGeometry(Geometry):
-	"""A simple 1x1 square geometry for integration testing."""
+	r"""1x1 square geometry, whole domain tagged ``DOMAIN``."""
 
 	dimension = 2
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Define identifiers."""
+		r"""One ``Everything`` tagger on ``DOMAIN``."""
 		return [Tagger(MockMarker.DOMAIN, 2, Everything())]
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Define ref_lengths."""
+		r"""``(1, 1, 0)``."""
 		return (1.0, 1.0, 0.0)
 
 
 class MockGenerator(MeshGenerator):
-	"""Concrete generator for MockGeometry."""
+	r"""Generator for :class:`MockGeometry`."""
 
 	def initialize(self) -> None:
-		"""Initialize."""
+		r"""Adds the unit rectangle."""
 		gmsh.model.occ.addRectangle(0, 0, 0, 1, 1)
 
 
 def test_mesh_generator_context_management(tmp_path: Path) -> None:
-	"""Verify that the generator correctly initializes and finalizes Gmsh.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""The context manager generates a ``.msh`` with the ``DOMAIN`` physical group."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 	geom = MockGeometry()
 
@@ -201,7 +194,7 @@ def test_mesh_generator_context_management(tmp_path: Path) -> None:
 
 
 def test_mesh_options_configure_gmsh_integration() -> None:
-	"""Verify that MeshOptions correctly sets numbers in the Gmsh API."""
+	r"""``configure_gmsh`` sets ``MeshSizeMin``, ``MeshSizeMax`` and ``RecombineAll``."""
 	gmsh.initialize()
 	try:
 		opts = MeshOptions(min_size=0.05, max_size=0.5, generate_quads=True)
@@ -215,7 +208,7 @@ def test_mesh_options_configure_gmsh_integration() -> None:
 
 
 def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
-	"""Trigger ValueError when an identifier matches nothing."""
+	r"""A bounding box outside the domain raises ``ValueError("Couldn't match the identifier")``."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 
 	class BrokenGeometry(MockGeometry):
@@ -229,19 +222,11 @@ def test_mesh_generator_unmatched_identifier(tmp_path: Path) -> None:
 
 
 def test_mesh_generator_unrecognized_identifier_falls_through(tmp_path: Path) -> None:
-	"""Trigger the match-statement fallthrough for an identifier type handled by no case.
-
-	`Identifier` is a `Union` of `BoundingBox`, `CenterOfMass`, `NumberOfEdges`,
-	`Everything` and `InBoundingBox`, but nothing prevents a caller from
-	constructing a `Tagger` with some other object at runtime. When that
-	happens, none of the `match`/`case` branches (including the final
-	`case Everything():`) match, so control falls straight through to the
-	"couldn't match" check with an empty `group_map` entry.
-	"""
+	r"""An identifier outside the ``Identifier`` union matches no case and raises ``ValueError``."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 
 	class UnknownIdentifier:
-		"""A stand-in identifier type that is not part of the `Identifier` union."""
+		r"""Type outside the ``Identifier`` union."""
 
 	class BrokenGeometry(MockGeometry):
 		@property
@@ -254,7 +239,7 @@ def test_mesh_generator_unrecognized_identifier_falls_through(tmp_path: Path) ->
 
 
 def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger warning for unused refinement zones."""
+	r"""A refinement zone on an unused marker logs a warning."""
 	import logging
 
 	zone = RefinementZone(marker=MockMarker.UNUSED, min_size=0.01, dist_min=0.1, dist_max=0.5)
@@ -268,14 +253,14 @@ def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> Non
 
 
 def test_mesh_generator_default_deform(tmp_path: Path) -> None:
-	"""Exercise the default empty deform method."""
+	r"""Default ``deform`` returns ``None``."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)
 	generator = MockGenerator(MockGeometry(), options, tmp_path)
 	assert generator.deform() is None
 
 
 def test_everything_identifier_instantiation():
-	"""Trigger the 'pass' in the Everything dataclass."""
+	r"""``Everything`` instantiates."""
 	from fenicsoft.mesh_geometries.mesh_geometries import Everything
 
 	obj = Everything()
@@ -283,7 +268,7 @@ def test_everything_identifier_instantiation():
 
 
 def test_marker_base_class():
-	"""Trigger the 'pass' in the Marker base class."""
+	r"""``Marker`` can be subclassed."""
 	from fenicsoft.mesh_geometries.mesh_geometries import Marker
 
 	class TestMarker(Marker):

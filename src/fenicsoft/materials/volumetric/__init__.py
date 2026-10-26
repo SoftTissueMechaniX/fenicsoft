@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Volumetric penalties :math:`\Psi_{vol}(J)` for near-incompressibility: quadratic, log-quadratic, Ogden.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

@@ -4,15 +4,9 @@
 # Fund:		  ANR ROSALY		   #
 # Date:		  18-12-2025		   #
 # ----------------------------------- #
-"""Terzaghi post-processing and error analysis module.
+r"""Terzaghi post-processing: plots against the analytical solution and :math:`L^2` errors.
 
-This module provides utilities for plotting numerical results against Terzaghi
-analytical solutions and computing L2 error norms from XDMF/HDF5 data.
-
-.. note::
-	**Headless Environments:** If running on a server or container without
-	a display, ensure the Matplotlib backend is set to 'Agg' to avoid
-	TclErrors related to display connections.
+Headless runs need the Matplotlib backend ``Agg``.
 """
 
 import os
@@ -41,19 +35,18 @@ def plot_p_vs_p_analytics(
 	t_init: float,
 	kmax: int,
 ) -> None:
-	"""Plot numerical pressure vs. Terzaghi analytical solution over time.
+	r"""Plot :math:`p(t)` against :math:`p_T(t)` at one point.
 
 	Args:
-		p: Numerical pressure values.
-		t: Time steps corresponding to the pressure values.
-		filename: Path where the resulting plot will be saved.
-		length: Drainage path length.
-		x_loc: Spatial coordinates [x, y, z] for the analytical evaluation.
-		load_magnitude: Initial applied load (p0).
-		cv: Coefficient of consolidation.
-		t_init: Start time of consolidation.
-		kmax: Number of Fourier terms for the analytical series.
-
+	    p: Computed pressure.
+	    t: Times.
+	    filename: Figure path.
+	    length: :math:`L`.
+	    x_loc: Point :math:`(x, y, z)`.
+	    load_magnitude: :math:`p_0`.
+	    cv: :math:`c_v`.
+	    t_init: :math:`t_{start}`.
+	    kmax: :math:`k_{max}`.
 	"""
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
 		p0=load_magnitude, length=length, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
@@ -82,14 +75,13 @@ def plot_data(
 	labels: Tuple[str, str],
 	filename: str,
 ) -> None:
-	"""Plot generic data (e.g., Displacement vs Time).
+	r"""Plot ``values(t)``.
 
 	Args:
-		values: Data points to plot on the Y-axis.
-		t: Time steps for the X-axis.
-		labels: A tuple containing (Y-axis label, X-axis label).
-		filename: Path to save the plot.
-
+	    values: Ordinates.
+	    t: Times.
+	    labels: ``(y label, x label)``.
+	    filename: Figure path.
 	"""
 	pyplot.figure(figsize=(10, 6))
 	# Plot Displacement vs Time
@@ -121,27 +113,21 @@ def compute_l2_error(
 	xdmf_stem_name: str,
 	pl_func_name: str,
 ) -> Tuple[List[float], List[float]]:
-	"""Compute L2 error norms by reading HDF5 data directly via h5py.
-
-	Note:
-		This method is primarily for serial execution or specific HDF5 structures.
-		For parallel/MPI runs, use `compute_l2_error_test`.
+	r"""Compute :math:`\lVert p - p_T \rVert_{L^2}(t)` from the HDF5 results (serial).
 
 	Args:
-		function_space: The FEniCS function space for the solution.
-		t: Array of requested time steps.
-		length: Drainage path length.
-		load_magnitude: Initial pressure load.
-		cv: Consolidation coefficient.
-		t_init: Consolidation start time.
-		kmax: Fourier terms.
-		xdmf_stem_name: Base name of the XDMF/H5 files.
-		pl_func_name: Name of the variable inside the XDMF file.
+	    function_space: Space of :math:`p`.
+	    t: Requested times.
+	    length: :math:`L`.
+	    load_magnitude: :math:`p_0`.
+	    cv: :math:`c_v`.
+	    t_init: :math:`t_{start}`.
+	    kmax: :math:`k_{max}`.
+	    xdmf_stem_name: Base name of the XDMF/HDF5 files.
+	    pl_func_name: Name of :math:`p` in the file.
 
 	Returns:
-		A tuple (l2_errors, times_plotted) containing the calculated errors
-		and the corresponding successful time steps.
-
+	    ``(l2_errors, times)``: errors and the times actually read.
 	"""
 	# Setup paths
 	xdmf_path = f"{xdmf_stem_name}.xdmf"

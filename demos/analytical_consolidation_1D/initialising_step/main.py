@@ -5,120 +5,34 @@
 # Date:			18-12-2025		   #
 # ----------------------------------- #
 
-r"""Baseline implementation of Poromechanics.
+r"""Terzaghi consolidation in plane strain, with an initialising step.
 
-This module provides a reference implementation of a coupled poromechanical system.
-It is designed to model the interaction between fluid pressure and
-solid deformation in a porous medium, specifically simulating a 1D-style
-compression test (Terzaghi's problem) in a 2D domain :math:`\Omega_0` of boundary :math:`\partial \Omega_0`.
+Rectangle :math:`[0, L] \times [0, W]` saturated with an incompressible fluid, loaded at :math:`t = 0` by
+:math:`p_0` on its drained left face:
 
-.. image:: /_static/resources/geometry_bcs.png
-   :align: center
-   :alt: Geometry and Boundary Conditions
-   :width: 600px
+.. image:: /_static/resources/terzaghi_plane_strain.svg
+	:alt: Plane-strain rectangle loaded by p0 at x = 0 (drained), u_x = 0 at x = L, rollers on y = 0 and y = W
+	:width: 100%
+	:align: center
 
-Problem Description
--------------------
-The simulation considers a rectangular domain of length :math:`L`. An external pressure
-:math:`\mathcal{P}_{ext}` is applied at the left boundary (:math:`x=0`), while the fluid is
-allowed to drain (:math:`p^f = 0`). The right, top, and bottom boundaries are
-constrained to prevent normal fluid flow and specific solid displacements.
-Two steps are considered: first, a quasi-instantaneous step allows the dissipation of
-the left pressure from its initial value to its boundary value.
+Initial state: :math:`\mathbf u = \mathbf 0`, :math:`p = p_0` (undrained). Step 1 (:math:`10^{-6}` s) ramps the
+pressure of the left face from :math:`p_0` to 0; step 2 is the consolidation.
 
-Strong Form
------------
-The governing equations are derived under the assumption of **incompressibility of both the solid grains and the fluid
-phase** (:math:`\rho^{s_0} = {\rho}^s` and :math:`\rho^f = {\rho}^{f_0}`).
+Equations (reference configuration, St Venant--Kirchhoff skeleton, incompressible constituents)
+-----------------------------------------------------------------------------------------------
+.. math::
+	R_u &= \int_{\Omega_0} \big(\mathbf P_{eff} - J p\, \mathbf F^{-T}\big) : \nabla\delta\mathbf u \,\mathrm dV
+	       + \int_{x=0} p_0\, J\mathbf F^{-T}\mathbf N\cdot\delta\mathbf u \,\mathrm dS = 0 \\
+	R_p &= \int_{\Omega_0} \dot J\,\delta p + \mathbf K \nabla p \cdot \nabla \delta p \,\mathrm dV = 0
 
-**1. Momentum Balance (Total Mixture):**
-
-Summing the momentum conservation of both phases and neglecting inertial terms (quasi-static):
-
+Validation
+----------
+Terzaghi's solution (``terzaghi_analytics.py``), with :math:`T_v = c_v (t - t_{start}) / L^2`:
 
 .. math::
-
-   \nabla \cdot \boldsymbol{\sigma}_{\text{tot}} + \mathbf{f} = \mathbf{0}
-   \quad \text{with} \quad \boldsymbol{\sigma}_{\text{tot}} = \boldsymbol{\sigma}_{s}^{\text{eff}} - p \mathbf{I}
-
-**2. Mass Conservation (Global Continuity):**
-
-The global continuity equation is obtained by summing the mass conservation equations for the solid and fluid phases
-(:math:`\frac{D\bullet}{D t}` being the material derivative):
-
-* **Solid phase:** :math:`-\frac{D\phi^f}{Dt} + (1-\phi^f) \nabla \cdot \mathbf{v}^s = 0`
-* **Fluid phase:** :math:`\frac{D\phi^f}{Dt} + \phi^f \nabla \cdot \mathbf{v}^s + \nabla \cdot \mathbf{q} = 0`
-* **Darcy flux:** :math:`\mathbf{q} = \phi^f(\mathbf{v}^f - \mathbf{v}^s) = -\mathbf{k} \nabla p^f`
-
-Summing these eliminates the porosity rate :math:`\dot{\phi}^f`, yielding the
-final continuity equation used in the solver:
-
-.. math::
-   \nabla \cdot \mathbf{v}^s - \nabla \cdot (\mathbf{k} \nabla p^f ) = 0
-
-
-Weak Form
-------------------------
-The problem is formulated in the reference configuration using a monolithic approach
-where the displacement and pressure fields are solved simultaneously.
-
-**Unknowns:**
-
-* Solid displacement: :math:`\mathbf{u} \in [H^1(\Omega)]^{dim}`
-* Fluid pressure: :math:`p \in L^2(\Omega)`
-
-**Mass Balance (Continuity Equation):**
-The rate of change in fluid content is balanced by the flux (Darcy's Law):
-
-.. math::
-   \mathcal{R}_p = \int_{\Omega_0} \left( \dot{J} \delta p
-   + \nabla_X p \cdot \mathbf{K} \cdot \nabla_X (\delta p) \right) d\Omega_0 = 0
-
-**Momentum Balance (Equilibrium Equation):**
-The total stress is decomposed into effective solid stress and fluid pressure
-(Biot's theory):
-
-.. math::
-   \mathcal{R}_u = \int_{\Omega_0} \left( \mathbf{P}_{\text{eff}}
-   - J p \mathbf{F}^{-T} \right) : \nabla_X (\delta \mathbf{u}) \, d\Omega_0
-   - \int_{\partial \Omega_{0, N}} \mathbf{t}_0 \cdot \delta \mathbf{u} \, d\partial\Omega_0 = 0
-
-Boundary Conditions
--------------------
-* **At** :math:`x = 0` **(Inlet):** External traction :math:`\mathcal{P}_{ext}` applied; drained cond :math:`p^f = 0`.
-* **At** :math:`x = L` **(Outlet):** Fixed solid displacement :math:`\mathbf{u} = \mathbf{0}`; no normal fluid flow.
-* **Top/Bottom Walls:** No normal solid displacement :math:`u_y = 0`; no normal fluid flow.
-
-Initial Conditions
-------------------
-To simulate the instantaneous loading of a saturated medium, the fluid pressure
-field is initialized to be in equilibrium with the applied external load:
-
-* **Fluid Pressure:** :math:`p(x, y, t=0) = \mathcal{P}_{ext}` throughout the domain :math:`\Omega_0`.
-* **Displacement:** :math:`\mathbf{u}(x, y, t=0) = \mathbf{0}`.
-
-This setup ensures that at the first increment, the fluid carries the entire
-applied load, which then dissipates over time as drainage occurs at :math:`x = 0`.
-
-Analytical Solution
--------------------
-The evaluation follows the standard 1D consolidation solution:
-
-.. math::
-   p_{terzaghi}(z, t) = \frac{4 p_0}{\pi}\sum_{k=1}^{\infty} \frac{(-1)^{k-1}}{2k-1}
-   \cos\left(\frac{(2k-1)\pi}{2} \frac{L-x}{L}\right)
-   \exp\left(-\left[\frac{(2k-1)\pi}{2}\right]^2 T_v\right)
-
-where the time factor :math:`T_v` is:
-
-.. math::
-   T_v = \frac{c_v (t - t_{start})}{L^2}
-
-The error norm (:math:`L^2`) is computed in the whole domain using FEniCS:
-
-.. math::
-   Error_{L2} = \int_{\Omega_0} ||p_{model} - p_{terzaghi}|| \, \mathrm{d}\Omega_0
-
+	p_T(x, t) = \frac{4 p_0}{\pi}\sum_{k \ge 1} \frac{(-1)^{k-1}}{2k-1}
+	\cos\Big(\frac{(2k-1)\pi}{2} \frac{L-x}{L}\Big) \exp\Big(-\Big[\frac{(2k-1)\pi}{2}\Big]^2 T_v\Big),
+	\qquad e(t) = \lVert p - p_T \rVert_{L^2(\Omega_0)}
 """
 
 import logging
@@ -134,7 +48,7 @@ import dolfin_mech
 import numpy
 import pandas
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	GmshKeys,
@@ -162,38 +76,32 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class UserInputs:
-	"""Configuration parameters for the 1D consolidation simulation.
-
-	This class centralizes all geometric, material, and numerical settings.
-	It uses a frozen dataclass to ensure parameters remain constant throughout
-	the simulation execution.
+	r"""Inputs of the demo (SI units).
 
 	Attributes:
-		project_prefix (Path): Root directory for simulation outputs.
-		stem_name (str): Base filename for results and logs.
-		stem_mesh_name (str): Filename for the generated Gmsh mesh.
-		regenerate_mesh (bool): If True, ignores existing mesh files and forces
-			regeneration.
-		length (float): Longitudinal dimension of the domain (m).
-		width (float): Transverse dimension of the domain (m).
-		min_char_length (float): Minimum element size for the mesh.
-		max_char_length (float): Maximum element size for the mesh.
-		load_magnitude (float): Magnitude of the external pressure load (Pa).
-		quadrature_degree (int): Integration degree for the weak form assembly.
-		sol_tol (list[float]): Absolute solver tolerances for [displacement, pressure].
-		function_degree (int): FE degree for displacement (Pressure is degree - 1).
-		foi_degree (int): Field of interest FE degree
-		steps (Sequence[Step]): Temporal phases defining duration and
-			time-step constraints.
-		hydraulic_conductivity_scalar (float): Effective hydraulic conductivity.
-		hydraulic_conductivity_matrix (Any): Dolfin tensor representation of permeability.
-		kirchoff_param (materials.KirchhoffParameters): material parameters.
-		time_integrator_param (dict[str, int]): Adaptive time-stepping control parameters.
-		n_iter_max (int): Maximum allowed Newton-Raphson iterations per step.
-		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
-		displacement_name (str): Name given to the displacement subsol.
-		pressure_family (str): Finite element family (e.g. "CG", "DG") for the liquid pressure subsol.
-		pressure_name (str): Name given to the liquid pressure subsol.
+	    project_prefix: Output root folder.
+	    stem_name: Base name of results and logs.
+	    stem_mesh_name: Base name of the mesh files.
+	    regenerate_mesh: Regenerate the mesh even if it exists.
+	    length: :math:`L`.
+	    width: :math:`W`.
+	    min_char_length: Minimal mesh size.
+	    max_char_length: Maximal mesh size.
+	    load_magnitude: :math:`p_0`.
+	    quadrature_degree: Quadrature degree.
+	    sol_tol: Newton tolerances ``[u, p]``.
+	    function_degree: Degree :math:`k` of :math:`\mathbf u` (:math:`p`: :math:`k - 1`).
+	    foi_degree: Degree of the output fields.
+	    steps: Time steps.
+	    hydraulic_conductivity_scalar: :math:`k`.
+	    hydraulic_conductivity_matrix: :math:`\mathbf K = k\,\mathbf I`.
+	    kirchhoff_params: Skeleton parameters :math:`(E, \nu)`.
+	    time_integrator_param: Adaptive time-stepping parameters.
+	    n_iter_max: Maximal Newton iterations.
+	    displacement_family: Element family of :math:`\mathbf u`.
+	    displacement_name: Name of :math:`\mathbf u`.
+	    pressure_family: Element family of :math:`p`.
+	    pressure_name: Name of :math:`p`.
 	"""
 
 	project_prefix: Path = Path("./outputs")
@@ -212,10 +120,10 @@ class UserInputs:
 	function_degree: int = 2
 	foi_degree: int = 0
 
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			io.Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
-			io.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
+			integration.Step(duration=1e-6, init_dt=1e-6, min_dt=1e-6),
+			integration.Step(duration=15.0, init_dt=15 / 150, min_dt=15 / 150),
 		]
 	)
 
@@ -250,21 +158,13 @@ class UserInputs:
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Orchestrates the poromechanical FEM simulation and post-processing.
-
-	This function coordinates the full simulation lifecycle: environment setup,
-	mesh generation (conditional), problem assembly, solving, and post-processing.
-	It is MPI-aware, ensuring filesystem operations and data synchronization
-	are handled correctly across multiple processes.
+	r"""Run the demo: mesh, problem, solve, post-processing (MPI-aware).
 
 	Args:
-		user_inputs (UserInputs): Instance of UserInputs dataclass containing
-			geometric, material, and solver parameters. Defaults to a standard
-			UserInputs configuration.
+	    user_inputs: Inputs.
 
 	Returns:
-		bool: True if the simulation and temporal integration reached completion
-		successfully; False otherwise.
+	    True if the time integration completed.
 	"""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
@@ -352,36 +252,17 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	r"""Initializes the poromechanical problem, function spaces, and time steps.
-
-	This function sets up the mixed finite element formulation (u-p coupling)
-	and the temporal discretization. It implements a Taylor-Hood-like element
-	pair to ensure numerical stability.
-
-	Note:
-		**Element Stability:** The displacement field uses :math:`P_k` Lagrange
-		elements, while the liquid pressure uses :math:`P_{k-1}` elements. This
-		pairing satisfies the Ladyshenskaya-Babuška-Brezzi (LBB) condition,
-		preventing spurious pressure oscillations.
-
-	**Time Stepping Strategy:**
-
-	1. **Initial Impulse:** A near-instantaneous step to establish the
-	   initial undrained pressurized state.
-	2. **Consolidation:** A long-term phase to observe the dissipation
-	   of pore pressure and skeletal deformation.
+	r"""Build the :math:`(\mathbf u, p)` problem with :math:`P_k / P_{k-1}` elements (LBB-stable) and its steps.
 
 	Args:
-		mesh (dolfin.Mesh): The computational domain mesh.
-		domains_mf (dolfin.MeshFunction): Subdomain markers for cell-wise data.
-		boundaries_mf (dolfin.MeshFunction): Facet markers for BC application.
-		points_mf (dolfin.MeshFunction): Point markers for singular constraints.
-		user_inputs (UserInputs): Configuration dataclass containing degrees
-			of freedom and time-step definitions.
+	    mesh: Mesh.
+	    domains_mf: Cell markers.
+	    boundaries_mf: Facet markers.
+	    points_mf: Point markers.
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem: An initialized problem container with sub-solutions,
-		kinematics, and the configured time sequence.
+	    Problem with subsols, kinematics and steps.
 	"""
 	problem = dolfin_mech.problems.Problem()
 	problem.left_pressure = user_inputs.load_magnitude
@@ -426,34 +307,17 @@ def initialise_problem(
 def set_boundary_dirichlet(
 	problem: dolfin_mech.problems.Problem, boundaries_mf: dolfin.MeshFunction
 ) -> dolfin_mech.problems.Problem:
-	r"""Applies Dirichlet boundary conditions for displacement and pressure.
+	r"""Apply the Dirichlet BCs.
 
-	This function implements the essential constraints for 1D consolidation.
-	It handles the critical transition at the inlet (:math:`x=0`) from an
-	initially pressurized undrained state to a drained condition.
-
-	**Pressure Boundary Conditions:**
-
-	* **Inlet (LEFT):** In the first step (impulse), pressure ramps from
-	  the external load :math:`\mathcal{P}_{ext}` down to :math:`0.0`. In subsequent
-	  steps (consolidation), it is fixed at :math:`0.0` (drained).
-	* **Others:** Implicitly zero-flux (Neumann) unless specified.
-
-	**Displacement Boundary Conditions:**
-
-	* **Confined Walls (BACK/FRONT):** :math:`u_y = 0` (roller BCs) to ensure
-	  strictly 1D strain in the x-direction.
-	* **Rigid Base (RIGHT):** :math:`u_x = 0` to simulate an impermeable
-	  fixed support.
+	* :math:`p` on LEFT: ramp :math:`p_0 \to 0` in step 1, then 0 (drained).
+	* :math:`u_y = 0` on FRONT and BACK, :math:`u_x = 0` on RIGHT, at every step.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The poromechanical problem container.
-		boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
-			LEFT, RIGHT, FRONT, and BACK boundaries of the rectangle.
+	    problem: Problem.
+	    boundaries_mf: Facet markers.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with step-specific Dirichlet
-		constraints registered.
+	    The problem.
 	"""
 	# Pressure BCs
 	problem.add_constraint(
@@ -500,32 +364,13 @@ def set_boundary_dirichlet(
 
 
 def set_boundary_neumann(problem: dolfin_mech.problems.Problem) -> dolfin_mech.problems.Problem:
-	r"""Apply external mechanical traction (Neumann condition) to the inlet boundary.
-
-	This function implements the external pressure loading :math:`\mathcal{P}_{ext}`
-	on the left boundary (:math:`x=0`). This load represents the total stress
-	applied to the poromechanical system, which is initially balanced by
-	pore pressure and gradually transferred to the solid skeleton.
-
-	.. image:: /_static/resources/geometry_bcs.png
-	   :align: center
-	   :width: 400px
-
-
-	**Operator Details:**
-		* **Type:** ``SurfacePressureLoadingOperator`` acting on the solid phase.
-		* **Target:** The LEFT facet marker (defined in ``RectangleMarker``).
-		* **Magnitude:** Set to ``problem.left_pressure``, maintaining a
-		  constant total stress across both the impulse and consolidation steps.
+	r"""Apply the load :math:`p_0` on LEFT (``dolfin_mech.operators.loading.SurfacePressure``), at every step.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem container holding the
-			kinematics and displacement test functions.
+	    problem: Problem.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem with the Neumann surface loading
-		operators registered for all simulation steps.
-
+	    The problem.
 	"""
 	operator_neumann = dolfin_mech.operators.loading.SurfacePressure(
 		U_test=problem.displacement_subsol.dsubtest,
@@ -544,41 +389,18 @@ def set_weak_form(
 	user_inputs: UserInputs,
 	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
-	r"""Defines the governing variational statements for coupled poromechanics.
+	r"""Register :math:`R_u` and :math:`R_p` (module docstring).
 
-	This function assembles the weak form by registering operators for solid
-	phase equilibrium and fluid mass conservation. It implements a monolithic
-	finite strain formulation where the Jacobian :math:`J` links volumetric
-	deformation to fluid content changes.
-
-	**Constitutive Models:**
-
-		* **Solid Phase:** St. Venant-Kirchhoff hyperelasticity (PK2 formulation)
-		  modeling the effective stress of the porous skeleton.
-		* **Fluid Phase:** Isotropic Darcy flow characterized by hydraulic
-		  conductivity :math:`\mathbf{K}_l`.
-
-	**Operators Overview:**
-
-		* ``DarcyGradient``: Models pore pressure diffusion
-		  (:math:`-\nabla p \cdot \mathbf{K} \cdot \nabla \delta p`).
-		* ``ChangeRate``: Couples kinematics to mass balance via the rate of
-		  change of the determinant of the deformation gradient (:math:`\dot{J}`).
-		* ``HyperElasticityOperator``: Computes the internal virtual work
-		  of the solid matrix (effective stress).
-		* ``FluidStress``: Accounts for the fluid pressure contribution to
-		  the total stress (:math:`J p \mathbf{F}^{-T}`).
+	:math:`R_u`: skeleton stress (``material``) + ``FluidStress``; :math:`R_p`: ``ChangeRate`` (:math:`\dot J`)
+	+ ``DarcyGradient``.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem container to populate
-			with weak form operators.
-		user_inputs (UserInputs): Configuration dataclass containing material
-			properties and conductivity tensors.
-		material (materials.ConstitutiveLaw[materials.MaterialParameters]): constructor of the solid constitutive law.
+	    problem: Problem.
+	    user_inputs: Inputs (:math:`\mathbf K`).
+	    material: Skeleton constitutive law.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with governing equations
-		assigned to all simulation steps.
+	    The problem.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
 	problem.mat_params = material.parameters
@@ -624,39 +446,18 @@ def set_weak_form(
 def set_qois_fois(
 	problem: dolfin_mech.problems.Problem, geometry_config: RectangleGeometry, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Defines Fields of Interest (FOIs) and Quantities of Interest (QOIs).
+	r"""Register the outputs.
 
-	This function establishes the diagnostic variables required to evaluate the
-	simulation's physical validity. It defines spatial tensor fields (FOIs)
-	and scalar "probes" (QOIs) at critical geometric locations.
-
-	**Hydraulic Conductivity Mapping:**
-
-		The permeability tensor is mapped from the reference configuration to
-		the current configuration using the Piola transformation:
-
-		.. math::
-		   \mathbf{k}_{curr} = \frac{1}{J} \mathbf{F} \cdot \mathbf{K}_{ref} \cdot \mathbf{F}^T
-
-		This accounts for geometric changes in pore structure during deformation.
-
-	**Quantities of Interest (Monitoring Probes):**
-
-		* **Pressure Right:** Pore pressure monitored at the impermeable wall (:math:`x=L`).
-		* **Displacement:** Horizontal settlement monitored at the loading inlet (:math:`x=0`).
-		* **Permeability Flux:** Average :math:`x`-component of the current conductivity
-		  integrated across the right boundary.
+	FOI: current conductivity :math:`\mathbf k = J^{-1}\mathbf F \mathbf K \mathbf F^T`. QOIs: :math:`p` at
+	:math:`x = L`, :math:`u_x` at :math:`x = 0`, mean :math:`k_{xx}` on RIGHT.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem container to update.
-		geometry_config (RectangleGeometry): Geometric parameters used to
-			locate probe points (e.g., :math:`L`, :math:`W`).
-		user_inputs (UserInputs): Configuration dataclass containing the
-			reference hydraulic conductivity and foi_degree.
+	    problem: Problem.
+	    geometry_config: Rectangle geometry (probe positions).
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with registered FOIs for
-		XDMF export and QOIs for time-series logging.
+	    The problem.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
@@ -718,45 +519,19 @@ def set_qois_fois(
 def solve_problem(
 	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
 ) -> bool:
-	r"""Executes the temporal integration of the poromechanical system.
-
-	This function instantiates the nonlinear Newton-Raphson solver and the
-	adaptive time-integrator. It manages the iterative solution of the coupled
-	system across the specified time steps, handling file I/O for both
-	spatial fields (XDMF) and scalar quantities of interest (DAT).
-
-	**Solver Configuration:**
-
-		* **Newton-Raphson:** Uses a constant relaxation approach with a strict
-		   tolerance across all sub-solutions (displacement and
-		   pressure).
-		* **Adaptive Time-Stepping:** The integrator monitors the number of
-		   iterations required for convergence. It "accelerates" (doubles :math:`dt`)
-		   if the system converges quickly and "decelerates" (halves :math:`dt`)
-		   if nonlinearities prove difficult to resolve.
-
-	**Output Management:**
-
-		* ``results_base_name``: Primary path for spatial solution fields
-		   and field-of-interest (FOI) data.
-		* ``outputs_base_name``: Destination for solver statistics (``.sta``)
-		   and convergence logs (``.out``).
+	r"""Solve with Newton and the adaptive time integrator (:math:`\Delta t` doubled or halved).
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The fully configured poromechanical
-			problem with weak forms, BCs, and FOIs.
-		results_base_name (Path): Prefix for XDMF and HDF5 solution data.
-		outputs_base_name (Path): Prefix for solver performance metadata.
-		user_inputs (UserInputs): Configuration dataclass containing solver
-			tolerances and adaptive step parameters.
+	    problem: Problem.
+	    results_base_name: Prefix of the XDMF and QOI files.
+	    outputs_base_name: Prefix of the ``.sta`` and ``.out`` logs.
+	    user_inputs: Inputs.
 
 	Returns:
-		bool: True if the entire temporal sequence reached completion
-		successfully.
+	    True if the integration completed.
 
 	Raises:
-		AssertionError: If the integrator fails to converge within the
-			minimum time-step limits specified in `user_inputs`.
+	    AssertionError: If the integration fails.
 	"""
 	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
@@ -792,40 +567,16 @@ def post_processing(
 	images_folder: Path,
 	geometry_config: RectangleGeometry,
 ) -> None:
-	r"""Perform automated data analysis, V&V comparison, and visualization.
+	r"""Compare with Terzaghi: :math:`p`, :math:`u` and :math:`e(t)` plots (rank 0).
 
-	This function processes the raw simulation output by:
-
-	1. Calculating the **Longitudinal Modulus** (:math:`M`) and **Consolidation
-	   Coefficient** (:math:`c_v`) from material parameters.
-	2. Extracting Quantities of Interest (QOIs) from generated data files.
-	3. Generating comparison plots between numerical results and the
-	   **Terzaghi analytical solution**.
-	4. Computing temporal :math:`Error_{L2}` error norms to quantify solver accuracy.
-
-	**Consolidation Theory:**
-
-		The rate of pressure dissipation is governed by:
-
-		.. math::
-		   c_v = k \cdot M = k \cdot \frac{E(1-\nu)}{(1+\nu)(1-2\nu)}
-
-		where :math:`k` is the hydraulic conductivity.
-
-	.. note::
-		**MPI Handling:** Plotting and file reading are restricted to Rank 0 to
-		prevent filesystem conflicts. The time-step list is broadcast to all
-		ranks to facilitate parallel error computation where applicable.
+	.. math::
+		c_v = k M, \qquad M = \frac{E (1 - \nu)}{(1 + \nu)(1 - 2\nu)}
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The solved problem containing
-			material parameters.
-		results_base_name (Path): Prefix for the ``.dat`` and ``.xdmf`` files.
-		images_folder (Path): Destination directory for PNG plots.
-		geometry_config (RectangleGeometry): Geometric metadata for
-			analytical scaling.
-		mesh (dolfin.Mesh): The computational mesh used for error projections.
-
+	    problem: Solved problem.
+	    results_base_name: Prefix of the ``.dat`` and ``.xdmf`` files.
+	    images_folder: Folder of the figures.
+	    geometry_config: Rectangle geometry.
 	"""
 	longitudinal_modulus = materials.get_longitudinal_modulus_young_poisson(
 		float(problem.mat_params.young), float(problem.mat_params.poisson)

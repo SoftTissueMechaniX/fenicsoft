@@ -1,4 +1,4 @@
-"""Unit tests for the volumetric penalty material parameters."""
+r"""Unit tests for :class:`VolumetricPenaltyParameters`."""
 
 import dataclasses
 from unittest.mock import MagicMock, patch
@@ -13,17 +13,13 @@ from fenicsoft.materials.volumetric import VolumetricPenaltyParameters
 
 
 def test_volumetric_penalty_initialization() -> None:
-	"""Tests the direct initialization of the volumetric penalty parameters."""
+	r"""``kappa`` is stored."""
 	params = VolumetricPenaltyParameters(kappa=1e6)
 	assert params.kappa == 1e6
 
 
 def test_volumetric_penalty_frozen() -> None:
-	"""Tests that the parameter container is strictly immutable.
-
-	Attempting to modify the bulk modulus after instantiation should raise
-	a FrozenInstanceError to prevent accidental simulation inconsistencies.
-	"""
+	r"""The dataclass is frozen: reassigning ``kappa`` raises FrozenInstanceError."""
 	params = VolumetricPenaltyParameters(kappa=1e6)
 
 	with pytest.raises(dataclasses.FrozenInstanceError):
@@ -37,11 +33,7 @@ def test_volumetric_penalty_frozen() -> None:
 
 @patch("fenicsoft.materials.volumetric.parameters.bulk_modulus_from_young_poisson")
 def test_from_young_poisson(mock_bulk_from_young: MagicMock) -> None:
-	"""Tests the factory method for creating parameters from E and nu.
-
-	Ensures the conversion function is called correctly and the resulting
-	dataclass contains the computed bulk modulus.
-	"""
+	r"""from_young_poisson stores ``bulk_modulus_from_young_poisson(E, nu)``."""
 	mock_bulk_from_young.return_value = 8.33e8
 
 	young = 1e9
@@ -55,11 +47,7 @@ def test_from_young_poisson(mock_bulk_from_young: MagicMock) -> None:
 
 @patch("fenicsoft.materials.volumetric.parameters.bulk_modulus_from_lame")
 def test_from_lame(mock_bulk_from_lame: MagicMock) -> None:
-	"""Tests the factory method for creating parameters from Lamé parameters.
-
-	Ensures the conversion function is called correctly and the resulting
-	dataclass contains the computed bulk modulus.
-	"""
+	r"""from_lame stores ``bulk_modulus_from_lame(lambda, mu)``."""
 	mock_bulk_from_lame.return_value = 5e6
 
 	lmbda = 2e6

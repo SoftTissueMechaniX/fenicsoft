@@ -1,11 +1,6 @@
-"""Real-FEniCS integration test for the plateau early-exit feature.
+r"""Plateau early exit of :class:`~fenicsoft.integration.DecimatedTimeIntegrator` on a real Terzaghi solve.
 
-Requires a real ``dolfin``/``dolfin_mech`` install (and Gmsh) to run at all -- like every other
-test under ``tests/integration/``, this cannot execute in an environment without FEniCS. See
-``main_plateau_exit.py``'s own module docstring for the full physical/numerical rationale behind
-the chosen duration/min_simu_seconds/sol_tol/stagnation_plateau_relative_error -- those were derived
-analytically (a first-mode Terzaghi decay-rate estimate) and must be confirmed against an
-actual solve; that same docstring says what to check first if this test fails.
+Settings and their rationale: ``main_plateau_exit.py``. Requires ``dolfin``, ``dolfin_mech`` and Gmsh.
 """
 
 import sys
@@ -23,14 +18,7 @@ _EARLY_EXIT_CEILING_FRACTION = 0.85
 
 
 def test_plateau_exit_stops_meaningfully_before_the_control_runs_full_duration(tmp_path: Path) -> None:
-	"""The plateau-enabled run exits early; an otherwise-identical control run does not.
-
-	Runs the *same* consolidation problem twice, in separate output directories: once with
-	``min_simu_seconds`` left at its default ``None`` (the control -- reproducing the base
-	``dolfin_mech.core.TimeIntegrator`` behavior exactly, see ``fenicsoft.io.Step``'s own
-	docstring), once with it set to ``_MIN_SIMU_SECONDS`` (the only difference in configuration).
-	Both must succeed; only the second should stop before the step's own nominal ``t_fin``.
-	"""
+	r"""The plateau run exits in :math:`[t_{min}, 0.85\, t_{fin})`; the control run reaches :math:`t_{fin}`."""
 	success_control, final_t_control = run_with_plateau(tmp_path / "control", min_simu_seconds=None)
 	assert success_control is True
 	assert final_t_control == pytest.approx(_DURATION_S, rel=1e-6)

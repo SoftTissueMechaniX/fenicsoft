@@ -1,20 +1,10 @@
-r"""Cellular volume fraction (:math:`\phi_c`) factory methods.
+r"""Prescribed cell fraction :math:`\phi_c(\mathbf{x})`: smoothed :math:`\tanh` steps of an in-plane distance.
 
-This module builds *spatially varying*, prescribed cellular volume fraction
-fields :math:`\phi_c(\mathbf{x})` (e.g. to seed
-:class:`fenicsoft.materials.cell.active.aniso.law.Parameters.phi_c`) as
-smoothed :math:`\tanh` steps of an in-plane distance:
+* :func:`from_distance_to_points`: no cells near 2D points (e.g. pillar axes).
+* :func:`from_distance_to_rectangle_interior`: cells inside a rectangle only.
 
-- :func:`from_distance_to_points`: cells suppressed near a set of 2D points
-  (e.g. micropillar axes);
-- :func:`from_distance_to_rectangle_interior`: cells confined to an interior
-  rectangle, away from the whole domain perimeter.
-
-Both fields satisfy :math:`0 \le \phi_c(\mathbf{x}) \le \phi_{max}` by
-construction. They are placed on the target space with
-:func:`dolfin.interpolate` (nodal evaluation), which preserves these bounds,
-rather than :func:`dolfin.project`, whose :math:`L^2` fit can undershoot below
-zero across a steep transition.
+:math:`0 \le \phi_c \le \phi_{max}`, preserved by ``dolfin.interpolate`` (``project`` undershoots across steep steps).
+Both fields are constant along :math:`z`.
 """
 
 from typing import Sequence, Tuple
@@ -23,20 +13,13 @@ import dolfin
 
 
 def _min_distance_cpp_expression(points: Sequence[Tuple[float, float]]) -> str:
-	r"""Build a C++ expression computing :math:`\min_i \lVert (x,y) - (x_i,y_i) \rVert_2`.
+	r"""C++ code of :math:`\min_i \lVert (x, y) - (x_i, y_i) \rVert` (points baked in as ``float`` literals).
 
 	Args:
-	    points: Non-empty sequence of :math:`(x_i, y_i)` 2D point coordinates.
+	    points: Non-empty 2D points :math:`(x_i, y_i)`.
 
 	Returns:
-	    str: A C++ snippet (using nested ``std::min`` calls over one
-	    ``std::sqrt(...)`` term per point) suitable for embedding inside a
-	    :class:`dolfin.Expression` ``cppcode`` string. Each coordinate is
-	    cast to a Python :class:`float` and baked in as an exact literal (via
-	    ``repr``), not passed as a runtime parameter -- acceptable since the
-	    point set is fixed at construction time and never varies during a
-	    solve. The cast keeps the literal valid C++ for NumPy scalars (whose
-	    ``repr`` is e.g. ``np.float64(0.5)`` with NumPy >= 2).
+	    C++ snippet for a ``dolfin.Expression``.
 
 	Raises:
 	    ValueError: If ``points`` is empty.
@@ -64,71 +47,26 @@ def from_distance_to_points(
 	family: str = "DG",
 	degree: int = 0,
 ) -> dolfin.Function:
-	r"""Build a cell-fraction field, smoothly suppressed near a set of 2D points.
-
-	Constructs the field
+	r"""Cell fraction suppressed near 2D points.
 
 	.. math::
-
-	    \phi_c(\mathbf{x}) = \frac{\phi_{max}}{2} \left[ 1 + \tanh\left(
-	    \frac{d_{min}(\mathbf{x}) - r_0}{\epsilon} \right) \right], \quad
-	    d_{min}(\mathbf{x}) = \min_{i} \left\lVert (x, y) - (x_i, y_i)
-	    \right\rVert_2
-
-	as a :class:`dolfin.Expression` and interpolates it onto a scalar
-	:class:`dolfin.FunctionSpace` on ``mesh`` (see the module docstring for
-	why ``interpolate``, not ``project``, is used). Only the in-plane
-	:math:`(x, y)` coordinates enter :math:`d_{min}`: the field is constant
-	along :math:`z`, so a point's full through-thickness column is
-	suppressed, not just its immediate neighborhood.
-
-	Suitable when the cell-populated region is "everywhere except a set of
-	small local disks" (e.g. small point-like obstacles scattered through an
-	otherwise cell-populated domain). If instead cells should be confined to
-	a single, shrunken *interior* region away from the domain's entire outer
-	perimeter (e.g. a tissue whose whole clamped edge, not just discrete
-	points on it, should be cell-free), use
-	:func:`from_distance_to_rectangle_interior` instead.
-
-	Examples:
-	    .. code-block:: python
-
-	        import dolfin
-	        from fenicsoft.materials import cell_fraction
-
-	        mesh = dolfin.UnitCubeMesh(10, 10, 10)
-	        pillar_centers = [(0.2, 0.2), (0.8, 0.8)]
-	        phi_c = cell_fraction.from_distance_to_points(
-	            mesh,
-	            pillar_centers,
-	            max_val=0.15,
-	            transition_radius=0.1,
-	            transition_eps=0.02,
-	        )
+		\phi_c = \frac{\phi_{max}}{2}\Big[1 + \tanh\frac{d_{min} - r_0}{\epsilon}\Big], \qquad
+		d_{min} = \min_i \lVert (x, y) - (x_i, y_i) \rVert
 
 	Args:
-	    mesh: The dolfin mesh to interpolate the function space onto.
-	    points: Non-empty sequence of :math:`(x_i, y_i)` 2D point coordinates
-	        (e.g. micropillar in-plane centers) to suppress :math:`\phi_c` around.
-	    max_val: The cell fraction :math:`\phi_{max}` far from every point.
-	    transition_radius: The radius :math:`r_0` of the (smoothed) cell-free
-	        zone around each point.
-	    transition_eps: The transition width :math:`\epsilon` controlling how
-	        sharply :math:`\phi_c` rises from 0 to :math:`\phi_{max}` around
-	        :math:`d_{min} = r_0`. Smaller values approach a sharp indicator
-	        function; must be strictly positive to avoid a division by zero.
-	    family: The finite element family for the returned field. Defaults to
-	        "DG" (Discontinuous Galerkin).
-	    degree: The finite element degree for the returned field. Defaults to
-	        0 (constant per element).
+	    mesh: Mesh.
+	    points: Points :math:`(x_i, y_i)`.
+	    max_val: :math:`\phi_{max}`.
+	    transition_radius: :math:`r_0`.
+	    transition_eps: :math:`\epsilon > 0`.
+	    family: Element family.
+	    degree: Element degree.
 
 	Returns:
-	    dolfin.Function: The interpolated, spatially varying cell-fraction
-	    field, with values strictly within :math:`[0, \phi_{max}]`.
+	    :math:`\phi_c`, interpolated.
 
 	Raises:
-	    ValueError: If ``points`` is empty or ``transition_eps`` is not
-	        strictly positive.
+	    ValueError: If ``points`` is empty or :math:`\epsilon \le 0`.
 	"""
 	if transition_eps <= 0.0:
 		raise ValueError(f"'transition_eps' must be strictly positive (got {transition_eps}).")
@@ -158,75 +96,28 @@ def from_distance_to_rectangle_interior(
 	family: str = "DG",
 	degree: int = 0,
 ) -> dolfin.Function:
-	r"""Build a cell-fraction field, confined to a shrunken interior rectangle.
-
-	Constructs the field
+	r"""Cell fraction confined to the rectangle :math:`[x_0, x_1] \times [y_0, y_1]`.
 
 	.. math::
+		\phi_c = \frac{\phi_{max}}{2}\Big[1 + \tanh\frac{d}{\epsilon}\Big], \qquad
+		d = \min(x - x_0,\ x_1 - x,\ y - y_0,\ y_1 - y)
 
-	    \phi_c(\mathbf{x}) = \frac{\phi_{max}}{2} \left[ 1 + \tanh\left(
-	    \frac{d(\mathbf{x})}{\epsilon} \right) \right], \quad
-	    d(\mathbf{x}) = \min(x - x_0,\ x_1 - x,\ y - y_0,\ y_1 - y)
-
-	as a :class:`dolfin.Expression` and interpolates it onto a scalar
-	:class:`dolfin.FunctionSpace` on ``mesh`` (see the module docstring for
-	why ``interpolate``, not ``project``, is used). :math:`d(\mathbf{x})` is
-	an axis-aligned (:math:`L^\infty`-style) approximate signed distance to
-	the rectangle :math:`[x_0, x_1] \times [y_0, y_1]`: positive (and equal
-	to the true Euclidean distance to the nearest edge) for points well
-	inside the rectangle, negative outside it, and exactly :math:`0` on its
-	boundary. As with :func:`from_distance_to_points`, only the in-plane
-	:math:`(x, y)` coordinates enter :math:`d`: the field is constant along
-	:math:`z`.
-
-	Suitable when the cell-populated region is the tissue's own *interior*,
-	away from its entire clamped/supported perimeter -- e.g. a
-	micropillar-constrained microtissue whose pillars line every outer edge
-	(as in
-	:class:`fenicsoft.mesh_geometries.microtissue_pillars.MicrotissuePillarsGeometry`),
-	where cells are expected to populate only a shrunken central region, not
-	merely avoid small disks around each individual pillar (that finer
-	distinction is what :func:`from_distance_to_points` is for).
-
-	Examples:
-	    .. code-block:: python
-
-	        import dolfin
-	        from fenicsoft.materials import cell_fraction
-
-	        mesh = dolfin.UnitCubeMesh(10, 10, 10)
-	        phi_c = cell_fraction.from_distance_to_rectangle_interior(
-	            mesh,
-	            x_bounds=(0.2, 0.8),
-	            y_bounds=(0.2, 0.8),
-	            max_val=0.15,
-	            transition_eps=0.02,
-	        )
+	(:math:`d > 0` inside, :math:`d < 0` outside).
 
 	Args:
-	    mesh: The dolfin mesh to interpolate the function space onto.
-	    x_bounds: The :math:`(x_0, x_1)` extent of the interior (cell-populated)
-	        rectangle, with :math:`x_0 < x_1`.
-	    y_bounds: The :math:`(y_0, y_1)` extent of the interior (cell-populated)
-	        rectangle, with :math:`y_0 < y_1`.
-	    max_val: The cell fraction :math:`\phi_{max}` deep inside the rectangle.
-	    transition_eps: The transition width :math:`\epsilon` controlling how
-	        sharply :math:`\phi_c` falls from :math:`\phi_{max}` to 0 across
-	        the rectangle's own boundary. Smaller values approach a sharp
-	        indicator function; must be strictly positive to avoid a division
-	        by zero.
-	    family: The finite element family for the returned field. Defaults to
-	        "DG" (Discontinuous Galerkin).
-	    degree: The finite element degree for the returned field. Defaults to
-	        0 (constant per element).
+	    mesh: Mesh.
+	    x_bounds: :math:`(x_0, x_1)`, :math:`x_0 < x_1`.
+	    y_bounds: :math:`(y_0, y_1)`, :math:`y_0 < y_1`.
+	    max_val: :math:`\phi_{max}`.
+	    transition_eps: :math:`\epsilon > 0`.
+	    family: Element family.
+	    degree: Element degree.
 
 	Returns:
-	    dolfin.Function: The interpolated, spatially varying cell-fraction
-	    field, with values strictly within :math:`[0, \phi_{max}]`.
+	    :math:`\phi_c`, interpolated.
 
 	Raises:
-	    ValueError: If ``transition_eps`` is not strictly positive, or if
-	        ``x_bounds``/``y_bounds`` are not strictly increasing pairs.
+	    ValueError: If :math:`\epsilon \le 0` or the bounds are not increasing.
 	"""
 	if transition_eps <= 0.0:
 		raise ValueError(f"'transition_eps' must be strictly positive (got {transition_eps}).")

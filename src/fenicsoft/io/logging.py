@@ -1,4 +1,4 @@
-"""Logging configuration utilities for parallel FEM simulations."""
+r"""Logging configuration for parallel FEniCS runs."""
 
 import logging
 import sys
@@ -7,29 +7,16 @@ import dolfin
 
 
 def configure_logging(rank: int) -> logging.Logger:
-	"""Configure global logging behavior and suppress FEniCS-specific verbosity.
+	r"""Configure the root logger (timestamped, stdout) and silence library verbosity.
 
-	This function streamlines console output for parallel execution. It sets a
-	standard timestamped format, silences noisy underlying libraries (FFC, UFL),
-	and ensures that only the root process provides high-level progress updates.
-
-	.. note::
-	    To prevent interleaved output in parallel environments, this function
-	    demotes all non-root ranks to ``ERROR`` level logging, effectively
-	    restricting ``INFO`` and ``WARNING`` messages to Rank 0.
+	FFC, UFL, dolfin, meshio, pyvista, h5py and matplotlib loggers are set to ``WARNING``. Non-root ranks are set to
+	``ERROR`` so that ``INFO`` messages are printed once (rank 0, which also prints the dolfin version).
 
 	Args:
-	    rank (int): The MPI rank of the current process (typically from
-	        ``comm.Get_rank()``).
+	    rank: MPI rank of the current process.
 
 	Returns:
-	    logging.Logger: A configured logger instance for the current module.
-
-	Example:
-	    >>> logger = configure_logging(comm.Get_rank())
-	    >>> logger.info("Assembling stiffness matrix...")
-	    # Only prints once, even if running on 64 cores.
-
+	    Logger of this module.
 	"""
 	logging.basicConfig(
 		level=logging.INFO,

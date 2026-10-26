@@ -51,7 +51,7 @@ rsync -avz ./my_local_code/ user@server:/path/to/project/
 
 Assumin your `/path/to/project/` contains a `main.py` file and a post processing file `post_processing.py`, **in Asimov terminal:**
 
-> Best practice is to put this in a shell file that you'd use as a launcher. A working example is provided in `demos/hydrogel_inflation`.
+> Best practice is to put this in a shell file that you'd use as a launcher. A working example is provided in `demos/applications/hydrogel_inflation`.
 
 ```bash
 # Go to the location of your main file.

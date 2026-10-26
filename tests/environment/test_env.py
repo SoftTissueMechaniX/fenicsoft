@@ -1,8 +1,4 @@
-"""Environment checking and dependency validation suite using pytest.
-
-This module verifies that the numerical and mechanical simulation stack
-is correctly installed, importable, and functionally linked.
-"""
+r"""Installed stack: imports, versions and basic linkage of the numerical libraries."""
 
 import importlib
 import importlib.metadata
@@ -31,15 +27,7 @@ PACKAGES: Dict[str, str] = {
 
 @pytest.mark.parametrize("mod_name, label", PACKAGES.items())
 def test_package_import(mod_name: str, label: str) -> None:
-	"""Checks if each package can be imported and retrieves its version.
-
-	Args:
-		mod_name: The actual python module name used in import statements.
-		label: The human-readable name of the package.
-
-	Raises:
-		AssertionError: If the module fails to import or version cannot be found.
-	"""
+	r"""Each package of ``PACKAGES`` imports and reports a version."""
 	try:
 		lib = importlib.import_module(mod_name)
 		assert lib is not None, f"Failed to import {label} ({mod_name})"
@@ -54,18 +42,11 @@ def test_package_import(mod_name: str, label: str) -> None:
 
 
 def test_nlopt_optimization() -> None:
-	"""Validates NLopt functionality with a simple constrained optimization problem.
-
-	The test solves:
-		minimize f(x) = x^2
-		subject to x >= 2
-
-	This ensures the NLopt C-extensions are correctly linked to the Python interpreter.
-	"""
+	r"""NLopt (MMA) solves :math:`\min x^2` s.t. :math:`x \ge 2`: :math:`x = 2` (atol :math:`10^{-3}`)."""
 
 	# Problem: min x^2 subject to x >= 2
 	def myfunc(x: np.ndarray[Any, np.dtype[np.float64]], grad: np.ndarray[Any, np.dtype[np.float64]]) -> float:
-		"""Objective function for NLopt: f(x) = x^2."""
+		r""":math:`f(x) = x^2` and its gradient."""
 		if grad.size > 0:
 			grad[0] = 2.0 * x[0]
 		return x[0] ** 2
@@ -82,11 +63,7 @@ def test_nlopt_optimization() -> None:
 
 
 def test_scipy_numpy_linkage() -> None:
-	"""Checks SciPy/NumPy linkage via SVD (Singular Value Decomposition).
-
-	This test ensures that SciPy is correctly interfacing with underlying
-	BLAS/LAPACK libraries through NumPy arrays.
-	"""
+	r"""SciPy SVD of a NumPy :math:`5 \times 5` matrix returns 5 singular values (BLAS/LAPACK link)."""
 	try:
 		a = np.random.rand(5, 5)
 		_u, s, _vh = scipy.linalg.svd(a)
@@ -96,10 +73,7 @@ def test_scipy_numpy_linkage() -> None:
 
 
 def test_dolfin_mech_specific() -> None:
-	"""Performs a specific health check for the dolfin_mech package.
-
-	Ensures the module is not only present but contains expected metadata.
-	"""
+	r"""``dolfin_mech`` imports and has a ``__version__``."""
 	try:
 		import dolfin_mech
 

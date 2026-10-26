@@ -1,14 +1,10 @@
-"""A utility package for mesh processing and CSV data handling and step definition.
+r"""Input/output utilities: CSV, mesh files, checkpoints, workspace and logging.
 
-This package provides a suite of tools developed for the ANR ROSALY project,
-focusing on converting finite element meshes and managing data exports
-for LaTeX-compatible reporting.
-
-Main Features:
-    - CSV utilities for transposing and exporting datasets.
-    - Mesh utilities for converting MSH files to XDMF and loading mesh data.
-    - Environment configuration for MPI-aware simulation workspaces.
-    - Global logging management for parallel FEniCS simulations.
+* :mod:`.csv`: CSV transpose and export.
+* :mod:`.mesh`: GMSH ``.msh`` to XDMF conversion and mesh/tag loading.
+* :mod:`.mesh_checkpoint`: submesh and field checkpoints (XDMF), see :mod:`fenicsoft.mesh.transfer` for the cut.
+* :mod:`.environment`: MPI-aware workspace folders.
+* :mod:`.logging`: logging for parallel runs.
 
 Note:
     Developed by Thomas Lavigne (LMS, Polytechnique) for the ANR ROSALY project.
@@ -30,37 +26,15 @@ from .mesh_checkpoint import (
 	write_function_checkpoint,
 	write_submesh_to_xdmf,
 )
-from .mesh_transfer import (
-	GatherMap,
-	build_dg0_gather_map,
-	build_indicator_meshfunction,
-	build_p1_gather_map,
-	extract_submesh_by_tags,
-	project_facet_tags,
-	transfer_dg0_field,
-	transfer_field_by_interpolation,
-	transfer_p1_field,
-)
-from .step import Step
 
 __all__ = [
-	"GatherMap",
 	"SimulationPaths",
-	"build_dg0_gather_map",
-	"build_indicator_meshfunction",
-	"build_p1_gather_map",
 	"configure_environment",
 	"configure_logging",
 	"convert_msh_to_xdmf",
 	"export_to_csv",
-	"extract_submesh_by_tags",
 	"load_mesh_data",
-	"project_facet_tags",
 	"read_function_checkpoint",
-	"Step",
-	"transfer_dg0_field",
-	"transfer_field_by_interpolation",
-	"transfer_p1_field",
 	"transpose_csv",
 	"write_function_checkpoint",
 	"write_submesh_to_xdmf",

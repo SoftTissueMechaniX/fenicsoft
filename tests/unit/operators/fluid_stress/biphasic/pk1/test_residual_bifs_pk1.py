@@ -1,4 +1,12 @@
-"""Unit tests for the fluid stress PK1 coupling operator."""
+r"""Unit tests for the biphasic PK1 ``FluidStress``.
+
+:class:`~fenicsoft.operators.fluid_stress.biphasic.pk1.FluidStress` (requires ``dolfin``, ``dolfin_mech``).
+
+Manufactured case: unit cube, u = 0, p = 10, :math:`\delta\mathbf{u} = (x, y, z)`:
+
+.. math::
+	-p J \mathbf{F}^{-T} : \delta\mathbf{F} = -10\, \mathbf{I} : \mathbf{I} = -30
+"""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -16,7 +24,7 @@ from fenicsoft.operators.fluid_stress.biphasic.pk1 import FluidStress
 
 @pytest.fixture
 def mock_problem_objects() -> dict[str, MagicMock]:
-	"""Provides standard mocked FEniCS objects needed for the PK1 operator."""
+	r"""Mocked kinematics (``F``, ``J``), pressure, displacement, test function and measure."""
 	kin = MagicMock()
 	kin.F = MagicMock()
 	kin.J = MagicMock()
@@ -44,11 +52,7 @@ def test_fluid_stress_pk1_construction(
 	mock_dolfin_inv: MagicMock,
 	mock_problem_objects: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly of the PK1 fluid stress operator.
-
-	Verifies that the deformation gradient derivative is computed and that
-	the correct inner product is formed using inv(F).T.
-	"""
+	r"""The residual is ``inner(p J inv(F).T, derivative(F, u, test))``."""
 	mock_df_test = MagicMock()
 	mock_dolfin_derivative.return_value = mock_df_test
 
@@ -90,25 +94,7 @@ def test_fluid_stress_pk1_construction(
 
 
 def test_fluid_stress_pk1_assembly_value() -> None:
-	"""Verify that the PK1 fluid stress residual evaluates to the analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Displacement u = 0, meaning F = I, J = 1.0, and inv(F).T = I.
-	- Pressure p = 10.0
-	- Test action delta_u = [x, y, z]^T => grad(delta_u) = I.
-
-	Math derivation:
-	Since u = 0, the directional derivative of F (dF) is simply the
-	gradient of the test function.
-	dF = grad(delta_u) = I.
-
-	Residual Integrand = - (p * J * inv(F)^T) : dF
-	                   = - (10.0 * 1.0 * I) : I
-	                   = -10.0 * tr(I)
-	                   = -30.0
-
-	Total integral over the unit cube = -30.0.
-	"""
+	r"""Manufactured case (module docstring): residual -30, as in PK2."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -143,10 +129,7 @@ def test_fluid_stress_pk1_assembly_value() -> None:
 
 
 def test_fluid_stress_pk1_default_scale_factor_is_backward_compatible() -> None:
-	"""scale_factor defaults to 1.0: every pre-existing caller keeps its exact prior residual.
-
-	Reuses the same manufactured setup as test_fluid_stress_pk1_assembly_value (unscaled: -30.0).
-	"""
+	r"""``scale_factor`` defaults to 1: unscaled residual -30."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)
@@ -169,7 +152,7 @@ def test_fluid_stress_pk1_default_scale_factor_is_backward_compatible() -> None:
 
 
 def test_fluid_stress_pk1_scale_factor_scales_the_assembled_residual() -> None:
-	"""Assembling with scale_factor=k reproduces exactly k times the unscaled residual."""
+	r"""``scale_factor = k`` gives :math:`-30 k`."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 	v_scalar = dolfin.FunctionSpace(mesh, "CG", 1)

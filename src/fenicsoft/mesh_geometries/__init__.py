@@ -1,8 +1,4 @@
-"""Geometric primitives and mesh generation infrastructure for ROSALY.
-
-This sub-package provides a unified interface for defining geometries,
-configuring Gmsh options, and generating meshes for various shapes including
-rectangles, boxes, cylinders, and biconic cornea structures.
+r"""Gmsh geometries (rectangle, box, cylinder, cornea, cube minus cylinder, microtissue pillars) and mesh generators.
 
 Author:
     Thomas Lavigne & Gaspard Deremble (LMS, Polytechnique)

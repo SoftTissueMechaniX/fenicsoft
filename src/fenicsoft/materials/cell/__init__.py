@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Cell constitutive laws.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

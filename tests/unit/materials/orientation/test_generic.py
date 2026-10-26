@@ -1,8 +1,6 @@
-"""Unit tests for the Fiber Orientation Vector factory methods.
+r"""Unit tests for :mod:`fenicsoft.materials.orientation.generic`: f0 factories, normalization, remodeling, angle.
 
-This module validates the construction, trigonometric conversions, random
-generation, and strict mathematical normalization of 3D fiber orientation
-fields used in anisotropic active stress models.
+Requires ``dolfin``.
 """
 
 import math
@@ -24,36 +22,25 @@ from fenicsoft.materials.orientation import generic as fiber_orientation
 
 @pytest.fixture
 def unit_cube_mesh() -> dolfin.Mesh:
-	"""Provides a basic 1x1x1 FEniCS mesh for evaluating UFL spatial expressions.
-
-	Returns:
-	    dolfin.Mesh: A standard unit cube mesh.
-	"""
+	r"""``UnitCubeMesh(1, 1, 1)``."""
 	return dolfin.UnitCubeMesh(1, 1, 1)
 
 
 @pytest.fixture
 def vector_function_space(unit_cube_mesh: dolfin.Mesh) -> dolfin.FunctionSpace:
-	"""Provides a VectorFunctionSpace for projecting UFL vectors.
-
-	Args:
-	    unit_cube_mesh: The computational domain.
-
-	Returns:
-	    dolfin.FunctionSpace: A continuous Galerkin vector function space.
-	"""
+	r"""CG1 vector space on the unit cube."""
 	return dolfin.VectorFunctionSpace(unit_cube_mesh, "CG", 1)
 
 
 def evaluate_ufl_at_center(expr: UflExpr, space: dolfin.FunctionSpace) -> tuple[float, float, float]:
-	"""Helper to evaluate a UFL vector expression at the center of the domain.
+	r"""Project a vector UFL expression on ``space`` and evaluate it at (0.5, 0.5, 0.5).
 
 	Args:
-	    expr: The UFL expression to evaluate.
-	    space: The function space to project onto.
+	    expr: Vector UFL expression.
+	    space: Target vector function space.
 
 	Returns:
-	    tuple[float, float, float]: The (x, y, z) components evaluated at (0.5, 0.5, 0.5).
+	    (x, y, z) components.
 	"""
 	projected_field = dolfin.project(expr, space)
 
@@ -70,7 +57,7 @@ def evaluate_ufl_at_center(expr: UflExpr, space: dolfin.FunctionSpace) -> tuple[
 
 
 def test_raw_vector_normalization(vector_function_space: dolfin.FunctionSpace) -> None:
-	r"""Verifies that a non-unit raw tuple vector is strictly normalized."""
+	r"""from_vector((3, 4, 0)) gives (0.6, 0.8, 0)."""
 	f0_expr = fiber_orientation.from_vector((3.0, 4.0, 0.0))
 
 	vx, vy, vz = evaluate_ufl_at_center(f0_expr, vector_function_space)
@@ -81,7 +68,7 @@ def test_raw_vector_normalization(vector_function_space: dolfin.FunctionSpace) -
 
 
 def test_raw_vector_from_ufl(vector_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies that an existing UFL expression or Constant bypasses tuple conversion."""
+	r"""from_vector of a dolfin.Constant (0, 3, 4) gives (0, 0.6, 0.8)."""
 	raw_const = dolfin.Constant((0.0, 3.0, 4.0))
 	f0_expr = fiber_orientation.from_vector(raw_const)
 
@@ -98,7 +85,7 @@ def test_raw_vector_from_ufl(vector_function_space: dolfin.FunctionSpace) -> Non
 
 
 def test_from_spherical_angles_degrees(vector_function_space: dolfin.FunctionSpace) -> None:
-	r"""Verifies fiber generation from spherical angles in degrees."""
+	r"""Polar 90 deg, azimuth 45 deg give :math:`(\sqrt{2}/2, \sqrt{2}/2, 0)`."""
 	f0_expr = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0, in_degrees=True)
 
 	vx, vy, vz = evaluate_ufl_at_center(f0_expr, vector_function_space)
@@ -111,7 +98,7 @@ def test_from_spherical_angles_degrees(vector_function_space: dolfin.FunctionSpa
 
 
 def test_from_spherical_angles_radians(vector_function_space: dolfin.FunctionSpace) -> None:
-	r"""Verifies fiber generation from spherical angles in radians."""
+	r"""Polar :math:`\pi/4`, azimuth 0 (radians) give :math:`(\sqrt{2}/2, 0, \sqrt{2}/2)`."""
 	f0_expr = fiber_orientation.from_spherical_angles(polar_angle=math.pi / 4.0, azimuth_angle=0.0, in_degrees=False)
 
 	vx, vy, vz = evaluate_ufl_at_center(f0_expr, vector_function_space)
@@ -129,7 +116,7 @@ def test_from_spherical_angles_radians(vector_function_space: dolfin.FunctionSpa
 
 
 def test_from_direction_angles_perfect_unit(vector_function_space: dolfin.FunctionSpace) -> None:
-	r"""Verifies fiber generation from direction angles that form a perfect unit vector."""
+	r"""Direction angles (60, 60, 45) deg give :math:`(0.5, 0.5, \sqrt{2}/2)`."""
 	f0_expr = fiber_orientation.from_direction_angles(alpha=60.0, beta=60.0, gamma=45.0, in_degrees=True)
 
 	vx, vy, vz = evaluate_ufl_at_center(f0_expr, vector_function_space)
@@ -140,7 +127,7 @@ def test_from_direction_angles_perfect_unit(vector_function_space: dolfin.Functi
 
 
 def test_from_direction_angles_radians(vector_function_space: dolfin.FunctionSpace) -> None:
-	r"""Verifies fiber generation from direction angles in radians."""
+	r"""Direction angles :math:`(\pi/3, \pi/3, \pi/4)` give :math:`(0.5, 0.5, \sqrt{2}/2)`."""
 	f0_expr = fiber_orientation.from_direction_angles(
 		alpha=math.pi / 3.0, beta=math.pi / 3.0, gamma=math.pi / 4.0, in_degrees=False
 	)
@@ -160,7 +147,7 @@ def test_from_direction_angles_radians(vector_function_space: dolfin.FunctionSpa
 def test_spatially_varying_fiber_angles(
 	unit_cube_mesh: dolfin.Mesh, vector_function_space: dolfin.FunctionSpace
 ) -> None:
-	r"""Verifies that UFL spatial coordinates act as dynamic angles."""
+	r"""A polar angle :math:`90 x` deg evaluated at x = 0.5 gives :math:`(\sqrt{2}/2, 0, \sqrt{2}/2)`."""
 	coord = dolfin.SpatialCoordinate(unit_cube_mesh)
 
 	f0_expr = fiber_orientation.from_spherical_angles(
@@ -184,7 +171,7 @@ def test_spatially_varying_fiber_angles(
 def test_spatially_varying_fiber_angles_radians(
 	unit_cube_mesh: dolfin.Mesh, vector_function_space: dolfin.FunctionSpace
 ) -> None:
-	r"""Verifies that UFL spatial coordinates act as dynamic angles."""
+	r"""A polar angle :math:`\pi x/2` evaluated at x = 0.5 gives :math:`(\sqrt{2}/2, 0, \sqrt{2}/2)`."""
 	coord = dolfin.SpatialCoordinate(unit_cube_mesh)
 
 	f0_expr = fiber_orientation.from_spherical_angles(
@@ -211,7 +198,7 @@ def test_spatially_varying_fiber_angles_radians(
 
 
 def test_random_field_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that a spatially varying random field maintains strict unit normalization."""
+	r"""from_random_field (seed 42) is unit-norm after DG0 projection."""
 	f0_expr = fiber_orientation.from_random_field(mesh=unit_cube_mesh, seed=42)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -225,7 +212,7 @@ def test_random_field_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
 
 
 def test_random_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies random field generation without a fixed seed (coverage for seed=None branches)."""
+	r"""from_random_field without seed is unit-norm after DG0 projection."""
 	f0_expr = fiber_orientation.from_random_field(mesh=unit_cube_mesh, seed=None)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -239,15 +226,7 @@ def test_random_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
 
 
 def test_random_planar_field_normalization_and_in_plane(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies unit normalization and that the default (z-normal) plane restriction holds.
-
-	``from_random_planar_field`` uses a "CG" theta field by default, so the raw
-	expression is pointwise unit-norm but its *direction* varies within an
-	element. A plain L2 projection onto DG0 averages that varying direction
-	over each cell, which does not itself preserve unit norm (vector-average
-	shrinkage). ``project_and_normalize`` renormalizes the discrete result
-	after projection -- exact here since it is already piecewise constant.
-	"""
+	r"""from_random_planar_field + project_and_normalize on DG0 is unit-norm with :math:`f_z = 0`."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -261,7 +240,7 @@ def test_random_planar_field_normalization_and_in_plane(unit_cube_mesh: dolfin.M
 
 
 def test_random_planar_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies random planar field generation without a fixed seed (coverage for seed=None branch)."""
+	r"""Same as the seeded case without a seed: unit-norm, :math:`f_z = 0`."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=None)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -275,7 +254,7 @@ def test_random_planar_field_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
 
 
 def test_random_planar_field_alternate_normal_axis(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that a non-default ``normal_axis`` zeroes the correct component instead."""
+	r"""``normal_axis=0`` gives a unit field with :math:`f_x = 0`."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, normal_axis=0, seed=7)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -289,7 +268,7 @@ def test_random_planar_field_alternate_normal_axis(unit_cube_mesh: dolfin.Mesh) 
 
 
 def test_random_planar_field_dg0_family(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies the ``family``/``degree`` override still normalizes correctly on a DG0 space."""
+	r"""A DG0 theta field (``family="DG", degree=0``) is unit-norm with :math:`f_z = 0`."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, family="DG", degree=0, seed=3)
 
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -303,18 +282,13 @@ def test_random_planar_field_dg0_family(unit_cube_mesh: dolfin.Mesh) -> None:
 
 
 def test_random_planar_field_invalid_normal_axis(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that an out-of-range ``normal_axis`` is rejected instead of silently misbehaving."""
+	r"""``normal_axis=3`` raises ValueError."""
 	with pytest.raises(ValueError, match="normal_axis must be 0, 1, or 2"):
 		fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, normal_axis=3, seed=1)
 
 
 def test_project_and_normalize_exact_on_dg0(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies project_and_normalize preserves in-plane unit norm on a coarse mesh.
-
-	Uses the same seed/mesh combination that previously exposed the vector-
-	averaging shrinkage bug (norm ~0.62 instead of 1.0) to guard against
-	regression.
-	"""
+	r"""On DG0 the plain projection has norm < 1 while project_and_normalize gives norm 1."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
 
@@ -330,7 +304,7 @@ def test_project_and_normalize_exact_on_dg0(unit_cube_mesh: dolfin.Mesh) -> None
 
 
 def test_project_and_normalize_exact_at_nodes_any_space(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies exact unit norm at mesh nodes, for both DG0 and CG1 target spaces."""
+	r"""project_and_normalize is unit-norm at a mesh vertex for DG0 and CG1."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
 
 	for family, degree in [("DG", 0), ("CG", 1)]:
@@ -344,13 +318,7 @@ def test_project_and_normalize_exact_at_nodes_any_space(unit_cube_mesh: dolfin.M
 
 
 def test_project_and_normalize_cg1_interior_point_not_guaranteed_unit(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Documents that CG1 interpolation between nodes does not preserve unit norm at interior points.
-
-	Not a bug: this is the unavoidable "average of unit vectors is not a
-	unit vector" effect, now deferred to interpolation-time instead of
-	projection-time. Every DOF (nodal value) is still exactly unit -- see
-	test_project_and_normalize_exact_at_nodes_any_space.
-	"""
+	r"""On CG1 the norm at an interior point is not 1 (interpolation of unit nodal vectors)."""
 	f0_expr = fiber_orientation.from_random_planar_field(mesh=unit_cube_mesh, seed=42)
 	cg1_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "CG", 1)
 
@@ -363,11 +331,7 @@ def test_project_and_normalize_cg1_interior_point_not_guaranteed_unit(unit_cube_
 
 
 def test_project_and_normalize_norm_eps_skip(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that project_and_normalize skips normalization for degenerate vectors.
-
-	This ensures that vector fields with norms below `norm_eps` are not
-	divided by zero, preventing NaN values from propagating.
-	"""
+	r"""A zero field stays zero (vectors with norm < ``norm_eps`` are not divided)."""
 	# Create a completely degenerate (zero) vector field
 	f0_expr = dolfin.Constant((0.0, 0.0, 0.0))
 	dg0_space = dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0)
@@ -389,7 +353,7 @@ def test_project_and_normalize_norm_eps_skip(unit_cube_mesh: dolfin.Mesh) -> Non
 def test_project_and_normalize_kwargs_forwarding(
 	mock_project: MagicMock, vector_function_space: dolfin.FunctionSpace
 ) -> None:
-	"""Verifies that extra keyword arguments are forwarded to dolfin.project."""
+	r"""Extra kwargs are forwarded to ``dolfin.project``."""
 	# Setup mock function properties to satisfy the array reshaping
 	mock_func = MagicMock(spec=dolfin.Function)
 	mock_vec = MagicMock()
@@ -412,7 +376,7 @@ def test_project_and_normalize_kwargs_forwarding(
 
 
 def test_dispersed_direction_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that a dispersed field maintains strict unit normalization."""
+	r"""from_dispersed_direction (max 30 deg, seed 100) is unit-norm."""
 	base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=45.0)
 
 	f0_expr = fiber_orientation.from_dispersed_direction(
@@ -430,11 +394,7 @@ def test_dispersed_direction_normalization(unit_cube_mesh: dolfin.Mesh) -> None:
 
 
 def test_dispersed_direction_x_aligned_no_seed(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies dispersion when the base vector is highly aligned with the X-axis and no seed is used.
-
-	This specifically provides coverage for the singularity avoidance fallback branch
-	(f0_x**2 > 0.95**2), forcing the code to use e_y instead of e_x as the orthogonal reference.
-	"""
+	r"""Dispersion around :math:`\mathbf{e}_x` (reference switched to :math:`\mathbf{e}_y`) is unit-norm."""
 	# Align perfectly with the X-axis (f0_x = 1.0)
 	base_f0 = fiber_orientation.from_spherical_angles(polar_angle=90.0, azimuth_angle=0.0)
 
@@ -453,7 +413,7 @@ def test_dispersed_direction_x_aligned_no_seed(unit_cube_mesh: dolfin.Mesh) -> N
 
 
 def test_dispersed_direction_radians(unit_cube_mesh: dolfin.Mesh) -> None:
-	"""Verifies that dispersion correctly bypasses the degree conversion when in radians."""
+	r"""Dispersion with angles in radians is unit-norm."""
 	base_f0 = fiber_orientation.from_spherical_angles(polar_angle=math.pi / 2, azimuth_angle=0.0, in_degrees=False)
 
 	f0_expr = fiber_orientation.from_dispersed_direction(
@@ -483,11 +443,7 @@ EXPECTED_Y = 0.44721359  # 0.4 / sqrt(0.8^2 + 0.4^2)
 
 @pytest.fixture
 def mock_f0_function() -> dolfin.Function:
-	"""Provides a mocked dolfin.Function for f0 with two structural elements.
-
-	Element 0: Active, ready to remodel.
-	Element 1: Inactive, should trigger the stability skip logic.
-	"""
+	r"""Mocked f0 Function with two elements, both at (0.6, 0.8, 0)."""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
 
@@ -509,33 +465,27 @@ def mock_f0_function() -> dolfin.Function:
 
 @pytest.fixture
 def mock_kinematics_strain() -> MagicMock:
-	"""Provides mocked kinematics with a deformation tensor C."""
+	r"""Mocked kinematics exposing ``C``."""
 	kinematics = MagicMock()
 	kinematics.C = MagicMock()
 	return kinematics
 
 
 def apply_mocked_tensor_projection(mock_project: MagicMock, tensor_values: list[float]) -> None:
-	"""Helper to mock dolfin.project returning specific mathematical tensors."""
+	r"""Make the mocked ``dolfin.project`` return the flat per-element tensor values."""
 	proj_func = MagicMock()
 	proj_func.vector().get_local.return_value = np.array(tensor_values)
 	mock_project.return_value = proj_func
 
 
 def _diag_tensors(*diagonals: Sequence[float]) -> list[float]:
-	"""Builds a flat, row-major list of stacked 3x3 diagonal tensors, one per element.
-
-	Building the flat array from `np.diag` (instead of a hand-typed list of 9*N
-	numbers) keeps each tensor's mathematical structure directly visible at the
-	call site, so it stays in sync with any explanatory "diag(...)" comment.
+	r"""Flat row-major list of stacked 3x3 diagonal tensors, one per element.
 
 	Args:
-	    *diagonals: One length-3 sequence of diagonal entries per element.
+	    *diagonals: Diagonal entries (length 3) of each element's tensor.
 
 	Returns:
-	    list[float]: The flattened per-element tensors, as consumed by
-	        `apply_mocked_tensor_projection` (matches the `.reshape(-1, 3, 3)`
-	        performed on the mocked projection inside the remodeling functions).
+	    Flattened values, reshaped ``(-1, 3, 3)`` by the remodeling functions.
 	"""
 	return np.concatenate([np.diag(diagonal).flatten() for diagonal in diagonals]).tolist()
 
@@ -546,7 +496,7 @@ def _diag_tensors(*diagonals: Sequence[float]) -> list[float]:
 
 
 def test_remodel_fibers_strain_type_error() -> None:
-	"""Tests that the strain remodeling rejects invalid f0 inputs to protect state."""
+	r"""remodel_fibers_strain raises TypeError if f0 is not a dolfin.Function."""
 	with pytest.raises(TypeError, match="must be a dolfin.Function"):
 		fiber_orientation.remodel_fibers_strain("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
 
@@ -557,23 +507,9 @@ def test_remodel_fibers_strain_vectorized(
 	mock_f0_function: dolfin.Function,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	r"""Tests the vectorized NumPy implementation of strain remodeling.
+	r"""C = diag(4, 1, 1) moves f0 (0.6, 0.8, 0) to (0.894, 0.447, 0); C = I leaves f0 unchanged.
 
-	Two elements are used to exercise both branches of the `trigger_threshold`
-	stability guard in a single test:
-
-	- Element 0: `C = diag(4, 1, 1)`, anisotropic. The eigenvalue gap
-	  (4 - 1 = 3) is well above `trigger_threshold`, so this element should
-	  remodel toward the dominant eigenvector `[1, 0, 0]`. The maximum
-	  eigenvalue (4) is a perfect square, so the stretch
-	  :math:`\lambda = \sqrt{4} = 2.0` gives a round
-	  :math:`\tau_{eff} = \tau / \lambda = 0.5` and
-	  :math:`\alpha = dt / \tau_{eff} = 0.5` -- exact, hand-computable values
-	  that produce the `EXPECTED_X` / `EXPECTED_Y` constants defined above.
-	- Element 1: `C = diag(1, 1, 1)`, isotropic (zero eigenvalue gap). With no
-	  distinct principal stretch direction, `eigh`'s eigenvectors are
-	  numerically arbitrary for a repeated eigenvalue, so the guard must skip
-	  this element instead of remodeling toward an ill-defined direction.
+	With :math:`\lambda = 2`, :math:`\tau_{eff} = \tau/\lambda = 0.5` and :math:`\alpha = dt/\tau_{eff} = 0.5`.
 	"""
 	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
@@ -600,7 +536,7 @@ def test_remodel_fibers_strain_none_space(
 	mock_f0_function: dolfin.Function,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Tests the vectorized strain remodeling when no TensorFunctionSpace is pre-allocated."""
+	r"""Without ``space_tensor`` a TensorFunctionSpace is created and the update is unchanged."""
 	# Same two-element rationale as test_remodel_fibers_strain_vectorized.
 	tensor_data = _diag_tensors([4.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
@@ -619,7 +555,7 @@ def test_remodel_fibers_strain_none_space(
 
 
 def test_remodel_fibers_stress_type_error() -> None:
-	"""Tests that stress remodeling guards state inputs."""
+	r"""remodel_fibers_stress raises TypeError if f0 is not a dolfin.Function."""
 	with pytest.raises(TypeError, match="must be a dolfin.Function"):
 		fiber_orientation.remodel_fibers_stress("invalid_expression", MagicMock(), dt=0.1)  # type: ignore
 
@@ -629,22 +565,7 @@ def test_remodel_fibers_stress_vectorized(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
 ) -> None:
-	r"""Tests the vectorized NumPy implementation of stress remodeling.
-
-	Same two-element rationale as `test_remodel_fibers_strain_vectorized`,
-	adapted to the stress-driven law (no stretch scaling of :math:`\tau`):
-
-	- Element 0: driving tensor = `diag(9, 1, 1)`, anisotropic. The eigenvalue
-	  gap (9 - 1 = 8) is well above `trigger_threshold`, so this element should
-	  remodel toward `[1, 0, 0]`. Unlike the strain law, the update here does
-	  not scale :math:`\tau` by the eigenvalue, so the value 9 (as opposed to
-	  4 in the strain test) only needs to be comfortably larger than 1 to keep
-	  the dominant eigenvector unambiguous; it is chosen distinct from the
-	  strain test's `diag(4, 1, 1)` purely to avoid confusing the two tensors
-	  when reading the two test suites side by side.
-	- Element 1: driving tensor = `diag(1, 1, 1)`, isotropic (zero eigenvalue
-	  gap) -> must be skipped, for the same reason as in the strain test.
-	"""
+	r"""Driving tensor diag(9, 1, 1), :math:`\alpha = dt/\tau = 0.5`: f0 moves to (0.894, 0.447, 0); I is skipped."""
 	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
 	dummy_driving_tensor = MagicMock()
@@ -668,7 +589,7 @@ def test_remodel_fibers_stress_none_space(
 	mock_project: MagicMock,
 	mock_f0_function: dolfin.Function,
 ) -> None:
-	"""Tests the vectorized stress remodeling when no TensorFunctionSpace is pre-allocated."""
+	r"""Without ``space_tensor`` a TensorFunctionSpace is created and the update is unchanged."""
 	# Same two-element rationale as test_remodel_fibers_stress_vectorized.
 	tensor_data = _diag_tensors([9.0, 1.0, 1.0], [1.0, 1.0, 1.0])
 	apply_mocked_tensor_projection(mock_project, tensor_data)
@@ -697,13 +618,7 @@ def test_remodel_fibers_strain_vectorized_flip(
 	mock_project: MagicMock,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Tests the 180-degree flip prevention logic in the vectorized strain update.
-
-	`f0 = [-0.6, 0.8, 0.0]` starts in the opposite half-space from the dominant
-	eigenvector `[1, 0, 0]` of `C = diag(4, 1, 1)` (`dot < 0`), so the
-	vectorized flip mask must negate the target before blending, producing an
-	update toward `[-1, 0, 0]` instead of `[1, 0, 0]`.
-	"""
+	r"""f0 = (-0.6, 0.8, 0) remodels toward :math:`-\mathbf{e}_x` (no 180 deg flip)."""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
 	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
@@ -726,15 +641,7 @@ def test_remodel_fibers_strain_vectorized_norm_eps_skip(
 	mock_project: MagicMock,
 	mock_kinematics_strain: MagicMock,
 ) -> None:
-	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
-
-	This is a defensive/regression test for the guard added in response to a
-	review comment about dividing by a clamped epsilon (`f_new / max(norm,
-	1e-12)`) potentially amplifying numerical noise: it does not represent a
-	state the normal simulation pipeline can reach on its own. `dt=0.0` keeps `f_new` exactly
-	equal to the degenerate `f0 = [0, 0, 0]`, and the guard must exclude this
-	element from the update instead of dividing by a near-zero norm.
-	"""
+	r"""A zero f0 with dt = 0 is left at zero (norm below ``norm_eps``, no division)."""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
 	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
@@ -755,7 +662,7 @@ def test_remodel_fibers_strain_vectorized_norm_eps_skip(
 
 @patch("dolfin.project")
 def test_remodel_fibers_stress_vectorized_flip(mock_project: MagicMock) -> None:
-	"""Tests the 180-degree flip prevention logic in the vectorized stress update."""
+	r"""f0 = (-0.6, 0.8, 0) remodels toward :math:`-\mathbf{e}_x` (no 180 deg flip)."""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
 	vec_mock.get_local.return_value = np.array([-0.6, 0.8, 0.0])
@@ -776,11 +683,7 @@ def test_remodel_fibers_stress_vectorized_flip(mock_project: MagicMock) -> None:
 
 @patch("dolfin.project")
 def test_remodel_fibers_stress_vectorized_norm_eps_skip(mock_project: MagicMock) -> None:
-	"""Tests the norm_eps stability guard when `f0` starts out already degenerate.
-
-	Mirrors `test_remodel_fibers_strain_vectorized_norm_eps_skip` (see its
-	docstring for the derivation of why this doesn't occur organically).
-	"""
+	r"""A zero f0 with dt = 0 is left at zero (norm below ``norm_eps``, no division)."""
 	func = MagicMock(spec=dolfin.Function)
 	vec_mock = MagicMock()
 	vec_mock.get_local.return_value = np.array([0.0, 0.0, 0.0])
@@ -805,7 +708,7 @@ def test_remodel_fibers_stress_vectorized_norm_eps_skip(mock_project: MagicMock)
 
 @patch("fenicsoft.materials.orientation.generic.remodel_fibers_strain")
 def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
-	"""Verifies that the strain trigger properly computes effective dt based on activation."""
+	r"""Activation 0.5 > threshold 0.2 remodels with :math:`dt_{eff} = 0.5 \times 0.1` and returns dt."""
 	mock_active_mat = MagicMock()
 	mock_active_mat.current_activation = 0.5  # Actively contracting
 	mock_active_mat.current_dt = 0.1
@@ -832,7 +735,7 @@ def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
 
 @patch("fenicsoft.materials.orientation.generic.remodel_fibers_strain")
 def test_trigger_strain_suppression(mock_remodel_strain: MagicMock) -> None:
-	"""Verifies that the strain trigger skips remodeling if activation is below the threshold."""
+	r"""Activation 0.1 < threshold 0.2 skips remodeling."""
 	mock_active_mat = MagicMock()
 	mock_active_mat.current_activation = 0.1  # Relaxed state
 	mock_active_mat.current_dt = 0.1
@@ -854,7 +757,7 @@ def test_trigger_strain_suppression(mock_remodel_strain: MagicMock) -> None:
 
 @patch("fenicsoft.materials.orientation.generic.remodel_fibers_stress")
 def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
-	"""Verifies that the stress trigger properly computes effective dt based on activation."""
+	r"""Activation 0.5 > threshold 0.2 remodels with :math:`dt_{eff} = 0.5 \times 0.1` and returns dt."""
 	mock_active_mat = MagicMock()
 	mock_active_mat.current_activation = 0.5  # Actively contracting
 	mock_active_mat.current_dt = 0.1
@@ -881,7 +784,7 @@ def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
 
 @patch("fenicsoft.materials.orientation.generic.remodel_fibers_stress")
 def test_trigger_stress_suppression(mock_remodel_stress: MagicMock) -> None:
-	"""Verifies that the trigger skips remodeling if activation is below the threshold."""
+	r"""Activation 0.1 < threshold 0.2 returns dt."""
 	mock_active_mat = MagicMock()
 	mock_active_mat.current_activation = 0.1  # Relaxed state
 	mock_active_mat.current_dt = 0.1
@@ -907,26 +810,19 @@ def test_trigger_stress_suppression(mock_remodel_stress: MagicMock) -> None:
 
 @pytest.fixture
 def scalar_function_space(unit_cube_mesh: dolfin.Mesh) -> dolfin.FunctionSpace:
-	"""Provides a scalar CG1 FunctionSpace for projecting the reorientation angle.
-
-	Args:
-	    unit_cube_mesh: The computational domain.
-
-	Returns:
-	    dolfin.FunctionSpace: A continuous Galerkin scalar function space.
-	"""
+	r"""CG1 scalar space on the unit cube."""
 	return dolfin.FunctionSpace(unit_cube_mesh, "CG", 1)
 
 
 def evaluate_scalar_ufl_at_center(expr: UflExpr, space: dolfin.FunctionSpace) -> float:
-	"""Helper to evaluate a scalar UFL expression at the center of the domain.
+	r"""Project a scalar UFL expression on ``space`` and evaluate it at (0.5, 0.5, 0.5).
 
 	Args:
-	    expr: The UFL expression to evaluate.
-	    space: The function space to project onto.
+	    expr: Scalar UFL expression.
+	    space: Target scalar function space.
 
 	Returns:
-	    float: The scalar value evaluated at (0.5, 0.5, 0.5).
+	    Value at the center.
 	"""
 	projected_field = dolfin.project(expr, space)
 
@@ -942,7 +838,7 @@ def evaluate_scalar_ufl_at_center(expr: UflExpr, space: dolfin.FunctionSpace) ->
 
 
 def test_reorientation_angle_zero_for_identical_directions(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies theta = 0 when the current and reference fibers are perfectly aligned."""
+	r""":math:`\theta = 0` for identical directions."""
 	theta = fiber_orientation.fiber_reorientation_angle(
 		f_current=(0.0, 0.0, 1.0),
 		f_reference=(0.0, 0.0, 1.0),
@@ -952,7 +848,7 @@ def test_reorientation_angle_zero_for_identical_directions(scalar_function_space
 
 
 def test_reorientation_angle_zero_for_opposite_directions(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies theta = 0 when fibers are anti-parallel (no polarity: same physical orientation)."""
+	r""":math:`\theta = 0` for anti-parallel directions (no polarity)."""
 	theta = fiber_orientation.fiber_reorientation_angle(
 		f_current=(0.0, 0.0, -1.0),
 		f_reference=(0.0, 0.0, 1.0),
@@ -962,7 +858,7 @@ def test_reorientation_angle_zero_for_opposite_directions(scalar_function_space:
 
 
 def test_reorientation_angle_right_angle(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies theta = pi/2 for orthogonal fiber directions."""
+	r""":math:`\theta = \pi/2` for orthogonal directions."""
 	theta = fiber_orientation.fiber_reorientation_angle(
 		f_current=(1.0, 0.0, 0.0),
 		f_reference=(0.0, 1.0, 0.0),
@@ -972,7 +868,7 @@ def test_reorientation_angle_right_angle(scalar_function_space: dolfin.FunctionS
 
 
 def test_reorientation_angle_forty_five_degrees_in_degrees(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies the in_degrees conversion for a 45 degree reorientation."""
+	r"""``in_degrees=True`` gives 45 for (1, 1, 0) vs (1, 0, 0)."""
 	theta = fiber_orientation.fiber_reorientation_angle(
 		f_current=(1.0, 1.0, 0.0),
 		f_reference=(1.0, 0.0, 0.0),
@@ -983,7 +879,7 @@ def test_reorientation_angle_forty_five_degrees_in_degrees(scalar_function_space
 
 
 def test_reorientation_angle_unsigned_is_symmetric(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies the unsigned angle does not depend on the order/sense of a small rotation."""
+	r"""Unsigned angle: rotations of +20 and -20 deg both give 20 deg."""
 	theta_plus = fiber_orientation.fiber_reorientation_angle(
 		f_current=(math.cos(math.radians(20.0)), math.sin(math.radians(20.0)), 0.0),
 		f_reference=(1.0, 0.0, 0.0),
@@ -1001,13 +897,7 @@ def test_reorientation_angle_unsigned_is_symmetric(scalar_function_space: dolfin
 
 
 def test_reorientation_angle_signed_opposite_senses(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies the signed variant distinguishes opposite rotation senses in-plane.
-
-	Rotating the reference (1, 0, 0) by +20 degrees and -20 degrees within the
-	x-y plane should give signed angles of opposite sign when the in-plane
-	normal is the z axis, mimicking the traction/compression sides of a bent
-	specimen rotating in opposite senses.
-	"""
+	r"""Signed angle about :math:`\mathbf{e}_z`: rotations of +20 and -20 deg give opposite signs."""
 	theta_plus = fiber_orientation.fiber_reorientation_angle(
 		f_current=(math.cos(math.radians(20.0)), math.sin(math.radians(20.0)), 0.0),
 		f_reference=(1.0, 0.0, 0.0),
@@ -1029,7 +919,7 @@ def test_reorientation_angle_signed_opposite_senses(scalar_function_space: dolfi
 
 
 def test_reorientation_angle_clamps_projection_overshoot(scalar_function_space: dolfin.FunctionSpace) -> None:
-	"""Verifies acos is protected against a dot product slightly outside [-1, 1] from projection error."""
+	r"""Aligned non-unit inputs (2, 0, 0), (5, 0, 0) give :math:`\theta = 0` (clamped acos path)."""
 	# A raw (non-normalized) vector fed through from_vector still yields an
 	# exactly-aligned unit vector, so the dot product should be safely 1.0;
 	# this exercises the conditional clamp path without relying on numerical noise.

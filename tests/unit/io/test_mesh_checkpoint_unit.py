@@ -1,18 +1,6 @@
-"""Unit tests for the file-based, MPI-safe submesh/field checkpoint utilities.
+r"""Unit tests for :mod:`fenicsoft.io.mesh_checkpoint`: submesh, tags and fields round-trip through XDMF.
 
-Uses the same ``dolfin.UnitCubeMesh`` split by ``x <= 0.5`` / ``x > 0.5`` as
-``test_mesh_transfer_unit.py`` to build a small submesh in-memory (via
-``fenicsoft.io.mesh_transfer.extract_submesh_by_tags`` /
-``project_facet_tags``, exactly as a rank-0-only Stage A -> Stage B cut
-would), then round-trips it and a couple of fields through
-``fenicsoft.io.mesh_checkpoint`` and checks the reloaded mesh/tags/fields are
-identical to the in-memory originals.
-
-These tests exercise the write/read pair in isolation, in serial, on a
-throwaway directory, *before* any demo pipeline is wired around it -- per the
-project's established practice of validating new mesh-I/O utilities against
-a small, controlled case before trusting them against a real (and, for
-mesh/MPI code, expensive-to-debug) simulation.
+Serial, on the left half (``x <= 0.5``) of a ``UnitCubeMesh(4, 4, 4)``. Requires ``dolfin``.
 """
 
 from pathlib import Path
@@ -27,7 +15,7 @@ from fenicsoft.io.mesh_checkpoint import (
 	write_function_checkpoint,
 	write_submesh_to_xdmf,
 )
-from fenicsoft.io.mesh_transfer import extract_submesh_by_tags, project_facet_tags
+from fenicsoft.mesh.transfer import extract_submesh_by_tags, project_facet_tags
 
 LEFT_TAG = 1
 RIGHT_TAG = 2
@@ -36,12 +24,7 @@ CLAMP_TAG = 42
 
 @pytest.fixture
 def cut_submesh():
-	"""A small submesh with both cell and facet tags, mirroring a Stage A cut.
-
-	Returns:
-		Tuple[dolfin.Mesh, dolfin.MeshFunction, dolfin.MeshFunction]:
-		``(submesh, sub_domains_mf, sub_boundaries_mf)``.
-	"""
+	r"""Left-half submesh with its cell tags and projected clamp facet tags (``x = 0``)."""
 	mesh = dolfin.UnitCubeMesh(4, 4, 4)
 	mesh.init()
 
@@ -62,7 +45,7 @@ def cut_submesh():
 
 
 def test_write_submesh_to_xdmf_round_trips_geometry_and_tags(cut_submesh, tmp_path: Path) -> None:
-	"""Verify a written-then-reloaded submesh has the same cell count, cell tags, and facet tags."""
+	r"""Reloaded submesh has the same cells, vertices, cell tags and clamp facets (all at ``x = 0``)."""
 	submesh, sub_domains_mf, sub_boundaries_mf = cut_submesh
 	base_path = tmp_path / "cut_mesh"
 
@@ -88,7 +71,7 @@ def test_write_submesh_to_xdmf_round_trips_geometry_and_tags(cut_submesh, tmp_pa
 
 
 def test_function_checkpoint_round_trips_scalar_field(cut_submesh, tmp_path: Path) -> None:
-	"""Verify a scalar CG1 field survives a write_function_checkpoint/read_function_checkpoint round-trip."""
+	r"""A scalar CG1 field is restored on the reloaded mesh to 1e-10."""
 	submesh, sub_domains_mf, sub_boundaries_mf = cut_submesh
 	base_path = tmp_path / "cut_mesh"
 	write_submesh_to_xdmf(submesh, sub_domains_mf, sub_boundaries_mf, base_path)
@@ -110,7 +93,7 @@ def test_function_checkpoint_round_trips_scalar_field(cut_submesh, tmp_path: Pat
 
 
 def test_function_checkpoint_round_trips_vector_dg0_field(cut_submesh, tmp_path: Path) -> None:
-	"""Verify a vector DG0 field (e.g. the fiber orientation ``f0``) survives the checkpoint round-trip."""
+	r"""A vector DG0 field (e.g. ``f0``) is restored on the reloaded mesh to 1e-10."""
 	submesh, sub_domains_mf, sub_boundaries_mf = cut_submesh
 	base_path = tmp_path / "cut_mesh"
 	write_submesh_to_xdmf(submesh, sub_domains_mf, sub_boundaries_mf, base_path)
@@ -132,7 +115,7 @@ def test_function_checkpoint_round_trips_vector_dg0_field(cut_submesh, tmp_path:
 
 
 def test_read_function_checkpoint_rejects_wrong_name(cut_submesh, tmp_path: Path) -> None:
-	"""Verify reading back under a wrong name raises, rather than silently returning zeros."""
+	r"""Reading under a wrong name raises RuntimeError."""
 	submesh, sub_domains_mf, sub_boundaries_mf = cut_submesh
 	base_path = tmp_path / "cut_mesh"
 	write_submesh_to_xdmf(submesh, sub_domains_mf, sub_boundaries_mf, base_path)
