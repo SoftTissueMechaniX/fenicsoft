@@ -2,14 +2,14 @@ r"""Isotropic active cell stress with a time-dependent contractile power :math:`
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Callable, Sequence, Union
+from typing import Sequence, Union
 
 import dolfin
-import dolfin_mech as dmech
 from dolfin_mech.kinematics import Kinematics
 
 from .....integration import Step
 from ....materials import ConstitutiveLaw, MaterialParameters
+from ..activation import ActivationSchedule, ActivePowerConfig
 
 
 def _as_coefficient(value: Union[float, dolfin.Constant, dolfin.Function]) -> Union[dolfin.Constant, dolfin.Function]:
@@ -17,60 +17,6 @@ def _as_coefficient(value: Union[float, dolfin.Constant, dolfin.Function]) -> Un
 	if isinstance(value, (dolfin.Constant, dolfin.Function)):
 		return value
 	return dolfin.Constant(value)
-
-
-@dataclass(frozen=True)
-class ActivePowerConfig:
-	r"""Contractile power :math:`p_{cell}` over one simulation step: constant, linear ramp or :math:`f(t)`.
-
-	Use :meth:`constant`, :meth:`ramp` or :meth:`function`. ``func`` takes the global time.
-
-	Raises:
-	    ValueError: If the fields mix several modes or define a ramp with one end only.
-	"""
-
-	k_step: int
-	val: float | None = None
-	val_ini: float | None = None
-	val_fin: float | None = None
-	func: Callable[[float], float] | None = None
-
-	def __post_init__(self) -> None:
-		r"""Check that exactly one mode is defined: ``val``, ``func`` or ramp (``val_ini`` and ``val_fin``)."""
-		# Check 1: Func cannot be mixed with constants
-		if self.func is not None:
-			if any(v is not None for v in (self.val, self.val_ini, self.val_fin)):
-				raise ValueError("ActivePowerConfig cannot have both a 'func' and constant values defined.")
-
-		elif self.val is not None:
-			if self.val_ini is not None or self.val_fin is not None:
-				raise ValueError("ActivePowerConfig cannot define 'val' alongside 'val_ini' or 'val_fin'.")
-
-		elif self.val_ini is not None or self.val_fin is not None:
-			if self.val_ini is None or self.val_fin is None:
-				raise ValueError("ActivePowerConfig ramp requires both 'val_ini' and 'val_fin' to be defined.")
-
-		else:
-			raise ValueError("ActivePowerConfig must define either 'val', 'func', or a ramp ('val_ini' and 'val_fin').")
-
-	@classmethod
-	def constant(cls, k_step: int, value: float) -> "ActivePowerConfig":
-		r"""Constant power ``value`` on step ``k_step``."""
-		return cls(k_step=k_step, val=value)
-
-	@classmethod
-	def ramp(cls, k_step: int, ini: float, fin: float) -> "ActivePowerConfig":
-		r"""Linear ramp from ``ini`` to ``fin`` over step ``k_step``."""
-		return cls(k_step=k_step, val_ini=ini, val_fin=fin)
-
-	@classmethod
-	def function(cls, k_step: int, func: Callable[[float], float]) -> "ActivePowerConfig":
-		r"""Power ``func(t_global)`` on step ``k_step``."""
-		return cls(k_step=k_step, func=func)
-
-	def to_dict(self) -> dict[str, float | None]:
-		r"""Keyword arguments of ``dolfin_mech.core.TimeVaryingConstant``."""
-		return {"val": self.val, "val_ini": self.val_ini, "val_fin": self.val_fin}
 
 
 @dataclass(slots=True, frozen=True)
@@ -103,31 +49,20 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		\sigma_{act} = \frac{p_{cell}(t)\, \phi_c / J}{1 + \lambda \phi_c / J}, \qquad
 		\mathbf{S}_c = J \sigma_{act} \mathbf{C}^{-1}
 
-	:math:`p_{cell}` is a single ``dolfin.Constant`` (``p_cell``) updated by :meth:`update_time`.
+	Attributes:
+	    schedule: :class:`~fenicsoft.materials.cell.active.activation.ActivationSchedule` of :math:`p_{cell}(t)`.
+	    p_cell: :math:`p_{cell}`, the schedule's single ``dolfin.Constant`` (``schedule.p_act``).
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: Parameters, name: str | None = None):
-		r"""Build one ``TimeVaryingConstant`` per non-``func`` step and start on the first step."""
+		r"""Build the :class:`~fenicsoft.materials.cell.active.activation.ActivationSchedule` of :math:`p_{cell}`."""
 		super().__init__(kinematics, parameters, name=name)
-
-		self._configs = {config.k_step: config for config in parameters.power_configs}
-
-		self._step_managers = {}
-		for config in parameters.power_configs:
-			if config.func is None:
-				self._step_managers[config.k_step] = dmech.core.TimeVaryingConstant(**config.to_dict())
-
-		initial_step = min(self._step_managers.keys()) if self._step_managers else 0
-		self._current_config = self._configs.get(initial_step)
-		self._current_manager = self._step_managers.get(initial_step)
-
-		# The single UFL proxy constant
-		self.p_cell = dolfin.Constant(0.0)
+		self.schedule = ActivationSchedule(parameters.power_configs, parameters.simulation_steps)
+		self.p_cell = self.schedule.p_act  # alias: the single UFL constant
 
 	def set_k_step(self, k_step: int) -> None:
 		r"""Select the power configuration of step ``k_step`` (called by the operator at each step)."""
-		self._current_config = self._configs.get(k_step)
-		self._current_manager = self._step_managers.get(k_step)
+		self.schedule.set_k_step(k_step)
 
 	def update_time(self, t_step: float) -> None:
 		r"""Assign :math:`p_{cell}` at the normalized step time ``t_step`` :math:`\in [0, 1]`.
@@ -135,21 +70,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		A ``func`` receives the global time :math:`t_{ini} + t_{step}(t_{fin} - t_{ini})`. No-op if the step has no
 		configuration.
 		"""
-		if self._current_config is None:
-			return
-
-		if self._current_config.func is not None:
-			step = self._parameters.simulation_steps[self._current_config.k_step]
-			t_glob = step.t_ini + t_step * (step.t_fin - step.t_ini)
-
-			self.p_cell.assign(self._current_config.func(t_glob))
-
-		elif self._current_manager is not None:
-			self._current_manager.set_value_at_t_step(t_step)
-			self.p_cell.assign(float(self._current_manager.val))
-
-		else:  # pragma: no cover
-			pass
+		self.schedule.update_time(t_step)
 
 	@cached_property
 	def pk2(self) -> dolfin.Form:
@@ -176,4 +97,4 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	@property
 	def current_power(self) -> float:
 		r"""Current value of :math:`p_{cell}`."""
-		return float(self.p_cell)
+		return self.schedule.value

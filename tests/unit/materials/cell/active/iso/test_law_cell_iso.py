@@ -15,37 +15,6 @@ from fenicsoft.materials.cell.active.iso import (
 )
 
 # =============================================================================
-# Tests: ActivePowerConfig
-# =============================================================================
-
-
-def test_active_power_config_constant() -> None:
-	r"""ActivePowerConfig.constant sets only ``val``."""
-	config = ActivePowerConfig.constant(k_step=0, value=15.0)
-
-	assert config.k_step == 0
-	assert config.val == 15.0
-	assert config.val_ini is None
-	assert config.val_fin is None
-
-	expected_dict = {"val": 15.0, "val_ini": None, "val_fin": None}
-	assert config.to_dict() == expected_dict
-
-
-def test_active_power_config_ramp() -> None:
-	r"""ActivePowerConfig.ramp sets only ``val_ini`` and ``val_fin``."""
-	config = ActivePowerConfig.ramp(k_step=1, ini=0.0, fin=20.0)
-
-	assert config.k_step == 1
-	assert config.val is None
-	assert config.val_ini == 0.0
-	assert config.val_fin == 20.0
-
-	expected_dict = {"val": None, "val_ini": 0.0, "val_fin": 20.0}
-	assert config.to_dict() == expected_dict
-
-
-# =============================================================================
 # Fixtures for FEniCS and dolfin_mech Mocks
 # =============================================================================
 
@@ -107,88 +76,31 @@ def empty_parameters() -> Parameters:
 # =============================================================================
 
 
-@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
-def test_constitutive_initialization(
-	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
-) -> None:
-	r"""Init creates one manager per step, selects step 0 and a power Constant at 0."""
-	mock_tvc_0 = MagicMock()
-	mock_tvc_1 = MagicMock()
-	mock_tvc.side_effect = [mock_tvc_0, mock_tvc_1]
-
-	law = Constitutive(mock_kinematics, standard_parameters, name="active_test")
-
-	# Check that dolfin.Constant was initialized to 0.0
-	mock_dolfin_constant.assert_called_once_with(0.0)
-
-	# Check that step 0 was automatically selected as the initial manager
-	assert law._current_manager is mock_tvc_0  # type:ignore
-	assert len(law._step_managers) == 2  # type:ignore
-
-
-@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
-def test_constitutive_empty_configs_branch(
-	mock_dolfin_constant: MagicMock, mock_kinematics: MagicMock, empty_parameters: Parameters
-) -> None:
-	r"""Without configs there is no manager and update_time does not fail."""
-	law = Constitutive(mock_kinematics, empty_parameters)
-
-	assert law._current_manager is None  # type:ignore
-
-	try:
-		law.update_time(0.5)
-	except Exception as e:
-		pytest.fail(f"update_time crashed with empty configs: {e}")
-
-
-@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
-def test_constitutive_set_k_step(
-	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
-) -> None:
-	r"""set_k_step selects the step manager; an unknown step gives None."""
-	mock_tvc_0 = MagicMock()
-	mock_tvc_1 = MagicMock()
-	mock_tvc.side_effect = [mock_tvc_0, mock_tvc_1]
-
+def test_constitutive_power_is_schedule_constant(mock_kinematics: MagicMock, standard_parameters: Parameters) -> None:
+	r"""``p_cell`` is the schedule's ``p_act`` (one UFL constant) and starts at 0."""
 	law = Constitutive(mock_kinematics, standard_parameters)
 
-	# Initial state (k_step = 0)
-	assert law._current_manager is mock_tvc_0  # type:ignore
+	assert law.p_cell is law.schedule.p_act
+	assert law.current_power == 0.0
 
-	# Switch to known step
+
+def test_constitutive_delegates_to_the_schedule(mock_kinematics: MagicMock, standard_parameters: Parameters) -> None:
+	r"""``set_k_step``/``update_time`` drive the schedule: step 1 ramp 1 -> 5 gives 3 at mid-step."""
+	law = Constitutive(mock_kinematics, standard_parameters)
+
 	law.set_k_step(1)
-	assert law._current_manager is mock_tvc_1  # type:ignore
+	law.update_time(0.5)
 
-	# Switch to unknown step (should safely fallback to None)
-	law.set_k_step(99)
-	assert law._current_manager is None  # type:ignore
+	assert law.current_power == pytest.approx(3.0, rel=1e-12, abs=0.0)
+	assert law.current_power == law.schedule.value
 
 
-@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
-def test_constitutive_update_time_moch(
-	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
-) -> None:
-	r"""update_time forwards ``t_step`` to the manager and assigns its value to the power Constant."""
-	# Setup the mocked TimeVaryingConstant to have a specific 'val'
-	mock_tvc_instance = MagicMock()
-	mock_tvc_instance.val = 42.0
-	mock_tvc.return_value = mock_tvc_instance
+def test_constitutive_empty_configs(mock_kinematics: MagicMock, empty_parameters: Parameters) -> None:
+	r"""Without configs ``update_time`` leaves :math:`p_{cell} = 0`."""
+	law = Constitutive(mock_kinematics, empty_parameters)
+	law.update_time(0.5)
 
-	# Setup the mocked dolfin.Constant instance (so we can spy on .assign)
-	mock_const_instance = MagicMock()
-	mock_dolfin_constant.return_value = mock_const_instance
-
-	law = Constitutive(mock_kinematics, standard_parameters)
-	law.update_time(0.75)
-
-	# Verify the signal was propagated to dolfin_mech
-	mock_tvc_instance.set_value_at_t_step.assert_called_once_with(0.75)
-
-	# Verify the dolfin proxy constant was updated with the float value
-	mock_const_instance.assign.assert_called_once_with(42.0)
+	assert law.current_power == 0.0
 
 
 # =============================================================================
@@ -196,8 +108,8 @@ def test_constitutive_update_time_moch(
 # =============================================================================
 
 
-@patch("fenicsoft.materials.cell.active.iso.law.dmech.core.TimeVaryingConstant")
-@patch("fenicsoft.materials.cell.active.iso.law.dolfin.Constant")
+@patch("fenicsoft.materials.cell.active.activation.dmech.core.TimeVaryingConstant")
+@patch("fenicsoft.materials.cell.active.activation.dolfin.Constant")
 def test_constitutive_stress_tensors(
 	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
 ) -> None:
@@ -333,48 +245,6 @@ def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.
 
 
 # ==========================================
-# Tests pour ActivePowerConfig
-# ==========================================
-
-
-def dummy_func(t: float) -> float:
-	r"""Identity :math:`t \mapsto t`."""
-	return t
-
-
-@pytest.mark.parametrize(
-	"invalid_kwargs",
-	[
-		{"func": dummy_func, "val": 5.0},
-		{"func": dummy_func, "val_ini": 0.0},
-		{"func": dummy_func, "val_fin": 5.0},
-		{"func": dummy_func, "val": 5.0, "val_ini": 0.0, "val_fin": 5.0},
-	],
-)
-def test_active_power_config_func_and_constants(invalid_kwargs: dict[str, Any]) -> None:
-	r"""Mixing ``func`` with constant values raises ValueError."""
-	with pytest.raises(ValueError, match="cannot have both a 'func' and constant values defined"):
-		ActivePowerConfig(k_step=0, **invalid_kwargs)
-
-
-@pytest.mark.parametrize(
-	"invalid_kwargs",
-	[{"val": 5.0, "val_ini": 0.0}, {"val": 5.0, "val_fin": 5.0}, {"val": 5.0, "val_ini": 0.0, "val_fin": 5.0}],
-)
-def test_active_power_config_val_and_ramp(invalid_kwargs: dict[str, Any]) -> None:
-	r"""Mixing ``val`` with ``val_ini``/``val_fin`` raises ValueError."""
-	with pytest.raises(ValueError, match="cannot define 'val' alongside 'val_ini' or 'val_fin'"):
-		ActivePowerConfig(k_step=0, **invalid_kwargs)
-
-
-@pytest.mark.parametrize("invalid_kwargs", [{"val_ini": 0.0}, {"val_fin": 5.0}])
-def test_active_power_config_incomplete_ramp(invalid_kwargs: dict[str, Any]) -> None:
-	r"""A ramp missing ``val_ini`` or ``val_fin`` raises ValueError."""
-	with pytest.raises(ValueError, match="ramp requires both 'val_ini' and 'val_fin' to be defined"):
-		ActivePowerConfig(k_step=0, **invalid_kwargs)
-
-
-# ==========================================
 # Tests pour Parameters
 # ==========================================
 @pytest.fixture
@@ -407,9 +277,3 @@ def test_parameters_lmbda_conversion_with_function(base_parameters_kwargs: dict[
 	params = Parameters(**base_parameters_kwargs, lmbda=mock_function)
 
 	assert params.lmbda is mock_function
-
-
-def test_active_power_config_empty() -> None:
-	r"""A config with no value, function or ramp raises ValueError."""
-	with pytest.raises(ValueError, match="must define either 'val', 'func', or a ramp"):
-		ActivePowerConfig(k_step=0)
