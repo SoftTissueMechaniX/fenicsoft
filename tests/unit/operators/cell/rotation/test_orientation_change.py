@@ -111,7 +111,9 @@ def test_alignment_potential_floor_default_matches_class_constant(basic_setup: t
 		dx=dx,
 	)
 	assert op.alignment_potential_floor == orientation_change_op.OrientationChange.ALIGNMENT_POTENTIAL_FLOOR_DEFAULT
-	assert orientation_change_op.OrientationChange.ALIGNMENT_POTENTIAL_FLOOR_DEFAULT == pytest.approx(1.0e-6)
+	assert orientation_change_op.OrientationChange.ALIGNMENT_POTENTIAL_FLOOR_DEFAULT == pytest.approx(
+		1.0e-6, rel=1e-12, abs=0.0
+	)
 
 
 def test_alignment_potential_floor_is_overridable(basic_setup: tuple) -> None:  # type: ignore
@@ -131,7 +133,9 @@ def test_alignment_potential_floor_is_overridable(basic_setup: tuple) -> None:  
 	)
 	assert op.alignment_potential_floor == custom_floor
 	# Overriding a per-instance float must not mutate the shared class default.
-	assert orientation_change_op.OrientationChange.ALIGNMENT_POTENTIAL_FLOOR_DEFAULT == pytest.approx(1.0e-6)
+	assert orientation_change_op.OrientationChange.ALIGNMENT_POTENTIAL_FLOOR_DEFAULT == pytest.approx(
+		1.0e-6, rel=1e-12, abs=0.0
+	)
 
 
 def _degenerate_cauchy_green_with_negative_q() -> object:
@@ -198,7 +202,7 @@ def test_orientation_change_custom_floor_changes_residual_when_engaged() -> None
 
 	res_default = dolfin.assemble(build(1.0e-6).res_form).get_local()
 	res_larger_floor = dolfin.assemble(build(1.0e-2).res_form).get_local()
-	assert not np.allclose(res_default, res_larger_floor)
+	assert not np.allclose(res_default, res_larger_floor, rtol=1e-05, atol=1e-08)
 
 
 # ---------------------------------------------------------------------------
@@ -415,7 +419,7 @@ def test_orientation_change_default_scale_factor_is_backward_compatible() -> Non
 		dx=dx,
 	)
 	op.set_dt(2.0)
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(0.1, rel=1e-10)
@@ -444,7 +448,7 @@ def test_orientation_change_scale_factor_scales_the_assembled_residual() -> None
 		scale_factor=k,
 	)
 	op.set_dt(2.0)
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(k * 0.1, rel=1e-10)

@@ -50,7 +50,7 @@ def test_theta_from_planar_vector_recovers_angle() -> None:
 		values = theta_proj.vector().get_local()
 
 		assert np.allclose(
-			values, expected_theta, atol=1e-10
+			values, expected_theta, rtol=0.0, atol=1e-10
 		), f"Failed for vector {vec}. Expected {expected_theta}, got {values[0]}"
 
 

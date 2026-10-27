@@ -173,7 +173,7 @@ def test_first_substep_applies_the_full_increment_from_tau_ini(vector_space: dol
 		tau_fin=1.0,
 	)
 	constraint.set_value_at_t_step(0.4)
-	assert constraint.expression.dtau == pytest.approx(0.4)  # 0.4 - 0.0
+	assert constraint.expression.dtau == pytest.approx(0.4, rel=1e-12, abs=0.0)  # 0.4 - 0.0
 
 
 def test_second_substep_applies_only_the_new_increment(vector_space: dolfin.FunctionSpace) -> None:
@@ -188,7 +188,7 @@ def test_second_substep_applies_only_the_new_increment(vector_space: dolfin.Func
 	)
 	constraint.set_value_at_t_step(0.4)
 	constraint.set_value_at_t_step(0.7)
-	assert constraint.expression.dtau == pytest.approx(0.3)  # 0.7 - 0.4, not 0.7
+	assert constraint.expression.dtau == pytest.approx(0.3, rel=1e-12, abs=0.0)  # 0.7 - 0.4, not 0.7
 
 
 def test_restore_old_value_rewinds_bookkeeping_for_a_retry(vector_space: dolfin.FunctionSpace) -> None:
@@ -205,7 +205,7 @@ def test_restore_old_value_rewinds_bookkeeping_for_a_retry(vector_space: dolfin.
 	constraint.set_value_at_t_step(0.7)  # about to fail
 	constraint.restore_old_value()
 	constraint.set_value_at_t_step(0.5)  # retry at a smaller dt
-	assert constraint.expression.dtau == pytest.approx(0.1)  # 0.5 - 0.4
+	assert constraint.expression.dtau == pytest.approx(0.1, rel=1e-12, abs=0.0)  # 0.5 - 0.4
 
 
 def test_homogenize_zeroes_dtau(vector_space: dolfin.FunctionSpace) -> None:
@@ -220,7 +220,7 @@ def test_homogenize_zeroes_dtau(vector_space: dolfin.FunctionSpace) -> None:
 	)
 	constraint.set_value_at_t_step(0.4)
 	constraint.homogenize()
-	assert constraint.expression.dtau == pytest.approx(0.0)
+	assert constraint.expression.dtau == pytest.approx(0.0, rel=0.0, abs=1e-12)
 
 
 def test_held_step_never_applies_a_further_increment(vector_space: dolfin.FunctionSpace) -> None:
@@ -235,4 +235,4 @@ def test_held_step_never_applies_a_further_increment(vector_space: dolfin.Functi
 	)
 	for t_step in (0.1, 0.5, 0.9, 1.0):
 		constraint.set_value_at_t_step(t_step)
-		assert constraint.expression.dtau == pytest.approx(0.0)
+		assert constraint.expression.dtau == pytest.approx(0.0, rel=0.0, abs=1e-12)

@@ -101,7 +101,7 @@ def test_change_rate_default_scale_factor_is_backward_compatible() -> None:
 	op = ChangeRate(f, f_old, q, dx=dx)
 	op.set_dt(0.5)
 
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(2.0, rel=1e-12)
 
@@ -121,6 +121,6 @@ def test_change_rate_scale_factor_scales_the_assembled_residual() -> None:
 	op = ChangeRate(f, f_old, q, dx=dx, scale_factor=k)
 	op.set_dt(0.5)
 
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(k * 2.0, rel=1e-12)

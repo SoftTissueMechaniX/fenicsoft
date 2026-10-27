@@ -99,7 +99,7 @@ def test_p1_gather_map_transfers_field_exactly(half_tagged_mesh) -> None:
 
 	expected = dolfin.interpolate(dolfin.Expression("1.0 + 2*x[0] - 3*x[1] + 0.5*x[2]", degree=1), sub_space)
 
-	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-12)
+	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-12, rtol=0.0)
 
 
 def test_p1_gather_map_rejects_non_p1_spaces(half_tagged_mesh) -> None:
@@ -135,7 +135,7 @@ def test_dg0_gather_map_transfers_scalar_field_exactly(half_tagged_mesh) -> None
 
 	expected = dolfin.project(expr, sub_space)
 
-	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10)
+	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10, rtol=0.0)
 
 
 def test_dg0_gather_map_transfers_vector_field_exactly(half_tagged_mesh) -> None:
@@ -155,7 +155,7 @@ def test_dg0_gather_map_transfers_vector_field_exactly(half_tagged_mesh) -> None
 
 	expected = dolfin.project(expr, sub_space)
 
-	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10)
+	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10, rtol=0.0)
 
 
 def test_dg0_gather_map_rejects_non_degree_zero_spaces(half_tagged_mesh) -> None:
@@ -218,4 +218,4 @@ def test_transfer_field_by_interpolation_matches_p2_field(half_tagged_mesh) -> N
 	transfer_field_by_interpolation(parent_function, sub_function)
 
 	expected = dolfin.interpolate(expr, sub_space)
-	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10)
+	np.testing.assert_allclose(sub_function.vector().get_local(), expected.vector().get_local(), atol=1e-10, rtol=0.0)

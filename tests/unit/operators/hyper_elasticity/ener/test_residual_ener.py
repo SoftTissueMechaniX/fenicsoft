@@ -141,7 +141,7 @@ def test_hyperelasticity_default_scale_factor_is_backward_compatible(
 		k_step=mock_dependencies["k_step"],
 	)
 
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 
 @patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
@@ -162,4 +162,4 @@ def test_hyperelasticity_scale_factor_is_stored(
 		scale_factor=k,
 	)
 
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)

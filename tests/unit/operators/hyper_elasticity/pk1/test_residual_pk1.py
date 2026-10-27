@@ -129,7 +129,7 @@ def test_hyperelasticity_pk1_assembly_value() -> None:
 	# action() resolves the weak form into a computable scalar
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(30.0)
+	assert scalar_residual == pytest.approx(30.0, rel=1e-12, abs=0.0)
 
 
 @patch.object(HyperElasticity, "__init__", return_value=None)
@@ -177,13 +177,13 @@ def test_hyperelasticity_pk1_default_scale_factor_is_backward_compatible() -> No
 	dummy_material = MockMaterialPK1(kin)
 
 	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx)  # type: ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
 	delta_action = dolfin.interpolate(delta_expr, v_vec)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(30.0)
+	assert scalar_residual == pytest.approx(30.0, rel=1e-12, abs=0.0)
 
 
 def test_hyperelasticity_pk1_scale_factor_scales_the_assembled_residual() -> None:
@@ -200,10 +200,10 @@ def test_hyperelasticity_pk1_scale_factor_scales_the_assembled_residual() -> Non
 	k = 7.0e-3
 
 	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx, scale_factor=k)  # type: ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
 	delta_action = dolfin.interpolate(delta_expr, v_vec)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(k * 30.0)
+	assert scalar_residual == pytest.approx(k * 30.0, rel=1e-12, abs=0.0)

@@ -61,7 +61,7 @@ def _eval_vector(expr: Any, size: int = 3) -> np.ndarray:  # type: ignore
 def test_f0_from_theta_phi_known_angles(theta: float, phi: float, expected: Tuple[float, float, float]) -> None:
 	r"""f0(theta, phi) gives the expected axis vectors."""
 	f0_expr = f0_from_theta_phi(dolfin.Constant(theta), dolfin.Constant(phi))
-	np.testing.assert_allclose(_eval_vector(f0_expr), expected, atol=1e-10)
+	np.testing.assert_allclose(_eval_vector(f0_expr), expected, atol=1e-10, rtol=0.0)
 
 
 def test_f0_from_theta_phi_unit_norm() -> None:
@@ -89,7 +89,7 @@ def test_f0_from_theta_phi_accepts_dolfin_function() -> None:
 	vector_space = dolfin.VectorFunctionSpace(mesh, "DG", 0, dim=3)
 	f0_projected = dolfin.project(f0_expr, vector_space)
 	expected = np.array([math.cos(0.4) * math.sin(1.1), math.sin(0.4) * math.sin(1.1), math.cos(1.1)])
-	np.testing.assert_allclose(f0_projected.vector().get_local()[:3], expected, atol=1e-8)
+	np.testing.assert_allclose(f0_projected.vector().get_local()[:3], expected, atol=1e-8, rtol=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -122,7 +122,7 @@ def test_theta_phi_from_vector_rebuilds_same_f0() -> None:
 		f0_rebuilt_expr = f0_from_theta_phi(
 			dolfin.Constant(_eval_scalar(theta_rec_expr)), dolfin.Constant(_eval_scalar(phi_rec_expr))
 		)
-		np.testing.assert_allclose(_eval_vector(f0_rebuilt_expr), f0_original, atol=1e-8)
+		np.testing.assert_allclose(_eval_vector(f0_rebuilt_expr), f0_original, atol=1e-8, rtol=0.0)
 
 
 # ---------------------------------------------------------------------------
@@ -165,7 +165,7 @@ def test_sample_isotropic_theta_phi_dg0_different_seeds_differ() -> None:
 	mesh = _make_test_mesh(4)
 	theta_a, _ = sample_isotropic_theta_phi_dg0(mesh, seed=1)
 	theta_b, _ = sample_isotropic_theta_phi_dg0(mesh, seed=2)
-	assert not np.allclose(theta_a.vector().get_local(), theta_b.vector().get_local())
+	assert not np.allclose(theta_a.vector().get_local(), theta_b.vector().get_local(), rtol=1e-05, atol=1e-08)
 
 
 def test_sample_isotropic_theta_phi_dg0_ranges() -> None:

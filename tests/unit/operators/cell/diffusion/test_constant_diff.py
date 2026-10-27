@@ -146,7 +146,7 @@ def test_isotropic_diffusion_assembly_value() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(24.0)
+	assert scalar_residual == pytest.approx(24.0, rel=1e-12, abs=0.0)
 
 
 def test_isotropic_diffusion_default_scale_factor_is_backward_compatible() -> None:
@@ -167,12 +167,12 @@ def test_isotropic_diffusion_default_scale_factor_is_backward_compatible() -> No
 	dx = dolfin.Measure("dx", domain=mesh)
 
 	op = IsotropicDiffusion(phi_c=phi_c, problem=problem_mock, d_phi=d_phi, test=test, measure=dx)  # type: ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(24.0)
+	assert scalar_residual == pytest.approx(24.0, rel=1e-12, abs=0.0)
 
 
 def test_isotropic_diffusion_scale_factor_scales_the_assembled_residual() -> None:
@@ -194,9 +194,9 @@ def test_isotropic_diffusion_scale_factor_scales_the_assembled_residual() -> Non
 	k = 6.0e-4
 
 	op = IsotropicDiffusion(phi_c=phi_c, problem=problem_mock, d_phi=d_phi, test=test, measure=dx, scale_factor=k)  # type: ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(k * 24.0)
+	assert scalar_residual == pytest.approx(k * 24.0, rel=1e-12, abs=0.0)

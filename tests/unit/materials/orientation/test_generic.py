@@ -437,8 +437,8 @@ def test_dispersed_direction_radians(unit_cube_mesh: dolfin.Mesh) -> None:
 # Target Dir: [1.0, 0.0, 0.0]
 # alpha     : 0.5
 # Updated   : [0.6, 0.8, 0.0] + 0.5 * ([1, 0, 0] - [0.6, 0.8, 0]) = [0.8, 0.4, 0.0]
-EXPECTED_X = 0.89442719  # 0.8 / sqrt(0.8^2 + 0.4^2)
-EXPECTED_Y = 0.44721359  # 0.4 / sqrt(0.8^2 + 0.4^2)
+EXPECTED_X = 0.8 / math.sqrt(0.8**2 + 0.4**2)
+EXPECTED_Y = 0.4 / math.sqrt(0.8**2 + 0.4**2)
 
 
 @pytest.fixture
@@ -523,9 +523,9 @@ def test_remodel_fibers_strain_vectorized(
 	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
 	updated_f0 = updated_arrays[0]
 
-	assert updated_f0[0] == pytest.approx(EXPECTED_X)
-	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
-	assert updated_f0[3] == pytest.approx(0.6)
+	assert updated_f0[0] == pytest.approx(EXPECTED_X, rel=1e-12, abs=0.0)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y, rel=1e-12, abs=0.0)
+	assert updated_f0[3] == pytest.approx(0.6, rel=1e-12, abs=0.0)
 
 
 @patch("dolfin.project")
@@ -546,7 +546,7 @@ def test_remodel_fibers_strain_none_space(
 
 	mock_tfs.assert_called_once()
 	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
-	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X)
+	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X, rel=1e-12, abs=0.0)
 
 
 # =============================================================================
@@ -578,8 +578,8 @@ def test_remodel_fibers_stress_vectorized(
 	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
 	updated_f0 = updated_arrays[0]
 
-	assert updated_f0[0] == pytest.approx(EXPECTED_X)
-	assert updated_f0[1] == pytest.approx(EXPECTED_Y)
+	assert updated_f0[0] == pytest.approx(EXPECTED_X, rel=1e-12, abs=0.0)
+	assert updated_f0[1] == pytest.approx(EXPECTED_Y, rel=1e-12, abs=0.0)
 
 
 @patch("dolfin.project")
@@ -600,7 +600,7 @@ def test_remodel_fibers_stress_none_space(
 
 	mock_tfs.assert_called_once()
 	updated_arrays, _ = mock_f0_function.vector().set_local.call_args
-	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X)
+	assert updated_arrays[0][0] == pytest.approx(EXPECTED_X, rel=1e-12, abs=0.0)
 
 
 # =============================================================================
@@ -632,8 +632,8 @@ def test_remodel_fibers_strain_vectorized_flip(
 	fiber_orientation.remodel_fibers_strain(func, mock_kinematics_strain, dt=0.25, tau=1.0, space_tensor=dummy_space)
 
 	updated_arrays, _ = func.vector().set_local.call_args
-	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
-	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X, rel=1e-12, abs=0.0)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y, rel=1e-12, abs=0.0)
 
 
 @patch("dolfin.project")
@@ -677,8 +677,8 @@ def test_remodel_fibers_stress_vectorized_flip(mock_project: MagicMock) -> None:
 	fiber_orientation.remodel_fibers_stress(func, dummy_driving_tensor, dt=0.5, tau=1.0, space_tensor=dummy_space)
 
 	updated_arrays, _ = func.vector().set_local.call_args
-	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X)
-	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y)
+	assert updated_arrays[0][0] == pytest.approx(-EXPECTED_X, rel=1e-12, abs=0.0)
+	assert updated_arrays[0][1] == pytest.approx(EXPECTED_Y, rel=1e-12, abs=0.0)
 
 
 @patch("dolfin.project")

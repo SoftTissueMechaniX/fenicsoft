@@ -77,7 +77,7 @@ def test_volumetric_constraint_undeformed_state(
 	assembled_res = dolfin.assemble(operator.res_form)
 
 	# The L2 norm of the assembled residual vector should be 0.0
-	assert np.isclose(assembled_res.norm("l2"), 0.0), "Residual must be zero when J=1."
+	assert np.isclose(assembled_res.norm("l2"), 0.0, rtol=1e-12, atol=1e-12), "Residual must be zero when J=1."
 
 
 def test_volumetric_constraint_expanded_state(
@@ -102,7 +102,9 @@ def test_volumetric_constraint_expanded_state(
 	# Sum of the assembled vector should be (J - 1) * Volume = (8 - 1) * 1.0 = 7.0
 	total_residual_sum = assembled_res.sum()
 
-	assert np.isclose(total_residual_sum, 7.0), f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
+	assert np.isclose(
+		total_residual_sum, 7.0, rtol=1e-12, atol=0.0
+	), f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
 
 
 def test_volumetric_constraint_default_scale_factor_is_backward_compatible(
@@ -121,10 +123,10 @@ def test_volumetric_constraint_default_scale_factor_is_backward_compatible(
 	u.interpolate(expansion_expr)
 
 	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
-	assert operator.scale_factor == pytest.approx(1.0)
+	assert operator.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	assembled_res = dolfin.assemble(operator.res_form)
-	assert np.isclose(assembled_res.sum(), 7.0)
+	assert np.isclose(assembled_res.sum(), 7.0, rtol=1e-12, atol=0.0)
 
 
 def test_volumetric_constraint_scale_factor_scales_the_assembled_residual(
@@ -144,7 +146,7 @@ def test_volumetric_constraint_scale_factor_scales_the_assembled_residual(
 	u.interpolate(expansion_expr)
 
 	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx, scale_factor=k)
-	assert operator.scale_factor == pytest.approx(k)
+	assert operator.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	assembled_res = dolfin.assemble(operator.res_form)
-	assert np.isclose(assembled_res.sum(), k * 7.0)
+	assert np.isclose(assembled_res.sum(), k * 7.0, rtol=1e-12, atol=0.0)
