@@ -13,11 +13,10 @@ import dolfin_mech
 import pytest
 
 from fenicsoft.integration.decimated_time_integrator import (
-	_RELATIVE_ERROR_ZERO_EPS,  # type: ignore
+	_DEFAULT_PLATEAU_RELATIVE_ERROR,  # type: ignore
 	DecimatedTimeIntegrator,
 	TimeInterval,
 	_DecimatedXDMFFile,  # type: ignore
-	_relative_error,  # type: ignore
 	is_subsol_stagnant,
 	should_write_at_call,
 )
@@ -453,6 +452,32 @@ def test_periodic_xdmf_file_force_at_a_new_t_after_an_already_written_one_still_
 	assert fake_file.written_times == [1.0, 2.0]
 
 
+def test_periodic_xdmf_file_force_at_previous_step_end_after_step_change_is_a_no_op() -> None:
+	r"""Failure on the first substep of a step: forcing :math:`t_{ini}` (= previous :math:`t_{fin}`) writes nothing."""
+	fake_file = _FakeXdmfFile()
+	step_a, step_b = _FakeStep(t_fin=2.0), _FakeStep(t_fin=5.0)
+	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
+	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, 3], time_integrator=fake_integrator)
+
+	proxy.write(1.0)
+	proxy.write(2.0)  # step A end.
+	fake_integrator.step = step_b
+	proxy.write(2.0, force=True)  # dt < dt_min in step B: last converged state = step A end, already written.
+
+	assert fake_file.written_times == [1.0, 2.0]
+
+
+def test_periodic_xdmf_file_force_at_initial_time_is_a_no_op() -> None:
+	r"""The wrapped file already holds :math:`t = 0`: forcing it again writes nothing."""
+	fake_file = _FakeXdmfFile()
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1.0)])
+	proxy = _DecimatedXDMFFile(fake_file, write_period=TimeInterval(0.5), time_integrator=fake_integrator)
+
+	proxy.write(0.0, force=True)
+
+	assert fake_file.written_times == []
+
+
 def _patch_base_time_integrator_init(
 	monkeypatch: pytest.MonkeyPatch, xdmf_file: "_FakeXdmfFile", write_sol: bool = True
 ) -> None:
@@ -634,6 +659,19 @@ def test_decimated_time_integrator_rejects_non_positive_per_step_entry(monkeypat
 		DecimatedTimeIntegrator(problem=problem, write_period=[1, 0])
 
 
+@pytest.mark.parametrize("write_sol", [True, False])
+def test_decimated_time_integrator_rejects_non_positive_scalar_period(
+	monkeypatch: pytest.MonkeyPatch, write_sol: bool
+) -> None:
+	r"""A scalar ``write_period`` = 0 raises ValueError, with or without XDMF output."""
+	fake_file = _FakeXdmfFile()
+	_patch_base_time_integrator_init(monkeypatch, fake_file, write_sol=write_sol)
+	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
+
+	with pytest.raises(ValueError, match="positive integer"):
+		DecimatedTimeIntegrator(problem=problem, write_period=0)
+
+
 def test_decimated_time_integrator_rejects_invalid_per_step_entry_type(monkeypatch: pytest.MonkeyPatch) -> None:
 	r"""A write_period entry neither int nor TimeInterval raises TypeError."""
 	fake_file = _FakeXdmfFile()
@@ -667,17 +705,17 @@ def test_decimated_time_integrator_rejects_non_positive_stagnation_plateau_relat
 		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=0.0)
 
 
-def test_decimated_time_integrator_default_stagnation_plateau_relative_error_is_the_near_zero_epsilon(
+def test_decimated_time_integrator_default_stagnation_plateau_relative_error_is_the_default_threshold(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	r"""The default stagnation_plateau_relative_error is ``_RELATIVE_ERROR_ZERO_EPS`` (1e-9)."""
+	r"""The default stagnation_plateau_relative_error is ``_DEFAULT_PLATEAU_RELATIVE_ERROR`` (1e-9)."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
 
 	integrator = DecimatedTimeIntegrator(problem=problem)
 
-	assert integrator.stagnation_plateau_relative_error == _RELATIVE_ERROR_ZERO_EPS
+	assert integrator.stagnation_plateau_relative_error == _DEFAULT_PLATEAU_RELATIVE_ERROR
 
 
 def test_decimated_time_integrator_accepts_per_subsol_stagnation_plateau_relative_error_sequence(
@@ -808,7 +846,7 @@ def test_integrate_transient_solver_failure_restores_state_and_recovers_on_retry
 
 
 def test_integrate_permanent_solver_failure_ends_the_step_unsuccessfully(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""Failure with dt below dt_min returns False and still writes the last converged state (t = 0)."""
+	r"""Failure with dt below dt_min returns False; the last converged state (t = 0, already written) is kept once."""
 	fake_file = _FakeXdmfFile()
 	solver = _FakeSolver(outcomes=[(False, 5)])
 	_patch_full_time_integrator_init(monkeypatch, fake_file, solver)
@@ -820,7 +858,7 @@ def test_integrate_permanent_solver_failure_ends_the_step_unsuccessfully(monkeyp
 	assert integrator.integrate() is False
 	assert any("failed to move forward" in message for message in integrator.printer.messages)
 	assert isinstance(integrator.xdmf_file_sol, _DecimatedXDMFFile)
-	assert fake_file.written_times == [0.0]  # the guaranteed-last-frame forced write.
+	assert fake_file.written_times == []  # forced write of t = 0: no duplicate frame.
 
 
 def test_integrate_skips_solution_and_qoi_output_when_both_are_disabled(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -941,21 +979,6 @@ def test_integrate_permanent_solver_failure_skips_forced_write_when_write_sol_is
 	assert fake_file.written_times == []  # never touched: write_sol was False throughout.
 
 
-def test_relative_error_both_near_zero_returns_zero() -> None:
-	r"""Both val and ref near zero give 0."""
-	assert _relative_error(val=1e-10, ref=1e-10) == 0.0
-
-
-def test_relative_error_ref_near_zero_val_not_returns_one() -> None:
-	r"""Ref near zero and val not give 1 (as ``dolfin_mech.core.compute_error``)."""
-	assert _relative_error(val=0.5, ref=0.0) == 1.0
-
-
-def test_relative_error_normal_ratio() -> None:
-	r"""Away from zero the result is val/ref."""
-	assert _relative_error(val=4.0, ref=2.0) == 2.0
-
-
 def test_is_subsol_stagnant_true_when_error_below_threshold() -> None:
 	r"""Relative change 1e-8 is stagnant for threshold 1e-6."""
 	assert is_subsol_stagnant(delta_norm=1e-8, scale_norm=1.0, min_relative_error=1e-6) is True
@@ -966,10 +989,16 @@ def test_is_subsol_stagnant_false_when_error_above_threshold() -> None:
 	assert is_subsol_stagnant(delta_norm=0.01, scale_norm=1.0, min_relative_error=1e-6) is False
 
 
-def test_is_subsol_stagnant_uses_the_near_zero_epsilon_by_default() -> None:
+def test_is_subsol_stagnant_uses_the_default_threshold() -> None:
 	r"""The default threshold is 1e-9: change 1e-6 is not stagnant, 1e-10 is."""
 	assert is_subsol_stagnant(delta_norm=1e-6, scale_norm=1.0) is False
 	assert is_subsol_stagnant(delta_norm=1e-10, scale_norm=1.0) is True
+
+
+def test_is_subsol_stagnant_zero_scale() -> None:
+	r"""Zero scale (subsol identically 0): stagnant if unchanged, not stagnant if it moves (``compute_error``)."""
+	assert is_subsol_stagnant(delta_norm=0.0, scale_norm=0.0) is True
+	assert is_subsol_stagnant(delta_norm=1e-3, scale_norm=0.0, min_relative_error=1e-2) is False
 
 
 def test_is_subsol_stagnant_rejects_non_positive_min_relative_error() -> None:
