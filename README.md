@@ -29,6 +29,7 @@ The codebase is built upon [`dolfin_mech`](https://github.com/mgenet/dolfin_mech
 >| **Numpy** | `numpy` | `>=1.21,<1.23` (pinned in the Docker images) | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
 >| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
 >| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
+>| **h5py** | `h5py` | as in the Docker images (`fenicsoft.io.xdmf_units`) | [![`h5py`](https://img.shields.io/badge/h5py-green)](https://www.h5py.org/) |
 
 > [!CAUTION]
 > **MANDATORY DEPENDENCIES:**
@@ -47,11 +48,11 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | Sub-package | Role | Main content |
 | --- | --- | --- |
 | `mesh_geometries` | Tagged Gmsh meshes (domains, boundaries, refinement zones) | `Box`, `Rectangle`, `Cylinder`, `CubeMinusCylinder`, `Cornea`, `MicrotissuePillars` geometries and generators |
-| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties), `cell.active.iso` (cell prestress), `orientation` (fibre direction $\mathbf f_0$), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
+| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties), `cell.active` (`activation.ActivationSchedule` $\alpha(t)$ from `ActivePowerConfig`, `iso` cell prestress), `orientation` (fibre direction $\mathbf f_0$, `fiber_reorientation_angle`; `display`: current fibre, tilt, order parameter), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
 | `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (bi/triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`) |
 | `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
 | `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit) |
-| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint` |
+| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
 | `debug` | Mesh verification | quality and tagging checks |
 | `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |

@@ -14,9 +14,10 @@ from typing import Any, Union
 
 import dolfin
 import numpy as np
+import ufl_legacy
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from ...ufl_functions import capped, macaulay
+from ...ufl_functions import macaulay
 
 # Type alias for acceptable input expression types
 ExprType = Union[
@@ -685,11 +686,13 @@ def fiber_reorientation_angle(
 	:math:`\hat{\mathbf{n}}` (e.g. opposite senses on the traction and compression sides in bending):
 
 	.. math::
-		\theta = \arccos\left|\hat{\mathbf{f}}_{cur} \cdot \hat{\mathbf{f}}_{ref}\right| \in [0, \pi/2],
+		\theta = \operatorname{atan2}(\lVert \hat{\mathbf{f}}_{cur} - c\, \hat{\mathbf{f}}_{ref} \rVert,\ |c|)
+		\in [0, \pi/2], \quad c = \hat{\mathbf{f}}_{cur} \cdot \hat{\mathbf{f}}_{ref},
 		\qquad \theta_{signed} = \operatorname{sign}\left((\hat{\mathbf{f}}_{ref} \times \hat{\mathbf{f}}_{cur})
 		\cdot \hat{\mathbf{n}}\right) \theta
 
-	The cosine is clamped to 1 before ``acos`` (projection round-off). The signed angle assumes a nearly planar
+	``atan2`` of (sine, cosine) needs no clamp and stays accurate at 0 and :math:`\pi/2`, where ``acos`` loses digits;
+	any dimension (no cross product in the unsigned angle). The signed angle assumes a nearly planar
 	reorientation (both fibers close to the plane normal to :math:`\hat{\mathbf{n}}`); sign is +1 when the triple
 	product is 0.
 
@@ -707,17 +710,14 @@ def fiber_reorientation_angle(
 	f_ref = from_vector(f_reference)
 
 	cos_theta = dolfin.inner(f_curr, f_ref)
-	# Fibers carry no polarity: fold to the acute angle in [0, pi/2].
-	cos_theta_abs = dolfin.conditional(cos_theta < 0.0, -cos_theta, cos_theta)
-	# Protect acos against machine-precision overshoot past +/-1 from projection error.
-	cos_theta_clamped = capped(cos_theta_abs, 1.0)
-
-	theta = dolfin.acos(cos_theta_clamped)
+	orthogonal_part = f_curr - cos_theta * f_ref  # norm = sin(theta)
+	# Fibers carry no polarity: |cos| folds to the acute angle in [0, pi/2].
+	theta = ufl_legacy.atan_2(dolfin.sqrt(dolfin.inner(orthogonal_part, orthogonal_part)), abs(cos_theta))
 
 	if signed:
 		normal = from_vector(in_plane_normal)
-		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/`acos`/
-		# `conditional`, which are all used elsewhere in this function): reimplemented
+		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/
+		# `conditional`, which are all used in this function): reimplemented
 		# via `conditional`. Returns +1.0 rather than the mathematically exact 0.0 at a
 		# perfectly in-plane-normal cross product (f_current exactly anti/parallel to
 		# f_reference within the plane);

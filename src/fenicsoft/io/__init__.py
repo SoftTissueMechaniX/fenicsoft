@@ -1,10 +1,13 @@
-r"""Input/output utilities: CSV, mesh files, checkpoints, workspace and logging.
+r"""Input/output utilities: CSV, mesh files, checkpoints, workspace, logging and SI results.
 
 * :mod:`.csv`: CSV transpose and export.
 * :mod:`.mesh`: GMSH ``.msh`` to XDMF conversion and mesh/tag loading.
 * :mod:`.mesh_checkpoint`: submesh and field checkpoints (XDMF), see :mod:`fenicsoft.mesh.transfer` for the cut.
 * :mod:`.environment`: MPI-aware workspace folders.
 * :mod:`.logging`: logging for parallel runs.
+* :mod:`.xdmf_reading`: time stamps :math:`t_k` of a results XDMF.
+* :mod:`.xdmf_units`: results XDMF/HDF5 written on a scaled mesh brought back to SI,
+  :math:`\mathbf X \leftarrow L_0 \hat{\mathbf X}`, :math:`t \leftarrow t_0 \hat t`.
 
 Note:
     Developed by Thomas Lavigne (LMS, Polytechnique) for the ANR ROSALY project.
@@ -26,6 +29,8 @@ from .mesh_checkpoint import (
 	write_function_checkpoint,
 	write_submesh_to_xdmf,
 )
+from .xdmf_reading import read_time_stamps
+from .xdmf_units import is_redimensionalized, redimensionalize_results
 
 __all__ = [
 	"SimulationPaths",
@@ -33,8 +38,11 @@ __all__ = [
 	"configure_logging",
 	"convert_msh_to_xdmf",
 	"export_to_csv",
+	"is_redimensionalized",
 	"load_mesh_data",
 	"read_function_checkpoint",
+	"read_time_stamps",
+	"redimensionalize_results",
 	"transpose_csv",
 	"write_function_checkpoint",
 	"write_submesh_to_xdmf",
