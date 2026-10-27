@@ -71,7 +71,7 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 │   └── applications/       # Complex demos (real geometries, reproduced experiments)
 ├── tests/
 │   ├── unit/               # Component-level tests
-│   ├── integration/        # Full solves (Terzaghi, materials, meshing, plateau exit)
+│   ├── integration/        # Full solves (Terzaghi, materials, Hill one element vs 0D, meshing)
 │   ├── environment/        # Installation checks
 │   └── conventions/        # Rules on the tests themselves (explicit tolerances)
 ├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
