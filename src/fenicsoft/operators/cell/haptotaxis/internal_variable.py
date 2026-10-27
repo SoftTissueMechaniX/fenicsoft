@@ -14,6 +14,8 @@ from typing import Any, Union
 import dolfin
 import dolfin_mech
 
+from ....materials.saturated_mixture import solid_fraction
+
 
 class SubstrateProjection(dolfin_mech.operators.Operator):
 	r"""Projection row of :math:`\tilde\phi_s`, solved monolithically with the mechanics.
@@ -52,6 +54,6 @@ class SubstrateProjection(dolfin_mech.operators.Operator):
 		self.measure = measure
 		self.scale_factor = scale_factor
 
-		cible = (phi_s0) / kin_j
+		cible = solid_fraction(kin_j, phi_s0)
 
 		self.res_form = scale_factor * (phi_s_func - cible) * test_phi_s * self.measure

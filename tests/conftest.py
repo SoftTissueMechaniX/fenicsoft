@@ -1,4 +1,4 @@
-r"""Shared test helpers: volume average over the unit cube, one-cell Hill-chain problem.
+r"""Shared test helpers: volume average over the unit cube, homogeneous dilatation, one-cell Hill-chain problem.
 
 ``dolfin`` (and the modules built on it) is imported inside the helpers, so collecting the environment and
 convention tests does not need it.
@@ -37,6 +37,35 @@ def mean() -> Callable[..., float]:
 	    :func:`cube_mean`.
 	"""
 	return cube_mean
+
+
+def dilated_kinematics(jac: float) -> tuple[Any, Any]:
+	r"""Homogeneous dilatation :math:`\mathbf F = J^{1/3}\mathbf I` of the unit cube.
+
+	Args:
+	    jac: :math:`J`.
+
+	Returns:
+	    Kinematics and mesh.
+	"""
+	import dolfin
+	from dolfin_mech.kinematics import Kinematics
+
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	u = dolfin.Function(dolfin.VectorFunctionSpace(mesh, "CG", 1))
+	stretch = jac ** (1.0 / 3.0) - 1.0
+	u.interpolate(dolfin.Expression(("s*x[0]", "s*x[1]", "s*x[2]"), s=stretch, degree=1))
+	return Kinematics(U=u), mesh
+
+
+@pytest.fixture
+def dilate() -> Callable[[float], tuple[Any, Any]]:
+	"""Kinematics of a homogeneous dilatation.
+
+	Returns:
+	    :func:`dilated_kinematics`.
+	"""
+	return dilated_kinematics
 
 
 @dataclass

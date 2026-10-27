@@ -671,7 +671,7 @@ def set_qois_fois(
 	phi_s_0 = user_inputs.phi_s_0
 	jac = problem.kinematics.J
 
-	phi_f_euler = 1.0 - (phi_c + phi_s_0) / jac
+	phi_f_euler = materials.saturated_mixture.eulerian_porosity(jac, phi_s_0, phi_c)
 
 	problem.add_foi(name="current_fluid_fraction", expr=phi_f_euler, fs=problem.sfoi_fs, update_type="project")
 
