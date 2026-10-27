@@ -22,6 +22,7 @@ PACKAGES: Dict[str, str] = {
 	"scipy": "Scipy",
 	"numpy": "Numpy",
 	"dolfin_mech": "Dolfin Mech",
+	"h5py": "h5py",
 }
 
 
