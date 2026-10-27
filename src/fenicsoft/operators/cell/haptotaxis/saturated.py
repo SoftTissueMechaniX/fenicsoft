@@ -12,8 +12,9 @@ r"""Saturated cell haptotaxis :math:`R_c`: haptotactic flux switched off as :mat
 	\Phi_c\, \mathbf{C}^{-1} \nabla(\phi_s \rho_s), \qquad
 	R_c \mathrel{+}= -s \int_{\Omega_0} \mathbf{Q}_h \cdot \nabla\delta\Phi_c \, \mathrm{d}V
 
-The clamp at 0 (``dolfin.conditional``) avoids a reversed, anti-diffusive flux when oscillations push
-:math:`\Phi_c` above :math:`\Phi_c^{max}`. :class:`SaturatedHaptotaxisFlux` uses :math:`\phi_s = \phi_{s0}/J`;
+The clamp at 0 (:func:`~fenicsoft.ufl_functions.macaulay`) avoids a reversed, anti-diffusive flux when
+oscillations push :math:`\Phi_c` above :math:`\Phi_c^{max}`. :class:`SaturatedHaptotaxisFlux` uses
+:math:`\phi_s = \phi_{s0}/J`;
 :class:`SaturatedHaptotaxisFluxSmooth` uses the projection :math:`\tilde\phi_s` of
 :class:`~fenicsoft.operators.cell.haptotaxis.internal_variable.SubstrateProjection`.
 """
@@ -24,6 +25,8 @@ from typing import Any, Union
 
 import dolfin
 import dolfin_mech
+
+from ....ufl_functions import macaulay
 
 
 class SaturatedHaptotaxisFlux(dolfin_mech.operators.Operator):
@@ -64,10 +67,7 @@ class SaturatedHaptotaxisFlux(dolfin_mech.operators.Operator):
 		self.scale_factor = scale_factor
 		kin = problem.kinematics
 
-		# Steric Saturation Term
-		raw_saturation = 1.0 - (phi_c / phi_c_max)
-
-		saturation = dolfin.conditional(phi_c > phi_c_max, 0.0, raw_saturation)
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
 
 		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
 
@@ -117,10 +117,7 @@ class SaturatedHaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 		self.measure = measure
 		self.scale_factor = scale_factor
 		kin = problem.kinematics
-		# Steric Saturation Term
-		raw_saturation = 1.0 - (phi_c / phi_c_max)
-
-		saturation = dolfin.conditional(phi_c > phi_c_max, 0.0, raw_saturation)
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
 
 		grad_phi_s = dolfin.grad(phi_s_smooth * rho_s)
 

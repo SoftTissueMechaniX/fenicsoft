@@ -16,6 +16,8 @@ import dolfin
 import numpy as np
 from ufl_legacy.core.expr import Expr as UflExpr
 
+from ...ufl_functions import capped, macaulay
+
 # Type alias for acceptable input expression types
 ExprType = Union[
 	float,
@@ -322,7 +324,7 @@ def from_dispersed_direction(
 	cos_theta = 1.0 - u_rand * (1.0 - cos_theta_max)
 
 	# Protect sqrt against machine precision negatives
-	sin_theta = dolfin.sqrt(dolfin.conditional(1.0 - cos_theta**2 > 0, 1.0 - cos_theta**2, 0.0))
+	sin_theta = dolfin.sqrt(macaulay(1.0 - cos_theta**2))
 	phi = 2.0 * dolfin.pi * v_rand
 
 	# Assemble the dispersed vector in the local frame
@@ -708,7 +710,7 @@ def fiber_reorientation_angle(
 	# Fibers carry no polarity: fold to the acute angle in [0, pi/2].
 	cos_theta_abs = dolfin.conditional(cos_theta < 0.0, -cos_theta, cos_theta)
 	# Protect acos against machine-precision overshoot past +/-1 from projection error.
-	cos_theta_clamped = dolfin.conditional(cos_theta_abs > 1.0, 1.0, cos_theta_abs)
+	cos_theta_clamped = capped(cos_theta_abs, 1.0)
 
 	theta = dolfin.acos(cos_theta_clamped)
 
@@ -716,9 +718,9 @@ def fiber_reorientation_angle(
 		normal = from_vector(in_plane_normal)
 		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/`acos`/
 		# `conditional`, which are all used elsewhere in this function): reimplemented
-		# via `conditional`, matching the clamping pattern above. Returns +1.0 rather
-		# than the mathematically exact 0.0 at a perfectly in-plane-normal cross
-		# product (f_current exactly anti/parallel to f_reference within the plane);
+		# via `conditional`. Returns +1.0 rather than the mathematically exact 0.0 at a
+		# perfectly in-plane-normal cross product (f_current exactly anti/parallel to
+		# f_reference within the plane);
 		# theta itself is 0 or pi there, so the arbitrary sign choice does not affect
 		# the resulting product.
 		triple_product = dolfin.inner(dolfin.cross(f_ref, f_curr), normal)
