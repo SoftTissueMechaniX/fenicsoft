@@ -54,6 +54,7 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit, selected XDMF fields, logs on rank 0 only) |
 | `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
+| `scaling` | Characteristic scales of a dimensionless solve | `CharacteristicScales` ($L_0, \mu_0, \rho_0$, $t_0 = L_0^2\eta/(k\kappa)$; $\hat x = x/X_0$ on floats and UFL), `nondimensionalize_step`, `nondimensionalize_write_period` (integrator inputs in $\hat t = t/t_0$) |
 | `debug` | Mesh verification | quality and tagging checks |
 | `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |
 
