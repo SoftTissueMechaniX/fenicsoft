@@ -4,19 +4,38 @@
 # Fund:		  ANR ROSALY		   #
 # Date:		  18-12-2025		   #
 # ----------------------------------- #
-r"""Terzaghi post-processing: plots against the analytical solution and :math:`L^2` errors.
+r"""Terzaghi post-processing: plots against the analytical solution and errors.
+
+SI demos (``single_step``, ``initialising_step``): pressure at a point against
+:class:`~demos.analytical_consolidation_1D.terzaghi_analytics.TerzaghiExpression` (:func:`plot_p_vs_p_analytics`)
+and :math:`L^2` error in time (:func:`compute_l2_error`).
+
+Nondimensionalised demos (``nondim_parameters``, ``nondim_operator``; numpy and pandas only): the QOIs are the
+settlement :math:`u_x(0)` (``u0``) and the pressure at :math:`n` probes :math:`x_i` (``p_0`` ... ``p_{n-1}``), in
+SI; errors per time step against :class:`~demos.analytical_consolidation_1D.terzaghi_analytics.TerzaghiCase`:
+
+.. math::
+	e_p(t) = \frac{1}{p_0}\sqrt{\frac{1}{n}\sum_i \big(p_h(x_i, t) - p(x_i, t)\big)^2}, \qquad
+	e_u(t) = \frac{|u_h(0, t) - u(0, t)|}{u_\infty}
+
+The summary keeps :math:`T \ge 0.05`: earlier, the pressure drop at :math:`x = 0` is a boundary layer thinner
+than one element, which no mesh of the demos resolves.
 
 Headless runs need the Matplotlib backend ``Agg``.
 """
 
 import os
 import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Tuple, Union
 
 import dolfin
 import h5py
 import matplotlib
 import numpy
+import pandas
+from numpy.typing import NDArray
 
 import demos.analytical_consolidation_1D.terzaghi_analytics as terzaghi_analytics
 
@@ -224,3 +243,143 @@ def compute_l2_error(
 	else:
 		print("No errors computed.")
 	return l2_errors, times_plotted
+
+
+COLORS = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#6250d6")
+"""One colour per plotted time, fixed order."""
+T_PLOTTED = (0.02, 0.1, 0.3, 0.6, 1.0)
+"""Dimensionless times :math:`T` of the pressure profiles."""
+
+
+def read_qois(path: Path, n_probes: int, time_scale: float = 1.0) -> pandas.DataFrame:
+	r"""QOI file of a demo, time in s.
+
+	Args:
+	    path: ``*-qois.dat`` written by ``dolfin_mech.core.TimeIntegrator``.
+	    n_probes: Number of pressure probes.
+	    time_scale: Factor bringing the solver time to s (:math:`t_0` if the solve runs in :math:`\hat t`).
+
+	Returns:
+	    Columns ``t`` (s), ``u0`` (m), ``p_0`` ... (Pa); the initial row :math:`t = 0` is dropped.
+	"""
+	names = ["t", "u0", *(f"p_{i}" for i in range(n_probes))]
+	table = pandas.read_csv(path, sep=r"\s+", comment="#", header=None, names=names)
+	table["t"] *= time_scale
+	return table[table["t"] > 0.0].reset_index(drop=True)
+
+
+@dataclass(frozen=True)
+class Errors:
+	r"""Errors against the analytical solution.
+
+	Attributes:
+	    history: Columns ``t`` (s), ``T``, ``pressure`` (:math:`e_p`), ``settlement`` (:math:`e_u`).
+	    pressure: :math:`\max e_p` over :math:`T \ge T_{min}`.
+	    settlement: :math:`\max e_u` over :math:`T \ge T_{min}`.
+	    t_factor_min: :math:`T_{min}`.
+	"""
+
+	history: pandas.DataFrame
+	pressure: float
+	settlement: float
+	t_factor_min: float
+
+	def __str__(self) -> str:
+		"""One line for the console."""
+		return (
+			f"max error vs Terzaghi (T >= {self.t_factor_min:g}): pressure {self.pressure:.2e} p0, "
+			f"settlement {self.settlement:.2e} u_inf"
+		)
+
+
+def compute_errors(
+	case: terzaghi_analytics.TerzaghiCase,
+	table: pandas.DataFrame,
+	probe_x: NDArray[numpy.float64],
+	t_factor_min: float = 0.05,
+) -> Errors:
+	r""":math:`e_p(t)`, :math:`e_u(t)` and their maxima over :math:`T \ge T_{min}`.
+
+	Args:
+	    case: Analytical solution.
+	    table: Output of :func:`read_qois`.
+	    probe_x: Probe abscissae (m), in the order of the ``p_i`` columns.
+	    t_factor_min: :math:`T_{min}`.
+
+	Returns:
+	    The errors.
+	"""
+	columns = [f"p_{i}" for i in range(len(probe_x))]
+	times = table["t"].to_numpy()
+	pressure = [
+		float(numpy.sqrt(numpy.mean((row - case.pressure(probe_x, t)) ** 2))) / case.load
+		for t, row in zip(times, table[columns].to_numpy())
+	]
+	settlement = numpy.abs(table["u0"].to_numpy() - case.settlement(times)) / case.final_settlement
+	history = pandas.DataFrame(
+		{"t": times, "T": case.time_factor(times), "pressure": pressure, "settlement": settlement}
+	)
+	kept = history[history["T"] >= t_factor_min]
+	return Errors(
+		history=history,
+		pressure=float(kept["pressure"].max()),
+		settlement=float(kept["settlement"].max()),
+		t_factor_min=t_factor_min,
+	)
+
+
+def plot_results(
+	case: terzaghi_analytics.TerzaghiCase,
+	table: pandas.DataFrame,
+	probe_x: NDArray[numpy.float64],
+	errors: Errors,
+	path: Path,
+	title: str,
+) -> Path:
+	"""Pressure profiles, settlement and errors: FE (markers) against Terzaghi (lines).
+
+	Args:
+	    case: Analytical solution.
+	    table: Output of :func:`read_qois`.
+	    probe_x: Probe abscissae (m).
+	    errors: Output of :func:`compute_errors`.
+	    path: PNG file.
+	    title: Figure title.
+
+	Returns:
+	    ``path``.
+	"""
+	x_um, x_fine = numpy.asarray(probe_x) * 1e6, numpy.linspace(0.0, case.length, 200)
+	columns = [f"p_{i}" for i in range(len(probe_x))]
+	fig, (ax_p, ax_u, ax_e) = pyplot.subplots(1, 3, figsize=(16, 4.6))
+
+	for color, big_t in zip(COLORS, T_PLOTTED):
+		row = table.iloc[int((table["t"] - case.t_start - big_t * case.consolidation_time).abs().argmin())]
+		t_row = float(row["t"])
+		ax_p.plot(x_fine * 1e6, case.pressure(x_fine, t_row), color=color, linewidth=1.5)
+		ax_p.plot(x_um, row[columns].to_numpy(dtype=float), "o", color=color, markersize=5, markerfacecolor="none",
+				  label=f"T = {float(case.time_factor(t_row)):.2f}")  # fmt: skip
+	ax_p.set(xlabel=r"x ($\mu$m), drained and loaded at x = 0", ylabel="p (Pa)", title="Pressure profiles")
+
+	t_fine = numpy.linspace(case.t_start, table["t"].max(), 400)
+	ax_u.plot(t_fine, case.settlement(t_fine) * 1e9, color="#55544f", linewidth=1.5, label="Terzaghi")
+	ax_u.plot(table["t"], table["u0"] * 1e9, "o", color=COLORS[0], markersize=4, markerfacecolor="none", label="FE")
+	ax_u.set(xlabel="t (s)", ylabel=r"$u_x(0)$ (nm)", title="Settlement of the loaded face")
+
+	history = errors.history
+	ax_e.semilogy(history["T"], history["pressure"], color=COLORS[0], linewidth=1.5, label=r"pressure $e_p$")
+	ax_e.semilogy(history["T"], history["settlement"], color=COLORS[1], linewidth=1.5, label=r"settlement $e_u$")
+	ax_e.axvline(errors.t_factor_min, color="#8c8b85", linestyle=":", linewidth=1.0)
+	ax_e.set(xlabel=r"$T = c_v (t - t_s)/L^2$", ylabel="relative error", title="Error vs Terzaghi")
+
+	for ax in (ax_p, ax_u, ax_e):
+		ax.grid(True, color="#e4e3df", linewidth=0.6)
+		ax.legend(fontsize=8, frameon=False)
+		for side in ("top", "right"):
+			ax.spines[side].set_visible(False)
+	fig.suptitle(f"{title}\n{errors}", fontsize=11)
+	fig.tight_layout()
+	path.parent.mkdir(parents=True, exist_ok=True)
+	fig.savefig(path, dpi=150)  # type:ignore
+	pyplot.close(fig)
+	return path
