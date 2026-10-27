@@ -48,12 +48,13 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | --- | --- | --- |
 | `mesh_geometries` | Tagged Gmsh meshes (domains, boundaries, refinement zones) | `Box`, `Rectangle`, `Cylinder`, `CubeMinusCylinder`, `Cornea`, `MicrotissuePillars` geometries and generators |
 | `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties), `cell.active.iso` (cell prestress), `orientation` (fibre direction $\mathbf f_0$), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
-| `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (bi/triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, proliferation, `OrientationChange`) |
+| `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (bi/triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`) |
 | `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
 | `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit) |
 | `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint` |
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
 | `debug` | Mesh verification | quality and tagging checks |
+| `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |
 
 Docstrings (Sphinx, Google style) give for each object its objective and its equation: start from the API documentation.
 
@@ -69,7 +70,8 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 ├── tests/
 │   ├── unit/               # Component-level tests
 │   ├── integration/        # Full solves (Terzaghi, materials, meshing, plateau exit)
-│   └── environment/        # Installation checks
+│   ├── environment/        # Installation checks
+│   └── conventions/        # Rules on the tests themselves (explicit tolerances)
 ├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
 ├── archives/               # Superseded code kept for reference (not installed, tested nor linted; in the docs)
 ├── docker/                 # Dockerfiles: dolfin, dolfin_mech, fenicsoft, fenicsx
@@ -209,6 +211,12 @@ Conventions:
 * **Archives:** superseded code goes to `archives/` (see `archives/README.md`), out of the package and tests; it stays
   in the documentation under "Archives (not maintained)".
 * **Line length:** 120 columns, tabs for indentation (`ruff`).
+* **Tests:** every float comparison states its tolerance (`pytest.approx(rel=, abs=)`, `math.isclose(rel_tol=, abs_tol=)`,
+  `np.isclose` / `np.allclose` / `assert_allclose(rtol=, atol=)`): the defaults are hidden and scale dependent.
+  Exact arithmetic: `rel=1e-12, abs=0.0`; a zero target: `rel=0.0, abs=...`. Guard:
+  `tests/conventions/test_explicit_tolerances.py`.
+* **UFL guards:** floors, caps and positive/negative parts go through `fenicsoft.ufl_functions` (`floored`, `capped`,
+  `macaulay`, `macaulay_negative`, all built on `piecewise`), not an inline `dolfin.conditional`.
 
 ---
 

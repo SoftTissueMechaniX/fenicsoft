@@ -58,7 +58,7 @@ def test_nlopt_optimization() -> None:
 
 	x = opt.optimize([10.0])
 
-	assert np.isclose(x[0], 2.0, atol=1e-3), f"Optimization failed: expected 2.0, got {x[0]}"
+	assert np.isclose(x[0], 2.0, atol=1e-3, rtol=0.0), f"Optimization failed: expected 2.0, got {x[0]}"
 	assert opt.last_optimum_value() is not None
 
 

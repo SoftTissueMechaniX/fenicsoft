@@ -125,7 +125,7 @@ def test_fluid_stress_pk1_assembly_value() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
 	# The result should be strictly identical to the PK2 formulation (-30.0)
-	assert scalar_residual == pytest.approx(-30.0)
+	assert scalar_residual == pytest.approx(-30.0, rel=1e-12, abs=0.0)
 
 
 def test_fluid_stress_pk1_default_scale_factor_is_backward_compatible() -> None:
@@ -142,13 +142,13 @@ def test_fluid_stress_pk1_default_scale_factor_is_backward_compatible() -> None:
 	dx = dolfin.Measure("dx", domain=mesh)
 
 	op = FluidStress(kinematics=kin, function=p, displacement=u, test=test_u, measure=dx)
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
 	delta_action = dolfin.interpolate(delta_expr, v_vec)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(-30.0)
+	assert scalar_residual == pytest.approx(-30.0, rel=1e-12, abs=0.0)
 
 
 def test_fluid_stress_pk1_scale_factor_scales_the_assembled_residual() -> None:
@@ -166,10 +166,10 @@ def test_fluid_stress_pk1_scale_factor_scales_the_assembled_residual() -> None:
 	k = 3.9e-3
 
 	op = FluidStress(kinematics=kin, function=p, displacement=u, test=test_u, measure=dx, scale_factor=k)
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
 	delta_action = dolfin.interpolate(delta_expr, v_vec)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(k * -30.0)
+	assert scalar_residual == pytest.approx(k * -30.0, rel=1e-12, abs=0.0)

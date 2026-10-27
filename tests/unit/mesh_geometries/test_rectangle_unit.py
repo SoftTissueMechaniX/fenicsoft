@@ -78,7 +78,7 @@ def test_rectangle_area_calculation(tmp_path: Path) -> None:
 		surfaces = gmsh.model.getEntities(dim=2)
 		actual_area = gmsh.model.occ.getMass(2, surfaces[0][1])
 
-		assert actual_area == pytest.approx(len * wid)
+		assert actual_area == pytest.approx(len * wid, rel=1e-12, abs=0.0)
 
 
 def test_rectangle_mesh_vertex_positions(tmp_path: Path) -> None:
@@ -98,8 +98,8 @@ def test_rectangle_mesh_vertex_positions(tmp_path: Path) -> None:
 		assert np.min(points[:, 1]) >= -1e-9
 		assert np.max(points[:, 1]) <= width + 1e-9
 
-		has_origin = any(np.allclose(p, [0, 0, 0], atol=1e-7) for p in points)
-		has_far_corner = any(np.allclose(p, [length, width, 0], atol=1e-7) for p in points)
+		has_origin = any(np.allclose(p, [0, 0, 0], atol=1e-7, rtol=0.0) for p in points)
+		has_far_corner = any(np.allclose(p, [length, width, 0], atol=1e-7, rtol=0.0) for p in points)
 
 		assert has_origin, "Mesh does not contain the origin vertex."
 		assert has_far_corner, "Mesh does not contain the far corner vertex."

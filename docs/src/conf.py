@@ -161,6 +161,8 @@ def generate_simple_toc(app):
 		("tests/integration", "Integration Tests"),
 		("tests/unit", "Unit Tests"),
 		("tests/environment", "Environment Tests"),
+		("tests/conventions", "Test Conventions"),
+		("tests/conftest", "Shared Test Helpers"),
 		("archives", "Archives (not maintained)"),
 	]
 	# Sub-folders documented as their own section, not inside their parent's index

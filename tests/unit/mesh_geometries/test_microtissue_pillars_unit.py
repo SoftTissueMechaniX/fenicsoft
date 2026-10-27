@@ -285,12 +285,12 @@ def test_side_pillars_identifier_matches_pillar_volume_box(sample_geom: Microtis
 	pillar_vol = ids[MicrotissuePillarsMarker.PILLAR_CORE]
 
 	assert isinstance(side, InBoundingBoxExcludingClaimed)
-	assert side.x_min == pytest.approx(pillar_vol.x_min)
-	assert side.x_max == pytest.approx(pillar_vol.x_max)
-	assert side.y_min == pytest.approx(pillar_vol.y_min)
-	assert side.y_max == pytest.approx(pillar_vol.y_max)
-	assert side.z_min == pytest.approx(pillar_vol.z_min)
-	assert side.z_max == pytest.approx(pillar_vol.z_max)
+	assert side.x_min == pytest.approx(pillar_vol.x_min, rel=1e-12, abs=0.0)
+	assert side.x_max == pytest.approx(pillar_vol.x_max, rel=1e-12, abs=0.0)
+	assert side.y_min == pytest.approx(pillar_vol.y_min, rel=1e-12, abs=0.0)
+	assert side.y_max == pytest.approx(pillar_vol.y_max, rel=1e-12, abs=0.0)
+	assert side.z_min == pytest.approx(pillar_vol.z_min, rel=1e-12, abs=0.0)
+	assert side.z_max == pytest.approx(pillar_vol.z_max, rel=1e-12, abs=0.0)
 
 
 def test_side_pillars_ordered_after_base_and_lid_top(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -336,34 +336,34 @@ def test_gel_envelope_identifiers_span_assembled_box(sample_geom: MicrotissuePil
 		assert isinstance(ids[marker], InBoundingBoxExcludingClaimed)
 
 	left = ids[MicrotissuePillarsMarker.LEFT_GEL]
-	assert left.x_min == pytest.approx(-eps)
-	assert left.x_max == pytest.approx(eps)
-	assert left.y_min == pytest.approx(-eps)
-	assert left.y_max == pytest.approx(WIDTH + eps)
-	assert left.z_min == pytest.approx(-eps)
-	assert left.z_max == pytest.approx(THICKNESS + eps)
+	assert left.x_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert left.x_max == pytest.approx(eps, rel=1e-12, abs=0.0)
+	assert left.y_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert left.y_max == pytest.approx(WIDTH + eps, rel=1e-12, abs=0.0)
+	assert left.z_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert left.z_max == pytest.approx(THICKNESS + eps, rel=1e-12, abs=0.0)
 
 	right = ids[MicrotissuePillarsMarker.RIGHT_GEL]
-	assert right.x_min == pytest.approx(lx - eps)
-	assert right.x_max == pytest.approx(lx + eps)
+	assert right.x_min == pytest.approx(lx - eps, rel=1e-12, abs=0.0)
+	assert right.x_max == pytest.approx(lx + eps, rel=1e-12, abs=0.0)
 
 	front = ids[MicrotissuePillarsMarker.FRONT_GEL]
-	assert front.y_min == pytest.approx(-eps)
-	assert front.y_max == pytest.approx(eps)
-	assert front.x_min == pytest.approx(-eps)
-	assert front.x_max == pytest.approx(lx + eps)
+	assert front.y_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert front.y_max == pytest.approx(eps, rel=1e-12, abs=0.0)
+	assert front.x_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert front.x_max == pytest.approx(lx + eps, rel=1e-12, abs=0.0)
 
 	back = ids[MicrotissuePillarsMarker.BACK_GEL]
-	assert back.y_min == pytest.approx(WIDTH - eps)
-	assert back.y_max == pytest.approx(WIDTH + eps)
+	assert back.y_min == pytest.approx(WIDTH - eps, rel=1e-12, abs=0.0)
+	assert back.y_max == pytest.approx(WIDTH + eps, rel=1e-12, abs=0.0)
 
 	top = ids[MicrotissuePillarsMarker.TOP_GEL]
-	assert top.z_min == pytest.approx(THICKNESS - eps)
-	assert top.z_max == pytest.approx(THICKNESS + eps)
+	assert top.z_min == pytest.approx(THICKNESS - eps, rel=1e-12, abs=0.0)
+	assert top.z_max == pytest.approx(THICKNESS + eps, rel=1e-12, abs=0.0)
 
 	bottom = ids[MicrotissuePillarsMarker.BOTTOM_GEL]
-	assert bottom.z_min == pytest.approx(-eps)
-	assert bottom.z_max == pytest.approx(eps)
+	assert bottom.z_min == pytest.approx(-eps, rel=1e-12, abs=0.0)
+	assert bottom.z_max == pytest.approx(eps, rel=1e-12, abs=0.0)
 
 
 def test_gel_envelope_ordered_after_pillar_lid_top(sample_geom: MicrotissuePillarsGeometry) -> None:
@@ -568,8 +568,8 @@ def test_no_lids_properties() -> None:
 	)
 	expected_x_max = max(core_pillar_xs) + PILLAR_RADIUS + geom.epsilon
 
-	assert pillar_vol.x_max == pytest.approx(expected_x_max)
-	assert pillar_vol.z_max == pytest.approx(THICKNESS + geom.epsilon)
+	assert pillar_vol.x_max == pytest.approx(expected_x_max, rel=1e-12, abs=0.0)
+	assert pillar_vol.z_max == pytest.approx(THICKNESS + geom.epsilon, rel=1e-12, abs=0.0)
 
 
 def test_mesh_generation_flow_without_lids(tmp_path: Path) -> None:

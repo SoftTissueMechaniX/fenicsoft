@@ -175,7 +175,7 @@ def test_haptotaxis_standard_assembly() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(-12.0)
+	assert scalar_residual == pytest.approx(-12.0, rel=1e-12, abs=0.0)
 
 
 def test_haptotaxis_smooth_assembly() -> None:
@@ -213,7 +213,7 @@ def test_haptotaxis_smooth_assembly() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(-12.0)
+	assert scalar_residual == pytest.approx(-12.0, rel=1e-12, abs=0.0)
 
 
 def test_haptotaxis_standard_default_scale_factor_is_backward_compatible() -> None:
@@ -237,12 +237,12 @@ def test_haptotaxis_standard_default_scale_factor_is_backward_compatible() -> No
 	op = HaptotaxisFlux(
 		phi_c=phi_c, phi_s_0=phi_s_0, rho_s=rho_s, problem=problem_mock, h_phi=h_phi, test=test, measure=dx
 	)  # type: ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(-12.0)
+	assert scalar_residual == pytest.approx(-12.0, rel=1e-12, abs=0.0)
 
 
 def test_haptotaxis_standard_scale_factor_scales_the_assembled_residual() -> None:
@@ -274,12 +274,12 @@ def test_haptotaxis_standard_scale_factor_scales_the_assembled_residual() -> Non
 		measure=dx,
 		scale_factor=k,
 	)  # type: ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(k * -12.0)
+	assert scalar_residual == pytest.approx(k * -12.0, rel=1e-12, abs=0.0)
 
 
 def test_haptotaxis_smooth_default_scale_factor_is_backward_compatible() -> None:
@@ -309,12 +309,12 @@ def test_haptotaxis_smooth_default_scale_factor_is_backward_compatible() -> None
 		test=test,
 		measure=dx,
 	)
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(-12.0)
+	assert scalar_residual == pytest.approx(-12.0, rel=1e-12, abs=0.0)
 
 
 def test_haptotaxis_smooth_scale_factor_scales_the_assembled_residual() -> None:
@@ -346,9 +346,9 @@ def test_haptotaxis_smooth_scale_factor_scales_the_assembled_residual() -> None:
 		measure=dx,
 		scale_factor=k,
 	)
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_action = dolfin.interpolate(dolfin.Expression("4.0*x[0]", degree=1), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(k * -12.0)
+	assert scalar_residual == pytest.approx(k * -12.0, rel=1e-12, abs=0.0)

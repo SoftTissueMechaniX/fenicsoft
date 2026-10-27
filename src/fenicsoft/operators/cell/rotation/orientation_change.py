@@ -32,6 +32,7 @@ import ufl_legacy
 from dolfin_mech import core, operators
 
 from ....materials.orientation.planar import f0_from_theta
+from ....ufl_functions import floored
 
 ExprType = Union[float, dolfin.Constant, ufl_legacy.core.expr.Expr, dolfin.Expression, dolfin.Function]
 
@@ -113,9 +114,7 @@ class OrientationChange(operators.Operator):
 		alignment_potential, dq_dangle = build_alignment_potential(angle, cauchy_green, f0_builder)
 
 		self.alignment_potential_floor = alignment_potential_floor
-		safe_alignment_potential = dolfin.conditional(
-			alignment_potential > self.alignment_potential_floor, alignment_potential, self.alignment_potential_floor
-		)
+		safe_alignment_potential = floored(alignment_potential, self.alignment_potential_floor)
 		stretch_along_f0 = dolfin.sqrt(safe_alignment_potential)
 		tau_eff = tau / stretch_along_f0
 

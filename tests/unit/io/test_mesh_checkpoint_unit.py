@@ -89,7 +89,7 @@ def test_function_checkpoint_round_trips_scalar_field(cut_submesh, tmp_path: Pat
 	read_function_checkpoint(restored, checkpoint_path, name="u_s")
 
 	expected = dolfin.interpolate(expr, space_on_reloaded)
-	np.testing.assert_allclose(restored.vector().get_local(), expected.vector().get_local(), atol=1e-10)
+	np.testing.assert_allclose(restored.vector().get_local(), expected.vector().get_local(), atol=1e-10, rtol=0.0)
 
 
 def test_function_checkpoint_round_trips_vector_dg0_field(cut_submesh, tmp_path: Path) -> None:
@@ -111,7 +111,7 @@ def test_function_checkpoint_round_trips_vector_dg0_field(cut_submesh, tmp_path:
 	read_function_checkpoint(restored, checkpoint_path, name="f0")
 
 	expected = dolfin.project(expr, space_on_reloaded)
-	np.testing.assert_allclose(restored.vector().get_local(), expected.vector().get_local(), atol=1e-10)
+	np.testing.assert_allclose(restored.vector().get_local(), expected.vector().get_local(), atol=1e-10, rtol=0.0)
 
 
 def test_read_function_checkpoint_rejects_wrong_name(cut_submesh, tmp_path: Path) -> None:

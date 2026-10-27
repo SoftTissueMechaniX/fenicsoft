@@ -117,7 +117,7 @@ def test_interface_resistance_default_scale_factor_is_backward_compatible() -> N
 
 	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=2.5, measure=ds)
 
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(8.0, rel=1e-3)
 
@@ -135,6 +135,6 @@ def test_interface_resistance_scale_factor_scales_the_assembled_residual() -> No
 
 	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=2.5, measure=ds, scale_factor=k)
 
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(k * 8.0, rel=1e-3)

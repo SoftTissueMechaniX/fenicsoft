@@ -1,48 +1,45 @@
 r"""Unit tests for :class:`~fenicsoft.operators.cell.SaturatedProliferation` (requires ``dolfin``)."""
 
-from typing import Any
-from unittest.mock import MagicMock
-
 import dolfin
 import pytest
 
 from fenicsoft.operators.cell import SaturatedProliferation
 
+R, PHI_C_MAX = 2.0, 0.1
+
+
+def _residual_sum(phi_c_value: float) -> float:
+	r"""Sum of the assembled residual on the unit cube for a uniform :math:`\Phi_c`.
+
+	Args:
+	    phi_c_value: Uniform :math:`\Phi_c`.
+
+	Returns:
+	    :math:`-r \langle 1 - \Phi_c/\Phi_c^{max} \rangle_+ \Phi_c` (unit volume).
+	"""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	space = dolfin.FunctionSpace(mesh, "CG", 1)
+	phi_c = dolfin.interpolate(dolfin.Constant(phi_c_value), space)
+	op = SaturatedProliferation(phi_c, R, PHI_C_MAX, dolfin.TestFunction(space), dolfin.dx(domain=mesh))
+	return float(dolfin.assemble(op.res_form).sum())
+
+
 # =============================================================================
-# Fixtures
+# Tests: clip at Phi_c,max
 # =============================================================================
 
 
-@pytest.fixture
-def mock_dolfin_objects() -> dict[str, MagicMock]:
-	r"""Mocked ``phi_c``, test function and measure, with ``r = 2`` and ``phi_c_max = 1``."""
-	return {
-		"phi_c": MagicMock(),
-		"r": 2.0,
-		"phi_c_max": 1.0,
-		"test_c": MagicMock(),
-		"measure": MagicMock(),
-	}
+@pytest.mark.parametrize("phi_c", [0.0, 0.05, 0.099])
+def test_saturated_proliferation_logistic_below_max(phi_c: float) -> None:
+	r"""Below :math:`\Phi_c^{max}`: :math:`-r \Phi_c (1 - \Phi_c/\Phi_c^{max})`."""
+	expected = -R * phi_c * (1.0 - phi_c / PHI_C_MAX)
+	assert _residual_sum(phi_c) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
-# =============================================================================
-# Tests: UFL Graph Construction (Mocks)
-# =============================================================================
-
-
-def test_saturated_proliferation_construction(mock_dolfin_objects: dict[str, Any]) -> None:
-	r"""Logistic residual :math:`-r (1 - \phi_c/\phi_{c,max}) \phi_c \delta\phi` builds from mocks."""
-	op = SaturatedProliferation(
-		phi_c=mock_dolfin_objects["phi_c"],
-		r=mock_dolfin_objects["r"],
-		phi_c_max=mock_dolfin_objects["phi_c_max"],
-		test_c=mock_dolfin_objects["test_c"],
-		measure=mock_dolfin_objects["measure"],
-	)
-
-	assert op.measure is mock_dolfin_objects["measure"]
-	assert op.res_form is not None
-	assert isinstance(op.res_form, MagicMock)
+@pytest.mark.parametrize("phi_c", [0.1, 0.15])
+def test_saturated_proliferation_no_sink_at_or_above_max(phi_c: float) -> None:
+	r"""At and above :math:`\Phi_c^{max}`: zero source (the unclipped term would be a sink above)."""
+	assert _residual_sum(phi_c) == pytest.approx(0.0, rel=0.0, abs=1e-14)
 
 
 # =============================================================================
@@ -69,7 +66,7 @@ def test_saturated_proliferation_assembly_active_growth() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(-2.0)
+	assert scalar_residual == pytest.approx(-2.0, rel=1e-12, abs=0.0)
 
 
 def test_saturated_proliferation_assembly_fully_saturated() -> None:
@@ -91,7 +88,7 @@ def test_saturated_proliferation_assembly_fully_saturated() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(0.0)
+	assert scalar_residual == pytest.approx(0.0, rel=0.0, abs=1e-14)
 
 
 def test_saturated_proliferation_default_scale_factor_is_backward_compatible() -> None:
@@ -107,12 +104,12 @@ def test_saturated_proliferation_default_scale_factor_is_backward_compatible() -
 	dx = dolfin.Measure("dx", domain=mesh)
 
 	op = SaturatedProliferation(phi_c=phi_c, r=r, phi_c_max=phi_c_max, test_c=test_c, measure=dx)  # type: ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-15, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(-2.0)
+	assert scalar_residual == pytest.approx(-2.0, rel=1e-12, abs=0.0)
 
 
 def test_saturated_proliferation_scale_factor_scales_the_assembled_residual() -> None:
@@ -129,9 +126,9 @@ def test_saturated_proliferation_scale_factor_scales_the_assembled_residual() ->
 	k = 3.3e-5
 
 	op = SaturatedProliferation(phi_c=phi_c, r=r, phi_c_max=phi_c_max, test_c=test_c, measure=dx, scale_factor=k)  # type: ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-15, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(k * -2.0)
+	assert scalar_residual == pytest.approx(k * -2.0, rel=1e-12, abs=0.0)

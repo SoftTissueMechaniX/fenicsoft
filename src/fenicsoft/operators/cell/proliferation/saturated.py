@@ -2,10 +2,10 @@
 # Author:          Thomas Lavigne     #
 # Affiliation:     LMS, Polytechnique #
 # Fund:            ANR ROSALY         #
-# Date:            23-03-2026         #
+# Date:            27-10-2026         #
 # ----------------------------------- #
 
-r"""Saturated cell proliferation :math:`R_c`: logistic source term."""
+r"""Saturated cell proliferation :math:`R_c`: logistic source term, clipped at :math:`\Phi_c^{max}`."""
 
 from __future__ import annotations
 
@@ -14,15 +14,18 @@ from typing import Any
 import dolfin
 import dolfin_mech
 
+from ....ufl_functions import macaulay
+
 
 class SaturatedProliferation(dolfin_mech.operators.Operator):
 	r"""Logistic source term of the cell row.
 
 	.. math::
-		R_c \mathrel{+}= -s \int_{\Omega_0} r \Big(1 - \frac{\Phi_c}{\Phi_c^{max}}\Big)
+		R_c \mathrel{+}= -s \int_{\Omega_0} r \Big\langle 1 - \frac{\Phi_c}{\Phi_c^{max}}\Big\rangle_+
 		\Phi_c\, \delta\Phi_c \, \mathrm{d}V
 
-	The factor is not clamped: above :math:`\Phi_c^{max}` the source becomes a sink.
+	The positive part (:func:`~fenicsoft.ufl_functions.macaulay`) keeps it a source: zero at and above
+	:math:`\Phi_c^{max}`, never a sink.
 
 	Args:
 	    phi_c: Cell fraction :math:`\Phi_c`.
@@ -50,6 +53,5 @@ class SaturatedProliferation(dolfin_mech.operators.Operator):
 		r"""Build the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
-		# Steric Saturation Term
-		saturation = 1.0 - (phi_c / phi_c_max)
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
 		self.res_form = -scale_factor * r * saturation * phi_c * test_c * self.measure

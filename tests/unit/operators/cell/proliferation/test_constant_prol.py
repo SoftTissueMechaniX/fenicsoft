@@ -69,7 +69,7 @@ def test_proliferation_assembly_value() -> None:
 
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(-24.0)
+	assert scalar_residual == pytest.approx(-24.0, rel=1e-12, abs=0.0)
 
 
 def test_proliferation_default_scale_factor_is_backward_compatible() -> None:
@@ -84,12 +84,12 @@ def test_proliferation_default_scale_factor_is_backward_compatible() -> None:
 	dx = dolfin.Measure("dx", domain=mesh)
 
 	op = Proliferation(phi_c=phi_c, r=r, test_c=test_c, measure=dx)  # type: ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(-24.0)
+	assert scalar_residual == pytest.approx(-24.0, rel=1e-12, abs=0.0)
 
 
 def test_proliferation_scale_factor_scales_the_assembled_residual() -> None:
@@ -105,9 +105,9 @@ def test_proliferation_scale_factor_scales_the_assembled_residual() -> None:
 	k = 1.2e-4
 
 	op = Proliferation(phi_c=phi_c, r=r, test_c=test_c, measure=dx, scale_factor=k)  # type: ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_phi = dolfin.interpolate(dolfin.Constant(4.0), v_scalar)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi))
 
-	assert scalar_residual == pytest.approx(k * -24.0)
+	assert scalar_residual == pytest.approx(k * -24.0, rel=1e-12, abs=0.0)

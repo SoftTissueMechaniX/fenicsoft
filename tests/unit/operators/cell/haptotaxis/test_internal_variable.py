@@ -90,7 +90,7 @@ def test_substrate_projection_assembly_value() -> None:
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi_s))
 
 	# 5. Assert the assembled math matches our manual calculation exactly
-	assert scalar_residual == pytest.approx(4.0)
+	assert scalar_residual == pytest.approx(4.0, rel=1e-12, abs=0.0)
 
 
 def test_substrate_projection_default_scale_factor_is_backward_compatible() -> None:
@@ -106,12 +106,12 @@ def test_substrate_projection_default_scale_factor_is_backward_compatible() -> N
 	dx = dolfin.Measure("dx", domain=mesh)
 
 	op = SubstrateProjection(phi_s_func=phi_s_func, test_phi_s=test_phi_s, kin_j=kin_j, phi_s0=phi_s0, measure=dx)  # type:ignore
-	assert op.scale_factor == pytest.approx(1.0)
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 	delta_phi_s = dolfin.interpolate(dolfin.Constant(2.0), fs)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi_s))
 
-	assert scalar_residual == pytest.approx(4.0)
+	assert scalar_residual == pytest.approx(4.0, rel=1e-12, abs=0.0)
 
 
 def test_substrate_projection_scale_factor_scales_the_assembled_residual() -> None:
@@ -130,9 +130,9 @@ def test_substrate_projection_scale_factor_scales_the_assembled_residual() -> No
 	op = SubstrateProjection(
 		phi_s_func=phi_s_func, test_phi_s=test_phi_s, kin_j=kin_j, phi_s0=phi_s0, measure=dx, scale_factor=k
 	)  # type:ignore
-	assert op.scale_factor == pytest.approx(k)
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 
 	delta_phi_s = dolfin.interpolate(dolfin.Constant(2.0), fs)
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_phi_s))
 
-	assert scalar_residual == pytest.approx(k * 4.0)
+	assert scalar_residual == pytest.approx(k * 4.0, rel=1e-12, abs=0.0)
