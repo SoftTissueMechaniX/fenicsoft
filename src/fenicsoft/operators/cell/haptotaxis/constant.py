@@ -22,6 +22,8 @@ from typing import Any, Union
 import dolfin
 import dolfin_mech
 
+from ....materials.saturated_mixture import solid_fraction
+
 
 class HaptotaxisFlux(dolfin_mech.operators.Operator):
 	r"""Haptotaxis term with :math:`\phi_s = \phi_{s0}/J` (module docstring).
@@ -62,7 +64,7 @@ class HaptotaxisFlux(dolfin_mech.operators.Operator):
 		self.scale_factor = scale_factor
 		kin = problem.kinematics
 
-		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
+		grad_phi_s = dolfin.grad(solid_fraction(kin.J, phi_s_0) * rho_s)
 
 		# Q_hapt = h_phi * Phi_c * C_inv * grad_X(phi_s)
 		self.Q = h_phi * phi_c * kin.C_inv * grad_phi_s

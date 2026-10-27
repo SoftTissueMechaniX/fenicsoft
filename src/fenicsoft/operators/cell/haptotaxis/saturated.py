@@ -26,6 +26,7 @@ from typing import Any, Union
 import dolfin
 import dolfin_mech
 
+from ....materials.saturated_mixture import solid_fraction
 from ....ufl_functions import macaulay
 
 
@@ -69,7 +70,7 @@ class SaturatedHaptotaxisFlux(dolfin_mech.operators.Operator):
 
 		saturation = macaulay(1.0 - phi_c / phi_c_max)
 
-		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
+		grad_phi_s = dolfin.grad(solid_fraction(kin.J, phi_s_0) * rho_s)
 
 		# Q_hapt = h_phi * Phi_c * C_inv * grad_X(phi_s)
 		self.Q = saturation * h_phi * phi_c * kin.C_inv * grad_phi_s

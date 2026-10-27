@@ -59,7 +59,7 @@ def test_haptotaxis_standard_construction(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	r"""``HaptotaxisFlux`` builds ``Q`` and ``res_form`` from ``grad(phi_s_0 * rho_s / J)``."""
+	r"""``HaptotaxisFlux`` builds ``Q`` and ``res_form`` from ``grad(phi_s rho_s)``, :math:`\phi_s = \phi_{s0}/J`."""
 	mock_dolfin_grad.side_effect = [MagicMock(), MagicMock()]
 
 	op = HaptotaxisFlux(
@@ -113,10 +113,8 @@ def test_haptotaxis_standard_jacobian_singularity(
 	mock_problem: MagicMock,
 	mock_dolfin_objects: dict[str, Any],
 ) -> None:
-	r"""A division error in :math:`\phi_{s0} \rho_s / J` (collapsed element) propagates."""
-	numerator_product = mock_dolfin_objects["phi_s_0"] * mock_dolfin_objects["rho_s"]
-
-	numerator_product.__truediv__.side_effect = ZeroDivisionError("J cannot be zero")
+	r"""A division error in :math:`\phi_s = \phi_{s0} / J` (collapsed element) propagates."""
+	mock_dolfin_objects["phi_s_0"].__truediv__.side_effect = ZeroDivisionError("J cannot be zero")
 
 	with pytest.raises(ZeroDivisionError, match="J cannot be zero"):
 		HaptotaxisFlux(
