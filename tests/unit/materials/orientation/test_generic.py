@@ -918,11 +918,8 @@ def test_reorientation_angle_signed_opposite_senses(scalar_function_space: dolfi
 	assert value_plus == pytest.approx(math.radians(20.0), abs=1e-8)
 
 
-def test_reorientation_angle_clamps_projection_overshoot(scalar_function_space: dolfin.FunctionSpace) -> None:
-	r"""Aligned non-unit inputs (2, 0, 0), (5, 0, 0) give :math:`\theta = 0` (clamped acos path)."""
-	# A raw (non-normalized) vector fed through from_vector still yields an
-	# exactly-aligned unit vector, so the dot product should be safely 1.0;
-	# this exercises the conditional clamp path without relying on numerical noise.
+def test_reorientation_angle_non_unit_aligned_inputs(scalar_function_space: dolfin.FunctionSpace) -> None:
+	r"""Aligned non-unit inputs (2, 0, 0), (5, 0, 0) give :math:`\theta = 0` (normalized by ``from_vector``)."""
 	theta = fiber_orientation.fiber_reorientation_angle(
 		f_current=(2.0, 0.0, 0.0),
 		f_reference=(5.0, 0.0, 0.0),
