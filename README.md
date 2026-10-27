@@ -71,7 +71,7 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 │   └── applications/       # Complex demos (real geometries, reproduced experiments)
 ├── tests/
 │   ├── unit/               # Component-level tests
-│   ├── integration/        # Full solves (Terzaghi, materials, Hill one element vs 0D, meshing)
+│   ├── integration/        # Full solves (Terzaghi, incl. nondimensionalization methods; materials, Hill one element vs 0D, meshing)
 │   ├── environment/        # Installation checks
 │   └── conventions/        # Rules on the tests themselves (explicit tolerances)
 ├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
@@ -87,7 +87,7 @@ Elementary demos (`demos/`):
 
 | Demo | Physics |
 | --- | --- |
-| `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step |
+| `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step, in SI or nondimensionalised (by the parameters or by the operators' `scale_factor`) |
 | `transient_thermic` | Transient heat diffusion in a rectangle |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
