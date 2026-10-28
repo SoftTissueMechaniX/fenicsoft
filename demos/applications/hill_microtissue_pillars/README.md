@@ -58,11 +58,13 @@ or the whole pipeline in Docker (logs in `logs/pipeline_pillars/`):
 nohup ./batch_hill_microtissue_pillars.sh > pipeline_pillars.log 2>&1 &
 ```
 
-The batch runs the image `fenicsoft:latest` (`docker/fenicsoft/Dockerfile`) with the fenicsoft clone holding this
-folder mounted on `/app` and first on `PYTHONPATH` (`/app/src`): the run uses the checked-out sources, not the
-snapshot installed in the image, and needs no rebuild after a `git pull`. The JIT cache is the named volume
-`fenicsoft-dijitso-cache-<user>`, shared by the four containers. The fenicsoft commit and the `dolfin_mech` version
-used are written to `logs/pipeline_pillars/image.txt` at each run.
+The batch runs the image `fenicsoft:latest` (`docker/fenicsoft/Dockerfile`, fenicsoft and `dolfin_mech` installed)
+with only this folder mounted, on `/app/demos/applications/hill_microtissue_pillars`: the modules import each other as
+`demos.applications.hill_microtissue_pillars.*` (`demos`, `demos.applications` are namespace packages), so this
+folder can be run in place or from a copy anywhere, and outputs and logs are written here. `FENICSOFT_DIR=<clone>`
+(optional) mounts the `src/` of that clone first on `PYTHONPATH`, to run a branch without rebuilding the image. The
+JIT cache is the named volume `fenicsoft-dijitso-cache-<user>`, shared by the four containers. The `fenicsoft` and
+`dolfin_mech` versions actually imported are written to `logs/pipeline_pillars/image.txt` at each run.
 
 ## Outputs (SI)
 
