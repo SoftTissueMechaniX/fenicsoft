@@ -655,9 +655,13 @@ def setup_fiber_field(mesh: dolfin.Mesh, user_inputs: UserInputs) -> tuple[Any, 
 		raise ValueError(f"Unknown orientation method: {user_inputs.orientation}")
 
 	if user_inputs.enable_remodeling:
-		# Project into DG0 state variable so it can be updated
+		# Project into DG0 state variable so it can be updated. ``project_and_normalize`` (as in
+		# ``hill_cylinder_remodelling``): a plain ``dolfin.project`` loses |f0| = 1 where f0 varies within a cell
+		# (e.g. a CG1-built field projected on DG0).
 		v_fibers = dolfin.VectorFunctionSpace(mesh, user_inputs.fiber_family, user_inputs.fiber_degree)
-		f0_target = dolfin.project(f0_expr, v_fibers, solver_type="cg", preconditioner_type="jacobi")
+		f0_target = fiber_orientation.project_and_normalize(
+			f0_expr, v_fibers, solver_type="cg", preconditioner_type="jacobi"
+		)
 		f0_target.rename(user_inputs.fiber_name, user_inputs.fiber_name)
 
 		f0_initial = dolfin.Function(v_fibers)
