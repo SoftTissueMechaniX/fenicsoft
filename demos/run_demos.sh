@@ -33,6 +33,7 @@ ENTRIES=(
 	"thermic/single_step | transient_thermic/single_step | main.py | "
 	"thermic/initialising_step | transient_thermic/initialising_step | main.py | "
 	"cube_hgo | cube_hgo | main.py | "
+	"beam_flexion | beam_flexion | main.py | "
 	"smc/cell_continuity | smooth_muscle_cells/cell_continuity_equation | playground_cell_continuity.py | "
 	"smc/rectangle_iso_contracted | smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted | main.py | "
 	"smc/rectangle_iso_fixed_sides | smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted | main_fixed_sides.py | "
