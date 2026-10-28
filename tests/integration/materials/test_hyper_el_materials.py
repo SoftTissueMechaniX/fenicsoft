@@ -26,7 +26,7 @@ import pytest
 from dolfin_mech.operators import Operator
 
 # Material imports based on the provided project structure
-from fenicsoft import io
+from fenicsoft import integration, io
 from fenicsoft.materials.iso.exponential import Constitutive as ExponentialMaterial
 from fenicsoft.materials.iso.exponential import Parameters as ExponentialParameters
 from fenicsoft.materials.iso.kirchhoff import Constitutive as KirchhoffMaterial
@@ -215,7 +215,7 @@ def run_simulation(
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
-	problem.add_step(Deltat=1.0, dt_ini=1.0, dt_min=1.0)
+	integration.add_step(problem, integration.Step(duration=1.0, init_dt=1.0, min_dt=1.0))
 
 	_, extra_ops = setup_material_and_operators(problem, mat_type, mat_params)
 	for op in extra_ops:
@@ -349,9 +349,9 @@ def test_material_bending(tmp_path: Path, mat_type: str, mat_params: Dict[str, f
 	)
 
 	# 5% margin for Timoshenko effects
-	assert num_deflection == pytest.approx(
-		ana_deflection, rel=0.05
-	), f"[{mat_type}] Bending mismatch! Numeric: {num_deflection:.5f}, Analytical: {ana_deflection:.5f}"
+	assert num_deflection == pytest.approx(ana_deflection, rel=0.05), (
+		f"[{mat_type}] Bending mismatch! Numeric: {num_deflection:.5f}, Analytical: {ana_deflection:.5f}"
+	)
 
 
 @pytest.mark.parametrize("mat_type, mat_params, _, eq_shear", TEST_MATERIALS)
@@ -371,6 +371,6 @@ def test_material_torsion(tmp_path: Path, mat_type: str, mat_params: Dict[str, f
 	)
 
 	# 5% margin for warping non-linearities
-	assert num_twist == pytest.approx(
-		ana_twist, rel=0.05
-	), f"[{mat_type}] Torsion mismatch! Numeric: {num_twist:.5e}, Analytical: {ana_twist:.5e}"
+	assert num_twist == pytest.approx(ana_twist, rel=0.05), (
+		f"[{mat_type}] Torsion mismatch! Numeric: {num_twist:.5e}, Analytical: {ana_twist:.5e}"
+	)

@@ -15,6 +15,7 @@ cell orientation angles $\theta, \varphi$ (`remodelling`). Residuals: module doc
 | Item | Where |
 | --- | --- |
 | Hill law ($R_u$), activation $\alpha(t)$ | `fenicsoft.materials.cell.active.hill`, `fenicsoft.materials.cell.active.activation` |
+| Load steps with their $\alpha(t)$, registration (`min_simu_seconds` included) | `fenicsoft.materials.cell.active.activation.ActivatedStep`, `configs_from_steps`; `fenicsoft.integration.add_steps` |
 | CE evolution ($R_a$) | `fenicsoft.operators.cell.ContractileEvolution` |
 | Clipped proliferation | `fenicsoft.operators.cell.SaturatedProliferation` |
 | Scales ($L_0, \mu_0, t_0$), conversions | `fenicsoft.scaling.CharacteristicScales` |

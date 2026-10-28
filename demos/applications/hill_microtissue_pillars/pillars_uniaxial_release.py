@@ -23,8 +23,7 @@ from typing import Any, Sequence, Union
 import dolfin
 
 from fenicsoft import integration, io
-from fenicsoft.integration import Step
-from fenicsoft.materials.cell.active.activation import ActivePowerConfig
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
@@ -49,21 +48,24 @@ class UserInputs(stage_a.UserInputs):
 	r"""Stage B configuration, SI units: stage A inputs with one hold step and the stage B outputs.
 
 	Attributes:
-	    steps: Hold (s); first time step ``init_dt`` = 1 s :math:`\approx t_0` (sudden release).
-	    activation_configs: :math:`\alpha = 1`.
+	    steps: Hold (s), :math:`\alpha = 1`; first time step ``init_dt`` = 1 s :math:`\approx t_0` (sudden release).
 	    xdmf_write_period: One period for the single step.
 	    project_prefix: Output folder (its ``mesh`` folder holds the cut).
 	    stem_name: Output file stem.
 	    stem_mesh_name: Core mesh file stem.
 	"""
 
-	steps: Sequence[Step] = field(
+	steps: Sequence[ActivatedStep] = field(
 		default_factory=lambda: (
-			Step(duration=42000.0, init_dt=1.0, min_dt=0.25, max_dt=3000.0, min_simu_seconds=3 * 3600),
+			ActivatedStep(
+				duration=42000.0,
+				init_dt=1.0,
+				min_dt=0.25,
+				max_dt=3000.0,
+				min_simu_seconds=3 * 3600,
+				activation=ActivePowerConfig.constant(value=1.0),
+			),
 		)
-	)
-	activation_configs: Sequence[ActivePowerConfig] = field(
-		default_factory=lambda: [ActivePowerConfig.constant(k_step=0, value=1.0)]
 	)
 	xdmf_write_period: Union[int, integration.TimeInterval, Sequence[Any]] = integration.TimeInterval(840.0)
 	project_prefix: Path = Path("./outputs_pillars_uniaxial_release")

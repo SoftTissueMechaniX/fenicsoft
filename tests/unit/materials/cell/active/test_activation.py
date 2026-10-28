@@ -5,7 +5,13 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from fenicsoft.materials.cell.active.activation import ActivationSchedule, ActivePowerConfig
+from fenicsoft.integration import Step
+from fenicsoft.materials.cell.active.activation import (
+	ActivatedStep,
+	ActivationSchedule,
+	ActivePowerConfig,
+	configs_from_steps,
+)
 
 # =============================================================================
 # ActivePowerConfig
@@ -134,3 +140,64 @@ def test_function_on_missing_step_raises_index_error() -> None:
 	schedule.set_k_step(3)
 	with pytest.raises(IndexError):
 		schedule.update_time(0.5)
+
+
+def test_schedule_rejects_config_without_k_step() -> None:
+	"""A config without ``k_step`` (meant for an ``ActivatedStep``) is refused."""
+	with pytest.raises(ValueError, match="without k_step"):
+		ActivationSchedule([ActivePowerConfig.constant(value=1.0)], [MagicMock(t_ini=0.0, t_fin=1.0)])
+
+
+# =============================================================================
+# ActivatedStep, configs_from_steps
+# =============================================================================
+
+
+def test_config_k_step_defaults_to_none() -> None:
+	"""Factories without ``k_step``: ``None`` (to be set from the step position)."""
+	assert ActivePowerConfig.ramp(ini=0.0, fin=1.0).k_step is None
+
+
+def test_activated_step_keeps_step_fields_and_checks() -> None:
+	"""``ActivatedStep`` is a ``Step``: same fields, same ``min_simu_seconds`` check."""
+	step = ActivatedStep(duration=10.0, min_dt=0.25, init_dt=1.0, activation=ActivePowerConfig.constant(value=1.0))
+	assert isinstance(step, Step)
+	assert step.duration == 10.0
+	with pytest.raises(ValueError, match="min_simu_seconds"):
+		ActivatedStep(duration=1.0, min_dt=1.0, init_dt=1.0, min_simu_seconds=0.0)
+
+
+def test_activated_step_rejects_k_step() -> None:
+	"""``k_step`` inside an ``ActivatedStep`` is refused (it is the step position)."""
+	with pytest.raises(ValueError, match="must not set k_step"):
+		ActivatedStep(duration=1.0, min_dt=1.0, init_dt=1.0, activation=ActivePowerConfig.constant(value=1.0, k_step=0))
+
+
+def test_configs_from_steps_sets_k_step_from_position() -> None:
+	"""k_step = position; steps without activation (plain ``Step`` or ``activation=None``) give no config."""
+	steps = [
+		ActivatedStep(duration=1.0, min_dt=1.0, init_dt=1.0, activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0)),
+		Step(duration=1.0, min_dt=1.0, init_dt=1.0),
+		ActivatedStep(duration=1.0, min_dt=1.0, init_dt=1.0),
+		ActivatedStep(duration=1.0, min_dt=1.0, init_dt=1.0, activation=ActivePowerConfig.constant(value=0.5)),
+	]
+	configs = configs_from_steps(steps)
+	assert [config.k_step for config in configs] == [0, 3]
+	assert configs[0].to_dict() == {"val": None, "val_ini": 0.0, "val_fin": 1.0}
+	assert configs[1].val == 0.5
+
+
+def test_configs_from_steps_feed_the_schedule() -> None:
+	"""Ramp on step 0 then constant on step 1, built from the steps only."""
+	steps = [
+		ActivatedStep(duration=2.0, min_dt=1.0, init_dt=1.0, activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0)),
+		ActivatedStep(duration=2.0, min_dt=1.0, init_dt=1.0, activation=ActivePowerConfig.constant(value=0.7)),
+	]
+	schedule = ActivationSchedule(
+		configs_from_steps(steps), [MagicMock(t_ini=0.0, t_fin=2.0), MagicMock(t_ini=2.0, t_fin=4.0)]
+	)
+	schedule.update_time(0.5)
+	assert schedule.value == pytest.approx(0.5, rel=1e-12, abs=0.0)
+	schedule.set_k_step(1)
+	schedule.update_time(0.5)
+	assert schedule.value == pytest.approx(0.7, rel=1e-12, abs=0.0)

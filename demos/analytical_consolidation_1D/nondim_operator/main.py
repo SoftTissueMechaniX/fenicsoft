@@ -345,8 +345,7 @@ def initialise_problem(
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
-	for step in user_inputs.steps:  # SI durations: the time is not scaled
-		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
+	integration.add_steps(problem, user_inputs.steps)  # SI durations: the time is not scaled
 	return problem
 
 

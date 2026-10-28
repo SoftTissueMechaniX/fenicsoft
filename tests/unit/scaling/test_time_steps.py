@@ -5,6 +5,7 @@ import pytest
 
 from fenicsoft import integration
 from fenicsoft.integration import TimeInterval
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig
 from fenicsoft.scaling import CharacteristicScales, nondimensionalize_step, nondimensionalize_write_period
 
 T0 = 4.0
@@ -24,6 +25,16 @@ def test_optional_fields_left_at_none() -> None:
 	scaled = nondimensionalize_step(integration.Step(duration=100.0, init_dt=8.0, min_dt=2.0), SCALES)
 	assert scaled.max_dt is None
 	assert scaled.min_simu_seconds is None
+	assert scaled.duration == pytest.approx(25.0, rel=1e-12)
+
+
+def test_activated_step_keeps_its_activation() -> None:
+	"""ActivatedStep: times divided by t0, type and activation (dimensionless) unchanged."""
+	activation = ActivePowerConfig.ramp(ini=0.0, fin=1.0)
+	step = ActivatedStep(duration=100.0, init_dt=8.0, min_dt=2.0, activation=activation)
+	scaled = nondimensionalize_step(step, SCALES)
+	assert isinstance(scaled, ActivatedStep)
+	assert scaled.activation is activation
 	assert scaled.duration == pytest.approx(25.0, rel=1e-12)
 
 

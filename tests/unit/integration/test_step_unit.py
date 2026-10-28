@@ -1,8 +1,25 @@
-r"""Unit tests for the ``Step`` configuration dataclass."""
+r"""Unit tests for the ``Step`` configuration dataclass and its registration (``add_step``, ``add_steps``)."""
+
+from types import SimpleNamespace
+from typing import Any
 
 import pytest
 
-from fenicsoft.integration.step import Step
+from fenicsoft.integration.step import Step, add_step, add_steps
+
+
+class _FakeProblem:
+	r"""Stand-in for ``dolfin_mech``'s ``Problem.add_step``: chained :math:`[t_{ini}, t_{fin}]`, returns the index."""
+
+	def __init__(self) -> None:
+		"""Start without steps."""
+		self.steps: list[Any] = []
+
+	def add_step(self, Deltat: float, **kwargs: Any) -> int:  # noqa: N803 (dolfin_mech keyword)
+		"""Append a step after the last one and return its index."""
+		t_ini = self.steps[-1].t_fin if self.steps else 0.0
+		self.steps.append(SimpleNamespace(t_ini=t_ini, t_fin=t_ini + Deltat, **kwargs))
+		return len(self.steps) - 1
 
 
 def test_step_max_dt_defaults_to_none() -> None:
@@ -49,3 +66,37 @@ def test_step_min_simu_seconds_rejects_negative() -> None:
 	r"""A negative min_simu_seconds raises ValueError."""
 	with pytest.raises(ValueError):
 		Step(duration=600.0, min_dt=5.0, init_dt=30.0, min_simu_seconds=-10.0)
+
+
+def test_add_step_forwards_dt_and_sets_min_simu_seconds() -> None:
+	r"""add_step: Deltat, dt_ini, dt_min, dt_max forwarded; min_simu_seconds copied on the created step."""
+	problem = _FakeProblem()
+	k_step = add_step(problem, Step(duration=10.0, min_dt=1.0, init_dt=2.0, max_dt=5.0, min_simu_seconds=3.0))
+	created = problem.steps[k_step]
+	assert k_step == 0
+	assert (created.t_ini, created.t_fin) == (0.0, 10.0)
+	assert (created.dt_ini, created.dt_min, created.dt_max) == (2.0, 1.0, 5.0)
+	assert created.min_simu_seconds == 3.0
+
+
+def test_add_step_without_optional_fields_sets_none() -> None:
+	r"""max_dt and min_simu_seconds not given: None on the created step (dolfin_mech default, plateau exit off)."""
+	problem = _FakeProblem()
+	add_step(problem, Step(duration=1.0, min_dt=0.1, init_dt=0.5))
+	assert problem.steps[0].dt_max is None
+	assert problem.steps[0].min_simu_seconds is None
+
+
+def test_add_steps_chains_in_order() -> None:
+	r"""add_steps: indices 0..n-1, step k starts at the end of step k-1, each keeps its own min_simu_seconds."""
+	problem = _FakeProblem()
+	indices = add_steps(
+		problem,
+		[
+			Step(duration=1.0, min_dt=0.1, init_dt=0.5),
+			Step(duration=4.0, min_dt=0.1, init_dt=1.0, min_simu_seconds=2.0),
+		],
+	)
+	assert indices == [0, 1]
+	assert (problem.steps[1].t_ini, problem.steps[1].t_fin) == (1.0, 5.0)
+	assert [step.min_simu_seconds for step in problem.steps] == [None, 2.0]

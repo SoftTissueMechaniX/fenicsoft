@@ -254,7 +254,9 @@ def solve(
 	)
 	problem.kinematics = kin
 	dt = c.duration / inputs.n_steps
-	problem.add_step(Deltat=c.duration, dt_ini=dt, dt_min=dt, dt_max=dt)
+	fenicsoft.integration.add_step(
+		problem, fenicsoft.integration.Step(duration=c.duration, init_dt=dt, min_dt=dt, max_dt=dt)
+	)
 
 	gel = fenicsoft.materials.iso.neo_hooke.Constitutive(
 		kinematics=kin, parameters=fenicsoft.materials.iso.neo_hooke.Parameters.from_shear_modulus(mu=c.mu)

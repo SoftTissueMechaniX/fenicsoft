@@ -61,6 +61,7 @@ import dolfin_mech
 
 from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.mesh_geometries import (
 	CylinderGeometry,
 	CylinderMarker,
@@ -92,7 +93,8 @@ class UserInputs:
 	    tag_bottom_edge: Marker of the bottom ring.
 	    tag_bottom_center: Marker of the bottom patch.
 	    sec_per_day: Seconds per day.
-	    steps: Time steps (days).
+	    steps: Time steps (days), each with its :math:`P_{cell}(t)` (``activation``; ``ActivePowerConfig.function``
+	        for a function of :math:`t`).
 	    rho_s: Collagen density :math:`\rho_s`.
 	    concentration_collagen_mg_ml: Collagen concentration (mg/mL).
 	    phi_s_0: :math:`\Phi_{s,0}`.
@@ -110,7 +112,6 @@ class UserInputs:
 	    hapt_coeff: :math:`h`.
 	    prol_coeff: :math:`r` (1/day).
 	    cil_coeff: :math:`\lambda`.
-	    contractile_power: :math:`P_{cell}(t)` per step.
 	    quadrature_degree: Quadrature degree.
 	    function_degree: Degree :math:`k` of :math:`\mathbf u` (others: :math:`k - 1`).
 	    foi_degree: Degree of the output fields.
@@ -146,10 +147,14 @@ class UserInputs:
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
 	# duration_total: float = 21.0
-	steps: Sequence[integration.Step] = field(
+	steps: Sequence[ActivatedStep] = field(
 		default_factory=lambda: [
-			integration.Step(duration=0.5, init_dt=0.1, min_dt=0.01),
-			integration.Step(duration=20.5, init_dt=0.1, min_dt=0.01),
+			ActivatedStep(
+				duration=0.5, init_dt=0.1, min_dt=0.01, activation=ActivePowerConfig.ramp(ini=0.0, fin=50e3)
+			),  # P_cell: 0 -> 50 kPa
+			ActivatedStep(
+				duration=20.5, init_dt=0.1, min_dt=0.01, activation=ActivePowerConfig.constant(value=50e3)
+			),  # hold
 		]
 	)
 
@@ -180,13 +185,6 @@ class UserInputs:
 	hapt_coeff: float = 10 * cellular_diffusion / rho_s
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
-	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
-		default_factory=lambda: [
-			materials.cell.active.iso.ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=50e3),
-			materials.cell.active.iso.ActivePowerConfig.constant(k_step=1, value=50e3),
-		]
-	)
-
 	# --- Numerical & Solver ---
 	quadrature_degree: int = 4
 	function_degree: int = 2
@@ -348,7 +346,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	active_params = materials.cell.active.iso.Parameters(
 		phi_c=problem.phic_subsol.subfunc,
-		power_configs=user_inputs.contractile_power,
+		power_configs=configs_from_steps(user_inputs.steps),
 		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)
@@ -502,8 +500,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 

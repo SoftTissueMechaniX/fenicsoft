@@ -33,7 +33,8 @@ import dolfin
 import dolfin_mech
 from dolfin_mech.kinematics import Kinematics
 
-from fenicsoft import io
+from fenicsoft import integration, io
+from fenicsoft.materials.cell.active.activation import ActivatedStep, configs_from_steps
 from fenicsoft.materials.cell.active.iso import (
 	ActivePowerConfig,
 )
@@ -200,6 +201,28 @@ def main(user_inputs: UserInputs = UserInputs()) -> None:
 	integrator.close()
 
 
+def build_steps(user_inputs: UserInputs) -> tuple[ActivatedStep, ...]:
+	r"""Ramp :math:`P_{active}: 0 \to P_{active}`, then hold.
+
+	Args:
+	    user_inputs: Inputs (:math:`P_{active}`).
+
+	Returns:
+	    The two steps with their :math:`P_{active}(t)`.
+	"""
+	return (
+		ActivatedStep(
+			duration=0.5,
+			init_dt=0.01,
+			min_dt=0.001,
+			activation=ActivePowerConfig.ramp(ini=0.0, fin=user_inputs.P_active),
+		),
+		ActivatedStep(
+			duration=0.5, init_dt=0.05, min_dt=0.005, activation=ActivePowerConfig.constant(value=user_inputs.P_active)
+		),
+	)
+
+
 def initialise_problem(
 	mesh: dolfin.Mesh,
 	domains_mf: dolfin.MeshFunction,
@@ -241,8 +264,7 @@ def initialise_problem(
 
 	problem.set_quadrature_degree(quadrature_degree=2)
 
-	problem.add_step(Deltat=0.5, dt_ini=0.01, dt_min=0.001)  # ramp
-	problem.add_step(Deltat=0.5, dt_ini=0.05, dt_min=0.005)  # hold
+	integration.add_steps(problem, build_steps(user_inputs))
 
 	return problem
 
@@ -270,10 +292,7 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 	# phi_c is constant — no transport equation needed
 	active_params = ActiveParams(
 		phi_c=dolfin.Constant(user_inputs.phi_c),  # type: ignore
-		power_configs=[
-			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=user_inputs.P_active),
-			ActivePowerConfig.constant(k_step=1, value=user_inputs.P_active),
-		],
+		power_configs=configs_from_steps(build_steps(user_inputs)),
 		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)

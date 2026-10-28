@@ -83,10 +83,7 @@ def initialize_default_problem(
 	problem.add_foi(expr=problem.kinematics.E, fs=problem.mfoi_fs, name="E")
 	problem.add_foi(expr=(problem.kinematics.IC_bar - 3), fs=problem.sfoi_fs, name="IC_bar - 3")
 
-	step = problem.add_step(
-		Deltat=user_inputs.nb_steps,
-		dt_ini=1.0,
-	)
+	step = fenicsoft.integration.add_step(problem, user_inputs.step)
 
 	problem.add_constraint(
 		V=problem.displacement_subsol.fs,

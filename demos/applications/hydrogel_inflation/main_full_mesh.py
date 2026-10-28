@@ -57,7 +57,7 @@ import dolfin
 import dolfin_mech
 import matplotlib
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	CubeMinusCylinderGeometry,
@@ -120,7 +120,7 @@ class UserInputs:
 	    displacement_name: Name of :math:`\mathbf u`.
 	    pressure_family: Element family of :math:`p`.
 	    pressure_name: Name of :math:`p`.
-	    steps: Time steps, dicts ``{duration, dt_ini, dt_min}``.
+	    steps: Time steps (s).
 	    hydraulic_resistance_cell: :math:`R_{cell}` (Pa s/m).
 	    hydraulic_conductivity_scalar: :math:`k = k_{int}/\mu`.
 	    hydraulic_conductivity_matrix: :math:`\mathbf K = k\,\mathbf I`.
@@ -178,11 +178,11 @@ class UserInputs:
 	pressure_family: str = "CG"
 	pressure_name: str = "liquid_pressure"
 
-	steps: Sequence[Any] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			{"duration": 0.5, "dt_ini": 0.05, "dt_min": 0.01},  # Loading Step (t=0 à 0.5s)
-			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Sustaining phase (t=0.5 à 2.5s)
-			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Relaxation (t=2.5 à 3.5s)
+			integration.Step(duration=0.5, init_dt=0.05, min_dt=0.01),  # loading, t: 0 -> 0.5 s
+			integration.Step(duration=0.5, init_dt=0.1, min_dt=0.01),  # sustaining, t: 0.5 -> 1 s
+			integration.Step(duration=0.5, init_dt=0.1, min_dt=0.01),  # relaxation, t: 1 -> 1.5 s
 		]
 	)
 	hydraulic_resistance_cell: float = 1e12
@@ -218,7 +218,7 @@ class UserInputs:
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	r"""Run the demo: mesh, problem, solve, post-processing (MPI-aware).
 
-	The 3D GIFs are generated in serial only; under MPI the command to run them afterwards is printed.
+	Plots and 3D GIFs are made in serial only; under MPI the command to run them afterwards is logged.
 
 	Args:
 	    user_inputs: Inputs.
@@ -318,16 +318,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if success and rank == 0:
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
 
-		plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
-
 		if comm.Get_size() > 1:
-			logging.getLogger(__name__).warning(
-				"MPI detected (>1 rank). Skipping 3D GIF generation to prevent resource locking."
-			)
-
+			# matplotlib on rank 0 while the other ranks wait in MPI can take hours (mathtext): plot in serial.
 			cmd = (
-				f"python3 -c 'from post_process import plot_3d_xz_angled_evolution; "
+				f"python3 -c 'from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution; "
 				f"from pathlib import Path; "
+				f'plot_3aiii_dynamics(dat_file="{qoi_path}", output_folder=Path("{simulation_paths.images_folder}")); '
 				f"plot_3d_xz_angled_evolution("
 				f'dat_file="{qoi_path}", '
 				f"length={geometry_config.length}, "
@@ -338,13 +334,10 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				f")'"
 			)
 
-			print("\n" + "!" * 60)
-			print("TO GENERATE GIFS IN SERIAL, RUN:")
-			print(cmd)
-			print("!" * 60 + "\n")
-
+			logging.getLogger(__name__).warning(f"MPI run (>1 rank): plots skipped. Run them in serial:\n{cmd}")
 		else:
-			logging.getLogger(__name__).info("Serial mode detected. Generating 3D GIFs...")
+			logging.getLogger(__name__).info("Serial run: plots and 3D GIFs...")
+			plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
 			plot_3d_xz_angled_evolution(
 				dat_file=qoi_path,
 				length=geometry_config.length,
@@ -419,8 +412,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 

@@ -193,8 +193,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	u_dummy = dolfin.Function(fs_vec, name=user_inputs.dummy_displacement_name)
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(U=u_dummy, U_old=u_dummy)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
+	integration.add_steps(problem, user_inputs.steps)
 
 	# --- Creation of static field Phi_s (Linear gradient along Z) ---
 	# Denser at the bottom (Z=0): 0.05. Less dense at the top (Z=h): 0.01.

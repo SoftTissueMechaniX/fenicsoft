@@ -17,8 +17,8 @@ a scaled solve :math:`\hat t = t/t_0`. The period state resets at each step. Alw
 * the last converged substep before a solver failure (:math:`dt < dt_{min}`).
 
 Early exit on a plateaued step:
-    Opt-in per step: ``min_simu_seconds`` (:class:`~fenicsoft.integration.Step`) must be set by the main script on the
-    ``dolfin_mech`` step (``problem.steps[k].min_simu_seconds = ...``; ``dolfin_mech`` has no such field).
+    Opt-in per step: ``min_simu_seconds`` (:class:`~fenicsoft.integration.Step`), copied on the ``dolfin_mech`` step
+    by :func:`~fenicsoft.integration.add_step` (``dolfin_mech`` has no such field).
     Once :math:`t - t_{ini} \ge` ``min_simu_seconds``, the step ends if every monitored subsol
     (``sol_tol is not None``) satisfies
 

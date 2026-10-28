@@ -47,8 +47,7 @@ class UserInputs:
 	    k1: :math:`k_1`.
 	    k2: :math:`k_2`.
 	    kappa: :math:`\kappa`.
-	    nb_steps: Duration of the loading step.
-	    dt_ini: Initial time increment.
+	    step: Loading step (duration, time increments).
 	    bc_bottom_val: :math:`\mathbf u` on BOTTOM.
 	    pressure_ini: :math:`P_{ini}`.
 	    pressure_fin: :math:`P_{fin}`.
@@ -77,8 +76,7 @@ class UserInputs:
 	k2: float = 0.5
 	kappa: float = 1.0e3
 
-	nb_steps: float = 10.0
-	dt_ini: float = 1.0
+	step: fenicsoft.integration.Step = fenicsoft.integration.Step(duration=10.0, init_dt=1.0, min_dt=1.0)
 	bc_bottom_val: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 	pressure_ini: float = 0.0
 	pressure_fin: float = 1.0
@@ -182,10 +180,7 @@ def main():
 		)
 	)
 
-	step = problem.add_step(
-		Deltat=user_inputs.nb_steps,
-		dt_ini=user_inputs.dt_ini,
-	)
+	step = fenicsoft.integration.add_step(problem, user_inputs.step)
 
 	problem.add_constraint(
 		V=problem.displacement_subsol.fs,
