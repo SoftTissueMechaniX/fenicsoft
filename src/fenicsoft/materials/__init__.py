@@ -5,6 +5,8 @@ r"""Material parameters, constitutive laws and moduli conversions.
 * :mod:`~fenicsoft.materials.permeability`: hydraulic conductivity :math:`k(\phi_\ell)/\eta` and
   :math:`\mathbf K_L`.
 * :mod:`~fenicsoft.materials.saturated_mixture`: mixture kinematics :math:`J_{\min}, \Phi_\ell, \phi_\ell, \phi_s`.
+* :mod:`~fenicsoft.materials.domain_fields`: indicators :math:`\chi_T` (DG0) and :math:`\chi_T^{int}` (CG1) of tagged
+  subdomains (piecewise data).
 * :mod:`cell`: active cell stress; ``cell_fraction``: cell volume fraction fields.
 * :mod:`orientation`: fiber direction :math:`\mathbf{f}_0`.
 * :mod:`parameters_conversions`: :math:`E, \nu, \lambda, \mu, \kappa` conversions.
@@ -19,7 +21,7 @@ Date:
     18-12-2025
 """
 
-from . import cell, iso, orientation, permeability, saturated_mixture, volumetric
+from . import cell, domain_fields, iso, orientation, permeability, saturated_mixture, volumetric
 from . import cell_fraction_factory_methods as cell_fraction
 from .materials import CompositeConstitutiveLaw, CompositeParameters, ConstitutiveLaw, MaterialParameters
 from .orientation import generic as fiber_orientation
@@ -42,6 +44,7 @@ __all__ = [
 	"c1_from_shear_modulus",
 	"cell",
 	"cell_fraction",
+	"domain_fields",
 	"CompositeParameters",
 	"ConstitutiveLaw",
 	"CompositeConstitutiveLaw",
