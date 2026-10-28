@@ -30,7 +30,8 @@ def nondimensionalize_step(step: T_Step, scales: CharacteristicScales) -> T_Step
 	r"""Every time field of ``step`` (:data:`STEP_TIME_FIELDS`) divided by :math:`t_0`, as ``float``.
 
 	Args:
-	    step: Frozen dataclass step, in s (:class:`fenicsoft.integration.Step`).
+	    step: Frozen dataclass step, in s (:class:`fenicsoft.integration.Step` or a subclass; other fields, e.g.
+	        ``activation`` of :class:`~fenicsoft.materials.cell.active.activation.ActivatedStep`, kept).
 	    scales: :math:`t_0`.
 
 	Returns:

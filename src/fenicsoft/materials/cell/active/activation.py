@@ -16,11 +16,14 @@ Per step :math:`k`, :math:`\alpha` is either constant, a linear ramp in the step
 	\alpha = \alpha_k, \qquad
 	\alpha = \alpha_{ini} + t_{step}(\alpha_{fin} - \alpha_{ini}), \qquad
 	\alpha = g_k(t)
+
+The config of step :math:`k` can be carried by the step itself (:class:`ActivatedStep`); :func:`configs_from_steps`
+then sets :math:`k` from the step position, so steps and configs cannot get out of order.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Callable, Sequence
 
 import dolfin
@@ -34,7 +37,7 @@ class ActivePowerConfig:
 	r""":math:`\alpha` on one step: ``val`` | (``val_ini``, ``val_fin``) | ``func(t)``, exclusively.
 
 	Attributes:
-	    k_step: Step index.
+	    k_step: Step index. ``None`` inside an :class:`ActivatedStep` (set by :func:`configs_from_steps`).
 	    val: Constant :math:`\alpha_k`.
 	    val_ini: Ramp start :math:`\alpha_{ini}`.
 	    val_fin: Ramp end :math:`\alpha_{fin}`.
@@ -44,7 +47,7 @@ class ActivePowerConfig:
 	    Nondimensionalised time :math:`\hat t = t/t_0`: give ``func=lambda t_hat: g(t_hat * t0)`` for an SI law ``g``.
 	"""
 
-	k_step: int
+	k_step: int | None = None
 	val: float | None = None
 	val_ini: float | None = None
 	val_fin: float | None = None
@@ -70,23 +73,61 @@ class ActivePowerConfig:
 				raise ValueError("ActivePowerConfig ramp requires both 'val_ini' and 'val_fin' to be defined.")
 
 	@classmethod
-	def constant(cls, k_step: int, value: float) -> ActivePowerConfig:
+	def constant(cls, value: float, k_step: int | None = None) -> ActivePowerConfig:
 		r""":math:`\alpha = \alpha_k` on step ``k_step``."""
 		return cls(k_step=k_step, val=value)
 
 	@classmethod
-	def ramp(cls, k_step: int, ini: float, fin: float) -> ActivePowerConfig:
+	def ramp(cls, ini: float, fin: float, k_step: int | None = None) -> ActivePowerConfig:
 		r""":math:`\alpha: \alpha_{ini} \to \alpha_{fin}`, linear over step ``k_step``."""
 		return cls(k_step=k_step, val_ini=ini, val_fin=fin)
 
 	@classmethod
-	def function(cls, k_step: int, func: Callable[[float], float]) -> ActivePowerConfig:
+	def function(cls, func: Callable[[float], float], k_step: int | None = None) -> ActivePowerConfig:
 		r""":math:`\alpha = g_k(t)` on step ``k_step``."""
 		return cls(k_step=k_step, func=func)
 
 	def to_dict(self) -> dict[str, float | None]:
 		"""Keyword arguments of ``dolfin_mech.core.TimeVaryingConstant``."""
 		return {"val": self.val, "val_ini": self.val_ini, "val_fin": self.val_fin}
+
+
+@dataclass(frozen=True)
+class ActivatedStep(Step):
+	r""":class:`~fenicsoft.integration.Step` carrying its own :math:`\alpha` config.
+
+	Attributes:
+	    activation: :math:`\alpha` on this step, without ``k_step``. ``None``: keep the previous value.
+	"""
+
+	activation: ActivePowerConfig | None = None
+
+	def __post_init__(self) -> None:
+		"""Check the step fields and that ``activation`` has no ``k_step`` (set from the position).
+
+		Raises:
+		    ValueError: Invalid step fields, or ``activation.k_step`` given.
+		"""
+		super().__post_init__()
+		if self.activation is not None and self.activation.k_step is not None:
+			raise ValueError("ActivatedStep.activation must not set k_step: it is the step position.")
+
+
+def configs_from_steps(steps: Sequence[Step]) -> list[ActivePowerConfig]:
+	r"""One :class:`ActivePowerConfig` per step carrying one, with ``k_step`` = its position :math:`k` in ``steps``.
+
+	Args:
+	    steps: Load steps, in order (plain :class:`~fenicsoft.integration.Step` allowed: no config, previous
+	        :math:`\alpha` kept).
+
+	Returns:
+	    Configs for :class:`ActivationSchedule` (``activation_configs`` / ``power_configs`` of the laws).
+	"""
+	return [
+		replace(step.activation, k_step=k_step)
+		for k_step, step in enumerate(steps)
+		if isinstance(step, ActivatedStep) and step.activation is not None
+	]
 
 
 class ActivationSchedule:
@@ -106,12 +147,19 @@ class ActivationSchedule:
 
 		Until the first :meth:`set_k_step`, the current step is the first one with a constant or ramp config
 		(function configs are skipped).
+
+		Raises:
+		    ValueError: A config without ``k_step`` (build them with :func:`configs_from_steps`).
 		"""
+		self._configs: dict[int, ActivePowerConfig] = {}
+		for config in configs:
+			if config.k_step is None:
+				raise ValueError("ActivePowerConfig without k_step: use configs_from_steps(steps) for ActivatedStep.")
+			self._configs[config.k_step] = config
 		self._steps = simulation_steps
-		self._configs = {config.k_step: config for config in configs}
 		self._managers = {
-			config.k_step: dmech.core.TimeVaryingConstant(**config.to_dict())
-			for config in configs
+			k_step: dmech.core.TimeVaryingConstant(**config.to_dict())
+			for k_step, config in self._configs.items()
 			if config.func is None
 		}
 		first = min(self._managers) if self._managers else 0
@@ -146,7 +194,7 @@ class ActivationSchedule:
 		if self._config is None:
 			return
 		if self._config.func is not None:
-			step = self._steps[self._config.k_step]  # IndexError on a missing step
+			step = self._steps[self._k_step]  # IndexError on a missing step
 			self.p_act.assign(self._config.func(step.t_ini + t_step * (step.t_fin - step.t_ini)))
 		else:  # constant or ramp: a TimeVaryingConstant exists for this step
 			assert self._manager is not None  # built for every config without func
