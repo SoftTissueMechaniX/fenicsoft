@@ -55,8 +55,9 @@ ENTRIES=(
 	"app/jellyfish/smooth_bcs | applications/cylinder_jellyfish_contraction | main_internal_variable_smooth_bcs.py | heavy"
 	"app/hydrogel_inflation/reduced | applications/hydrogel_inflation | main_reduced_mesh.py | heavy,mpi"
 	"app/hydrogel_inflation/reduced/post_processing | applications/hydrogel_inflation | -c from post_process import plot_3d_xz_angled_evolution; from pathlib import Path; plot_3d_xz_angled_evolution(dat_file='outputs/results/hydrogel_inflation-qois.dat', length=0.00025, radius=6e-05, y_c=0.0005, z_c=0.0004, output_folder=Path('outputs/images')) | heavy,after=app/hydrogel_inflation/reduced"
-	"app/hydrogel_inflation/full | applications/hydrogel_inflation | main_full_mesh.py | heavy,mpi"
-	"app/hydrogel_inflation/full/post_processing | applications/hydrogel_inflation | -c from post_process import plot_3d_xz_angled_evolution; from pathlib import Path; plot_3d_xz_angled_evolution(dat_file='outputs/results/hydrogel_inflation-qois.dat', length=0.015, radius=6e-05, y_c=0.001, z_c=0.0004, output_folder=Path('outputs/images')) | heavy,after=app/hydrogel_inflation/full"
+	# full mesh: same model as the reduced one, too costly for a smoke run (kept for reference)
+	# "app/hydrogel_inflation/full | applications/hydrogel_inflation | main_full_mesh.py | heavy,mpi"
+	# "app/hydrogel_inflation/full/post_processing | applications/hydrogel_inflation | -c from post_process import plot_3d_xz_angled_evolution; from pathlib import Path; plot_3d_xz_angled_evolution(dat_file='outputs/results/hydrogel_inflation-qois.dat', length=0.015, radius=6e-05, y_c=0.001, z_c=0.0004, output_folder=Path('outputs/images')) | heavy,after=app/hydrogel_inflation/full"
 	"app/pillars/stage_a | applications/hill_microtissue_pillars | pillars_biaxial.py | heavy,mpi"
 	"app/pillars/cut | applications/hill_microtissue_pillars | pillars_cut_to_core.py | heavy,after=app/pillars/stage_a"
 	"app/pillars/stage_b | applications/hill_microtissue_pillars | pillars_uniaxial_release.py | heavy,mpi,after=app/pillars/cut"
