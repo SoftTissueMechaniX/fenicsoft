@@ -74,7 +74,7 @@ _STAGNATION_PLATEAU_RELATIVE_ERROR = [3e-6, 0.15]
 
 def _build_problem(
 	project_prefix: Path, min_simu_seconds: Optional[float]
-) -> Tuple[dolfin_mech.problems.Problem, UserInputs, Any]:
+) -> Tuple[dolfin_mech.problems.Problem, main_one_steps.UserInputs, Any]:
 	r"""Build the problem of ``main_one_steps.py`` over the single step of the module docstring.
 
 	Args:
