@@ -94,6 +94,7 @@ Elementary demos (`demos/`):
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |
 | `smooth_muscle_cells/porous_hydrogel/hill_box` | Gel slab clamped on two faces, contracted by Hill-chain cells (CE evolution $R_a$, optional cell transport and reorientation); nondimensionalised by the parameters, quadrature degree per residual row (`ResidualRows`), SI outputs and orientation post-processing; tests in its `test/` folder, see its `README.md` |
+| `smooth_muscle_cells/porous_hydrogel/hill_cylinder_free` | Free-floating gel cylinder (drained and traction-free on its whole boundary, isostatic 3-2-1 support), same Hill-chain model as `hill_box`; height change, radius change and $V/V_0$, see its `README.md` |
 
 Applications (`demos/applications/`):
 
