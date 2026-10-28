@@ -219,7 +219,7 @@ class UserInputs:
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	r"""Run the demo: mesh, problem, solve, post-processing (MPI-aware).
 
-	The 3D GIFs are generated in serial only; under MPI the command to run them afterwards is printed.
+	Plots and 3D GIFs are made in serial only; under MPI the command to run them afterwards is logged.
 
 	Args:
 	    user_inputs: Inputs.
@@ -319,16 +319,12 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if success and rank == 0:
 		qoi_path = Path(f"{simulation_paths.results_base_name}-qois.dat")
 
-		plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
-
 		if comm.Get_size() > 1:
-			logging.getLogger(__name__).warning(
-				"MPI detected (>1 rank). Skipping 3D GIF generation to prevent resource locking."
-			)
-
+			# matplotlib on rank 0 while the other ranks wait in MPI can take hours (mathtext): plot in serial.
 			cmd = (
-				f"python3 -c 'from post_process import plot_3d_xz_angled_evolution; "
+				f"python3 -c 'from post_process import plot_3aiii_dynamics, plot_3d_xz_angled_evolution; "
 				f"from pathlib import Path; "
+				f'plot_3aiii_dynamics(dat_file="{qoi_path}", output_folder=Path("{simulation_paths.images_folder}")); '
 				f"plot_3d_xz_angled_evolution("
 				f'dat_file="{qoi_path}", '
 				f"length={geometry_config.length}, "
@@ -339,13 +335,10 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 				f")'"
 			)
 
-			print("\n" + "!" * 60)
-			print("TO GENERATE GIFS IN SERIAL, RUN:")
-			print(cmd)
-			print("!" * 60 + "\n")
-
+			logging.getLogger(__name__).warning(f"MPI run (>1 rank): plots skipped. Run them in serial:\n{cmd}")
 		else:
-			logging.getLogger(__name__).info("Serial mode detected. Generating 3D GIFs...")
+			logging.getLogger(__name__).info("Serial run: plots and 3D GIFs...")
+			plot_3aiii_dynamics(dat_file=qoi_path, output_folder=simulation_paths.images_folder)
 			plot_3d_xz_angled_evolution(
 				dat_file=qoi_path,
 				length=geometry_config.length,
