@@ -11,7 +11,10 @@ hours. The script runs unchanged (``runpy``); only :class:`dolfin_mech.core.Time
   post-processing);
 * every ``integrate`` that returns False marks the run failed, even if the demo ignores it (exit code 1);
 * ``--max-integrations N`` stops the script after its N-th time integration (:class:`SmokeDone`, exit code 0), for
-  demos that integrate in a loop (parameter identification).
+  demos that integrate in a loop (parameter identification);
+* the process ends right after the script (:func:`exit_now`): no interpreter teardown, whose collective PETSc/dolfin
+  destructors can deadlock under MPI once the demo is over; an exception aborts every rank (exit code 1) instead of
+  leaving the other ranks waiting.
 
 Usage::
 
@@ -22,8 +25,10 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import os
 import runpy
 import sys
+import traceback
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
@@ -104,6 +109,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 		runpy.run_path(str(script), run_name="__main__")
 	except SmokeDone:
 		pass
+	except Exception:  # one failing rank would leave the others waiting: abort them all
+		traceback.print_exc()
+		sys.stdout.flush()
+		sys.stderr.flush()
+		MPI.COMM_WORLD.Abort(1)
 
 	messages: List[str] = [f"{key}={value}" for key, value in counters.items()]
 	if MPI.COMM_WORLD.rank == 0:
@@ -111,5 +121,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 	return 1 if counters["failed"] else 0
 
 
+def exit_now(code: int) -> None:
+	"""End the process with ``code`` once every rank is here, without the interpreter teardown.
+
+	Barrier, ``MPI_Finalize``, then ``os._exit``: the remaining dolfin/PETSc objects are not destroyed one by one
+	(their collective destructors, called in a rank-dependent order, can hang after the demo has finished).
+
+	Args:
+	    code: Exit code.
+	"""
+	sys.stdout.flush()
+	sys.stderr.flush()
+	MPI.COMM_WORLD.Barrier()
+	MPI.Finalize()
+	os._exit(code)
+
+
 if __name__ == "__main__":
-	sys.exit(main())
+	exit_now(main())
