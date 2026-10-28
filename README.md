@@ -93,6 +93,7 @@ Elementary demos (`demos/`):
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |
+| `smooth_muscle_cells/porous_hydrogel/hill_box` | Gel slab clamped on two faces, contracted by Hill-chain cells (CE evolution $R_a$, optional cell transport and reorientation); nondimensionalised by the parameters, quadrature degree per residual row (`ResidualRows`), SI outputs and orientation post-processing; tests in its `test/` folder, see its `README.md` |
 
 Applications (`demos/applications/`):
 
@@ -104,6 +105,8 @@ Applications (`demos/applications/`):
 | `gradient` | Through-thickness gradient fields on the cornea |
 
 Each demo module docstring states the geometry, the boundary conditions (with a figure), the residuals and the validation.
+A demo may carry its own tests in a `test/` sub-folder (they import the demo); `make test` does not collect them: run
+`pytest <demo>/test`.
 
 ---
 
