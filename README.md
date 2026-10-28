@@ -92,6 +92,7 @@ Elementary demos (`demos/`):
 | `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step, in SI or nondimensionalised (by the parameters or by the operators' `scale_factor`) |
 | `transient_thermic` | Transient heat diffusion in a rectangle |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
+| `beam_flexion` | Neo-Hookean beam clamped at one end, bent by a rigid rotation of the other end imposed with `constraints.add_expression_constraint` (one step) |
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |

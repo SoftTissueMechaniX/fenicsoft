@@ -78,8 +78,8 @@ Note:
     and :math:`u_z(y)` genuinely vary across the face -- so neither can be
     imposed with an ordinary whole-marker ``Constraint`` (only :math:`u_x=0`
     qualifies for that). Instead,
-    :class:`~fenicsoft.constraints.ExpressionFaceConstraint` builds a
-    ``dolfin.DirichletBC`` directly from a ``dolfin.Expression``, so the
+    :class:`~fenicsoft.constraints.ExpressionFaceConstraint` drives a
+    ``dolfin.DirichletBC`` built from a ``dolfin.Expression``, so the
     field is imposed *exactly*, continuously, at every point of the
     ``BOTTOM``/``TOP`` markers -- not just at a discrete set of pinned
     vertices. Earlier versions of this demo, before that class existed,
@@ -171,12 +171,12 @@ Note:
     a plain ``val`` is held constant for the whole step it is set on, while
     a ``(val_ini, val_fin)`` pair is linearly interpolated over that step's
     normalized time. :class:`~fenicsoft.constraints.ExpressionFaceConstraint`
-    mirrors this with its own ``(tau_ini, tau_fin)`` ramp on a scalar
-    amplitude multiplying the (time-invariant) spatial shape. Step 0
-    therefore passes ``tau_ini=0``/``tau_fin=1`` for :math:`u_y`/:math:`u_z`
+    mirrors this with the same ``val`` or ``(val_ini, val_fin)`` on a scalar
+    amplitude ``tau`` multiplying the (time-invariant) spatial shape. Step 0
+    therefore passes ``val_ini=0``/``val_fin=1`` for :math:`u_y`/:math:`u_z`
     (and ``val_ini=0``/``val_fin=0`` for :math:`u_x`), ramping the bending
     field in from the undeformed state; steps 1 and 2 pass
-    ``tau_ini=tau_fin=1`` (and ``val=0`` for :math:`u_x`), holding the field
+    ``val=1`` (and ``val=0`` for :math:`u_x`), holding the field
     fixed at its already-reached target -- see :func:`set_weak_form_and_bcs`.
 
 Command-Line Parameters
@@ -283,7 +283,7 @@ from analytics.beam_bending import FourPointBendingConfig, deflection, rotation
 from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import integration, io
-from fenicsoft.constraints import ExpressionFaceConstraint
+from fenicsoft.constraints import add_expression_constraint
 from fenicsoft.io.mesh import convert_msh_to_xdmf, load_mesh_data
 from fenicsoft.materials import fiber_orientation, parameters_conversions
 # Archived law: import it from the repository root (archives/ is not installed).
@@ -730,36 +730,31 @@ def setup_materials(
 	return material, active_mat
 
 
-def _tau_ramp_for_step(user_inputs: UserInputs, step_idx: int) -> tuple[float, float]:
-	"""Looks up the ``(tau_ini, tau_fin)`` bending-field ramp for a given step.
+def _tau_ramp_for_step(user_inputs: UserInputs, step_idx: int) -> dict[str, float | None]:
+	"""Looks up the bending-field ramp of ``tau`` for a given step.
 
 	``user_inputs.bending_configs`` reuses
 	:class:`~fenicsoft.materials.cell.active.aniso.law.ActivePowerConfig` as a
 	generic per-``k_step`` ``(val | val_ini/val_fin)`` ramp spec -- the same
 	pattern already used for ``user_inputs.activation_configs`` (the active
-	power schedule), just applied to a different quantity. A ``.val`` entry
-	(built via :meth:`ActivePowerConfig.constant`) means "held fixed for this
-	step", returned as ``tau_ini == tau_fin == val``; a ``.val_ini``/
-	``.val_fin`` entry (built via :meth:`ActivePowerConfig.ramp`) is returned
-	as-is.
+	power schedule), just applied to a different quantity.
 
 	Args:
 		user_inputs: Configuration holding ``bending_configs``.
 		step_idx: The step index (``k_step``) to look up.
 
 	Returns:
-		tuple[float, float]: The ``(tau_ini, tau_fin)`` pair for that step.
+		dict[str, float | None]: ``val``/``val_ini``/``val_fin`` of that step
+		(:meth:`ActivePowerConfig.to_dict`), passed to
+		:func:`~fenicsoft.constraints.add_expression_constraint`.
 
 	Raises:
 		ValueError: If no entry in ``user_inputs.bending_configs`` matches
 			``step_idx``.
 	"""
 	for config in user_inputs.bending_configs:
-		if config.k_step != step_idx:
-			continue
-		if config.val is not None:
-			return float(config.val), float(config.val)
-		return float(config.val_ini), float(config.val_fin)
+		if config.k_step == step_idx:
+			return config.to_dict()
 	raise ValueError(f"No bending_configs entry for k_step={step_idx}. Aborting.")
 
 
@@ -781,8 +776,9 @@ def set_weak_form_and_bcs(
 	topological ``dolfin_mech.core.constraint.Constraint`` on the entire
 	``BOTTOM``/``TOP`` markers. :math:`u_y` and :math:`u_z` both genuinely
 	vary with :math:`y`, which a plain ``Constraint`` cannot represent (see
-	the module docstring); they are instead each imposed with one
-	:class:`~fenicsoft.constraints.ExpressionFaceConstraint` per face, built
+	the module docstring); they are instead each imposed per face with
+	:func:`~fenicsoft.constraints.add_expression_constraint` (one
+	:class:`~fenicsoft.constraints.ExpressionFaceConstraint`), built
 	from a ``dolfin.Expression`` evaluated continuously over the *entire*
 	marker -- no vertex enumeration, sampling, or per-point search is
 	needed at all, since the field is genuinely continuous rather than a
@@ -805,8 +801,8 @@ def set_weak_form_and_bcs(
 	    assembled system ill-conditioned ("linear solver failed") once
 	    accumulated rotation grew large. :class:`ExpressionFaceConstraint`
 	    (see :mod:`fenicsoft.constraints.expression_face_constraint` for the
-	    full mechanism) sidesteps all of this: it builds a single
-	    ``dolfin.DirichletBC`` from a compiled ``dolfin.Expression``,
+	    full mechanism) sidesteps all of this: it ramps a single
+	    ``dolfin.DirichletBC`` built from a compiled ``dolfin.Expression``,
 	    exactly like ``dolfin_mech``'s own topological ``Constraint`` does
 	    for a uniform value, so the field is exact and gap-free at *every*
 	    face degree of freedom, at the same per-step assembly cost as any
@@ -816,8 +812,8 @@ def set_weak_form_and_bcs(
 	fixed for the whole step, while a ``(val_ini, val_fin)`` pair is
 	linearly interpolated over that step's normalized time; the
 	:class:`~fenicsoft.constraints.ExpressionFaceConstraint` instances used
-	for :math:`u_y`/:math:`u_z` mirror this with their own
-	``(tau_ini, tau_fin)``, looked up per step from
+	for :math:`u_y`/:math:`u_z` mirror this with the same ``val`` or
+	``(val_ini, val_fin)`` on their amplitude ``tau``, looked up per step from
 	``user_inputs.bending_configs`` via :func:`_tau_ramp_for_step` --
 	reusing :class:`~fenicsoft.materials.cell.active.aniso.law.ActivePowerConfig`
 	as a generic per-step ramp spec, exactly the pattern already used for
@@ -827,9 +823,9 @@ def set_weak_form_and_bcs(
 	three-step protocol as the active power schedule (see the module
 	docstring's Loading / Activation Protocol table): step 0 ("flexion
 	onset") ramps the bending field in from the undeformed state
-	(``tau_ini=0``/``tau_fin=1``); steps 1 ("contraction") and 2
+	(``val_ini=0``/``val_fin=1``); steps 1 ("contraction") and 2
 	("sustainment") hold it at its already-reached target
-	(``tau_ini=tau_fin=1``). :math:`u_x` is always held at zero
+	(``val=1``). :math:`u_x` is always held at zero
 	(``val_ini=0``/``val_fin=0``, every step), independently of
 	``bending_configs``, since a rotation about the out-of-plane axis never
 	moves a point out of plane in the first place -- there is nothing to
@@ -877,7 +873,7 @@ def set_weak_form_and_bcs(
 		# steps 1-2: held at the already-reached target, by default -- see
 		# _tau_ramp_for_step). u_x is always held at zero: a rotation about
 		# the out-of-plane axis never moves a point out of plane, in any step.
-		tau_ini, tau_fin = _tau_ramp_for_step(user_inputs, step_idx)
+		tau_ramp = _tau_ramp_for_step(user_inputs, step_idx)
 
 		for label, _axial_position, marker_id in end_faces:
 			w0 = face_targets[label]["w0"]
@@ -896,31 +892,23 @@ def set_weak_form_and_bcs(
 			# u_y = w0 + y*(cos(theta0) - 1) and u_z = -y*sin(theta0) both
 			# genuinely vary with the in-face coordinate y=x[1]; each is
 			# imposed continuously over the whole face via a compiled
-			# Expression instead of a uniform Constant. Appended directly to
-			# problem.steps[step_idx].constraints, mirroring exactly what
-			# Problem.add_constraint does internally for an ordinary
-			# Constraint (see dolfin_mech.problems.problem.Problem.add_constraint).
-			u_y_constraint = ExpressionFaceConstraint(
-				function_space=problem.displacement_subsol.fs.sub(1),
-				cppcode="dtau*(w0 + x[1]*(cos(theta0) - 1.0))",
-				spatial_kwargs={"w0": w0, "theta0": theta0},
-				sub_domains=boundaries_mf,
-				sub_domain_id=marker_id,
-				tau_ini=tau_ini,
-				tau_fin=tau_fin,
-				degree=degree,
+			# Expression instead of a uniform Constant.
+			face_fields = (
+				(1, "dtau*(w0 + x[1]*(cos(theta0) - 1.0))", {"w0": w0, "theta0": theta0}),  # u_y
+				(2, "-dtau*x[1]*sin(theta0)", {"theta0": theta0}),  # u_z
 			)
-			u_z_constraint = ExpressionFaceConstraint(
-				function_space=problem.displacement_subsol.fs.sub(2),
-				cppcode="-dtau*x[1]*sin(theta0)",
-				spatial_kwargs={"theta0": theta0},
-				sub_domains=boundaries_mf,
-				sub_domain_id=marker_id,
-				tau_ini=tau_ini,
-				tau_fin=tau_fin,
-				degree=degree,
-			)
-			problem.steps[step_idx].constraints += [u_y_constraint, u_z_constraint]
+			for component, cppcode, parameters in face_fields:
+				add_expression_constraint(
+					problem,
+					problem.displacement_subsol.fs.sub(component),
+					cppcode,
+					boundaries_mf,
+					marker_id,
+					k_step=step_idx,
+					parameters=parameters,
+					degree=degree,
+					**tau_ramp,
+				)
 
 	return problem
 
