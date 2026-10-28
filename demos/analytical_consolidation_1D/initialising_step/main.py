@@ -298,8 +298,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 

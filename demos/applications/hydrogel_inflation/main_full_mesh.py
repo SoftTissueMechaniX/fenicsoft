@@ -57,7 +57,7 @@ import dolfin
 import dolfin_mech
 import matplotlib
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	CubeMinusCylinderGeometry,
@@ -120,7 +120,7 @@ class UserInputs:
 	    displacement_name: Name of :math:`\mathbf u`.
 	    pressure_family: Element family of :math:`p`.
 	    pressure_name: Name of :math:`p`.
-	    steps: Time steps, dicts ``{duration, dt_ini, dt_min}``.
+	    steps: Time steps (s).
 	    hydraulic_resistance_cell: :math:`R_{cell}` (Pa s/m).
 	    hydraulic_conductivity_scalar: :math:`k = k_{int}/\mu`.
 	    hydraulic_conductivity_matrix: :math:`\mathbf K = k\,\mathbf I`.
@@ -178,11 +178,11 @@ class UserInputs:
 	pressure_family: str = "CG"
 	pressure_name: str = "liquid_pressure"
 
-	steps: Sequence[Any] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			{"duration": 0.5, "dt_ini": 0.05, "dt_min": 0.01},  # Loading Step (t=0 à 0.5s)
-			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Sustaining phase (t=0.5 à 2.5s)
-			{"duration": 0.5, "dt_ini": 0.1, "dt_min": 0.01},  # Relaxation (t=2.5 à 3.5s)
+			integration.Step(duration=0.5, init_dt=0.05, min_dt=0.01),  # loading, t: 0 -> 0.5 s
+			integration.Step(duration=0.5, init_dt=0.1, min_dt=0.01),  # sustaining, t: 0.5 -> 1 s
+			integration.Step(duration=0.5, init_dt=0.1, min_dt=0.01),  # relaxation, t: 1 -> 1.5 s
 		]
 	)
 	hydraulic_resistance_cell: float = 1e12
@@ -419,8 +419,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 

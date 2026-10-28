@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from dolfin_mech.problems import Problem
 
+from fenicsoft import integration
 from fenicsoft.mesh_geometries import Bicone, CorneaGeometry, GmshKeys, MeshOptions
 
 project_root = str(Path(__file__).resolve().parents[4])
@@ -61,7 +62,7 @@ class UserInputs:
 	    displacement_name: Name of :math:`\mathbf u`.
 	    gradient_family: Element family of :math:`g` (:mod:`~demos.applications.push_cornea.src.gradient`).
 	    gradient_name: Name of :math:`g`.
-	    nb_steps: Loading step duration: ``nb_steps`` increments of initial size 1 (adaptive).
+	    step: Loading step: duration 15 = 15 increments of initial size 1 (adaptive).
 	    pressure_final: Final pressure :math:`P` (MPa).
 	    solver_parameters: Newton parameters.
 	    integrator_parameters: Adaptive time-stepping parameters.
@@ -111,7 +112,7 @@ class UserInputs:
 	gradient_family: str = "CG"
 	gradient_name: str = "LinearGradient"
 
-	nb_steps: int = 15
+	step: integration.Step = integration.Step(duration=15.0, init_dt=1.0, min_dt=1.0)
 	pressure_final: float = 1.5e-2
 
 	solver_parameters: Dict[str, Any] = field(

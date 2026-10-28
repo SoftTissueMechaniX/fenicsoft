@@ -25,8 +25,8 @@ Settings
 * ``_DT_INI = 0.1``, ``min_dt = dt_ini``, no ``max_dt``: the constant :math:`\Delta t` of ``main_one_steps.py``.
 * ``_N_ITER_MAX = 20``: margin over the default 10.
 
-``Problem.add_step`` has no ``min_simu_seconds`` argument: ``_build_problem`` copies it onto ``problem.steps[0]``
-(see :class:`fenicsoft.integration.Step`).
+``min_simu_seconds`` reaches ``problem.steps[0]`` through ``initialise_problem`` of ``main_one_steps.py``, which
+registers the steps with :func:`fenicsoft.integration.add_steps`.
 """
 
 import importlib.util
@@ -129,8 +129,6 @@ def _build_problem(
 	get_mesh_object_size_stats(mesh)
 
 	problem = initialise_problem(mesh, domains_mf, boundaries_mf, points_mf, user_inputs)
-
-	problem.steps[0].min_simu_seconds = user_inputs.steps[0].min_simu_seconds
 
 	kirchhoff_material = materials.iso.kirchhoff.Constitutive(
 		kinematics=problem.kinematics, parameters=user_inputs.kirchhoff_params, name="kirchoff"

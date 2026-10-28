@@ -70,10 +70,7 @@ def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Funct
 	problem.set_foi_finite_elements_DG(user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
-	problem.add_step(
-		Deltat=1.0,
-		dt_ini=1.0,
-	)
+	fenicsoft.integration.add_step(problem, fenicsoft.integration.Step(duration=1.0, init_dt=1.0, min_dt=1.0))
 
 	problem.add_operator(
 		fenicsoft.operators.DarcyGradient(

@@ -36,6 +36,7 @@ The solve is dimensionless (by the parameters) with $L_0 = T$ (gel thickness): $
 | --- | --- |
 | `fenicsoft.materials.domain_fields` | $\chi_{gel}$ (DG0) and $\chi^{int}_{pil}$ (CG1: initial $\Phi_c = 0$ strictly inside the pillars) |
 | `fenicsoft.materials.permeability`, `fenicsoft.materials.volumetric.CompactionVolumetricPenalty`, `fenicsoft.materials.cell.active.hill` | gel laws |
+| `fenicsoft.materials.cell.active.activation` (`ActivatedStep`, `configs_from_steps`), `fenicsoft.integration.add_steps` | steps with their $\alpha(t)$, `min_simu_seconds` set on the `dolfin_mech` steps |
 | `fenicsoft.operators.ChangeRate` | frozen $\Phi_c$, $\varepsilon_a$ in the pillars |
 | `fenicsoft.mesh` (`extract_submesh_by_tags`, `project_facet_tags`, `build_dg0_gather_map`, `transfer_*`) | cut |
 | `fenicsoft.io` (`write_function_checkpoint`, `read_function_checkpoint`, `write_submesh_to_xdmf`) | hand-over |

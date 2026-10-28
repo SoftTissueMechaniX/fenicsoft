@@ -48,10 +48,10 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | Sub-package | Role | Main content |
 | --- | --- | --- |
 | `mesh_geometries` | Tagged Gmsh meshes (domains, boundaries, refinement zones) | `Box`, `Rectangle`, `Cylinder`, `CubeMinusCylinder`, `Cornea`, `MicrotissuePillars` geometries and generators |
-| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties; `CompactionVolumetricPenalty`: barrier at $J_{\min} = \Phi_{s,0} + \Phi_c$), `permeability` ($k(\phi_\ell)/\eta$: `constant`, `kozeny_carman`, `holmes_mow`, `compaction_power`; $\mathbf K_L = (k/\eta) J\mathbf C^{-1}$), `saturated_mixture` ($J_{\min}$, $\Phi_\ell$, $\phi_\ell$, $\phi_s$), `cell.active` (`activation.ActivationSchedule` $\alpha(t)$ from `ActivePowerConfig`, `iso` cell prestress, `hill` chain SEE–(CE ∥ PEE): $\mathbf S_h = \Phi_c T_e/I_4\,\mathbf f_0\otimes\mathbf f_0$, `check_uniqueness`), `orientation` (fibre direction $\mathbf f_0$, `fiber_reorientation_angle`; `display`: current fibre, tilt, order parameter), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
+| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties; `CompactionVolumetricPenalty`: barrier at $J_{\min} = \Phi_{s,0} + \Phi_c$), `permeability` ($k(\phi_\ell)/\eta$: `constant`, `kozeny_carman`, `holmes_mow`, `compaction_power`; $\mathbf K_L = (k/\eta) J\mathbf C^{-1}$), `saturated_mixture` ($J_{\min}$, $\Phi_\ell$, $\phi_\ell$, $\phi_s$), `cell.active` (`activation.ActivationSchedule` $\alpha(t)$ from `ActivePowerConfig`, `ActivatedStep` + `configs_from_steps`: $\alpha$ carried by its step, `iso` cell prestress, `hill` chain SEE–(CE ∥ PEE): $\mathbf S_h = \Phi_c T_e/I_4\,\mathbf f_0\otimes\mathbf f_0$, `check_uniqueness`), `orientation` (fibre direction $\mathbf f_0$, `fiber_reorientation_angle`; `display`: current fibre, tilt, order parameter), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
 | `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (bi/triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`, `ContractileEvolution` $R_a$ of the Hill chain); `ResidualRows`: per residual row, quadrature degree $q_r$ (`measure`) and `scale_factor` $s_r v/\mathcal N_r$ |
 | `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
-| `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit, selected XDMF fields, logs on rank 0 only) |
+| `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `add_step` / `add_steps` (register on the `dolfin_mech` problem, `min_simu_seconds` included), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit, selected XDMF fields, logs on rank 0 only) |
 | `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
 | `scaling` | Characteristic scales of a dimensionless solve | `CharacteristicScales` ($L_0, \mu_0, \rho_0$, $t_0 = L_0^2\eta/(k\kappa)$; $\hat x = x/X_0$ on floats and UFL), `nondimensionalize_step`, `nondimensionalize_write_period` (integrator inputs in $\hat t = t/t_0$) |
@@ -75,7 +75,7 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 │   ├── unit/               # Component-level tests
 │   ├── integration/        # Full solves (Terzaghi, incl. nondimensionalization methods; materials, Hill one element vs 0D, meshing)
 │   ├── environment/        # Installation checks
-│   └── conventions/        # Rules on the tests themselves (explicit tolerances)
+│   └── conventions/        # Code rules (explicit tolerances, load steps via integration.add_step)
 ├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
 ├── archives/               # Superseded code kept for reference (not installed, tested nor linted; in the docs)
 ├── docker/                 # Dockerfiles: dolfin, dolfin_mech, fenicsoft, fenicsx
@@ -252,6 +252,10 @@ Conventions:
   `np.isclose` / `np.allclose` / `assert_allclose(rtol=, atol=)`): the defaults are hidden and scale dependent.
   Exact arithmetic: `rel=1e-12, abs=0.0`; a zero target: `rel=0.0, abs=...`. Guard:
   `tests/conventions/test_explicit_tolerances.py`.
+* **Load steps:** a demo describes its steps as `fenicsoft.integration.Step` (or `ActivatedStep` when an activation
+  $\alpha(t)$ goes with each step, read back by `configs_from_steps`) in its `UserInputs` and registers them with
+  `integration.add_steps(problem, steps)` (one step: `integration.add_step`), never `problem.add_step(Deltat=...)`,
+  which drops `min_simu_seconds`. Guard: `tests/conventions/test_load_steps.py`.
 * **UFL guards:** floors, caps and positive/negative parts go through `fenicsoft.ufl_functions` (`floored`, `capped`,
   `macaulay`, `macaulay_negative`, all built on `piecewise`), not an inline `dolfin.conditional`.
 

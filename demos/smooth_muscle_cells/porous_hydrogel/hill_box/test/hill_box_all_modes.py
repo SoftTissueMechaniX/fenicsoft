@@ -80,7 +80,7 @@ from fenicsoft.integration import Step
 from fenicsoft.io import xdmf_units
 from fenicsoft.materials import permeability as perm
 from fenicsoft.materials import saturated_mixture
-from fenicsoft.materials.cell.active.activation import ActivePowerConfig
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.materials.cell.active.hill import law as hill_law
 from fenicsoft.materials.cell.active.hill.functions import SeeVariant
 from fenicsoft.materials.orientation import display, generic
@@ -160,8 +160,7 @@ class UserInputs:
 	    hapt_coeff: :math:`h_\phi` (m^5/(kg.s)).
 	    prol_coeff: :math:`r` (1/s).
 	    displacement_degree: Degree :math:`k` of :math:`\mathbf u` (:math:`p, \Phi_c, \tilde\phi_s` use :math:`k-1`).
-	    steps: Time steps (s), one short ramp by default.
-	    activation_configs: :math:`\alpha(t)` per step.
+	    steps: Time steps (s) with their :math:`\alpha(t)` (``activation``), one short ramp by default.
 	    sol_tol: Newton tolerance, the same for every (dimensionless) unknown.
 	    solver_parameters: ``NonlinearSolver`` parameters (``sol_tol`` added at run time).
 	    integrator_parameters: ``TimeIntegrator`` adaptive-``dt`` parameters.
@@ -242,9 +241,10 @@ class UserInputs:
 	displacement_degree: int = 2
 
 	# --- Time ---
-	steps: Sequence[Step] = field(default_factory=lambda: (Step(duration=20.0, init_dt=5.0, min_dt=0.5),))
-	activation_configs: Sequence[ActivePowerConfig] = field(
-		default_factory=lambda: [ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=1.0)]
+	steps: Sequence[ActivatedStep] = field(
+		default_factory=lambda: (
+			ActivatedStep(duration=20.0, init_dt=5.0, min_dt=0.5, activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0)),
+		)
 	)
 
 	# --- Solver ---
@@ -636,10 +636,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old, Q_expr=problem.Q_expr
 	)
 
-	for step_idx, step in enumerate(coefficients.steps):
-		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
-		if step.min_simu_seconds is not None:
-			problem.steps[step_idx].min_simu_seconds = step.min_simu_seconds
+	integration.add_steps(problem, coefficients.steps)
 
 	problem.permeability = build_permeability(problem, user_inputs, coefficients)
 	problem.k_l_tensor = problem.permeability.tensor
@@ -726,7 +723,7 @@ def build_materials(
 	hill_params = hill_law.Parameters(
 		phi_c=problem.phic_func,
 		f0=spherical_mod.f0_from_theta_phi(problem.theta_func, problem.phi_func),
-		activation_configs=user_inputs.activation_configs,
+		activation_configs=configs_from_steps(coefficients.steps),
 		f_max=coefficients.f_max,
 		simulation_steps=problem.steps,
 		use_force_length=user_inputs.use_force_length,

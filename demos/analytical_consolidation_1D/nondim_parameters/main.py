@@ -305,8 +305,7 @@ def initialise_problem(
 	problem.kinematics = dolfin_mech.kinematics.Kinematics(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
-	for step in coefficients.steps:  # NONDIM: durations in t_hat
-		problem.add_step(Deltat=step.duration, dt_ini=step.init_dt, dt_min=step.min_dt, dt_max=step.max_dt)
+	integration.add_steps(problem, coefficients.steps)  # NONDIM: durations in t_hat
 	return problem
 
 

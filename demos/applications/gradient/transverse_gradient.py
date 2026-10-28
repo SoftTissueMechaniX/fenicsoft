@@ -61,8 +61,7 @@ class UserInputs:
 	    foi_degree: Degree of the output fields.
 	    square_gradient_name: Name of :math:`g^2`.
 	    exponential_gradient_name: Name of the exponential gradient.
-	    nb_steps: Pseudo-time duration of the single step.
-	    dt_ini: Initial pseudo-time increment.
+	    step: Single pseudo-time step (duration, increments).
 	    top_val: :math:`g` on TOP.
 	    bottom_val: :math:`g` on BOTTOM.
 	    solver_parameters: Newton parameters.
@@ -94,8 +93,7 @@ class UserInputs:
 	square_gradient_name: str = "SquareGradient"
 	exponential_gradient_name: str = "ExponentialGradient"
 
-	nb_steps: float = 1.0
-	dt_ini: float = 1.0
+	step: fenicsoft.integration.Step = fenicsoft.integration.Step(duration=1.0, init_dt=1.0, min_dt=1.0)
 	top_val: float = 1.0
 	bottom_val: float = 0.0
 
@@ -172,10 +170,7 @@ def main():
 	problem.set_foi_finite_elements_DG(user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
-	problem.add_step(
-		Deltat=user_inputs.nb_steps,
-		dt_ini=user_inputs.dt_ini,
-	)
+	fenicsoft.integration.add_step(problem, user_inputs.step)
 
 	problem.add_operator(
 		fenicsoft.operators.DarcyGradient(

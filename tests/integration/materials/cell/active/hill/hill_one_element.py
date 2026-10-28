@@ -33,7 +33,7 @@ from hill_0d_reference import HillChain0D
 from numpy.typing import NDArray
 
 import fenicsoft
-from fenicsoft.materials.cell.active.activation import ActivePowerConfig
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.materials.cell.active.hill import law as hill_law
 from fenicsoft.operators import ResidualRows
 from fenicsoft.operators.cell import ContractileEvolution
@@ -97,8 +97,24 @@ def run(settings: OneElementRun, out_dir: Path) -> pd.DataFrame:
 	problem.set_quadrature_degree(2)
 	kin = dolfin_mech.kinematics.Kinematics(U=disp.subfunc, U_old=disp.func_old)
 
-	for duration in (settings.ramp_duration, settings.hold_duration):
-		problem.add_step(Deltat=duration, dt_ini=settings.dt, dt_min=settings.dt, dt_max=settings.dt)
+	dt = settings.dt
+	steps = (
+		ActivatedStep(
+			duration=settings.ramp_duration,
+			init_dt=dt,
+			min_dt=dt,
+			max_dt=dt,
+			activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0),
+		),
+		ActivatedStep(
+			duration=settings.hold_duration,
+			init_dt=dt,
+			min_dt=dt,
+			max_dt=dt,
+			activation=ActivePowerConfig.constant(value=1.0),
+		),
+	)
+	fenicsoft.integration.add_steps(problem, steps)
 
 	gel = fenicsoft.materials.iso.neo_hooke.Constitutive(
 		kinematics=kin, parameters=fenicsoft.materials.iso.neo_hooke.Parameters.from_shear_modulus(mu=m.mu)
@@ -110,10 +126,7 @@ def run(settings: OneElementRun, out_dir: Path) -> pd.DataFrame:
 		hill_law.Parameters(
 			phi_c=dolfin.Constant(m.phi_c),
 			f0=dolfin.Constant((1.0, 0.0, 0.0)),
-			activation_configs=[
-				ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=1.0),
-				ActivePowerConfig.constant(k_step=1, value=1.0),
-			],
+			activation_configs=configs_from_steps(steps),
 			f_max=m.f_max,
 			simulation_steps=problem.steps,
 			use_force_length=True,
