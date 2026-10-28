@@ -338,7 +338,7 @@ def set_boundary_conditions(
 		)
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(2),  # Z
-			sub_domain=pt_c,
+			sub_domain=pt_b,
 			val=0.0,
 			k_step=step,
 			method="pointwise",
