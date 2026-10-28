@@ -16,7 +16,7 @@ import dolfin
 import dolfin_mech
 
 import fenicsoft
-from fenicsoft.integration import DecimatedTimeIntegrator
+from fenicsoft.integration import DecimatedTimeIntegrator, Step, add_step
 
 
 def run(
@@ -50,8 +50,7 @@ def run(
 	problem.set_foi_finite_elements_DG(0)
 	problem.set_foi_function_spaces()
 	dt = 1.0 / n_steps
-	problem.add_step(Deltat=1.0, dt_ini=dt, dt_min=dt, dt_max=dt)
-	problem.steps[0].min_simu_seconds = min_simu_seconds
+	add_step(problem, Step(duration=1.0, min_dt=dt, init_dt=dt, max_dt=dt, min_simu_seconds=min_simu_seconds))
 	for operator in (
 		fenicsoft.operators.ChangeRate(function=c.subfunc, function_old=c.func_old, test=c.dsubtest, dx=problem.dV),
 		fenicsoft.operators.DarcyGradient(
