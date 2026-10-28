@@ -104,6 +104,7 @@ Applications (`demos/applications/`):
 | `cylinder_jellyfish_contraction` | Cell-seeded collagen cylinder contraction (Manzano et al. 2015), three variants |
 | `push_cornea` | Cornea indentation: material identification (SVK / HGO-type, constant, linear or exponential through-thickness gradient), see its `README.md` |
 | `gradient` | Through-thickness gradient fields on the cornea |
+| `hill_microtissue_pillars` | Hill-chain gel held by twelve mushroom micropillars (Mostert et al. 2026): stage A biaxial, cut to the core patch, stage B uniaxial release; gel/pillar split by `fenicsoft.materials.domain_fields`, nondimensionalised by the parameters, SI checkpoints and Docker batch; supersedes the archived `microtissue_pillar_spherical`, see its `README.md` |
 
 Each demo module docstring states the geometry, the boundary conditions (with a figure), the residuals and the validation.
 A demo may carry its own tests in a `test/` sub-folder (they import the demo); `make test` does not collect them: run
