@@ -68,7 +68,9 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 .
 ├── src/fenicsoft/          # MAIN PACKAGE (sub-packages above)
 ├── demos/                  # ELEMENTARY DEMOS (simple geometries, one physics each)
-│   └── applications/       # Complex demos (real geometries, reproduced experiments)
+│   ├── applications/       # Complex demos (real geometries, reproduced experiments)
+│   ├── run_demos.sh        # Smoke run of every demo (`make demos`)
+│   └── smoke.py            # One converged increment per time step (used by run_demos.sh)
 ├── tests/
 │   ├── unit/               # Component-level tests
 │   ├── integration/        # Full solves (Terzaghi, incl. nondimensionalization methods; materials, Hill one element vs 0D, meshing)
@@ -172,6 +174,33 @@ python3 main.py              # writes ./outputs (relative to the current folder)
 mpirun -n 4 python3 main.py  # parallel run
 ```
 
+### Checking all demos
+
+`make demos` runs every demo and application listed in `demos/run_demos.sh` in smoke mode (`demos/smoke.py`): each time
+step stops at its first converged increment, then the script goes on as usual (writes, checkpoints, next stage,
+post-processing). It checks in minutes that a change did not break a demo (issue #86, first step towards CI/CD).
+The runs happen in a copy of `demos/` (`build/demos_smoke/`, one log per entry in `logs/`): your outputs are not
+touched. Exit code 1 if an entry fails.
+
+```bash
+make demos                                        # light demos (laptop); heavy ones are SKIPped
+make demos DEMOS_ARGS="--only hill --np 2"        # entries matching a regex (and the stages they need), on 2 ranks
+make demos-all                                    # heavy applications included (out of memory on a laptop: asimov)
+bash demos/run_demos.sh --list                    # entries and flags
+```
+
+On asimov, `make demos-asimov` runs the same, heavy applications included, in the `fenicsoft:latest` image (clone
+mounted on `/app` with its sources first on `PYTHONPATH`, no image rebuild; JIT cache in the volume
+`fenicsoft-dijitso-cache-<user>`), with `DEMOS_NP` ranks (default 16) and `DEMOS_MEM` memory (default `128g`):
+
+```bash
+nohup make demos-asimov > demos_asimov.log 2>&1 &                       # from the clone on asimov
+make demos-asimov DEMOS_NP=30 DEMOS_ARGS="--only pillars --timeout 7200"  # other ranks, subset, longer limit
+```
+
+A new demo is added to `ENTRIES` in `demos/run_demos.sh`: a script (smoke mode), a `-c <code>` post-processing call of a
+batch or a `-m pytest ... test` folder of a demo (run unchanged), with the flags `heavy`, `mpi`, `after=<entry>`, `max=<N>`.
+
 ### Development tasks
 
 The `Makefile` gathers the common tasks (`make help`):
@@ -183,6 +212,7 @@ The `Makefile` gathers the common tasks (`make help`):
 | `make test` | Full test suite (`pytest`) |
 | `make cov` | Tests with coverage report (fails under 90 %) |
 | `make docs` | Sphinx HTML documentation (warnings are errors), in `~/docs_output` |
+| `make demos` / `make demos-all` / `make demos-asimov` | Smoke run of every demo: one converged increment per time step, progress and summary; `demos-all` adds the heavy applications, `demos-asimov` runs them in the Docker image with more ranks and memory |
 | `make clean` | Remove build artefacts, caches and every `outputs/` folder |
 
 ### Documentation
