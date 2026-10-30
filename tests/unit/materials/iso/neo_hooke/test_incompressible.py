@@ -1,8 +1,10 @@
-r"""Unit tests for the incompressible Neo-Hookean law, on mocked kinematics. Requires ``dolfin``."""
+r"""Unit tests for the incompressible Neo-Hookean law: parameters, closed-form values (2D, 3D). Requires ``dolfin``."""
 
-from unittest.mock import MagicMock, patch
+from typing import Any, Callable
+from unittest.mock import MagicMock
 
 import dolfin
+import numpy as np
 import pytest
 
 from fenicsoft.materials.iso.neo_hooke import (
@@ -70,94 +72,66 @@ def test_incompressible_parameters_from_young_poisson() -> None:
 
 
 # =============================================================================
-# Fixtures for Constitutive Law
+# Tests: Constitutive Law on homogeneous deformations
 # =============================================================================
 
-
-@pytest.fixture
-def mock_pressure() -> MagicMock:
-	r"""MagicMock pressure field."""
-	return MagicMock()
+C1, PRESSURE = 2.0, 0.7
+GRAD_DEF_3D = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
+GRAD_DEF_2D = ((1.1, 0.05), (0.02, 0.9))
 
 
-@pytest.fixture
-def base_parameters(mock_pressure: MagicMock) -> IncompressibleParameters:
-	r"""IncompressibleParameters with :math:`C_1 = 2`."""
-	return IncompressibleParameters(c1=2.0, p=mock_pressure)
+def _law(grad_def: tuple, deform: Callable[..., tuple[Any, Any]]) -> tuple[Incompressible, Any]:
+	r"""Incompressible law (:math:`C_1 = 2`, :math:`p = 0.7`) on ``grad_def``, and its mesh."""
+	kin, mesh = deform(grad_def)
+	parameters = IncompressibleParameters(c1=C1, p=dolfin.Constant(PRESSURE))
+	return Incompressible(kinematics=kin, parameters=parameters), mesh
 
 
-def create_mock_kinematics(dim: int) -> MagicMock:
-	r"""MagicMock kinematics of dimension ``dim`` (``J``, ``IC``, ``I``, ``C_inv``, ``F``)."""
-	kin = MagicMock()
-	kin.dim = dim
-
-	# Mathematical UFL nodes
-	kin.J = MagicMock()
-	kin.IC = MagicMock()
-	kin.I = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	kin.F.T = MagicMock()
-
-	return kin
-
-
-# =============================================================================
-# Tests: Constitutive Law Tensors
-# =============================================================================
-
-
-def test_incompressible_base_tensors(base_parameters: IncompressibleParameters) -> None:
-	r"""ener, pk2, pk1, cauchy build with the pressure term."""
-	kin_3d = create_mock_kinematics(dim=3)
-	law = Incompressible(kinematics=kin_3d, parameters=base_parameters)
-
-	# Trigger cached properties to ensure math operations (+, -, *, /) succeed
-	ener = law.ener
-	pk2 = law.pk2
-	pk1 = law.pk1
-	cauchy = law.cauchy
-
-	assert ener is not None
-	assert pk2 is not None
-	assert pk1 is not None
-	assert cauchy is not None
-
-	# Verify specific kinematics nodes used in incompressible formulations are called
-	assert kin_3d.IC.called or hasattr(kin_3d, "IC")
-	assert kin_3d.J.called or hasattr(kin_3d, "J")
-
-
-# =============================================================================
-# Tests: Branching in pk2_zz
-# =============================================================================
-
-
-@patch("fenicsoft.materials.iso.neo_hooke.law.dolfin.Constant")
-def test_incompressible_pk2_zz_3d_branch(
-	mock_dolfin_constant: MagicMock, base_parameters: IncompressibleParameters
+@pytest.mark.parametrize("grad_def", [GRAD_DEF_3D, GRAD_DEF_2D], ids=["3d", "2d"])
+def test_incompressible_values(
+	grad_def: tuple,
+	deform: Callable[..., tuple[Any, Any]],
+	ref_kin: Callable[..., Any],
+	mean: Callable[..., float],
+	tensor_mean: Callable,
 ) -> None:
-	r"""In 3D pk2_zz is ``dolfin.Constant(0.0)``."""
-	mock_zero = MagicMock()
-	mock_dolfin_constant.return_value = mock_zero
+	r"""Closed forms in dimension :math:`d`.
 
-	kin_3d = create_mock_kinematics(dim=3)
-	law = Incompressible(kinematics=kin_3d, parameters=base_parameters)
+	.. math::
+		\Psi = C_1(I_C - d) - p(J - 1), \quad \mathbf S = 2C_1\mathbf I - pJ\mathbf C^{-1}, \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \mathbf P\mathbf F^T/J
+	"""
+	law, mesh = _law(grad_def, deform)
+	ref = ref_kin(grad_def)
+	ener = C1 * (ref.IC - ref.dim) - PRESSURE * (ref.J - 1.0)
+	pk2 = 2.0 * C1 * ref.I - PRESSURE * ref.J * ref.C_inv
+	pk1 = ref.F @ pk2
 
-	pk2_zz = law.pk2_zz
+	assert mean(law.ener, mesh) == pytest.approx(ener, rel=1e-12, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), pk1, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), pk1 @ ref.F.T / ref.J, rtol=1e-12, atol=1e-12)
 
-	assert pk2_zz is mock_zero
-	mock_dolfin_constant.assert_called_once_with(0.0)
+
+@pytest.mark.parametrize("grad_def", [GRAD_DEF_3D, GRAD_DEF_2D], ids=["3d", "2d"])
+def test_incompressible_pk1_derives_from_energy(
+	grad_def: tuple, deform: Callable[..., tuple[Any, Any]], virtual_work: Callable
+) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` at fixed :math:`p`."""
+	energy_derivative, work = virtual_work(*_law(grad_def, deform))
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)
 
 
-def test_incompressible_pk2_zz_2d_branch(base_parameters: IncompressibleParameters) -> None:
-	r"""In 2D (plane strain) pk2_zz is built from :math:`C_1`, p and J."""
-	kin_2d = create_mock_kinematics(dim=2)
-	law = Incompressible(kinematics=kin_2d, parameters=base_parameters)
+def test_incompressible_pk2_zz_3d_is_zero(deform: Callable[..., tuple[Any, Any]], mean: Callable[..., float]) -> None:
+	r"""In 3D ``pk2_zz`` is 0."""
+	law, mesh = _law(GRAD_DEF_3D, deform)
+	assert mean(law.pk2_zz, mesh) == pytest.approx(0.0, rel=0.0, abs=0.0)
 
-	pk2_zz = law.pk2_zz
 
-	assert pk2_zz is not None
-
-	# Verify J was accessed for the 2D plane strain pressure correction
-	assert kin_2d.J.called or hasattr(kin_2d, "J")
+def test_incompressible_pk2_zz_2d_value(
+	deform: Callable[..., tuple[Any, Any]], ref_kin: Callable[..., Any], mean: Callable[..., float]
+) -> None:
+	r"""2D plane strain (:math:`C_{zz} = 1`): :math:`S_{zz} = 2C_1 - pJ`."""
+	law, mesh = _law(GRAD_DEF_2D, deform)
+	expected = 2.0 * C1 - PRESSURE * ref_kin(GRAD_DEF_2D).J
+	assert mean(law.pk2_zz, mesh) == pytest.approx(expected, rel=1e-12, abs=0.0)

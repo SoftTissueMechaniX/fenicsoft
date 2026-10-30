@@ -1,8 +1,9 @@
-r"""Unit tests for the isotropic exponential (isochoric HGO) law, on mocked kinematics."""
+r"""Unit tests for the isotropic exponential (Demiray) law: parameters, closed-form values. Requires ``dolfin``."""
 
-from unittest.mock import MagicMock, patch
+from typing import Any, Callable
 
 import dolfin
+import numpy as np
 import pytest
 
 from fenicsoft.materials.iso.exponential import (
@@ -53,61 +54,64 @@ def test_parameters_do_not_check_spatial_k2() -> None:
 
 
 # =============================================================================
-# Fixtures for Constitutive Law
+# Tests: Constitutive Law on a homogeneous deformation
 # =============================================================================
+
+K1, K2 = 10.0, 2.0
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
 
 
 @pytest.fixture
-def base_parameters() -> Parameters:
-	r"""Parameters with :math:`k_1 = 10`, :math:`k_2 = 2`."""
-	return Parameters(k1=10.0, k2=2.0)
+def demiray(deform: Callable[..., tuple[Any, Any]]) -> tuple[Constitutive, Any]:
+	r"""Exponential law (:math:`k_1 = 10`, :math:`k_2 = 2`) on :data:`GRAD_DEF`, and its mesh."""
+	kin, mesh = deform(GRAD_DEF)
+	return Constitutive(kinematics=kin, parameters=Parameters(k1=K1, k2=K2)), mesh
 
 
-def create_mock_kinematics(dim: int) -> MagicMock:
-	r"""MagicMock kinematics with ``IC_bar``, ``IC``, ``J``, ``I``, ``C_inv``, ``F``."""
-	kin = MagicMock()
-	kin.dim = dim
+def test_constitutive_values(
+	demiray: tuple[Constitutive, Any], ref_kin: Callable[..., Any], mean: Callable[..., float], tensor_mean: Callable
+) -> None:
+	r"""Closed forms on :data:`GRAD_DEF` (:math:`d = 3`).
 
-	kin.IC_bar = MagicMock()
-	kin.IC = MagicMock()
-	kin.J = MagicMock()
-	kin.I = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	kin.F.T = MagicMock()
+	.. math::
+		\Psi = \frac{k_1}{2k_2}\left(e^{k_2(\bar I_C - 3)} - 1\right), \quad
+		\mathbf S = k_1 e^{k_2(\bar I_C - 3)} J^{-2/3}\left(\mathbf I - \tfrac13 I_C\mathbf C^{-1}\right), \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \mathbf P\mathbf F^T/J
+	"""
+	law, mesh = demiray
+	ref = ref_kin(GRAD_DEF)
+	stiffening = np.exp(K2 * (ref.IC_bar - 3.0))
+	ener = K1 / (2.0 * K2) * (stiffening - 1.0)
+	pk2 = K1 * stiffening * ref.J ** (-2.0 / 3.0) * (ref.I - ref.IC / 3.0 * ref.C_inv)
+	pk1 = ref.F @ pk2
 
-	return kin
+	assert mean(law.ener, mesh) == pytest.approx(ener, rel=1e-12, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), pk1, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), pk1 @ ref.F.T / ref.J, rtol=1e-12, atol=1e-12)
 
 
-# =============================================================================
-# Tests: Constitutive Law Tensors
-# =============================================================================
+def test_isochoric_dilatation_is_stress_free(
+	dilate: Callable[[float], tuple[Any, Any]], mean: Callable[..., float], tensor_mean: Callable
+) -> None:
+	r"""Pure dilatation (:math:`\bar I_C = 3`): :math:`\Psi = 0` and :math:`\mathbf S = \mathbf 0` for any :math:`J`."""
+	kin, mesh = dilate(1.3)
+	law = Constitutive(kinematics=kin, parameters=Parameters(k1=K1, k2=K2))
+	assert mean(law.ener, mesh) == pytest.approx(0.0, rel=0.0, abs=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), np.zeros((3, 3)), rtol=0.0, atol=1e-12)
 
 
-@patch("fenicsoft.materials.iso.exponential.law.dolfin.exp")
-def test_constitutive_base_tensors(mock_dolfin_exp: MagicMock, base_parameters: Parameters) -> None:
-	r"""ener, pk2, pk1, cauchy build; ener and pk2 call :math:`\exp(k_2(\bar{I}_C - 3))`."""
-	mock_exp_result = MagicMock()
-	mock_dolfin_exp.return_value = mock_exp_result
+def test_small_k2_tends_to_neo_hooke(
+	deform: Callable[..., tuple[Any, Any]], ref_kin: Callable[..., Any], mean: Callable[..., float]
+) -> None:
+	r""":math:`k_2 \to 0`: :math:`\Psi \to \tfrac{k_1}{2}(\bar I_C - 3)` (neo-Hooke, :math:`\mu = k_1`)."""
+	kin, mesh = deform(GRAD_DEF)
+	law = Constitutive(kinematics=kin, parameters=Parameters(k1=K1, k2=1e-6))
+	ref = ref_kin(GRAD_DEF)
+	assert mean(law.ener, mesh) == pytest.approx(0.5 * K1 * (ref.IC_bar - 3.0), rel=1e-6, abs=0.0)
 
-	kin_3d = create_mock_kinematics(dim=3)
-	law = Constitutive(kinematics=kin_3d, parameters=base_parameters)
 
-	ener = law.ener
-	assert ener is not None
-
-	mock_dolfin_exp.assert_called_with(base_parameters.k2 * (kin_3d.IC_bar - 3))
-
-	mock_dolfin_exp.reset_mock()
-
-	pk2 = law.pk2
-	assert pk2 is not None
-	mock_dolfin_exp.assert_called_once_with(base_parameters.k2 * (kin_3d.IC_bar - 3))
-
-	pk1 = law.pk1
-	assert pk1 is not None
-	assert kin_3d.F.called or hasattr(kin_3d, "F")
-
-	cauchy = law.cauchy
-	assert cauchy is not None
-	assert kin_3d.J.called or hasattr(kin_3d, "J")
+def test_pk1_derives_from_energy(demiray: tuple[Constitutive, Any], virtual_work: Callable) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` (UFL derivative)."""
+	energy_derivative, work = virtual_work(*demiray)
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)
