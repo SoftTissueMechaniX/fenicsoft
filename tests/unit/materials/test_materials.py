@@ -173,6 +173,29 @@ def test_composite_initialization_error(kinematics: MockKinematics, params: Dumm
 		_ = CompositeConstitutiveLaw(law1)
 
 
+def test_composite_rejects_duplicated_names(kinematics: MockKinematics, params: DummyParameters) -> None:
+	r"""Two components with the same name (or a law summed with itself) raise ValueError."""
+	law1 = DummyLaw(kinematics, params, name="same")
+	law2 = DummyLaw(kinematics, params, name="same")
+	law3 = DummyLaw(kinematics, params, name="other")
+
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = law1 + law2
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = law3 + law3
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = CompositeConstitutiveLaw(law1, law3, law2)
+
+
+def test_composite_direct_construction_kinematics_mismatch(params: DummyParameters) -> None:
+	r"""A composite built directly (not by ``+``) from laws with different kinematics raises ValueError."""
+	law1 = DummyLaw(MockKinematics(), params, name="law1")
+	law2 = DummyLaw(MockKinematics(), params, name="law2")
+
+	with pytest.raises(ValueError, match="Materials must share the same Kinematics object"):
+		_ = CompositeConstitutiveLaw(law1, law2)
+
+
 def test_addition_creates_composite(kinematics: MockKinematics, params: DummyParameters) -> None:
 	r"""law1 + law2 is a composite of both, with parameters grouped by name."""
 	law1 = DummyLaw(kinematics, params, name="law1")
