@@ -27,7 +27,15 @@ class VolumetricPenaltyParameters(MaterialParameters):
 		young: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "VolumetricPenaltyParameters":
-		r"""Build from Young's modulus and Poisson's ratio, :math:`\kappa = E / (3(1-2\nu))`."""
+		r"""Build from Young's modulus and Poisson's ratio, :math:`\kappa = E / (3(1-2\nu))`.
+
+		Args:
+		    young: Young's modulus :math:`E`.
+		    poisson: Poisson's ratio :math:`\nu`.
+
+		Returns:
+		    Volumetric penalty parameters.
+		"""
 		kappa = bulk_modulus_from_young_poisson(young, poisson)
 		return cls(kappa=kappa)
 
@@ -37,6 +45,14 @@ class VolumetricPenaltyParameters(MaterialParameters):
 		lame_lambda: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		lame_mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "VolumetricPenaltyParameters":
-		r"""Build from Lamé parameters, :math:`\kappa = \lambda + 2\mu/3`."""
+		r"""Build from Lamé parameters, :math:`\kappa = \lambda + 2\mu/3`.
+
+		Args:
+		    lame_lambda: First Lamé parameter :math:`\lambda`.
+		    lame_mu: Shear modulus :math:`\mu`.
+
+		Returns:
+		    Volumetric penalty parameters.
+		"""
 		kappa = bulk_modulus_from_lame(lame_lambda, lame_mu)
 		return cls(kappa=kappa)

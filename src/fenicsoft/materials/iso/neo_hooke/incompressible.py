@@ -2,10 +2,11 @@ r"""Incompressible neo-Hookean law :math:`\Psi = C_1(I_C - d) - p(J - 1)` (mixed
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Any
+from typing import Any, cast
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
+from ufl_legacy.core.expr import Expr as UflExpr
 
 from ....ufl_functions import as_coefficient
 from ...materials import ConstitutiveLaw, MaterialParameters
@@ -37,9 +38,9 @@ class IncompressibleParameters(MaterialParameters):
 		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property
-	def mu(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
+	def mu(self) -> UflExpr:
 		r"""Shear modulus :math:`\mu = 2 C_1`."""
-		return shear_modulus_from_c1(self.c1)
+		return cast(UflExpr, shear_modulus_from_c1(self.c1))
 
 	@classmethod
 	def from_shear_modulus(
@@ -47,7 +48,15 @@ class IncompressibleParameters(MaterialParameters):
 		mu: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		p: Any,
 	) -> "IncompressibleParameters":
-		r"""Build from the shear modulus, :math:`C_1 = \mu/2`."""
+		r"""Build from the shear modulus, :math:`C_1 = \mu/2`.
+
+		Args:
+		    mu: Shear modulus :math:`\mu`.
+		    p: Pressure Lagrange multiplier :math:`p`.
+
+		Returns:
+		    Incompressible neo-Hookean parameters.
+		"""
 		c1 = c1_from_shear_modulus(mu)
 		return cls(c1=c1, p=p)
 
@@ -58,7 +67,16 @@ class IncompressibleParameters(MaterialParameters):
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		p: Any,
 	) -> "IncompressibleParameters":
-		r"""Build from Young's modulus and Poisson's ratio, :math:`C_1 = \frac{E}{4(1+\nu)}`."""
+		r"""Build from Young's modulus and Poisson's ratio, :math:`C_1 = \frac{E}{4(1+\nu)}`.
+
+		Args:
+		    young: Young's modulus :math:`E`.
+		    poisson: Poisson's ratio :math:`\nu`.
+		    p: Pressure Lagrange multiplier :math:`p`.
+
+		Returns:
+		    Incompressible neo-Hookean parameters.
+		"""
 		mu = lame_mu_from_young_poisson(young, poisson)
 		c1 = c1_from_shear_modulus(mu)
 		return cls(c1=c1, p=p)
@@ -76,7 +94,7 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 		super().__init__(kinematics, parameters, name=name)
 
 	@cached_property
-	def ener(self) -> dolfin.Form:
+	def ener(self) -> UflExpr:
 		r"""Strain energy density :math:`\Psi`."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
@@ -85,10 +103,10 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 		j = self._kinematics.J
 
 		# Psi = C1 * (I_c - d) - p * (J - 1)
-		return c1 * (ic - dim) - p * (j - 1)
+		return cast(UflExpr, c1 * (ic - dim) - p * (j - 1))
 
 	@cached_property
-	def pk2(self) -> dolfin.Form:
+	def pk2(self) -> UflExpr:
 		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
@@ -97,20 +115,20 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 		c_inv = self._kinematics.C_inv
 
 		# S = 2 * C1 * I - p * J * C^-1
-		return 2 * c1 * i_tensor - p * j * c_inv
+		return cast(UflExpr, 2 * c1 * i_tensor - p * j * c_inv)
 
 	@cached_property
-	def pk1(self) -> dolfin.Form:
+	def pk1(self) -> UflExpr:
 		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
-	def cauchy(self) -> dolfin.Form:
+	def cauchy(self) -> UflExpr:
 		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 
 	@cached_property
-	def pk2_zz(self) -> dolfin.Form | dolfin.Constant:
+	def pk2_zz(self) -> UflExpr:
 		r"""Out-of-plane stress :math:`S_{zz} = 2 C_1 - p J` in 2D plane strain (:math:`C_{zz} = 1`); 0 in 3D."""
 		c1 = self._parameters.c1
 		p = self._parameters.p
@@ -120,6 +138,6 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 		# Plane deformation, C_zz = 1, donc C^-1_zz = 1.
 		# S_zz = 2 * C1 * 1 - p * J * 1
 		if dim == 2:
-			return 2 * c1 - p * j
+			return cast(UflExpr, 2 * c1 - p * j)
 		else:
 			return dolfin.Constant(0.0)
