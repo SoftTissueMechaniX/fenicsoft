@@ -176,15 +176,17 @@ class MicrotissuePillarsGeometry(Geometry):
 	    pillar_radius: :math:`r_p`, shaft radius.
 	    pillar_lid_radius: :math:`r_l > r_p`, lid radius.
 	    lid_thickness: :math:`t_l < h_p`.
-	    pillar_height: :math:`h_p > T`, pillar length from base to top (lid included).
+	    pillar_height: :math:`h_p`, pillar length from base to top (lid included), with :attr:`shaft_height`
+	        :math:`> T` (:math:`h_p - t_l > T` with lids, :math:`h_p > T` without).
 	    pillar_edge_margin: :math:`m \in (r_l, W/2)`, inset of the pillar centers from the outer edges.
 	    epsilon: Padding of the tagging boxes. Must exceed the OCC enlargement of the bounding boxes of cut shapes
 	        (~1e-7 observed), otherwise an identifier matches nothing.
 	    create_lids: Add the lids.
 
 	Raises:
-	    ValueError: If a length is <= 0, :math:`m \notin (0, W/2)`, :math:`r_p \ge r_l`, :math:`h_p \le T`,
-	        :math:`h_p \le t_l`, :math:`r_l \ge m`, a core lid crosses into a side patch,
+	    ValueError: If a length is <= 0, :math:`m \notin (0, W/2)`, :math:`r_p \ge r_l`, :math:`h_p \le t_l`,
+	        :attr:`shaft_height` :math:`\le T` (no free leg: :math:`z_b \ge 0`), :math:`r_l \ge m`, a core lid
+	        crosses into a side patch,
 	        :math:`m + r_l \ge L_{side}`, or two lids of a patch overlap (center distance :math:`\le 2 r_l`).
 	"""
 
@@ -231,17 +233,19 @@ class MicrotissuePillarsGeometry(Geometry):
 				f"'pillar_lid_radius' ({self.pillar_lid_radius}): the lid must be wider than the shaft."
 			)
 
-		if self.pillar_height <= self.gel_thickness_z:
-			raise ValueError(
-				f"'pillar_height' ({self.pillar_height}) must be strictly greater than "
-				f"'gel_thickness_z' ({self.gel_thickness_z}) so the pillar has a nonzero free "
-				"length below the gel (the compliant support leg)."
-			)
-
 		if self.pillar_height <= self.lid_thickness:
 			raise ValueError(
 				f"'pillar_height' ({self.pillar_height}) must be strictly greater than "
 				f"'lid_thickness' ({self.lid_thickness}) so the shaft has a positive length."
+			)
+
+		# The lid sits on top of the gel (z in [T, T + t_l]): only the shaft reaches below the gel
+		if self.shaft_height <= self.gel_thickness_z:
+			raise ValueError(
+				f"The shaft height ({self.shaft_height}: 'pillar_height' minus 'lid_thickness' with lids, "
+				f"'pillar_height' without) must be strictly greater than 'gel_thickness_z' "
+				f"({self.gel_thickness_z}) so the pillar has a nonzero free length below the gel "
+				"(the compliant support leg)."
 			)
 
 		if self.pillar_lid_radius >= self.pillar_edge_margin:
