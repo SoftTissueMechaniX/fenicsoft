@@ -279,10 +279,9 @@ def solve(
 			k_step=0,
 			scale_factor=rows.scale_factor("displacement", c.value("gel")),
 		),
-		fenicsoft.operators.fluid_stress.biphasic.pk1.FluidStress(
+		fenicsoft.operators.fluid_stress.pk1.FluidStress(
 			kinematics=kin,
 			function=p,
-			displacement=u,
 			test=du,
 			measure=dv_u,
 			scale_factor=rows.scale_factor("displacement", c.value("fluid")),

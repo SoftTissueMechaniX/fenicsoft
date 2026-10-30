@@ -2,21 +2,15 @@ r"""Isotropic active cell stress with a time-dependent contractile power :math:`
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Sequence, Union
+from typing import Sequence
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
 
 from .....integration import Step
+from .....ufl_functions import as_coefficient
 from ....materials import ConstitutiveLaw, MaterialParameters
 from ..activation import ActivationSchedule, ActivePowerConfig
-
-
-def _as_coefficient(value: Union[float, dolfin.Constant, dolfin.Function]) -> Union[dolfin.Constant, dolfin.Function]:
-	r"""Wrap a float in a ``dolfin.Constant``; return ``dolfin.Function`` unchanged."""
-	if isinstance(value, (dolfin.Constant, dolfin.Function)):
-		return value
-	return dolfin.Constant(value)
 
 
 @dataclass(slots=True, frozen=True)
@@ -37,7 +31,7 @@ class Parameters(MaterialParameters):
 
 	def __post_init__(self) -> None:
 		r"""Convert a float ``lmbda`` to ``dolfin.Constant`` (UFL-compatible)."""
-		object.__setattr__(self, "lmbda", _as_coefficient(self.lmbda))
+		object.__setattr__(self, "lmbda", as_coefficient(self.lmbda))
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):

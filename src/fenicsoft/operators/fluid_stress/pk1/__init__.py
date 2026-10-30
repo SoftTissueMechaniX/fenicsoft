@@ -1,4 +1,4 @@
-r"""Biphasic fluid stress operators, PK1 and PK2 forms.
+r"""Fluid stress operator, PK1 form.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)
@@ -6,9 +6,8 @@ Date:
     2026
 """
 
-from . import pk1, pk2
+from .residual import FluidStress
 
 __all__ = [
-	"pk1",
-	"pk2",
+	"FluidStress",
 ]

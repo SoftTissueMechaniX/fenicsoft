@@ -5,11 +5,11 @@ Unlike ``dolfin_mech``, the Lamé parameters may be fields (``Function``), not o
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Union
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
 
+from ....ufl_functions import as_coefficient
 from ...materials import ConstitutiveLaw, MaterialParameters
 from ...parameters_conversions import (
 	lame_lambda_from_young_poisson,
@@ -17,15 +17,6 @@ from ...parameters_conversions import (
 	poisson_from_lame,
 	young_from_lame,
 )
-
-
-def _as_coefficient(
-	value: Union[float, dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction],
-) -> Union[dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction]:
-	r"""Wrap a float in a ``dolfin.Constant``; return ``dolfin`` coefficients unchanged."""
-	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
-		return value
-	return dolfin.Constant(value)
 
 
 @dataclass(slots=True, frozen=True)
@@ -44,8 +35,8 @@ class Parameters(MaterialParameters):
 
 	def __post_init__(self) -> None:
 		r"""Convert float Lamé parameters to ``dolfin.Constant`` (UFL-compatible)."""
-		object.__setattr__(self, "lame_lambda", _as_coefficient(self.lame_lambda))
-		object.__setattr__(self, "lame_mu", _as_coefficient(self.lame_mu))
+		object.__setattr__(self, "lame_lambda", as_coefficient(self.lame_lambda))
+		object.__setattr__(self, "lame_mu", as_coefficient(self.lame_mu))
 
 	@property
 	def young(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:

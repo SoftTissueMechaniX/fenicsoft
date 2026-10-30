@@ -44,6 +44,9 @@ Residuals, unknowns :math:`(\mathbf u, p, \Phi_c, \tilde\phi_s)`
 	       - r\, s\, \Phi_c\, \delta\Phi_c \,\mathrm dV = 0 \\
 	R_s &= \int_{\Omega_0} \Big(\tilde\phi_s - \frac{\Phi_{s,0}}{J}\Big)\, \delta\tilde\phi_s \,\mathrm dV = 0
 
+:math:`\mathbf K_L = k\, J\mathbf C^{-1}` (``materials.permeability.constant``): pull-back of the isotropic
+current conductivity :math:`k\,\mathbf I`, :math:`k = k_{int}/\eta`.
+
 :math:`R_s` is a monolithic :math:`L^2` projection: :math:`\nabla(\Phi_{s,0}/J)` computed directly from
 :math:`\mathbf u` oscillates and makes Newton diverge.
 """
@@ -214,12 +217,6 @@ class UserInputs:
 	def hydraulic_conductivity_scalar(self) -> float:
 		r"""Hydraulic conductivity :math:`k_{int} / \eta`, per day."""
 		return (self.permeability / self.viscosity_pa_s) * self.sec_per_day
-
-	@property
-	def hydraulic_conductivity_matrix(self) -> Any:
-		r""":math:`\mathbf K_L = k\, \mathbf I`."""
-		k = self.hydraulic_conductivity_scalar
-		return dolfin.as_tensor([[k, 0, 0], [0, k, 0], [0, 0, k]])
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
@@ -566,13 +563,17 @@ def set_weak_form(
 	    The problem.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
+	problem.permeability = materials.permeability.constant.Permeability(  # K_L = (k/eta) J C^-1
+		problem.kinematics,
+		materials.permeability.constant.Parameters(conductivity_0=user_inputs.hydraulic_conductivity_scalar),
+	)
 
 	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
 		test=problem.pl_subsol.dsubtest,
-		conductivity=user_inputs.hydraulic_conductivity_matrix,
+		conductivity=problem.permeability.tensor,
 		dx=problem.dV,
 	)
 
@@ -598,7 +599,7 @@ def set_weak_form(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
 	)
 
-	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.pk1.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		phi_c=problem.phic_subsol.subfunc,

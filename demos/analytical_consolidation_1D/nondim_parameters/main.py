@@ -367,9 +367,7 @@ def set_weak_form(problem: dolfin_mech.problems.Problem, material: Any, conducti
 	).tensor
 	residual_terms = [
 		operators.hyper_elasticity.pk2.HyperElasticity(disp=u, disp_test=du, material=material, measure=problem.dV),
-		operators.fluid_stress.biphasic.pk2.FluidStress(
-			kinematics=kin, function=p, displacement=u, test=du, measure=problem.dV
-		),
+		operators.fluid_stress.pk2.FluidStress(kinematics=kin, function=p, test=du, measure=problem.dV),
 		operators.ChangeRate(function=kin.J, function_old=kin.J_old, test=dp, dx=problem.dV),
 		operators.DarcyGradient(
 			function=p,

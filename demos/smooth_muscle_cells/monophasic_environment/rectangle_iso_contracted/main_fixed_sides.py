@@ -276,11 +276,8 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 	Returns:
 	    The composite law.
 	"""
-	young = user_inputs.young
-	poisson = user_inputs.poisson
-	mu = young / (2.0 * (1.0 + poisson))
-
-	params_iso = NeoHookeParams.from_shear_modulus(mu=mu)
+	young, poisson = user_inputs.young, user_inputs.poisson
+	params_iso = NeoHookeParams.from_young_poisson(young=young, poisson=poisson)
 	params_vol = VolumetricPenaltyParameters.from_young_poisson(young=young, poisson=poisson)
 
 	mat_iso = NeoHookeMaterial(problem.kinematics, params_iso, name="collagen_iso")
