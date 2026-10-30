@@ -9,12 +9,12 @@ Unit norm by construction; :math:`\mathbf{f}_0 \otimes \mathbf{f}_0` is :math:`\
 """
 
 import math
-from typing import Any, Union
+from typing import Any
 
 import dolfin
 import ufl_legacy
 
-ExprType = Union[float, dolfin.Constant, dolfin.Expression, dolfin.Function, ufl_legacy.core.expr.Expr]
+from ...ufl_functions import ExprType
 
 
 def f0_from_theta(theta: ExprType, dim: int = 3) -> Any:

@@ -30,9 +30,14 @@ also holds for the derivatives at 0:
 	\frac{d\langle x \rangle_+}{dx} + \frac{d\langle x \rangle_-}{dx} = 1
 """
 
-from typing import Any
+from typing import Any, Union
 
 import dolfin
+from ufl_legacy.core.expr import Expr as UflExpr
+
+#: Scalar accepted wherever a UFL scalar is expected: a number (wrapped by :func:`as_coefficient`), a ``dolfin``
+#: coefficient or any UFL expression.
+ExprType = Union[float, dolfin.Constant, dolfin.Expression, dolfin.Function, dolfin.MultiMeshFunction, UflExpr]
 
 
 def as_coefficient(value: Any) -> Any:

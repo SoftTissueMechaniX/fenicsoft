@@ -17,17 +17,7 @@ import numpy as np
 import ufl_legacy
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from ...ufl_functions import macaulay
-
-# Type alias for acceptable input expression types
-ExprType = Union[
-	float,
-	dolfin.Constant,
-	dolfin.Expression,
-	dolfin.Function,
-	dolfin.MultiMeshFunction,
-	UflExpr,
-]
+from ...ufl_functions import ExprType, as_coefficient, macaulay
 
 VectorInputType = Union[
 	tuple[ExprType, ExprType, ExprType],
@@ -38,37 +28,24 @@ VectorInputType = Union[
 ]
 
 
-def _to_expr(val: ExprType) -> UflExpr:
-	r"""Wrap an ``int``/``float`` in a ``dolfin.Constant``; return other values unchanged."""
-	if isinstance(val, (int, float)):
-		return dolfin.Constant(val)
-	return val
-
-
-def _scalar_random_field(
-	mesh: dolfin.Mesh,
-	min_val: float,
-	max_val: float,
-	seed: int | None = None,
-	family: str = "DG",
-	degree: int = 0,
+def _uniform_random_function(
+	space: dolfin.FunctionSpace, min_val: float, max_val: float, seed: int | None = None
 ) -> dolfin.Function:
-	r"""Scalar field with i.i.d. :math:`\mathcal{U}(min, max)` values drawn on the locally owned DOFs.
+	r"""Function of ``space`` with i.i.d. :math:`\mathcal{U}(min, max)` values drawn on the locally owned DOFs.
 
-	``"DG"`` gives one value per cell (no spatial correlation); a continuous family (``"CG"``) gives one value per node,
-	correlated over about one element size by the interpolation.
+	A ``"DG"`` space gives one value per cell (no spatial correlation); a continuous family (``"CG"``) gives one
+	value per node, correlated over about one element size by the interpolation. On a vector space, every
+	component of every DOF is drawn independently.
 
 	Each process draws its own owned DOFs from the global ``numpy`` generator, so it runs in parallel without
 	communication, but the field depends on the MPI partition (and every rank restarts from the same ``seed``). It is
 	reproducible only for a fixed number of processes and partition.
 
 	Args:
-	    mesh: Mesh.
+	    space: Function space (scalar or vector).
 	    min_val: Lower bound of the uniform law.
 	    max_val: Upper bound of the uniform law.
 	    seed: ``numpy`` seed.
-	    family: Element family.
-	    degree: Element degree.
 
 	Returns:
 	    ``dolfin.Function`` of random values.
@@ -76,15 +53,9 @@ def _scalar_random_field(
 	if seed is not None:
 		np.random.seed(seed)
 
-	space = dolfin.FunctionSpace(mesh, family, degree)
 	f_rand = dolfin.Function(space)
-
-	local_size = f_rand.vector().local_size()
-	random_values = np.random.uniform(min_val, max_val, local_size)
-
-	f_rand.vector().set_local(random_values)
+	f_rand.vector().set_local(np.random.uniform(min_val, max_val, f_rand.vector().local_size()))
 	f_rand.vector().apply("insert")
-
 	return f_rand
 
 
@@ -100,7 +71,7 @@ def from_vector(vector: VectorInputType) -> UflExpr:
 	    UFL unit vector.
 	"""
 	if isinstance(vector, (tuple, list)):
-		v = dolfin.as_vector([_to_expr(comp) for comp in vector])
+		v = dolfin.as_vector([as_coefficient(comp) for comp in vector])
 	else:
 		v = vector
 
@@ -129,9 +100,9 @@ def from_direction_angles(
 	Returns:
 	    UFL unit vector.
 	"""
-	a = _to_expr(alpha)
-	b = _to_expr(beta)
-	g = _to_expr(gamma)
+	a = as_coefficient(alpha)
+	b = as_coefficient(beta)
+	g = as_coefficient(gamma)
 
 	if in_degrees:
 		factor = dolfin.Constant(math.pi / 180.0)
@@ -169,8 +140,8 @@ def from_spherical_angles(
 	Returns:
 	    UFL unit vector.
 	"""
-	theta = _to_expr(polar_angle)
-	phi = _to_expr(azimuth_angle)
+	theta = as_coefficient(polar_angle)
+	phi = as_coefficient(azimuth_angle)
 
 	if in_degrees:
 		factor = dolfin.Constant(math.pi / 180.0)
@@ -197,8 +168,8 @@ def from_random_field(
 	are biased towards the diagonals); use
 	:func:`~fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0` for an isotropic field.
 
-	The values are drawn on the locally owned DOFs as in :func:`_scalar_random_field`: no communication, but the field
-	depends on the MPI partition (reproducible only for a fixed number of processes); the partition-independent
+	The values are drawn on the locally owned DOFs as in :func:`_uniform_random_function`: no communication, but the
+	field depends on the MPI partition (reproducible only for a fixed number of processes); the partition-independent
 	alternative is :func:`~fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`.
 
 	Args:
@@ -210,23 +181,7 @@ def from_random_field(
 	Returns:
 	    UFL unit vector of size ``mesh.geometry().dim()``.
 	"""
-	if seed is not None:
-		np.random.seed(seed)
-
-	# Initialize the space and function
-	space = dolfin.VectorFunctionSpace(mesh, family, degree)
-	f_rand = dolfin.Function(space)
-
-	# Owned DOFs only: no communication, but the values depend on the MPI partition
-	# We sample between -1 and 1 for all components
-	local_size = f_rand.vector().local_size()
-	random_values = np.random.uniform(-1.0, 1.0, local_size)
-
-	# Assign local values and update ghost values
-	f_rand.vector().set_local(random_values)
-	f_rand.vector().apply("insert")
-
-	# Delegate to from_vector to apply the UFL normalization constraint
+	f_rand = _uniform_random_function(dolfin.VectorFunctionSpace(mesh, family, degree), -1.0, 1.0, seed)
 	return from_vector(f_rand)
 
 
@@ -270,7 +225,7 @@ def from_random_planar_field(
 	axes.remove(normal_axis)
 	in_plane_axis_1, in_plane_axis_2 = axes
 
-	theta = _scalar_random_field(mesh, 0.0, 2.0 * math.pi, seed, family=family, degree=degree)
+	theta = _uniform_random_function(dolfin.FunctionSpace(mesh, family, degree), 0.0, 2.0 * math.pi, seed)
 
 	components: list[ExprType] = [dolfin.Constant(0.0), dolfin.Constant(0.0), dolfin.Constant(0.0)]
 	components[in_plane_axis_1] = dolfin.cos(theta)  # type: ignore
@@ -312,7 +267,7 @@ def from_dispersed_direction(
 	    UFL unit vector.
 	"""
 	f0 = from_vector(mean_direction)
-	theta_max = _to_expr(max_angle)
+	theta_max = as_coefficient(max_angle)
 
 	if in_degrees:
 		factor = dolfin.Constant(math.pi / 180.0)
@@ -320,8 +275,9 @@ def from_dispersed_direction(
 
 	# Generate fundamental uniform noise fields for mapping
 	# Note: We offset the seed to ensure u and v are uncorrelated
-	u_rand = _scalar_random_field(mesh, 0.0, 1.0, seed)
-	v_rand = _scalar_random_field(mesh, 0.0, 1.0, seed + 1 if seed is not None else None)
+	dg0 = dolfin.FunctionSpace(mesh, "DG", 0)
+	u_rand = _uniform_random_function(dg0, 0.0, 1.0, seed)
+	v_rand = _uniform_random_function(dg0, 0.0, 1.0, seed + 1 if seed is not None else None)
 
 	# Establish an arbitrary orthogonal basis (t1, t2) around f0
 	# We conditionally select a reference vector to avoid cross-product zero-vectors
