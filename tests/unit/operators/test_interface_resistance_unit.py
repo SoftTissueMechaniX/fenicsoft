@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 
 import dolfin
 import pytest
+from dolfin_mech.core import TimeVaryingConstant
 
 from fenicsoft.operators.interface_resistance import InterfaceResistance
 
@@ -138,3 +139,68 @@ def test_interface_resistance_scale_factor_scales_the_assembled_residual() -> No
 	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
 	assembled_val = dolfin.assemble(dolfin.action(op.res_form, w))
 	assert assembled_val == pytest.approx(k * 8.0, rel=1e-3)
+
+
+def _boundary_residual(op: InterfaceResistance, fs: dolfin.FunctionSpace) -> float:
+	r"""Assemble ``op.res_form`` against the unit function (boundary-integrated flux).
+
+	Args:
+	    op: Operator whose residual is assembled.
+	    fs: Space of its test function.
+
+	Returns:
+	    :math:`\int_\Gamma s (p - P_{lum}) / R\, \mathrm{d}S`.
+	"""
+	w = dolfin.interpolate(dolfin.Constant(1.0), fs)
+	return float(dolfin.assemble(dolfin.action(op.res_form, w)))
+
+
+def test_interface_time_varying_lumen_pressure_is_ramped() -> None:
+	r"""A ``TimeVaryingConstant`` :math:`P_{lum}` (0 to 10) follows ``set_value_at_t_step``.
+
+	Unit square boundary (length 4), :math:`p = 10`, :math:`R = 2.5`: residual :math:`4 (10 - P_{lum}) / 2.5`,
+	i.e. 16 at :math:`\tau = 0`, 8 at :math:`\tau = 0.5`, 0 at :math:`\tau = 1`.
+	"""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	ds = dolfin.Measure("ds", domain=mesh)
+	p_pore = dolfin.interpolate(dolfin.Constant(10.0), fs)
+	q = dolfin.TestFunction(fs)
+
+	tv_p_lumen = TimeVaryingConstant(val_ini=0.0, val_fin=10.0)
+	op = InterfaceResistance(p_pore, q, p_lumen=tv_p_lumen, resistance=2.5, measure=ds)
+
+	assert op.tv_p_lumen is tv_p_lumen
+	for t_step, expected in [(0.0, 16.0), (0.5, 8.0), (1.0, 0.0)]:
+		op.set_value_at_t_step(t_step)
+		assert _boundary_residual(op, fs) == pytest.approx(expected, rel=1e-10, abs=1e-10)
+
+
+def test_interface_set_value_at_t_step_noop_for_fixed_lumen_pressure() -> None:
+	r"""With a float :math:`P_{lum}`, ``set_value_at_t_step`` changes nothing (residual stays 8)."""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	ds = dolfin.Measure("ds", domain=mesh)
+	p_pore = dolfin.interpolate(dolfin.Constant(10.0), fs)
+	q = dolfin.TestFunction(fs)
+
+	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=2.5, measure=ds)
+	op.set_value_at_t_step(0.3)
+
+	assert op.tv_p_lumen is None
+	assert _boundary_residual(op, fs) == pytest.approx(8.0, rel=1e-10, abs=1e-10)
+
+
+def test_interface_resistance_as_constant() -> None:
+	r"""A ``dolfin.Constant`` resistance is accepted (residual 8) and ``Constant(0)`` is rejected."""
+	mesh = dolfin.UnitSquareMesh(4, 4)
+	fs = dolfin.FunctionSpace(mesh, "CG", 1)
+	ds = dolfin.Measure("ds", domain=mesh)
+	p_pore = dolfin.interpolate(dolfin.Constant(10.0), fs)
+	q = dolfin.TestFunction(fs)
+
+	op = InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=dolfin.Constant(2.5), measure=ds)
+	assert _boundary_residual(op, fs) == pytest.approx(8.0, rel=1e-10, abs=1e-10)
+
+	with pytest.raises(AssertionError, match="Resistance must be strictly positive"):
+		InterfaceResistance(p_pore, q, p_lumen=5.0, resistance=dolfin.Constant(0.0), measure=ds)

@@ -134,10 +134,13 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 	Step and time hooks are propagated to every component, so an active law inside a composite is still updated.
 
 	Args:
-	    *components: Constitutive laws to sum (same kinematics).
+	    *components: Constitutive laws to sum (same kinematics object, distinct names).
 
 	Raises:
-	    ValueError: If fewer than two components are given.
+	    ValueError: If fewer than two components are given, if they do not share the same ``Kinematics`` object
+	        (also checked by ``+``, repeated here for a direct construction), or if two components have the same
+	        ``name`` (their parameters would overwrite each other in :class:`CompositeParameters`; this includes
+	        summing a law with itself).
 	"""
 
 	def __init__(self, *components: Any):
@@ -146,6 +149,17 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 			raise ValueError("A CompositeMaterial requires at least two materials to sum.")
 
 		shared_kinematics = components[0]._kinematics
+		if any(m._kinematics is not shared_kinematics for m in components):
+			raise ValueError("Materials must share the same Kinematics object to be summed.")
+
+		names = [m.name for m in components]
+		duplicates = sorted({name for name in names if names.count(name) > 1})
+		if duplicates:
+			raise ValueError(
+				f"Composite components must have distinct names (duplicated: {duplicates}); pass distinct `name=` "
+				"to the laws (a law summed with itself also has a duplicated name)."
+			)
+
 		dict_params = {m.name: m.parameters for m in components}
 		combined_params = CompositeParameters(dict_params)
 

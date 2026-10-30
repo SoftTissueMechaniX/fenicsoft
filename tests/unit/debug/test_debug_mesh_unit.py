@@ -2,6 +2,7 @@ r"""Unit tests for :mod:`fenicsoft.debug.mesh`: size statistics, tag checks, qua
 
 import math
 from pathlib import Path
+from typing import Callable
 
 import dolfin
 import pytest
@@ -111,6 +112,20 @@ def test_check_mesh_quality_trigger_warning_branch(simple_mesh, tmp_path):  # ty
 	assert 0.0 <= min_q <= 1.0
 
 
+def test_check_mesh_quality_non_root_rank_exports_silently(
+	simple_mesh: dolfin.Mesh, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture
+) -> None:
+	r"""On a non-root rank (``MPI.rank`` patched to 1), the ``.pvd`` is still written but nothing is printed."""
+	monkeypatch.setattr(dolfin.MPI, "rank", lambda comm: 1)
+	output_dir = tmp_path / "non_root_report"
+
+	min_q = check_mesh_quality(simple_mesh, threshold=1.1, output_dir=output_dir)
+
+	assert (output_dir / "bad_elements.pvd").exists()
+	assert capsys.readouterr().out == ""
+	assert 0.0 <= min_q <= 1.0
+
+
 def test_check_mesh_quality_high_quality_no_export(simple_mesh: dolfin.Mesh, tmp_path: Path) -> None:
 	r"""With threshold 1e-9, nothing is exported."""
 	output_dir = tmp_path / "high_quality_test"
@@ -167,3 +182,41 @@ def test_mpi_tagging_consistency() -> None:
 		tagging_sanity_check(domains_mf, boundaries_mf, [10, 20])  # type: ignore
 	except Exception as e:
 		pytest.fail(f"MPI Tagging check failed: {e}")
+
+
+_MPI_QUALITY_SCRIPT = """
+import sys
+import dolfin
+from fenicsoft.debug.mesh import check_mesh_quality, get_mesh_object_size_stats
+
+mesh = dolfin.UnitSquareMesh(8, 8)
+rank = dolfin.MPI.rank(mesh.mpi_comm())
+if rank == 0:
+    # Flatten only the cells of rank 0: ranks now disagree on their local minimum quality
+    mesh.coordinates()[:, 1] *= 1e-3
+min_q = check_mesh_quality(mesh, threshold=1e-2, output_dir=sys.argv[1])
+mean_h, std_h = get_mesh_object_size_stats(mesh)
+print(f"RANK {rank} MINQ {min_q:.17g} MEANH {mean_h:.17g}", flush=True)
+"""
+
+
+def test_check_mesh_quality_mpi_ranks_agree_and_export(tmp_path: Path, run_mpi: Callable) -> None:
+	r"""Under ``mpirun -n 2``, with bad cells on rank 0 only, both ranks return the global minimum and export.
+
+	Before the global reduction, rank 1 skipped the collective ``.pvd`` write that rank 0 entered (hang); the
+	launcher timeout turns such a hang into a failure. ``get_mesh_object_size_stats`` also agrees on both ranks.
+	"""
+	script = tmp_path / "quality_case.py"
+	script.write_text(_MPI_QUALITY_SCRIPT, encoding="utf-8")
+	output_dir = tmp_path / "quality_report"
+
+	result = run_mpi(script, [str(output_dir)])
+
+	assert result.returncode == 0, result.stderr[-2000:]
+	lines = [line.split() for line in result.stdout.splitlines() if line.startswith("RANK ")]
+	assert len(lines) == 2
+	min_qs = {float(line[3]) for line in lines}
+	mean_hs = {float(line[5]) for line in lines}
+	assert len(min_qs) == 1 and min_qs.pop() < 1e-2
+	assert len(mean_hs) == 1
+	assert (output_dir / "bad_elements.pvd").exists()

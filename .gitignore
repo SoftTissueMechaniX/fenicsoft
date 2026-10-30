@@ -147,6 +147,7 @@ slurm-*.out
 .ruff_cache/
 .pytest_cache/
 .coverage
+htmlcov/
 
 # documentation build
 *api_toc.md

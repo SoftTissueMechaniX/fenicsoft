@@ -157,3 +157,21 @@ def test_pk2_zz_2d_branch(base_parameters: Parameters) -> None:
 	# Verify the inputs to the 2D out-of-plane stress formula were accessed
 	assert kin_2d.J.called or hasattr(kin_2d, "J")
 	assert kin_2d.IC.called or hasattr(kin_2d, "IC")
+
+
+def test_pk2_zz_2d_value() -> None:
+	r"""2D plane strain: :math:`S_{zz} = 2 C_1 J^{-2/3}(1 - (I_C + 1)/3)` (3D law at :math:`C_{zz} = 1`).
+
+	Plain floats (``c1 = 1.5``, ``J = 0.8``, ``I_C = 2.5``) are used so that the value is checked exactly; the
+	former :math:`J^{-2/d} = J^{-1}` exponent would differ by about 7 %.
+	"""
+	from types import SimpleNamespace
+
+	c1, j, ic = 1.5, 0.8, 2.5
+	kinematics = SimpleNamespace(dim=2, J=j, IC=ic)
+	law = Constitutive(kinematics=kinematics, parameters=SimpleNamespace(c1=c1))  # type: ignore[arg-type]
+
+	expected = 2 * c1 * j ** (-2.0 / 3.0) * (1 - (ic + 1) / 3)
+
+	assert law.pk2_zz == pytest.approx(expected, rel=1e-14, abs=0.0)
+	assert law.pk2_zz != pytest.approx(2 * c1 * j ** (-1.0) * (1 - (ic + 1) / 3), rel=1e-3, abs=0.0)

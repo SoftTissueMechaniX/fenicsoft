@@ -428,6 +428,23 @@ def test_pillar_height_must_exceed_gel_thickness() -> None:
 		MicrotissuePillarsGeometry(**_kwargs(pillar_height=THICKNESS))
 
 
+@pytest.mark.parametrize(
+	"pillar_height",
+	[THICKNESS + 0.5 * LID_THICKNESS, THICKNESS + LID_THICKNESS],
+)
+def test_shaft_must_exceed_gel_thickness_with_lids(pillar_height: float) -> None:
+	r"""With lids, :math:`T < h_p \le T + t_l` leaves no free leg (:math:`z_b \ge 0`) and raises ``ValueError``."""
+	with pytest.raises(ValueError, match="free length below the gel"):
+		MicrotissuePillarsGeometry(**_kwargs(pillar_height=pillar_height))
+
+
+def test_pillar_height_between_t_and_t_plus_lid_is_valid_without_lids() -> None:
+	r"""Without lids, :math:`h_p = T + t_l/2` keeps a free leg: valid, :math:`z_b = -t_l/2 < 0`."""
+	geom = MicrotissuePillarsGeometry(**_kwargs(pillar_height=THICKNESS + 0.5 * LID_THICKNESS, create_lids=False))
+
+	assert geom.pillar_base_z == pytest.approx(-0.5 * LID_THICKNESS, rel=REL_TOL, abs=ABS_TOL)
+
+
 def test_pillar_height_must_exceed_lid_thickness() -> None:
 	r"""``pillar_height <= lid_thickness`` (no shaft) raises ``ValueError``."""
 	with pytest.raises(ValueError):

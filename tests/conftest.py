@@ -1,11 +1,16 @@
-r"""Shared test helpers: volume average over the unit cube, homogeneous dilatation, one-cell Hill-chain problem.
+r"""Shared test helpers: unit-cube average, homogeneous dilatation, one-cell Hill chain, ``mpirun`` launcher.
 
 ``dolfin`` (and the modules built on it) is imported inside the helpers, so collecting the environment and
 convention tests does not need it.
 """
 
+import os
+import shutil
+import subprocess
+import sys
 from dataclasses import dataclass
-from typing import Any, Callable
+from pathlib import Path
+from typing import Any, Callable, Sequence
 
 import pytest
 
@@ -157,3 +162,42 @@ def make_hill_setup() -> Callable[..., HillSetup]:
 	    :func:`make_setup`.
 	"""
 	return make_setup
+
+
+def run_python_under_mpirun(
+	script: Path, args: Sequence[str] = (), n_ranks: int = 2, timeout: float = 300.0
+) -> subprocess.CompletedProcess:
+	r"""Run ``python script args`` under ``mpirun -n n_ranks`` (current interpreter).
+
+	Open MPI gets ``--oversubscribe`` (and ``--allow-run-as-root`` as root); MPICH's hydra rejects them. The MPI
+	singleton variables of the parent (which already initialised MPI through ``dolfin``) are dropped from the
+	child environment. ``timeout`` turns a collective-call hang into a ``subprocess.TimeoutExpired`` failure.
+
+	Args:
+	    script: Python script.
+	    args: Its command-line arguments.
+	    n_ranks: Number of MPI ranks.
+	    timeout: Wall-clock limit (s).
+
+	Returns:
+	    The completed process (``stdout``/``stderr`` as text).
+	"""
+	version = subprocess.run(["mpirun", "--version"], capture_output=True, text=True, errors="replace", check=False)
+	flags: list[str] = []
+	if "Open MPI" in version.stdout:
+		flags = ["--oversubscribe"] + (["--allow-run-as-root"] if os.geteuid() == 0 else [])
+	cmd = ["mpirun", *flags, "-n", str(n_ranks), sys.executable, str(script), *args]
+	env = {k: v for k, v in os.environ.items() if not k.startswith(("OMPI_", "PMIX_", "PMI_"))}
+	return subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env, timeout=timeout, check=False)
+
+
+@pytest.fixture
+def run_mpi() -> Callable[..., subprocess.CompletedProcess]:
+	"""``mpirun`` launcher; skips the test when ``mpirun`` is not available.
+
+	Returns:
+	    :func:`run_python_under_mpirun`.
+	"""
+	if shutil.which("mpirun") is None:
+		pytest.skip("mpirun not available")
+	return run_python_under_mpirun

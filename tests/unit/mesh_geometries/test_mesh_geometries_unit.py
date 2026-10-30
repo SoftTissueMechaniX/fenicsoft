@@ -252,6 +252,68 @@ def test_mesh_generator_unused_refinement_warning(tmp_path: Path, caplog) -> Non
 		assert "No entities found for refinement marker" in caplog.text
 
 
+def test_mesh_generator_refinement_on_empty_physical_group_warns(
+	tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+	r"""A marker whose physical group exists but holds no entity is skipped with the same warning.
+
+	``getEntitiesForPhysicalGroup`` is patched to return no tag for the existing ``DOMAIN`` group (dim 2).
+	"""
+	import logging
+
+	monkeypatch.setattr(gmsh.model, "getEntitiesForPhysicalGroup", lambda dim, tag: [])
+	zone = RefinementZone(marker=MockMarker.DOMAIN, min_size=0.01, dist_min=0.1, dist_max=0.5)
+	options = MeshOptions(min_size=0.1, max_size=0.1, refinements=[zone])
+
+	with MockGenerator(MockGeometry(), options, tmp_path) as generator:
+		with caplog.at_level(logging.WARNING):
+			generator.generate("refine_empty_test")
+
+	assert "No entities found for refinement marker: DOMAIN" in caplog.text
+
+
+def test_mesh_generator_refinement_on_curve_marker(tmp_path: Path) -> None:
+	r"""A refinement zone on a curve (dim 1) marker refines near that curve only.
+
+	The left edge :math:`x = 0` of the unit square is refined (``min_size = 0.02``, ``max_size = 0.2``): the strip
+	:math:`x < 0.1` must hold several times more nodes than the strip :math:`x > 0.9`. A curve tag read as a surface
+	tag (``SurfacesList``) would refine the whole square uniformly.
+	"""
+	import numpy as np
+
+	class EdgeMarker(Marker):
+		DOMAIN = 1
+		LEFT = 2
+
+	class EdgeGeometry(Geometry):
+		dimension = 2
+
+		@property
+		def identifiers(self) -> Sequence[Tagger]:
+			return [
+				Tagger(EdgeMarker.LEFT, 1, InBoundingBox(-1e-6, -1e-6, -1e-6, 1e-6, 1.0 + 1e-6, 1e-6)),
+				Tagger(EdgeMarker.DOMAIN, 2, Everything()),
+			]
+
+		@property
+		def ref_lengths(self) -> Tuple[float, float, float]:
+			return (1.0, 1.0, 0.0)
+
+	zone = RefinementZone(marker=EdgeMarker.LEFT, min_size=0.02, dist_min=0.05, dist_max=0.3)
+	options = MeshOptions(min_size=0.02, max_size=0.2, refinements=[zone])
+
+	with MockGenerator(EdgeGeometry(), options, tmp_path) as generator:
+		generator.generate("refine_curve_test")
+		_, coords, _ = gmsh.model.mesh.getNodes()
+
+	x = np.asarray(coords)[0::3]
+	n_left = int(np.sum(x < 0.1))
+	n_right = int(np.sum(x > 0.9))
+
+	assert n_right > 0
+	assert n_left > 3 * n_right
+
+
 def test_mesh_generator_default_deform(tmp_path: Path) -> None:
 	r"""Default ``deform`` returns ``None``."""
 	options = MeshOptions(min_size=0.1, max_size=0.1)

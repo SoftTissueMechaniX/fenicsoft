@@ -4,7 +4,8 @@ Bare UFL expressions are evaluated by projection on a ``"Real"`` space of a one-
 """
 
 import math
-from typing import Any, Tuple
+from pathlib import Path
+from typing import Any, Callable, Tuple
 
 import dolfin
 import numpy as np
@@ -320,3 +321,49 @@ def test_wrapped_theta_degrees_is_phi_independent_unlike_canonical_theta_phi_deg
 	# wrapped_theta_degrees, fed the exact same raw theta, does not depend on phi at all:
 	wrapped_theta = _eval_scalar(wrapped_theta_degrees(dolfin.Constant(theta_val)))
 	assert wrapped_theta == pytest.approx(math.degrees(theta_val), abs=1e-8)
+
+
+_MPI_GHOST_SCRIPT = """
+import math
+import dolfin
+import numpy as np
+from fenicsoft.materials.orientation.spherical import sample_isotropic_theta_phi_dg0
+
+dolfin.parameters["ghost_mode"] = "shared_facet"
+mesh = dolfin.UnitCubeMesh(4, 4, 4)
+theta, phi = sample_isotropic_theta_phi_dg0(mesh, seed=3)
+values_theta = theta.vector().get_local()
+values_phi = phi.vector().get_local()
+dofmap = theta.function_space().dofmap()
+comm = mesh.mpi_comm()
+n_checked, n_wrong = 0, 0
+# No assert before the collectives: a failing rank would leave the other one blocked in MPI.sum.
+for local_i in range(mesh.num_cells()):  # ghost cells included
+    dof = dofmap.cell_dofs(local_i)[0]
+    if dof >= values_theta.size:
+        continue  # dof owned by the other rank
+    rng = np.random.default_rng(3 + int(dolfin.Cell(mesh, local_i).global_index()))
+    n_wrong += abs(values_theta[dof] - rng.uniform(0.0, 2.0 * math.pi)) > 1e-14
+    n_wrong += abs(values_phi[dof] - math.acos(rng.uniform(-1.0, 1.0))) > 1e-14
+    n_checked += 1
+n_total = dolfin.MPI.sum(comm, float(n_checked))
+n_wrong_total = dolfin.MPI.sum(comm, float(n_wrong))
+assert n_wrong_total == 0, n_wrong_total
+assert n_total == mesh.num_entities_global(3), (n_total, mesh.num_entities_global(3))
+print("GHOST_OK", flush=True)
+"""
+
+
+def test_sample_isotropic_theta_phi_dg0_with_ghost_cells(tmp_path: Path, run_mpi: Callable) -> None:
+	r"""Under ``mpirun -n 2`` with ``ghost_mode = "shared_facet"``: every owned dof holds its cell's draw.
+
+	The draw is that of ``seed + global cell index``, and the owned dofs cover the whole mesh once (ghost cells
+	included, since a DG0 dof may be owned by the rank that only ghosts its cell).
+	"""
+	script = tmp_path / "ghost_case.py"
+	script.write_text(_MPI_GHOST_SCRIPT, encoding="utf-8")
+
+	result = run_mpi(script, timeout=120.0)
+
+	assert result.returncode == 0, result.stderr[-2000:]
+	assert result.stdout.count("GHOST_OK") == 2

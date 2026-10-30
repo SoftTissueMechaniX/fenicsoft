@@ -132,8 +132,9 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 	r"""Mesh a :class:`CubeMinusCylinderGeometry` (OCC intersect, cut and fragment).
 
 	Attributes:
-	    fraction_offset: The cylinders start ``fraction_offset * cyl_vector`` before ``cyl_center`` so the cut opens
-	        cleanly through the box face.
+	    fraction_offset: The cylinders are extended by ``fraction_offset * cyl_vector`` at both ends (start before
+	        ``cyl_center``, end after ``cyl_center + cyl_vector``), so that an axis ending on a box face gives no
+	        coplanar cut; the extension is then clipped by the intersection with the box.
 	"""
 
 	geometry: CubeMinusCylinderGeometry
@@ -149,8 +150,9 @@ class CubeMinusCylinderMeshGenerator(MeshGenerator):
 
 		p0 = numpy.array(geom.cyl_center)
 		v = numpy.array(geom.cyl_vector)
+		# Extended at both ends: from p0 - f v to p0 + (1 + f) v
 		p_receded = p0 - (v * self.fraction_offset)
-		v_ext = v * (1.0 + self.fraction_offset)
+		v_ext = v * (1.0 + 2.0 * self.fraction_offset)
 
 		box = gmsh.model.occ.addBox(0, 0, 0, geom.length, geom.width, geom.height)
 

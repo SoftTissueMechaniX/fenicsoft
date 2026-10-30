@@ -25,6 +25,35 @@ def test_bicone_validation() -> None:
 		Bicone(r_x=7.8, r_y=7.8, q_x=1.5, q_y=0)
 
 
+@pytest.mark.parametrize("q_x, q_y", [(-1.0, -0.5), (-0.5, -1.0), (-1.5, 0.0)])
+def test_bicone_rejects_asphericity_le_minus_one(q_x: float, q_y: float) -> None:
+	r"""An asphericity :math:`q \le -1` (no finite vanishing ellipse) raises ``ValueError``."""
+	with pytest.raises(ValueError, match="strictly greater than -1"):
+		Bicone(r_x=7.8, r_y=7.8, q_x=q_x, q_y=q_y)
+
+
+@pytest.mark.parametrize(
+	"bicone",
+	[
+		Bicone(r_x=6.5, r_y=5.8, q_x=-0.85, q_y=-0.65),
+		Bicone(r_x=7.8, r_y=7.7, q_x=-0.25, q_y=-0.25),
+		Bicone(r_x=8.0, r_y=8.0, q_x=0.0, q_y=0.0),
+	],
+)
+@pytest.mark.parametrize("x, y", [(0.0, 0.0), (1.3, 0.7), (-2.1, 1.5), (0.4, -3.0)])
+def test_bicone_surface_normal_matches_gradient(bicone: Bicone, x: float, y: float) -> None:
+	r"""``get_surface_normal`` is :math:`(\partial_x f, \partial_y f, 1)/\lVert\cdot\rVert` (central differences)."""
+	h = 1e-6
+	f_x = (bicone.get_z(x + h, y) - bicone.get_z(x - h, y)) / (2 * h)
+	f_y = (bicone.get_z(x, y + h) - bicone.get_z(x, y - h)) / (2 * h)
+	expected = np.array([f_x, f_y, 1.0]) / np.sqrt(f_x**2 + f_y**2 + 1.0)
+
+	normal = np.array(bicone.get_surface_normal(x, y))
+
+	np.testing.assert_allclose(normal, expected, rtol=1e-7, atol=1e-8)
+	np.testing.assert_allclose(np.linalg.norm(normal), 1.0, rtol=1e-12, atol=0.0)
+
+
 def test_bicone_get_z(standard_bicone: Bicone) -> None:
 	r"""Bicone height is 0 at the apex and a positive float at (1, 1)."""
 	assert standard_bicone.get_z(0.0, 0.0) == 0.0

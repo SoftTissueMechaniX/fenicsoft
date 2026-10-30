@@ -10,7 +10,7 @@ Note:
     Developed by Thomas Lavigne (LMS, Polytechnique) for the ANR ROSALY project.
 """
 
-from .decimated_time_integrator import DecimatedTimeIntegrator, TimeInterval, should_write_at_call
+from .decimated_time_integrator import DecimatedTimeIntegrator, TimeInterval, should_write_at_call, step_has_ramp
 from .step import Step, add_step, add_steps
 
 __all__ = [
@@ -20,4 +20,5 @@ __all__ = [
 	"add_step",
 	"add_steps",
 	"should_write_at_call",
+	"step_has_ramp",
 ]
