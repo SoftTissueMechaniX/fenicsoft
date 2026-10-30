@@ -15,15 +15,13 @@ from fenicsoft.operators.hyper_elasticity import VolumetricConstraint
 
 
 @pytest.fixture
-def setup_fenics_environment() -> (
-	Tuple[
-		dolfin.Mesh,
-		dolfin.Function,
-		dolfin_mech.kinematics.Kinematics,
-		Any,
-		dolfin.Measure,
-	]
-):
+def setup_fenics_environment() -> Tuple[
+	dolfin.Mesh,
+	dolfin.Function,
+	dolfin_mech.kinematics.Kinematics,
+	Any,
+	dolfin.Measure,
+]:
 	r"""``(mesh, u, kinematics, p_test, dx)`` on a CG1 unit cube."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 
@@ -102,9 +100,9 @@ def test_volumetric_constraint_expanded_state(
 	# Sum of the assembled vector should be (J - 1) * Volume = (8 - 1) * 1.0 = 7.0
 	total_residual_sum = assembled_res.sum()
 
-	assert np.isclose(
-		total_residual_sum, 7.0, rtol=1e-12, atol=0.0
-	), f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
+	assert np.isclose(total_residual_sum, 7.0, rtol=1e-12, atol=0.0), (
+		f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
+	)
 
 
 def test_volumetric_constraint_default_scale_factor_is_backward_compatible(

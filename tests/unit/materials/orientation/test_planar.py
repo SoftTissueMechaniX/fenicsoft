@@ -49,9 +49,9 @@ def test_theta_from_planar_vector_recovers_angle() -> None:
 		theta_proj = dolfin.project(theta_expr, space)
 		values = theta_proj.vector().get_local()
 
-		assert np.allclose(
-			values, expected_theta, rtol=0.0, atol=1e-10
-		), f"Failed for vector {vec}. Expected {expected_theta}, got {values[0]}"
+		assert np.allclose(values, expected_theta, rtol=0.0, atol=1e-10), (
+			f"Failed for vector {vec}. Expected {expected_theta}, got {values[0]}"
+		)
 
 
 def test_wrapped_theta_degrees_collapses_branches() -> None:
@@ -86,6 +86,6 @@ def test_wrapped_theta_degrees_collapses_branches() -> None:
 		diff = np.abs(values - expected_deg) % 180.0
 		diff = np.minimum(diff, 180.0 - diff)
 
-		assert np.all(
-			diff < 1e-8
-		), f"Failed for input {angle_rad} rad. Expected {expected_deg} deg, got {values[0]} deg"
+		assert np.all(diff < 1e-8), (
+			f"Failed for input {angle_rad} rad. Expected {expected_deg} deg, got {values[0]} deg"
+		)
