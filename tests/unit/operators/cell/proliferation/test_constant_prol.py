@@ -9,22 +9,6 @@ import pytest
 from fenicsoft.operators.cell import Proliferation
 
 # =============================================================================
-# Fixtures
-# =============================================================================
-
-
-@pytest.fixture
-def mock_dolfin_objects() -> dict[str, MagicMock]:
-	r"""Mocked ``phi_c``, test function and measure, with ``r = 2.5``."""
-	return {
-		"phi_c": MagicMock(),
-		"r": 2.5,  # Proliferation rate
-		"test_c": MagicMock(),
-		"measure": MagicMock(),
-	}
-
-
-# =============================================================================
 # Tests: UFL Graph Construction (Mocks)
 # =============================================================================
 

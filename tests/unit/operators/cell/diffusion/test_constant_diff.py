@@ -10,35 +10,6 @@ from dolfin_mech.kinematics import Kinematics
 from fenicsoft.operators.cell import IsotropicDiffusion
 
 # =============================================================================
-# Fixtures
-# =============================================================================
-
-
-@pytest.fixture
-def mock_problem() -> MagicMock:
-	r"""Mocked problem with ``kinematics.J`` and ``kinematics.C_inv``."""
-	problem = MagicMock()
-	kin = MagicMock()
-
-	kin.J = MagicMock()
-	kin.C_inv = MagicMock()
-
-	problem.kinematics = kin
-	return problem
-
-
-@pytest.fixture
-def mock_dolfin_objects() -> dict[str, MagicMock]:
-	r"""Mocked ``phi_c``, test function, measure, and ``d_phi = 1e-3``."""
-	return {
-		"phi_c": MagicMock(),
-		"test": MagicMock(),
-		"measure": MagicMock(),
-		"d_phi": 1e-3,
-	}
-
-
-# =============================================================================
 # Tests: Initialization and UFL Graph Construction
 # =============================================================================
 

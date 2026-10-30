@@ -9,23 +9,6 @@ import pytest
 from fenicsoft.operators.cell import SubstrateProjection
 
 # =============================================================================
-# Fixtures
-# =============================================================================
-
-
-@pytest.fixture
-def mock_dolfin_objects() -> dict[str, Any]:
-	r"""Mocked trial/test functions, :math:`J`, measure, and ``phi_s0 = 0.5``."""
-	return {
-		"phi_s_func": MagicMock(),  # Continuous trial function
-		"test_phi_s": MagicMock(),  # Test function
-		"kin_j": MagicMock(),  # Jacobian
-		"phi_s0": 0.5,  # Reference volume fraction (float or Constant)
-		"measure": MagicMock(),  # dx measure
-	}
-
-
-# =============================================================================
 # Tests: Initialization and UFL Graph Construction
 # =============================================================================
 
