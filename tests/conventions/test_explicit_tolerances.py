@@ -11,6 +11,10 @@ Required keywords (the defaults are hidden and scale dependent, e.g. ``numpy.isc
 * ``math.isclose``: ``rel_tol`` or ``abs_tol``;
 * ``numpy.isclose``, ``numpy.allclose``, ``numpy.testing.assert_allclose``: ``rtol`` and ``atol``.
 
+Forbidden: ``numpy.testing.assert_almost_equal``, ``assert_array_almost_equal`` and ``assert_approx_equal``. Their
+tolerance is a number of ``decimal`` places (absolute :math:`1.5\cdot10^{-d}`, or significant digits), default 7:
+use ``assert_allclose`` with ``rtol`` and ``atol`` instead.
+
 ``isclose``/``allclose`` are recognised through their module (``math.``, ``np.``, ``numpy.``): import the module,
 not the function. Not checked: bare ``==`` on floats (exact by design, e.g. step ends) and the second, hidden
 tolerance when only one is given (``approx(rel=...)`` keeps ``abs=1e-12``, ``isclose(abs_tol=...)`` keeps
@@ -34,6 +38,9 @@ RULES: Dict[str, Tuple[Tuple[str, ...], ...]] = {
 	"assert_allclose": (("rtol",), ("atol",)),
 }
 
+#: ``decimal``-based numpy comparisons, reported whatever their keywords
+FORBIDDEN = ("assert_almost_equal", "assert_array_almost_equal", "assert_approx_equal")
+
 
 def _rule_key(call: ast.Call) -> str:
 	"""Name of the comparison called, ``""`` if not a tolerance comparison.
@@ -42,7 +49,7 @@ def _rule_key(call: ast.Call) -> str:
 		call: Call node.
 
 	Returns:
-		Key of :data:`RULES` or ``""``.
+		Key of :data:`RULES`, a name of :data:`FORBIDDEN`, or ``""``.
 	"""
 	func = call.func
 	name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
@@ -51,27 +58,31 @@ def _rule_key(call: ast.Call) -> str:
 		return f"np.{name}"
 	if name == "isclose" and owner == "math":
 		return "isclose"
-	return name if name in ("approx", "assert_allclose") else ""
+	return name if name in ("approx", "assert_allclose", *FORBIDDEN) else ""
 
 
 def missing_tolerances(path: Path) -> List[str]:
-	"""Comparisons of ``path`` lacking a required tolerance keyword.
+	"""Comparisons of ``path`` lacking a required tolerance keyword, or using a forbidden one.
 
 	Args:
 		path: Python test file.
 
 	Returns:
-		``"file:line name needs kw"`` entries (empty if compliant).
+		``"file:line name needs kw"`` / ``"file:line name is decimal-based..."`` entries (empty if compliant).
 	"""
 	issues = []
 	for node in ast.walk(ast.parse(path.read_text())):
 		key = _rule_key(node) if isinstance(node, ast.Call) else ""
 		if not key:
 			continue
+		where = f"{path.relative_to(TESTS_DIR)}:{node.lineno}"
+		if key in FORBIDDEN:
+			issues.append(f"{where} {key} is decimal-based: use assert_allclose(rtol=..., atol=...)")
+			continue
 		given = {kw.arg for kw in node.keywords}
 		for group in RULES[key]:
 			if not given.intersection(group):
-				issues.append(f"{path.relative_to(TESTS_DIR)}:{node.lineno} {key} needs {' or '.join(group)}")
+				issues.append(f"{where} {key} needs {' or '.join(group)}")
 	return issues
 
 

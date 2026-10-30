@@ -116,8 +116,8 @@ def test_cornea_generation_and_deformation(tmp_path: Path) -> None:
 
 		assert not np.array_equal(coords_before, coords_after)
 
-		np.testing.assert_array_almost_equal(coords_before[0::3], coords_after[0::3])
-		np.testing.assert_array_almost_equal(coords_before[1::3], coords_after[1::3])
+		np.testing.assert_allclose(coords_after[0::3], coords_before[0::3], rtol=0.0, atol=1e-12)
+		np.testing.assert_allclose(coords_after[1::3], coords_before[1::3], rtol=0.0, atol=1e-12)
 
 
 def test_cornea_tagging_integration(tmp_path: Path) -> None:

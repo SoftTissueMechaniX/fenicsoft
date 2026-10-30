@@ -98,16 +98,22 @@ def test_convert_msh_to_xdmf_mixed_elements_content(tmp_path: Path) -> None:
 	np.testing.assert_array_equal(quad_mesh.cells[0].data, expected_quad)
 
 
-def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path, caplog) -> None:  # type: ignore
-	r"""A mesh without ``gmsh:physical`` tags converts without error."""
-	points = np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]])
-	cells = [("triangle", np.array([[0, 1, 2]]))]
+def test_convert_msh_to_xdmf_missing_physical_tags(tmp_path: Path) -> None:
+	r"""A mesh without ``gmsh:physical`` tags still converts: same points and triangle, no boundary file."""
+	points = np.array([[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
+	triangles = np.array([[0, 1, 2]])
 	# Intentionally omitted cell_data (no gmsh:physical)
-	msh = meshio.Mesh(points, cells)  # type: ignore
+	msh = meshio.Mesh(points, [("triangle", triangles)])  # type: ignore
 	msh_path = tmp_path / "no_tags.msh"
 	meshio.write(str(msh_path), msh, file_format="gmsh22")
 
 	convert_msh_to_xdmf(msh_path)
+
+	domain = meshio.read(tmp_path / "no_tags_domain.xdmf")
+	np.testing.assert_allclose(domain.points, points, rtol=0.0, atol=1e-12)
+	assert domain.cells[0].type == "triangle"
+	np.testing.assert_array_equal(domain.cells[0].data, triangles)
+	assert not (tmp_path / "no_tags_boundaries.xdmf").exists()  # no line cells
 
 
 def test_load_mesh_data_missing_domain_exact(tmp_path: Path) -> None:

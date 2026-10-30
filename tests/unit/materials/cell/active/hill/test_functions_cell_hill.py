@@ -1,18 +1,46 @@
-"""Unit tests of the Hill-chain UFL functions: SEE, PEE, force--length and force--velocity laws.
+"""Unit tests of the Hill-chain UFL functions: invariants, SEE, PEE, force--length and force--velocity laws.
 
-Each UFL expression is evaluated on constants and compared with the scalar formula.
+Each UFL expression is evaluated on constants (or a homogeneous deformation) and compared with the scalar formula.
 """
 
 import math
-from typing import Callable
+from typing import Any, Callable
 
 import dolfin
+import numpy as np
 import pytest
 
 from fenicsoft.materials.cell.active.hill import functions as hill
 
 K_E, K_P = 200e3, 5e3
 A, B, F_ECC = 0.25, 0.05, 1.8
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
+
+
+@pytest.mark.parametrize("angle", [0.0, math.pi / 6, math.pi / 2])
+def test_fibre_invariant_is_squared_fibre_stretch(
+	angle: float, deform: Callable[..., tuple[Any, Any]], mean: Callable[..., float]
+) -> None:
+	r""":math:`I_4 = \mathbf f_0\cdot\mathbf C\mathbf f_0 = |\mathbf F\mathbf f_0|^2` (in-plane f0)."""
+	kin, mesh = deform(GRAD_DEF)
+	f0 = np.array([math.cos(angle), math.sin(angle), 0.0])
+	inv4 = hill.fibre_invariant(kin, dolfin.Constant(tuple(f0)))
+	expected = float(np.sum((np.asarray(GRAD_DEF) @ f0) ** 2))
+	assert mean(inv4, mesh) == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+
+def test_fibre_invariant_floor(deform: Callable[..., tuple[Any, Any]], mean: Callable[..., float]) -> None:
+	r"""Below the floor :math:`I_{4,f}`, :math:`I_4 = I_{4,f}` (here :math:`I_4 = 1.21 < I_{4,f} = 2`)."""
+	kin, mesh = deform(np.diag([1.1, 1.0, 1.0]))
+	inv4 = hill.fibre_invariant(kin, dolfin.Constant((1.0, 0.0, 0.0)), floor=2.0)
+	assert mean(inv4, mesh) == pytest.approx(2.0, rel=1e-14, abs=0.0)
+
+
+@pytest.mark.parametrize(("inv4", "eps_a"), [(1.21, math.log(1.1)), (1.0, -0.2), (0.8, 0.0)])
+def test_elastic_invariant(inv4: float, eps_a: float, mean: Callable[..., float]) -> None:
+	r""":math:`I_{4e} = I_4 e^{-2\varepsilon_a}` (:math:`I_4 = 1.21`, :math:`e^{\varepsilon_a} = 1.1` give 1)."""
+	inv4e = hill.elastic_invariant(dolfin.Constant(inv4), dolfin.Constant(eps_a))
+	assert mean(inv4e) == pytest.approx(inv4 * math.exp(-2.0 * eps_a), rel=1e-14, abs=0.0)
 
 
 @pytest.mark.parametrize("variant", hill.SEE_VARIANTS)

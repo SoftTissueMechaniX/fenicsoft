@@ -3,9 +3,10 @@ r"""Unit tests for :mod:`fenicsoft.mesh_geometries.box`: face bounding boxes, ma
 from pathlib import Path
 
 import gmsh
+import numpy as np
 
 from fenicsoft.mesh_geometries.box import BoxGeometry, BoxMarker, BoxMeshGenerator
-from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
+from fenicsoft.mesh_geometries.mesh_geometries import MeshGenerator, MeshOptions
 
 
 def test_box_geometry_dimensions() -> None:
@@ -65,10 +66,17 @@ def test_box_mesh_generation_flow(tmp_path: Path) -> None:
 		assert name == "TOP"
 
 
-def test_box_deform_placeholder(tmp_path: Path) -> None:
-	r"""``deform`` (no-op) runs without error."""
-	geom = BoxGeometry(1, 1, 1)
-	opts = MeshOptions(0.5, 0.5)
-	generator = BoxMeshGenerator(geom, opts, tmp_path)
+def test_box_deform_is_a_no_op(tmp_path: Path) -> None:
+	r"""``deform`` is the inherited no-op: the mesh nodes do not move."""
+	assert BoxMeshGenerator.deform is MeshGenerator.deform
+	generator = BoxMeshGenerator(BoxGeometry(1, 1, 1), MeshOptions(0.5, 0.5), tmp_path)
 
-	generator.deform()
+	with generator:
+		generator.generate("unit_box")
+		_, nodes_before, _ = gmsh.model.mesh.getNodes()
+		nodes_before = np.copy(nodes_before)
+
+		assert generator.deform() is None
+
+		_, nodes_after, _ = gmsh.model.mesh.getNodes()
+		np.testing.assert_array_equal(nodes_after, nodes_before)

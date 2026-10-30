@@ -1,8 +1,10 @@
-r"""Unit tests for the isochoric Neo-Hookean law, on mocked kinematics. Requires ``dolfin``."""
+r"""Unit tests for the isochoric Neo-Hookean law: parameters, closed-form values (2D, 3D). Requires ``dolfin``."""
 
+from typing import Any, Callable
 from unittest.mock import MagicMock, patch
 
 import dolfin
+import numpy as np
 import pytest
 
 from fenicsoft.materials.iso.neo_hooke import (
@@ -72,91 +74,68 @@ def test_parameters_from_young_poisson(mock_mu_from_young_poisson: MagicMock, mo
 
 
 # =============================================================================
-# Fixtures for Constitutive Law
+# Tests: Constitutive Law on homogeneous deformations
 # =============================================================================
 
-
-@pytest.fixture
-def base_parameters() -> Parameters:
-	r"""Parameters with :math:`C_1 = 2`."""
-	return Parameters(c1=2.0)
+C1 = 2.0
+GRAD_DEF_3D = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
+GRAD_DEF_2D = ((1.1, 0.05), (0.02, 0.9))
 
 
-def create_mock_kinematics(dim: int) -> MagicMock:
-	r"""MagicMock kinematics of dimension ``dim`` (``J``, ``IC``, ``IC_bar``, ``I``, ``C_inv``, ``F``)."""
-	kin = MagicMock()
-	kin.dim = dim
+@pytest.mark.parametrize("grad_def", [GRAD_DEF_3D, GRAD_DEF_2D], ids=["3d", "2d"])
+def test_constitutive_values(
+	grad_def: tuple,
+	deform: Callable[..., tuple[Any, Any]],
+	ref_kin: Callable[..., Any],
+	mean: Callable[..., float],
+	tensor_mean: Callable,
+) -> None:
+	r"""Closed forms in dimension :math:`d`.
 
-	# Mathematical UFL nodes
-	kin.J = MagicMock()
-	kin.IC = MagicMock()
-	kin.IC_bar = MagicMock()
-	kin.I = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	kin.F.T = MagicMock()
+	.. math::
+		\Psi = C_1(\bar I_C - d), \quad
+		\mathbf S = 2C_1 J^{-2/d}\left(\mathbf I - \tfrac1d I_C\mathbf C^{-1}\right), \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \mathbf P\mathbf F^T/J
+	"""
+	kin, mesh = deform(grad_def)
+	law = Constitutive(kinematics=kin, parameters=Parameters(c1=C1))
+	ref = ref_kin(grad_def)
+	pk2 = 2.0 * C1 * ref.J ** (-2.0 / ref.dim) * (ref.I - ref.IC / ref.dim * ref.C_inv)
+	pk1 = ref.F @ pk2
 
-	return kin
-
-
-# =============================================================================
-# Tests: Constitutive Law Tensors
-# =============================================================================
-
-
-def test_constitutive_base_tensors(base_parameters: Parameters) -> None:
-	r"""ener, pk2, pk1, cauchy build on mocked kinematics."""
-	kin_3d = create_mock_kinematics(dim=3)
-	law = Constitutive(kinematics=kin_3d, parameters=base_parameters)
-
-	# Trigger cached properties to ensure math operations (+, -, *, **, /) succeed
-	ener = law.ener
-	pk2 = law.pk2
-	pk1 = law.pk1
-	cauchy = law.cauchy
-
-	assert ener is not None
-	assert pk2 is not None
-	assert pk1 is not None
-	assert cauchy is not None
-
-	# Verify that specific kinematics properties were accessed during construction
-	assert kin_3d.IC_bar.called or hasattr(kin_3d, "IC_bar")
-	assert kin_3d.C_inv.called or hasattr(kin_3d, "C_inv")
+	assert mean(law.ener, mesh) == pytest.approx(C1 * (ref.IC_bar - ref.dim), rel=1e-12, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), pk1, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), pk1 @ ref.F.T / ref.J, rtol=1e-12, atol=1e-12)
 
 
-# =============================================================================
-# Tests: Branching in pk2_zz
-# =============================================================================
+@pytest.mark.parametrize("grad_def", [GRAD_DEF_3D, GRAD_DEF_2D], ids=["3d", "2d"])
+def test_pk1_derives_from_energy(
+	grad_def: tuple, deform: Callable[..., tuple[Any, Any]], virtual_work: Callable
+) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` (UFL derivative)."""
+	kin, mesh = deform(grad_def)
+	law = Constitutive(kinematics=kin, parameters=Parameters(c1=C1))
+	energy_derivative, work = virtual_work(law, mesh)
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)
 
 
-@patch("fenicsoft.materials.iso.neo_hooke.law.dolfin.Constant")
-def test_pk2_zz_3d_branch(mock_dolfin_constant: MagicMock, base_parameters: Parameters) -> None:
-	r"""In 3D pk2_zz is ``dolfin.Constant(0.0)``."""
-	mock_zero = MagicMock()
-	mock_dolfin_constant.return_value = mock_zero
-
-	kin_3d = create_mock_kinematics(dim=3)
-	law = Constitutive(kinematics=kin_3d, parameters=base_parameters)
-
-	pk2_zz = law.pk2_zz
-
-	assert pk2_zz is mock_zero
-	mock_dolfin_constant.assert_called_once_with(0.0)
+def test_pk2_zz_3d_is_zero(deform: Callable[..., tuple[Any, Any]], mean: Callable[..., float]) -> None:
+	r"""In 3D :math:`S_{zz}` is not an extra output: ``pk2_zz`` is 0."""
+	kin, mesh = deform(GRAD_DEF_3D)
+	law = Constitutive(kinematics=kin, parameters=Parameters(c1=C1))
+	assert mean(law.pk2_zz, mesh) == pytest.approx(0.0, rel=0.0, abs=0.0)
 
 
-def test_pk2_zz_2d_branch(base_parameters: Parameters) -> None:
-	r"""In 2D (plane strain) pk2_zz is built from J and IC."""
-	kin_2d = create_mock_kinematics(dim=2)
-	law = Constitutive(kinematics=kin_2d, parameters=base_parameters)
-
-	pk2_zz = law.pk2_zz
-
-	assert pk2_zz is not None
-
-	# Verify the inputs to the 2D out-of-plane stress formula were accessed
-	assert kin_2d.J.called or hasattr(kin_2d, "J")
-	assert kin_2d.IC.called or hasattr(kin_2d, "IC")
+def test_pk2_zz_2d_on_kinematics(
+	deform: Callable[..., tuple[Any, Any]], ref_kin: Callable[..., Any], mean: Callable[..., float]
+) -> None:
+	r"""2D plane strain, real kinematics: :math:`S_{zz} = 2 C_1 J^{-2/3}(1 - (I_C + 1)/3)`."""
+	kin, mesh = deform(GRAD_DEF_2D)
+	law = Constitutive(kinematics=kin, parameters=Parameters(c1=C1))
+	ref = ref_kin(GRAD_DEF_2D)
+	expected = 2.0 * C1 * ref.J ** (-2.0 / 3.0) * (1.0 - (ref.IC + 1.0) / 3.0)
+	assert mean(law.pk2_zz, mesh) == pytest.approx(expected, rel=1e-12, abs=0.0)
 
 
 def test_pk2_zz_2d_value() -> None:

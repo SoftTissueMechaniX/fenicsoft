@@ -17,36 +17,6 @@ from fenicsoft.operators.cell import (
 )
 
 # =============================================================================
-# Fixtures
-# =============================================================================
-
-
-@pytest.fixture
-def mock_problem() -> MagicMock:
-	r"""Mocked problem with ``kinematics.J`` and ``kinematics.C_inv``."""
-	problem = MagicMock()
-	kin = MagicMock()
-	kin.J = MagicMock()
-	kin.C_inv = MagicMock()
-	problem.kinematics = kin
-	return problem
-
-
-@pytest.fixture
-def mock_dolfin_objects() -> dict[str, MagicMock]:
-	r"""Mocked fields, test function and measure, with ``rho_s = 1`` and ``h_phi = 2``."""
-	return {
-		"phi_c": MagicMock(),
-		"phi_s_0": MagicMock(),
-		"phi_s_smooth": MagicMock(),
-		"rho_s": 1.0,
-		"h_phi": 2.0,
-		"test": MagicMock(),
-		"measure": MagicMock(),
-	}
-
-
-# =============================================================================
 # Tests: UFL Graph Construction (Mocks)
 # =============================================================================
 

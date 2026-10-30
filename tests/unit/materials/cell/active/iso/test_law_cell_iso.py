@@ -1,11 +1,11 @@
 r"""Unit tests for the isotropic active cell law (:mod:`fenicsoft.materials.cell.active.iso`). Requires ``dolfin``."""
 
 import math
-from typing import Any
-from unittest.mock import MagicMock, patch
+from typing import Any, Callable
+from unittest.mock import MagicMock
 
 import dolfin
-import dolfin_mech
+import numpy as np
 import pytest
 
 from fenicsoft.materials.cell.active.iso import (
@@ -15,7 +15,7 @@ from fenicsoft.materials.cell.active.iso import (
 )
 
 # =============================================================================
-# Fixtures for FEniCS and dolfin_mech Mocks
+# Fixtures
 # =============================================================================
 
 
@@ -29,18 +29,6 @@ class MockStep:
 
 
 @pytest.fixture
-def mock_kinematics() -> MagicMock:
-	r"""MagicMock kinematics (``J``, ``C_inv``, ``F``) accepting any UFL-like operation."""
-	kin = MagicMock()
-	kin.J = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	# F.T (transpose) handling
-	kin.F.T = MagicMock()
-	return kin
-
-
-@pytest.fixture
 def standard_parameters() -> Parameters:
 	r"""Parameters with a constant step 0 and a ramp step 1, :math:`\lambda = 50`."""
 	phi_c_mock = MagicMock()
@@ -50,15 +38,6 @@ def standard_parameters() -> Parameters:
 		ActivePowerConfig.ramp(k_step=1, ini=1.0, fin=5.0),
 	]
 	return Parameters(phi_c=phi_c_mock, power_configs=configs, simulation_steps=steps_mock, lmbda=50.0)
-
-
-@pytest.fixture
-def unit_cube_kinematics() -> dolfin_mech.kinematics.Kinematics:
-	r"""Kinematics on a ``UnitCubeMesh(1, 1, 1)`` with a CG1 displacement."""
-	mesh = dolfin.UnitCubeMesh(1, 1, 1)
-	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
-	u = dolfin.Function(v_vec)
-	return dolfin_mech.kinematics.Kinematics(U=u)
 
 
 @pytest.fixture
@@ -108,28 +87,52 @@ def test_constitutive_empty_configs(mock_kinematics: MagicMock, empty_parameters
 # =============================================================================
 
 
-@patch("fenicsoft.materials.cell.active.activation.dmech.core.TimeVaryingConstant")
-@patch("fenicsoft.materials.cell.active.activation.dolfin.Constant")
+PHI_C, POWER, LMBDA = 0.22, 50.0, 10.0
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
+
+
 def test_constitutive_stress_tensors(
-	mock_dolfin_constant: MagicMock, mock_tvc: MagicMock, mock_kinematics: MagicMock, standard_parameters: Parameters
+	deform: Callable[..., tuple[Any, Any]], ref_kin: Callable[..., Any], tensor_mean: Callable
 ) -> None:
-	r"""pk2, pk1 and cauchy build without error on mocked kinematics."""
-	law = Constitutive(mock_kinematics, standard_parameters)
+	r"""Full tensors on :data:`GRAD_DEF` (:math:`\phi_{c0} = 0.22`, :math:`p = 50`, :math:`\lambda = 10`).
 
-	# Trigger cached properties
-	pk2 = law.pk2
-	pk1 = law.pk1
-	cauchy = law.cauchy
+	.. math::
+		\sigma_{act} = \frac{p\,\phi_{c0}/J}{1 + \lambda\phi_{c0}/J}, \quad
+		\mathbf S = J\sigma_{act}\mathbf C^{-1}, \quad \mathbf P = \mathbf F\mathbf S, \quad
+		\boldsymbol\sigma = \sigma_{act}\mathbf I
+	"""
+	kin, mesh = deform(GRAD_DEF)
+	params = Parameters(
+		phi_c=dolfin.Constant(PHI_C),  # type: ignore
+		power_configs=[ActivePowerConfig.constant(k_step=0, value=POWER)],
+		simulation_steps=[MockStep(0.0, 1.0)],  # type: ignore
+		lmbda=LMBDA,
+	)
+	law = Constitutive(kinematics=kin, parameters=params)
+	law.update_time(0.0)
+	ref = ref_kin(GRAD_DEF)
+	phi_c_euler = PHI_C / ref.J
+	sigma_act = POWER * phi_c_euler / (1.0 + LMBDA * phi_c_euler)
+	pk2 = ref.J * sigma_act * ref.C_inv
 
-	assert pk2 is not None
-	assert pk1 is not None
-	assert cauchy is not None
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), ref.F @ pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), sigma_act * ref.I, rtol=1e-12, atol=1e-12)
 
-	# Verify that properties relying on kinematics called the appropriate attributes
-	# For instance, pk1 should access kin.F, cauchy should access kin.J, etc.
-	# Note: MagicMock records all interactions.
-	assert mock_kinematics.J.called or hasattr(mock_kinematics, "J")
-	assert mock_kinematics.C_inv.called or hasattr(mock_kinematics, "C_inv")
+
+def test_constitutive_stress_vanishes_without_power(
+	deform: Callable[..., tuple[Any, Any]], tensor_mean: Callable
+) -> None:
+	r"""Before any ``update_time``, :math:`p_{cell} = 0`: :math:`\mathbf S = \mathbf 0`."""
+	kin, mesh = deform(GRAD_DEF)
+	params = Parameters(
+		phi_c=dolfin.Constant(PHI_C),  # type: ignore
+		power_configs=[ActivePowerConfig.constant(k_step=0, value=POWER)],
+		simulation_steps=[MockStep(0.0, 1.0)],  # type: ignore
+		lmbda=LMBDA,
+	)
+	law = Constitutive(kinematics=kin, parameters=params)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), np.zeros((3, 3)), rtol=0.0, atol=1e-14)
 
 
 def test_constitutive_update_time(mock_kinematics: MagicMock) -> None:
@@ -199,16 +202,13 @@ def test_constitutive_update_time_function(mock_kinematics: MagicMock) -> None:
 	assert law.current_power == pytest.approx(math.sin(3.5), abs=1e-9)
 
 
-def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.kinematics.Kinematics) -> None:
+def test_active_stress_tensors_assembly_exact(deform: Callable[..., tuple[Any, Any]]) -> None:
 	r"""Assembled S, P, sigma match the closed form for F = diag(1.1, 1, 1), phi_c0 = 0.22, p = 50, lambda = 10.
 
 	Expected: :math:`\sigma_{act} = p\phi_c/(1 + \lambda\phi_c) = 10/3` with :math:`\phi_c = 0.22/J = 0.2`,
 	:math:`S_{xx} = J\sigma_{act}/1.21`, :math:`P_{xx} = 1.1 S_{xx}`, :math:`\sigma_{xx} = \sigma_{act}`.
 	"""
-	# Prescribe the exact displacement field u = [0.1*x, 0, 0]
-	mesh = unit_cube_kinematics.U.function_space().mesh()
-	u_expr = dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1)
-	unit_cube_kinematics.U.assign(dolfin.interpolate(u_expr, unit_cube_kinematics.U.function_space()))
+	kinematics, mesh = deform(np.diag([1.1, 1.0, 1.0]))
 
 	cfg = ActivePowerConfig.constant(k_step=0, value=50.0)
 
@@ -219,7 +219,7 @@ def test_active_stress_tensors_assembly_exact(unit_cube_kinematics: dolfin_mech.
 		lmbda=10.0,
 	)
 
-	law = Constitutive(kinematics=unit_cube_kinematics, parameters=params)
+	law = Constitutive(kinematics=kinematics, parameters=params)
 	law.update_time(0.0)  # Applies the 50.0 activation
 
 	# Expected Analytical Values
