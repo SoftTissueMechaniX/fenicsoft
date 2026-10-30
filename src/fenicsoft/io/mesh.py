@@ -11,13 +11,7 @@ import dolfin
 import meshio
 from dolfin import Mesh, MeshFunction
 
-# Configure Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-
-# --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
-for module in ["ffc", "FFC", "ufl", "dolfin"]:
-	logging.getLogger(module).setLevel(logging.DEBUG)
 
 # ----------------------------------- #
 #              Content                #

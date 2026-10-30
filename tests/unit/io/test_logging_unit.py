@@ -1,6 +1,8 @@
 r"""Unit tests for :func:`~fenicsoft.io.logging.configure_logging` (level per MPI rank, library verbosity)."""
 
 import logging
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -81,3 +83,27 @@ def test_critical_errors_still_shown_on_all_ranks(caplog: LogCaptureFixture) -> 
 	logger.error("A critical solver failure")
 
 	assert "A critical solver failure" in caplog.text
+
+
+def test_importing_fenicsoft_leaves_logging_unconfigured() -> None:
+	r"""Importing the package (``io.mesh``, ``mesh_geometries``) neither configures the root logger nor library loggers.
+
+	Run in a fresh interpreter: the root level stays at the Python default (``WARNING``, no import-time
+	``basicConfig``) and the FFC, UFL and dolfin logger levels are those left by ``import dolfin`` alone (FFC sets
+	its own ``"FFC"`` logger to ``DEBUG``, filtering through its handler, which is not fenicsoft's doing).
+	"""
+	code = (
+		"import logging\n"
+		"import dolfin\n"
+		"names = ('ffc', 'FFC', 'ufl', 'UFL', 'dolfin')\n"
+		"baseline = {name: logging.getLogger(name).level for name in names}\n"
+		"import fenicsoft\n"
+		"import fenicsoft.io.mesh\n"
+		"import fenicsoft.mesh_geometries.mesh_geometries\n"
+		"assert logging.getLogger().level == logging.WARNING, logging.getLogger().level\n"
+		"for name in names:\n"
+		"    assert logging.getLogger(name).level == baseline[name], (name, baseline[name])\n"
+	)
+	result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+
+	assert result.returncode == 0, result.stderr
