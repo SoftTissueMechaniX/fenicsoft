@@ -16,13 +16,21 @@ from typing import Sequence
 import dolfin
 import numpy as np
 
-from ..mesh import build_indicator_meshfunction
-
 
 def cell_indicator(
 	mesh: dolfin.Mesh, domains_mf: dolfin.MeshFunction, tags: Sequence[int], name: str = "cell_indicator"
 ) -> dolfin.Function:
 	r""":math:`\chi_T`: 1 on the cells tagged in ``tags``, 0 elsewhere (DG0).
+
+	Cell-wise ratio, with :math:`\varphi_K` the DG0 basis function of cell :math:`K`:
+
+	.. math::
+		\chi_T|_K = \frac{\int_{\Omega_T} \varphi_K\,\mathrm dV}{\int_\Omega \varphi_K\,\mathrm dV} \in \{0, 1\}
+
+	The assembly only visits the regular (non-ghost) cells, whose tags are always set, and sends each
+	contribution to the rank owning the dof. The result is thus exact for any MPI partition and any
+	``ghost_mode``: a DG0 dof may be owned by the rank that only ghosts its cell, where the tag may be unset
+	(``SubDomain.mark`` and ``dolfin.cells`` skip ghost cells).
 
 	Args:
 	    mesh: Mesh.
@@ -31,20 +39,18 @@ def cell_indicator(
 	    name: Name of the function.
 
 	Returns:
-	    DG0 function.
-
-	Note:
-	    Only owned cells are written (ghost dofs, numbered after the owned ones, are set by ``apply``).
+	    DG0 function (identically 0 if ``tags`` is empty).
 	"""
 	space = dolfin.FunctionSpace(mesh, "DG", 0)
 	indicator = dolfin.Function(space, name=name)
-	inside = build_indicator_meshfunction(mesh, domains_mf, tags).array().astype(np.float64)
-	cells = np.arange(mesh.num_cells(), dtype=np.uintp)
-	values = indicator.vector().get_local()
-	dofs = np.asarray(space.dofmap().entity_dofs(mesh, mesh.topology().dim(), cells))
-	owned = dofs < values.size  # ghost cells (ghost_mode != "none") have dofs past the local vector
-	values[dofs[owned]] = inside[owned]
-	indicator.vector().set_local(values)
+	tag_ids = tuple(sorted({int(tag) for tag in tags}))
+	if not tag_ids:
+		return indicator
+	v = dolfin.TestFunction(space)
+	dx = dolfin.Measure("dx", domain=mesh, subdomain_data=domains_mf)
+	inside = dolfin.assemble(v * dx(tag_ids)).get_local()
+	volume = dolfin.assemble(v * dx).get_local()
+	indicator.vector().set_local(np.rint(inside / volume))  # rint: exact 0/1 despite round-off
 	indicator.vector().apply("insert")
 	return indicator
 
