@@ -16,7 +16,6 @@ from typing import Any, Callable, ClassVar, Dict, List, Sequence, Tuple, Union
 import gmsh
 import numpy
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -457,33 +456,35 @@ class MeshGenerator(ABC):
 	def _configure_mesh_fields(self) -> None:
 		r"""Set the background size field: one Distance + Threshold per :class:`RefinementZone`, combined by Min.
 
-		Zones whose marker has no curve or surface physical group are skipped with a warning.
+		The Distance field is computed to the marker's curves (``CurvesList``, dim 1) and surfaces
+		(``SurfacesList``, dim 2). Zones whose marker has no curve or surface physical group are skipped with a
+		warning.
 		"""
 		if not self.options.refinements:
 			return
 
 		field_ids = []
+		list_option_by_dim = {1: "CurvesList", 2: "SurfacesList"}
+
 		for zone in self.options.refinements:
-			entities = []
-			# dim 1 = Curves (Edges), dim 2 = Surfaces
-			for dim in [1, 2]:
-				# FIX: Check if this marker was actually assigned to this dimension
-				# to avoid "Physical Group does not exist" errors.
-				physical_groups = gmsh.model.getPhysicalGroups(dim)
-				available_tags = [tag for _, tag in physical_groups]
+			entities_by_dim: Dict[int, List[int]] = {}
+			for dim in list_option_by_dim:
+				# Only query the dimensions where the marker exists ("Physical Group does not exist" otherwise)
+				available_tags = [tag for _, tag in gmsh.model.getPhysicalGroups(dim)]
 
 				if zone.marker.value in available_tags:
 					tags = gmsh.model.getEntitiesForPhysicalGroup(dim, zone.marker.value)
-					entities.extend(tags)
+					if len(tags) > 0:
+						entities_by_dim[dim] = [int(t) for t in tags]
 
-			if not entities:
+			if not entities_by_dim:
 				logger.warning(f"No entities found for refinement marker: {zone.marker.name}")
 				continue
 
-			# Create Distance field
+			# Distance to the marker's curves and/or surfaces
 			d_field = gmsh.model.mesh.field.add("Distance")
-			# Ensure we pass the list of surface/curve tags
-			gmsh.model.mesh.field.setNumbers(d_field, "SurfacesList", [t for t in entities])
+			for dim, tags in entities_by_dim.items():
+				gmsh.model.mesh.field.setNumbers(d_field, list_option_by_dim[dim], tags)
 
 			# Create Threshold field (Size Gradient)
 			t_field = gmsh.model.mesh.field.add("Threshold")
