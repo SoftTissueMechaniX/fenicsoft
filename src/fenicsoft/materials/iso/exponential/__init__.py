@@ -1,4 +1,4 @@
-r"""Isotropic exponential law (isotropic part of HGO).
+r"""Isotropic exponential law of Demiray type (isochoric, exponential in :math:`\bar{I}_C`).
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)
