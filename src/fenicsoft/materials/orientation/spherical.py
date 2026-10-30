@@ -65,7 +65,8 @@ def sample_isotropic_theta_phi_dg0(
 		\theta \sim \mathcal{U}[0, 2\pi), \qquad \phi = \arccos u, \quad u \sim \mathcal{U}[-1, 1]
 
 	(a uniform :math:`\phi` would cluster at the poles). Each cell draws from ``seed + global cell index``,
-	so the field does not depend on the MPI partition.
+	so the field does not depend on the MPI partition. All local cells (ghosts included) are visited and only
+	the owned dofs are written; the unowned ones are set by ``apply``.
 
 	Args:
 	    mesh: Mesh.
@@ -86,29 +87,18 @@ def sample_isotropic_theta_phi_dg0(
 	theta_fun = dolfin.Function(space)
 	phi_fun = dolfin.Function(space)
 
-	dofmap = space.dofmap()
-	num_local_cells = mesh.num_cells()
-
-	theta_local = np.empty(num_local_cells, dtype=np.float64)
-	phi_local = np.empty(num_local_cells, dtype=np.float64)
-	local_dofs = np.empty(num_local_cells, dtype=np.int64)
-
-	for cell in dolfin.cells(mesh):
-		local_i = cell.index()
-		global_i = cell.global_index()
-		rng = np.random.default_rng(seed + int(global_i))
-		theta_local[local_i] = rng.uniform(0.0, 2.0 * math.pi)
-		u = rng.uniform(-1.0, 1.0)
-		phi_local[local_i] = math.acos(u)
-		# DG0 has exactly one dof per cell; cell_dofs returns process-local dof indices.
-		local_dofs[local_i] = dofmap.cell_dofs(local_i)[0]
-
 	theta_vec = theta_fun.vector()
 	phi_vec = phi_fun.vector()
 	full_theta = theta_vec.get_local()
 	full_phi = phi_vec.get_local()
-	full_theta[local_dofs] = theta_local
-	full_phi[local_dofs] = phi_local
+	dofmap = space.dofmap()
+	# Loop over all local cells, ghosts included: ``dolfin.cells(mesh)`` only visits the regular ones, while
+	# a DG0 dof may be owned by the process that only ghosts its cell. Dofs past the local vector are unowned.
+	cell_dofs = np.array([dofmap.cell_dofs(local_i)[0] for local_i in range(mesh.num_cells())])  # one dof per cell
+	for local_i in np.flatnonzero(cell_dofs < full_theta.size):
+		rng = np.random.default_rng(seed + int(dolfin.Cell(mesh, int(local_i)).global_index()))
+		full_theta[cell_dofs[local_i]] = rng.uniform(0.0, 2.0 * math.pi)
+		full_phi[cell_dofs[local_i]] = math.acos(rng.uniform(-1.0, 1.0))
 	theta_vec.set_local(full_theta)
 	phi_vec.set_local(full_phi)
 	theta_vec.apply("insert")
