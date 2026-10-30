@@ -118,8 +118,16 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	def pk2_zz(self) -> dolfin.Form | dolfin.Constant:
 		r"""Out-of-plane stress :math:`S_{zz}` in 2D plane strain (0 in 3D); extra to the base interface.
 
+		Evaluated with the 3D isochoric energy :math:`C_1(J^{-2/3} I_C^{3D} - 3)` at :math:`C_{zz} = 1`, so
+		:math:`I_C^{3D} = I_C + 1` and :math:`J^{3D} = J` (same formula as ``dolfin_mech``'s plane-strain
+		``NeoHookean``):
+
 		.. math::
-			S_{zz} = 2 C_1 J^{-2/d} \left(1 - \tfrac{I_C + 1}{3}\right)
+			S_{zz} = 2 C_1 J^{-2/3} \left(1 - \tfrac{I_C + 1}{3}\right)
+
+		The in-plane :attr:`pk2` uses the :math:`d = 2` isochoric energy (:math:`J^{-1}`, factor :math:`1/2`),
+		which has no out-of-plane component: :math:`S_{zz}` is the plane-strain post-processing value of the 3D law
+		and is not derived from the 2D energy.
 		"""
 		c1 = self._parameters.c1
 		dim = self._kinematics.dim
@@ -127,6 +135,6 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		ic = self._kinematics.IC
 
 		if dim == 2:
-			return 2 * c1 * (j ** (-2 / dim)) * (1 - (ic + 1) / 3)
+			return 2 * c1 * (j ** (-2 / 3)) * (1 - (ic + 1) / 3)
 		else:
 			return dolfin.Constant(0.0)
