@@ -6,21 +6,13 @@ from functools import cached_property
 import dolfin
 from dolfin_mech.kinematics import Kinematics
 
+from ....ufl_functions import as_coefficient
 from ...materials import ConstitutiveLaw, MaterialParameters
 from ...parameters_conversions import (
 	c1_from_shear_modulus,
 	lame_mu_from_young_poisson,
 	shear_modulus_from_c1,
 )
-
-
-def _as_coefficient(
-	value: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
-) -> dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
-	r"""Wrap a float in a ``dolfin.Constant``; return ``dolfin`` coefficients unchanged."""
-	if isinstance(value, (dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction)):
-		return value
-	return dolfin.Constant(value)
 
 
 @dataclass(slots=True, frozen=True)
@@ -38,7 +30,7 @@ class Parameters(MaterialParameters):
 
 	def __post_init__(self) -> None:
 		r"""Convert a float ``c1`` to ``dolfin.Constant`` (UFL-compatible)."""
-		object.__setattr__(self, "c1", _as_coefficient(self.c1))
+		object.__setattr__(self, "c1", as_coefficient(self.c1))
 		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property

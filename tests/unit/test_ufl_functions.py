@@ -1,11 +1,11 @@
-"""Unit tests of the shared UFL guards (piecewise, floored, capped, macaulay, macaulay_negative)."""
+"""Unit tests of the shared UFL helpers (as_coefficient, piecewise, floored, capped, macaulay, macaulay_negative)."""
 
 from typing import Callable
 
 import dolfin
 import pytest
 
-from fenicsoft.ufl_functions import capped, floored, macaulay, macaulay_negative, piecewise
+from fenicsoft.ufl_functions import as_coefficient, capped, floored, macaulay, macaulay_negative, piecewise
 
 
 @pytest.mark.parametrize(("x", "expected"), [(-1.0, 0.5), (0.5, 0.5), (2.0, 2.0)])
@@ -57,3 +57,21 @@ def test_piecewise_tangent_at_tie(mean: Callable[..., float]) -> None:
 	value = dolfin.Constant(0.0)
 	tangent = dolfin.diff(piecewise(value, 0.0, 2.0 * value, 3.0 * value), value)
 	assert mean(tangent) == pytest.approx(2.0, rel=1e-12, abs=1e-12)
+
+
+@pytest.mark.parametrize("number", [2, 2.5])
+def test_as_coefficient_wraps_numbers(number: float, mean: Callable[..., float]) -> None:
+	"""int/float -> dolfin.Constant of the same value."""
+	coefficient = as_coefficient(number)
+	assert isinstance(coefficient, dolfin.Constant)
+	assert mean(coefficient) == pytest.approx(number, rel=1e-12)
+
+
+def test_as_coefficient_keeps_dolfin_objects() -> None:
+	"""Constant, Function and UFL expressions are returned unchanged (same object)."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	constant = dolfin.Constant(3.0)
+	function = dolfin.Function(dolfin.FunctionSpace(mesh, "DG", 0))
+	expression = constant / 2.0
+	for value in (constant, function, expression):
+		assert as_coefficient(value) is value

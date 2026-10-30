@@ -5,7 +5,10 @@
 # Date:            27-10-2026         #
 # ----------------------------------- #
 
-r"""Scalar UFL guards shared by the constitutive laws and the operators.
+r"""Scalar UFL helpers shared by the constitutive laws and the operators.
+
+:func:`as_coefficient` turns a float parameter into a ``dolfin.Constant``. The guards below keep powers, logs and
+quotients defined:
 
 .. math::
 	\mathrm{piecewise}(x, x_0, f_\le, f_>) = \begin{cases} f_\le & x \le x_0 \\ f_> & x > x_0 \end{cases}
@@ -30,6 +33,24 @@ also holds for the derivatives at 0:
 from typing import Any
 
 import dolfin
+
+
+def as_coefficient(value: Any) -> Any:
+	r"""Wrap a number in a ``dolfin.Constant``; return ``dolfin``/UFL objects unchanged.
+
+	Material parameters given as floats then enter the forms as ``Constant`` (no recompilation when their value
+	changes), while ``Constant``, ``Function``, ``MultiMeshFunction`` or any UFL expression (e.g. :math:`\mu/2`
+	of a ``Constant``) are kept as they are.
+
+	Args:
+	    value: ``int``/``float`` or a ``dolfin``/UFL coefficient or expression.
+
+	Returns:
+	    ``dolfin.Constant(value)`` for a number, ``value`` otherwise.
+	"""
+	if isinstance(value, (int, float)):
+		return dolfin.Constant(value)
+	return value
 
 
 def piecewise(value: Any, threshold: Any, at_or_below: Any, above: Any) -> Any:
