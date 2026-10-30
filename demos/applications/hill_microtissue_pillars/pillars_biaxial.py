@@ -217,11 +217,12 @@ class UserInputs:
 	    pillar_edge_margin: Pillar centre to the outer edges :math:`m` (m).
 	    epsilon: Geometric tolerance of ``MicrotissuePillarsGeometry``.
 	    create_lids: Build the lids.
-	    mesh_min_size: Gmsh minimum element size (m).
-	    mesh_max_size: Gmsh maximum element size, bulk gel (m).
-	    mesh_refine_min_size: Element size near the lid tops (m).
+	    mesh_min_divisor: :math:`n_{min}`, Gmsh minimum element size :math:`t_l / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, Gmsh maximum element size (bulk gel) :math:`T / n_{max}`.
+	    mesh_refine_min_divisor: :math:`n_{ref}`, element size near the lid tops :math:`t_l / n_{ref}`.
 	    mesh_refine_dist_min: Distance to a lid top kept at ``mesh_refine_min_size`` (m).
-	    mesh_refine_dist_max: Distance to a lid top back to ``mesh_max_size`` (m).
+	    mesh_refine_dist_max_ratio: :math:`a_{ref}`, distance to a lid top back to ``mesh_max_size``
+	        :math:`a_{ref}\, r_l`.
 	    regenerate_mesh: Re-run Gmsh even if the mesh exists.
 	    quadrature_degree: Default quadrature degree (every term without its own).
 	    quadrature_degrees: Degree per residual row, overriding the default for that row's terms; rows
@@ -292,11 +293,11 @@ class UserInputs:
 	create_lids: bool = True
 
 	# --- Mesh ---
-	mesh_min_size: float = lid_thickness / 2
-	mesh_max_size: float = gel_thickness_z / 3
-	mesh_refine_min_size: float = lid_thickness / 2
+	mesh_min_divisor: float = 2.0
+	mesh_max_divisor: float = 3.0
+	mesh_refine_min_divisor: float = 2.0
 	mesh_refine_dist_min: float = 0.0
-	mesh_refine_dist_max: float = pillar_lid_radius
+	mesh_refine_dist_max_ratio: float = 1.0
 	regenerate_mesh: bool = True
 	quadrature_degree: int = 4
 	quadrature_degrees: Dict[str, int] = field(
@@ -420,6 +421,26 @@ class UserInputs:
 			raise ValueError(f"displacement_degree must be 2 (Phi_c in P1), got {self.displacement_degree}.")
 		if not 0.0 < self.pillar_permeability_ratio <= 1.0:
 			raise ValueError(f"pillar_permeability_ratio must be in (0, 1], got {self.pillar_permeability_ratio}.")
+
+	@property
+	def mesh_min_size(self) -> float:
+		r"""Gmsh minimum element size :math:`t_l / n_{min}` (m)."""
+		return self.lid_thickness / self.mesh_min_divisor
+
+	@property
+	def mesh_max_size(self) -> float:
+		r"""Gmsh maximum element size, bulk gel, :math:`T / n_{max}` (m)."""
+		return self.gel_thickness_z / self.mesh_max_divisor
+
+	@property
+	def mesh_refine_min_size(self) -> float:
+		r"""Element size near the lid tops :math:`t_l / n_{ref}` (m)."""
+		return self.lid_thickness / self.mesh_refine_min_divisor
+
+	@property
+	def mesh_refine_dist_max(self) -> float:
+		r"""Distance to a lid top back to ``mesh_max_size``: :math:`a_{ref}\, r_l` (m)."""
+		return self.mesh_refine_dist_max_ratio * self.pillar_lid_radius
 
 	@property
 	def hydraulic_conductivity(self) -> float:

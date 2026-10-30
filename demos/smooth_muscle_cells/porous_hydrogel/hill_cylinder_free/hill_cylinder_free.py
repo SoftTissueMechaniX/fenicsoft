@@ -123,6 +123,7 @@ from fenicsoft.materials import saturated_mixture
 from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.materials.cell.active.hill import law as hill_law
 from fenicsoft.materials.cell.active.hill.functions import SeeVariant
+from fenicsoft.mesh import closest_vertex
 from fenicsoft.mesh_geometries.cylinder import CylinderGeometry, CylinderMarker, CylinderMeshGenerator
 from fenicsoft.mesh_geometries.mesh_geometries import GmshKeys, MeshOptions
 from fenicsoft.operators import ResidualRows
@@ -163,8 +164,8 @@ class UserInputs:
 	Attributes:
 	    radius: :math:`R` (m).
 	    height: :math:`H`, also :math:`L_0` (m).
-	    mesh_min_size: Gmsh minimum element size (m).
-	    mesh_max_size: Gmsh maximum element size (m).
+	    mesh_min_divisor: :math:`n_{min}`, Gmsh minimum element size :math:`H / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, Gmsh maximum element size :math:`H / n_{max}`.
 	    regenerate_mesh: Re-run Gmsh even if the mesh exists.
 	    quadrature_degree: Default quadrature degree (every term without its own).
 	    quadrature_degrees: Degree per residual row, overriding the default for that row's terms; rows
@@ -223,8 +224,8 @@ class UserInputs:
 	height: float = 1.5e-3
 
 	# --- Mesh ---
-	mesh_min_size: float = height / 6
-	mesh_max_size: float = height / 4
+	mesh_min_divisor: float = 6.0
+	mesh_max_divisor: float = 4.0
 	regenerate_mesh: bool = True
 	quadrature_degree: int = 4
 	quadrature_degrees: Dict[str, int] = field(
@@ -338,6 +339,16 @@ class UserInputs:
 			raise ValueError(f"J_min = phi_s0 + phi_c_init = {solid_jacobian} must be < 1.")
 		if self.use_force_length:
 			hill_law.check_uniqueness(self.k_e, self.k_p, self.f_max, self.lmbda_opt, self.width_fl)
+
+	@property
+	def mesh_min_size(self) -> float:
+		r"""Gmsh minimum element size :math:`H / n_{min}`."""
+		return self.height / self.mesh_min_divisor
+
+	@property
+	def mesh_max_size(self) -> float:
+		r"""Gmsh maximum element size :math:`H / n_{max}`."""
+		return self.height / self.mesh_max_divisor
 
 	@property
 	def hydraulic_conductivity(self) -> float:
@@ -756,23 +767,6 @@ def build_step_operators(
 	return ops, contractile
 
 
-def nearest_vertex(mesh: dolfin.Mesh, point: Sequence[float]) -> NDArray[np.float64]:
-	"""Mesh vertex nearest to ``point``, over every MPI rank.
-
-	Args:
-	    mesh: Mesh (possibly distributed).
-	    point: Target coordinates, in mesh units.
-
-	Returns:
-	    Vertex coordinates, the same on every rank.
-	"""
-	coordinates = mesh.coordinates()
-	distances = np.linalg.norm(coordinates - np.asarray(point), axis=1)
-	k = int(np.argmin(distances))
-	candidates = comm.allgather((float(distances[k]), coordinates[k].tolist()))
-	return np.asarray(min(candidates)[1])
-
-
 def add_isostatic_supports(
 	problem: dolfin_mech.problems.Problem, user_inputs: UserInputs, k_step: int
 ) -> Dict[str, NDArray[np.float64]]:
@@ -788,7 +782,7 @@ def add_isostatic_supports(
 	"""
 	scales, vertices = user_inputs.scales, {}
 	for name, (point, components) in user_inputs.supports.items():
-		vertex = nearest_vertex(problem.mesh, [scales.nondimensionalize_length(x) for x in point])
+		vertex = closest_vertex(problem.mesh, [scales.nondimensionalize_length(x) for x in point])
 		vertices[name] = vertex
 		for component in components:
 			problem.add_constraint(

@@ -138,8 +138,8 @@ class UserInputs:
 	    length_x: :math:`L_x`, held direction (m).
 	    width_y: :math:`L_y` (m).
 	    thickness_z: :math:`L_z`, also :math:`L_0` (m).
-	    mesh_min_size: Gmsh minimum element size (m).
-	    mesh_max_size: Gmsh maximum element size (m).
+	    mesh_min_divisor: :math:`n_{min}`, Gmsh minimum element size :math:`L_z / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, Gmsh maximum element size :math:`L_z / n_{max}`.
 	    regenerate_mesh: Re-run Gmsh even if the mesh exists.
 	    quadrature_degree: Default quadrature degree (every term without its own).
 	    quadrature_degrees: Degree per residual row, overriding the default for that row's terms; rows
@@ -199,8 +199,8 @@ class UserInputs:
 	thickness_z: float = 50e-6
 
 	# --- Mesh ---
-	mesh_min_size: float = thickness_z / 4
-	mesh_max_size: float = thickness_z / 3
+	mesh_min_divisor: float = 4.0
+	mesh_max_divisor: float = 3.0
 	regenerate_mesh: bool = True
 	quadrature_degree: int = 4
 	quadrature_degrees: Dict[str, int] = field(
@@ -317,6 +317,16 @@ class UserInputs:
 			raise ValueError(f"J_min = phi_s0 + phi_c_init = {solid_jacobian} must be < 1.")
 		if self.use_force_length:
 			hill_law.check_uniqueness(self.k_e, self.k_p, self.f_max, self.lmbda_opt, self.width_fl)
+
+	@property
+	def mesh_min_size(self) -> float:
+		r"""Gmsh minimum element size :math:`L_z / n_{min}`."""
+		return self.thickness_z / self.mesh_min_divisor
+
+	@property
+	def mesh_max_size(self) -> float:
+		r"""Gmsh maximum element size :math:`L_z / n_{max}`."""
+		return self.thickness_z / self.mesh_max_divisor
 
 	@property
 	def hydraulic_conductivity(self) -> float:
