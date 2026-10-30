@@ -1,4 +1,4 @@
-r"""Biphasic fluid stress operator, PK2 form.
+r"""Fluid stress operator, PK2 form.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

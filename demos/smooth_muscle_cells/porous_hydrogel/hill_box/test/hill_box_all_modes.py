@@ -782,10 +782,9 @@ def build_step_operators(
 		scale_factor=rows.scale_factor("eps_a", values.volume),
 	)
 	ops: List[Any] = [
-		fenicsoft.operators.fluid_stress.biphasic.pk1.FluidStress(
+		fenicsoft.operators.fluid_stress.pk1.FluidStress(
 			kinematics=kin,
 			function=p_hat,
-			displacement=problem.displacement_subsol.subfunc,
 			test=problem.displacement_subsol.dsubtest,
 			measure=dv("displacement"),
 			scale_factor=rows.scale_factor("displacement", values.fluid),

@@ -838,10 +838,9 @@ def build_step_operators(
 		dx=dv_gel("eps_a"),
 	)
 	ops: List[Any] = [
-		fenicsoft.operators.fluid_stress.biphasic.pk1.FluidStress(
+		fenicsoft.operators.fluid_stress.pk1.FluidStress(
 			kinematics=kin,
 			function=p_hat,
-			displacement=problem.displacement_subsol.subfunc,
 			test=problem.displacement_subsol.dsubtest,
 			measure=dv("displacement"),
 		),

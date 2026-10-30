@@ -1,13 +1,11 @@
-# coding=utf8
-
 # ----------------------------------- #
 # Author:          Thomas Lavigne     #
 # Affiliation:     LMS, Polytechnique #
 # Fund:            ANR ROSALY         #
-# Date:            23-03-2026         #
+# Date:            30-10-2026         #
 # ----------------------------------- #
 
-r"""Triphasic fluid stress in :math:`R_u`, PK1 form: pressure acting on the non-cell part, :math:`(1-\phi_c)`."""
+r"""Fluid stress in :math:`R_u`, PK2 form: pressure acting on the non-cell part, :math:`(1-\phi_c)`."""
 
 from typing import Any
 
@@ -18,21 +16,21 @@ from dolfin_mech import kinematics, operators
 
 
 class FluidStress(operators.Operator):
-	r"""Pressure term of the momentum row with cells, PK1 form.
+	r"""Pressure term of the momentum row, PK2 form.
 
 	.. math::
-		\boldsymbol\sigma_f = -(1-\phi_c)\, p\, \mathbf{I}, \quad \phi_c = \frac{\Phi_c}{J}
-		\quad\Rightarrow\quad \mathbf{P}_f = -p\,(J - \Phi_c)\, \mathbf{F}^{-T}
+		\mathbf{S}_f = -p\,(J - \Phi_c)\, \mathbf{C}^{-1}, \qquad
+		R_u \mathrel{+}= s \int_{\Omega_0} \mathbf{S}_f : \delta\mathbf{E} \, \mathrm{d}V, \qquad
+		\delta\mathbf{E} = \mathrm{sym}(\mathbf{F}^T \nabla\delta\mathbf{u})
 
-	.. math::
-		R_u \mathrel{+}= s \int_{\Omega_0} \mathbf{P}_f : \nabla\delta\mathbf{u} \, \mathrm{d}V
+	Biphasic mixture (solid + liquid): :math:`\Phi_c = 0` (default), :math:`\mathbf{S}_f = -p\,J\,\mathbf{C}^{-1}`.
 
 	Args:
-	    kinematics: Kinematics exposing ``F``, ``J``.
+	    kinematics: Kinematics exposing ``F``, ``J``, ``C_inv``.
 	    function: Pressure :math:`p`.
-	    phi_c: Cell fraction :math:`\Phi_c` (reference).
 	    test: Displacement test function :math:`\delta\mathbf{u}`.
 	    measure: Integration measure.
+	    phi_c: Cell fraction :math:`\Phi_c` (reference configuration); 0 for a biphasic mixture.
 	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
@@ -45,18 +43,16 @@ class FluidStress(operators.Operator):
 		self,
 		kinematics: kinematics.Kinematics,
 		function: Any,
-		phi_c: Any,
 		test: Any,  # type: ignore
 		measure: dolfin.Measure,
+		phi_c: Any = 0.0,
 		scale_factor: float = 1.0,
 	) -> None:
 		r"""Build the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
-		# P_fluid = -p * (J-phi_c) * F^(-T)
-		# Residual = P_fluid : dF_test
-		self.res_form = (
-			-scale_factor
-			* dolfin.inner(function * (kinematics.J - phi_c) * dolfin.inv(kinematics.F).T, dolfin.grad(test))
-			* self.measure
-		)
+
+		s_fluid = -function * (kinematics.J - phi_c) * kinematics.C_inv
+		d_e = dolfin.sym(kinematics.F.T * dolfin.grad(test))
+
+		self.res_form = scale_factor * dolfin.inner(s_fluid, d_e) * self.measure

@@ -428,10 +428,9 @@ def set_weak_form(
 			measure=problem.dV,
 			scale_factor=scaling.factor("displacement", "skeleton"),  # NONDIM: 1/mu0
 		),
-		operators.fluid_stress.biphasic.pk2.FluidStress(
+		operators.fluid_stress.pk2.FluidStress(
 			kinematics=kin,
 			function=p,
-			displacement=u,
 			test=du,
 			measure=problem.dV,
 			scale_factor=scaling.factor("displacement", "fluid"),  # NONDIM: 1
