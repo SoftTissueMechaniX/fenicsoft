@@ -1,4 +1,4 @@
-r"""Isotropic exponential law of Demiray type (isochoric, exponential in :math:`\bar{I}_C`).
+r"""Isochoric exponential law of Demiray type (isotropic term of the Holzapfel-Ogden 2009 model).
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

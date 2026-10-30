@@ -1,4 +1,8 @@
-r"""Isochoric exponential law of Demiray type (isotropic; not the isotropic part of HGO, which is neo-Hookean)."""
+r"""Isochoric exponential law of Demiray type, :math:`\Psi = \frac{k_1}{2k_2}(e^{k_2(\bar I_C - d)} - 1)`.
+
+Isotropic term of the Holzapfel-Ogden (2009) myocardium model; in the original HGO model (2000) the isotropic
+matrix is neo-Hookean and the exponential acts on the fibre invariants only.
+"""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -42,8 +46,9 @@ class Parameters(MaterialParameters):
 class Constitutive(ConstitutiveLaw[Parameters]):
 	r"""Isochoric exponential stiffening energy of Demiray type, :math:`d` the spatial dimension.
 
-	This is an isotropic law, distinct from the Holzapfel-Gasser-Ogden (HGO) model: in HGO the isotropic matrix is
-	neo-Hookean and the exponential acts on the fibre invariants :math:`\bar{I}_{4}`. Here the exponential acts on
+	Isotropic term of the Holzapfel-Ogden (2009) myocardium model. In the original Holzapfel-Gasser-Ogden (HGO, 2000)
+	model the isotropic matrix is neo-Hookean and the exponential acts on the fibre invariants only (:math:`\bar{I}_4`
+	in the original paper, :math:`I_4` in many later implementations). Here the exponential acts on
 	:math:`\bar{I}_C`. It reduces to neo-Hooke with :math:`\mu = k_1` as :math:`k_2 \to 0`.
 
 	.. math::
