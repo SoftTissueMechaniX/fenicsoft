@@ -23,7 +23,10 @@ Equations (reference configuration, St Venant--Kirchhoff skeleton, incompressibl
 .. math::
 	R_u &= \int_{\Omega_0} \big(\mathbf P_{eff} - J p\, \mathbf F^{-T}\big) : \nabla\delta\mathbf u \,\mathrm dV
 	       + \int_{x=0} p_0\, J\mathbf F^{-T}\mathbf N\cdot\delta\mathbf u \,\mathrm dS = 0 \\
-	R_p &= \int_{\Omega_0} \dot J\,\delta p + \mathbf K \nabla p \cdot \nabla \delta p \,\mathrm dV = 0
+	R_p &= \int_{\Omega_0} \dot J\,\delta p + \mathbf K_L \nabla p \cdot \nabla \delta p \,\mathrm dV = 0
+
+:math:`\mathbf K_L = k\, J\mathbf C^{-1}` (``materials.permeability.constant``): pull-back of the isotropic
+current conductivity :math:`k\,\mathbf I`, :math:`k = k_{int}/\eta`.
 
 Validation
 ----------
@@ -94,7 +97,6 @@ class UserInputs:
 	    foi_degree: Degree of the output fields.
 	    steps: Time steps.
 	    hydraulic_conductivity_scalar: :math:`k`.
-	    hydraulic_conductivity_matrix: :math:`\mathbf K = k\,\mathbf I`.
 	    kirchhoff_params: Skeleton parameters :math:`(E, \nu)`.
 	    time_integrator_param: Adaptive time-stepping parameters.
 	    n_iter_max: Maximal Newton iterations.
@@ -127,12 +129,6 @@ class UserInputs:
 	)
 
 	hydraulic_conductivity_scalar: float = 1.8e-15 / 1e-2
-	hydraulic_conductivity_matrix: Any = dolfin.as_tensor(
-		[
-			[1.8e-15 / 1e-2, 0],
-			[0, 1.8e-15 / 1e-2],
-		]
-	)
 
 	kirchhoff_params: materials.iso.kirchhoff.Parameters = materials.iso.kirchhoff.Parameters.from_young_poisson(
 		young=5e3,
@@ -390,19 +386,23 @@ def set_weak_form(
 
 	Args:
 	    problem: Problem.
-	    user_inputs: Inputs (:math:`\mathbf K`).
+	    user_inputs: Inputs (:math:`k`).
 	    material: Skeleton constitutive law.
 
 	Returns:
 	    The problem.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
+	problem.permeability = materials.permeability.constant.Permeability(  # K_L = (k/eta) J C^-1
+		problem.kinematics,
+		materials.permeability.constant.Parameters(conductivity_0=user_inputs.hydraulic_conductivity_scalar),
+	)
 	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
 		test=problem.pl_subsol.dsubtest,
-		conductivity=user_inputs.hydraulic_conductivity_matrix,
+		conductivity=problem.permeability.tensor,
 		dx=problem.dV,
 	)
 
@@ -420,10 +420,9 @@ def set_weak_form(
 		measure=problem.dV,
 	)
 
-	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
-		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
 	)
@@ -442,8 +441,8 @@ def set_qois_fois(
 ) -> dolfin_mech.problems.Problem:
 	r"""Register the outputs.
 
-	FOI: current conductivity :math:`\mathbf k = J^{-1}\mathbf F \mathbf K \mathbf F^T`. QOIs: :math:`p` at
-	:math:`x = L`, :math:`u_x` at :math:`x = 0`, mean :math:`k_{xx}` on RIGHT.
+	FOI: current conductivity :math:`\mathbf k = J^{-1}\mathbf F \mathbf K_L \mathbf F^T = k\,\mathbf I`.
+	QOIs: :math:`p` at :math:`x = L`, :math:`u_x` at :math:`x = 0`, mean :math:`k_{xx}` on RIGHT.
 
 	Args:
 	    problem: Problem.
@@ -458,7 +457,7 @@ def set_qois_fois(
 
 	k_l_cur_expr = (1.0 / problem.kinematics.J) * dolfin.dot(
 		problem.kinematics.F,
-		dolfin.dot(user_inputs.hydraulic_conductivity_matrix, problem.kinematics.F.T),
+		dolfin.dot(problem.permeability.tensor, problem.kinematics.F.T),
 	)
 	e1 = dolfin.Constant((1.0, 0.0))
 
@@ -471,7 +470,7 @@ def set_qois_fois(
 		update_type="project",
 	)
 	problem.add_foi(
-		expr=user_inputs.hydraulic_conductivity_matrix,
+		expr=problem.permeability.tensor,
 		fs=problem.mfoi_fs,
 		name="K_l_ref",
 		update_type="project",
