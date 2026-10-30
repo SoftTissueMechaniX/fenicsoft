@@ -6,8 +6,8 @@ from dataclasses import dataclass
 from functools import cached_property, reduce
 from typing import Any, Generic, Sequence, TypeVar
 
-import dolfin
 from dolfin_mech.kinematics import Kinematics
+from ufl_legacy.core.expr import Expr as UflExpr
 
 # =============================================================================
 # Parameter Containers
@@ -100,28 +100,28 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 		return CompositeConstitutiveLaw(*(my_components + other_components))
 
 	@cached_property
-	def ener(self) -> dolfin.Form:
+	def ener(self) -> UflExpr:
 		r"""Strain energy density :math:`\Psi`."""
 		raise NotImplementedError(
 			f"'ener' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
-	def pk2(self) -> dolfin.Form:
+	def pk2(self) -> UflExpr:
 		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		raise NotImplementedError(
 			f"'pk2' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
-	def pk1(self) -> dolfin.Form:
+	def pk1(self) -> UflExpr:
 		r"""First Piola-Kirchhoff stress :math:`\mathbf{P}`."""
 		raise NotImplementedError(
 			f"'pk1' property has not been implemented for the material law: {self.__class__.__name__}."
 		)
 
 	@cached_property
-	def cauchy(self) -> dolfin.Form:
+	def cauchy(self) -> UflExpr:
 		r"""Cauchy stress :math:`\boldsymbol{\sigma}`."""
 		raise NotImplementedError(
 			f"'cauchy' property has not been implemented for the material law: {self.__class__.__name__}."
@@ -173,36 +173,36 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 			mat.set_k_step(k_step)
 
 	def set_dt(self, dt: float) -> None:
-		r"""Propagate ``set_dt`` to every component that has it."""
+		r"""Store ``dt`` on the composite and propagate it to every component."""
+		super().set_dt(dt)
 		for mat in self.components:
-			if hasattr(mat, "set_dt"):
-				mat.set_dt(dt)
+			mat.set_dt(dt)
 
 	def update_time(self, t_step: float) -> None:
-		r"""Propagate ``update_time`` to every component."""
+		r"""Propagate ``update_time`` (normalized step time :math:`t_{step} \in [0, 1]`) to every component."""
 		for mat in self.components:
 			mat.update_time(t_step)
 
 	@cached_property
-	def ener(self) -> dolfin.Form:
+	def ener(self) -> UflExpr:
 		r""":math:`\Psi = \sum_i \Psi_i`."""
 		forms = [m.ener for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
-	def pk2(self) -> dolfin.Form:
+	def pk2(self) -> UflExpr:
 		r""":math:`\mathbf{S} = \sum_i \mathbf{S}_i`."""
 		forms = [m.pk2 for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
-	def pk1(self) -> dolfin.Form:
+	def pk1(self) -> UflExpr:
 		r""":math:`\mathbf{P} = \sum_i \mathbf{P}_i`."""
 		forms = [m.pk1 for m in self.components]
 		return reduce(operator.add, forms)
 
 	@cached_property
-	def cauchy(self) -> dolfin.Form:
+	def cauchy(self) -> UflExpr:
 		r""":math:`\boldsymbol{\sigma} = \sum_i \boldsymbol{\sigma}_i`."""
 		forms = [m.cauchy for m in self.components]
 		return reduce(operator.add, forms)

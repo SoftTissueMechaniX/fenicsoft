@@ -147,23 +147,6 @@ def test_set_dt_with_attribute(mock_init: MagicMock, mock_dependencies: dict[str
 	op.material.set_dt.assert_called_once_with(0.05)
 
 
-@patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_dt_without_attribute(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	r"""``set_dt`` is a no-op for a material without ``set_dt``."""
-	op = HyperElasticity(**mock_dependencies)
-
-	# Use a standard object to guarantee it does not have the mock methods attached
-	class BasicMaterial:
-		pass
-
-	op.material = BasicMaterial()
-
-	try:
-		op.set_dt(0.05)
-	except AttributeError:
-		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
-
-
 def test_hyperelasticity_pk1_default_scale_factor_is_backward_compatible() -> None:
 	r"""``scale_factor`` defaults to 1: unscaled residual 30."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)

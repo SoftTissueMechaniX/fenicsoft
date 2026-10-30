@@ -289,27 +289,15 @@ def test_composite_set_k_step(kinematics: MockKinematics, params: DummyParameter
 	law2.set_k_step.assert_called_once_with(10)
 
 
-def test_composite_set_dt_propagation_and_safety(kinematics: MockKinematics, params: DummyParameters) -> None:
-	r"""Composite set_dt is forwarded only to components that have ``set_dt``."""
+def test_composite_set_dt_propagation(kinematics: MockKinematics, params: DummyParameters) -> None:
+	r"""Composite set_dt stores ``current_dt`` and is forwarded to every component."""
 	law1 = DummyLaw(kinematics, params, name="law1")
+	law2 = DummyLaw(kinematics, params, name="law2")
 	law1.set_dt = MagicMock()  # type: ignore
 
-	# Create a mock material that explicitly lacks the 'set_dt' attribute
-	# to test the 'hasattr(mat, "set_dt")' conditional branch in your source code.
-	law2 = MagicMock(spec=ConstitutiveLaw)
-	del law2.set_dt
-	law2._kinematics = kinematics
-	law2.name = "law2"
-	law2.parameters = params
-	law2.components = (law2,)  # Required for the __add__ flattening logic
-
-	# Summing a real DummyLaw with the mocked one
 	composite = law1 + law2
+	composite.set_dt(0.05)
 
-	try:
-		composite.set_dt(0.05)
-	except AttributeError:
-		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
-
-	# law1 should be called; law2 should be safely skipped
 	law1.set_dt.assert_called_once_with(0.05)
+	assert law2.current_dt == 0.05
+	assert composite.current_dt == 0.05

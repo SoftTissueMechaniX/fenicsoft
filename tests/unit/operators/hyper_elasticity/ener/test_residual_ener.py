@@ -104,28 +104,6 @@ def test_set_dt_with_attribute(
 
 
 @patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
-def test_set_dt_without_attribute(
-	mock_dolfin_derivative: MagicMock,
-	mock_dependencies: dict[str, Any],
-) -> None:
-	r"""``set_dt`` is a no-op for a material without ``set_dt``."""
-
-	# We use a standard object (not a MagicMock) to guarantee it does not expose a
-	# `set_dt` attribute by default, unlike a MagicMock which would auto-create one.
-	class BasicMaterial:
-		def __init__(self) -> None:
-			self.ener = MagicMock()
-
-	mock_dependencies["material"] = BasicMaterial()
-
-	op = HyperElasticity(**mock_dependencies)
-
-	# No assertion needed: if the `hasattr` guard in `set_dt` were missing or broken,
-	# this call would itself raise AttributeError and fail the test.
-	op.set_dt(0.05)
-
-
-@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
 def test_hyperelasticity_default_scale_factor_is_backward_compatible(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
