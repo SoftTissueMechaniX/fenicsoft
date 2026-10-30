@@ -12,6 +12,7 @@ import dolfin
 import dolfin_mech
 import pytest
 
+import fenicsoft.integration
 from fenicsoft.integration.decimated_time_integrator import (
 	_DEFAULT_PLATEAU_RELATIVE_ERROR,  # type: ignore
 	DecimatedTimeIntegrator,
@@ -1097,3 +1098,9 @@ def test_integrate_plateau_exit_disabled_on_ramped_step(
 	assert constraint.set_at[-1] == pytest.approx(expected_t_end / 5.0, rel=1e-12, abs=1e-12)
 	disabled_messages = [m for m in integrator.printer.messages if "plateau exit disabled" in m]
 	assert bool(disabled_messages) is expect_message
+
+
+def test_is_subsol_stagnant_is_exported_by_the_package() -> None:
+	r"""``is_subsol_stagnant`` is public at the package level (``fenicsoft.integration``)."""
+	assert fenicsoft.integration.is_subsol_stagnant is is_subsol_stagnant
+	assert "is_subsol_stagnant" in fenicsoft.integration.__all__
