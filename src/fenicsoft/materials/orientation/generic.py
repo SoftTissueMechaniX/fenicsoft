@@ -688,13 +688,18 @@ def fiber_reorientation_angle(
 	.. math::
 		\theta = \operatorname{atan2}(\lVert \hat{\mathbf{f}}_{cur} - c\, \hat{\mathbf{f}}_{ref} \rVert,\ |c|)
 		\in [0, \pi/2], \quad c = \hat{\mathbf{f}}_{cur} \cdot \hat{\mathbf{f}}_{ref},
-		\qquad \theta_{signed} = \operatorname{sign}\left((\hat{\mathbf{f}}_{ref} \times \hat{\mathbf{f}}_{cur})
+		\qquad \theta_{signed} = \operatorname{sign}\left(c\,(\hat{\mathbf{f}}_{ref} \times \hat{\mathbf{f}}_{cur})
 		\cdot \hat{\mathbf{n}}\right) \theta
+
+	The factor :math:`c` gives the sense of the acute rotation from the reference fiber *line* to the current one:
+	when :math:`c < 0` the current vector is anti-aligned, and the acute rotation is opposite to the one from
+	:math:`\hat{\mathbf{f}}_{ref}` to :math:`\hat{\mathbf{f}}_{cur}` (e.g. :math:`\hat{\mathbf{f}}_{cur}` at
+	170 deg from :math:`\mathbf{e}_x` about :math:`\mathbf{e}_z` gives :math:`-10` deg).
 
 	``atan2`` of (sine, cosine) needs no clamp and stays accurate at 0 and :math:`\pi/2`, where ``acos`` loses digits;
 	any dimension (no cross product in the unsigned angle). The signed angle assumes a nearly planar
-	reorientation (both fibers close to the plane normal to :math:`\hat{\mathbf{n}}`); sign is +1 when the triple
-	product is 0.
+	reorientation (both fibers close to the plane normal to :math:`\hat{\mathbf{n}}`); sign is +1 when
+	:math:`c\,(\hat{\mathbf{f}}_{ref} \times \hat{\mathbf{f}}_{cur}) \cdot \hat{\mathbf{n}} = 0`.
 
 	Args:
 	    f_current: Current fiber direction (tuple or UFL vector).
@@ -712,19 +717,18 @@ def fiber_reorientation_angle(
 	cos_theta = dolfin.inner(f_curr, f_ref)
 	orthogonal_part = f_curr - cos_theta * f_ref  # norm = sin(theta)
 	# Fibers carry no polarity: |cos| folds to the acute angle in [0, pi/2].
-	theta = ufl_legacy.atan_2(dolfin.sqrt(dolfin.inner(orthogonal_part, orthogonal_part)), abs(cos_theta))
+	theta = ufl_legacy.atan_2(dolfin.sqrt(dolfin.inner(orthogonal_part, orthogonal_part)), abs(cos_theta))  # type: ignore
 
 	if signed:
 		normal = from_vector(in_plane_normal)
-		# This dolfin build has no top-level `sign` (unlike `inner`/`cross`/
-		# `conditional`, which are all used in this function): reimplemented
-		# via `conditional`. Returns +1.0 rather than the mathematically exact 0.0 at a
-		# perfectly in-plane-normal cross product (f_current exactly anti/parallel to
-		# f_reference within the plane);
-		# theta itself is 0 or pi there, so the arbitrary sign choice does not affect
-		# the resulting product.
+		# The triple product gives the sense of the rotation f_ref -> f_curr; multiplying by
+		# cos_theta flips it when f_curr is anti-aligned (c < 0), since theta is the acute
+		# angle between the fiber lines, i.e. the rotation f_ref -> -f_curr.
+		# +1.0 is returned when the product vanishes: either the fibers are (anti)parallel
+		# (theta = 0) or orthogonal (theta = pi/2, where +/- pi/2 describe the same line),
+		# so the arbitrary choice does not change the fiber line.
 		triple_product = dolfin.inner(dolfin.cross(f_ref, f_curr), normal)
-		rotation_sense = dolfin.conditional(triple_product < 0.0, -1.0, 1.0)
+		rotation_sense = dolfin.conditional(triple_product * cos_theta < 0.0, -1.0, 1.0)
 		theta = rotation_sense * theta
 
 	if in_degrees:

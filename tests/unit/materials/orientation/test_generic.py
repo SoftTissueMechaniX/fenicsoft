@@ -918,6 +918,25 @@ def test_reorientation_angle_signed_opposite_senses(scalar_function_space: dolfi
 	assert value_plus == pytest.approx(math.radians(20.0), abs=1e-8)
 
 
+@pytest.mark.parametrize("angle_deg, expected_deg", [(170.0, -10.0), (-170.0, 10.0), (100.0, -80.0), (-100.0, 80.0)])
+def test_reorientation_angle_signed_anti_aligned(
+	scalar_function_space: dolfin.FunctionSpace, angle_deg: float, expected_deg: float
+) -> None:
+	r"""Signed angle with an anti-aligned current vector (:math:`c < 0`) gives the acute rotation of the fiber line.
+
+	A fiber at 170 deg from :math:`\mathbf{e}_x` is the line at -10 deg, so the signed angle is -10 deg (not +10).
+	"""
+	theta = fiber_orientation.fiber_reorientation_angle(
+		f_current=(math.cos(math.radians(angle_deg)), math.sin(math.radians(angle_deg)), 0.0),
+		f_reference=(1.0, 0.0, 0.0),
+		signed=True,
+		in_plane_normal=(0.0, 0.0, 1.0),
+		in_degrees=True,
+	)
+
+	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(expected_deg, abs=1e-6)
+
+
 def test_reorientation_angle_non_unit_aligned_inputs(scalar_function_space: dolfin.FunctionSpace) -> None:
 	r"""Aligned non-unit inputs (2, 0, 0), (5, 0, 0) give :math:`\theta = 0` (normalized by ``from_vector``)."""
 	theta = fiber_orientation.fiber_reorientation_angle(
