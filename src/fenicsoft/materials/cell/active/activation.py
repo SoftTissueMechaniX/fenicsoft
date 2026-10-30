@@ -134,7 +134,7 @@ class ActivationSchedule:
 	r"""Holds :math:`\alpha` as one ``dolfin.Constant`` (``p_act``) and updates it step by step.
 
 	Args:
-	    configs: One :class:`ActivePowerConfig` per step (steps without one keep the last value).
+	    configs: One :class:`ActivePowerConfig` per activated step (steps without one keep the last value).
 	    simulation_steps: ``problem.steps`` (``t_ini``, ``t_fin`` of each step).
 
 	Attributes:
@@ -146,7 +146,8 @@ class ActivationSchedule:
 		"""Index the configs by step and create ``p_act = 0``.
 
 		Until the first :meth:`set_k_step`, the current step is the first one with a constant or ramp config
-		(function configs are skipped).
+		(function configs are skipped). Without any constant or ramp config, it is step 0, with its config if any
+		(possibly a function one).
 
 		Raises:
 		    ValueError: A config without ``k_step`` (build them with :func:`configs_from_steps`).

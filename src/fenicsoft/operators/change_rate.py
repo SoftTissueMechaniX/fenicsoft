@@ -10,8 +10,7 @@ r"""Backward Euler rate term :math:`(f - f^n)/\Delta t` of a scalar field, teste
 ###                                                                          ###
 ################################################################################
 
-# from .Operator import Operator
-from typing import Any, Optional
+from typing import Any
 
 import dolfin
 from dolfin_mech import core, operators
@@ -32,7 +31,7 @@ class ChangeRate(operators.Operator):
 	    function: Current value :math:`f`.
 	    function_old: :math:`f^n`.
 	    test: Scalar test function :math:`\delta p`.
-	    dx: Integration measure (required).
+	    dx: Integration measure.
 	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
@@ -47,12 +46,10 @@ class ChangeRate(operators.Operator):
 		function: Any,
 		function_old: Any,
 		test: Any,  # type: ignore
-		dx: Optional[dolfin.Measure] = None,
+		dx: dolfin.Measure,
 		scale_factor: float = 1.0,
 	) -> None:
 		r"""Build the residual form (:math:`\Delta t = 0` until :meth:`set_dt`)."""
-		assert dx is not None, "You must provide a global measure dx."
-
 		self.measure = dx  # typically dx(id) or full domain
 		self.scale_factor = scale_factor
 
@@ -69,6 +66,4 @@ class ChangeRate(operators.Operator):
 		Args:
 		    dt: New time step.
 		"""
-		# We assign the float value 'dt' to the dolfin.Constant 'self.dt'
-		self.tv_dt.set_value(dt)
-		# dolfin.info(f"Operator dt value is {float(self.dt)}")
+		self.tv_dt.set_value(dt)  # updates the constant self.tv_dt.val used in res_form

@@ -144,7 +144,10 @@ _PILLAR_LID_TOP_FOR_VOLUME: Dict[MicrotissuePillarsMarker, MicrotissuePillarsMar
 	MicrotissuePillarsMarker.PILLAR_CORE: MicrotissuePillarsMarker.PILLAR_LID_TOP_CORE,
 	MicrotissuePillarsMarker.PILLAR_SIDE_RIGHT: MicrotissuePillarsMarker.PILLAR_LID_TOP_SIDE_RIGHT,
 }
-"""Maps each pillar volume marker to the boundary marker of its lid's top (z = T) faces.
+"""Maps each pillar volume marker to the boundary marker of its top faces.
+
+Lid top at :math:`z = T + t_l` with ``create_lids``, shaft top at :math:`z = T` (coincident with ``TOP_GEL``)
+without.
 
 Used only as a local mesh-refinement target (see
 :class:`~fenicsoft.mesh_geometries.mesh_geometries.RefinementZone`): no BC or constraint
@@ -434,9 +437,10 @@ class MicrotissuePillarsGeometry(Geometry):
 				)
 			)
 
-			# Lid top face (z = T), footprint padded by the *lid* radius (not the
-			# shaft radius): a purely local mesh-refinement target, never a BC or
-			# constraint (see the module docstring, section 2, and _PILLAR_LID_TOP_FOR_VOLUME).
+			# Pillar top face (z = eff_top_z: T + t_l with lids, T without), footprint padded by
+			# eff_radius (lid radius with lids, shaft radius without): a purely local mesh-refinement
+			# target, never a BC or constraint (see the *Tagging* paragraph of the module docstring
+			# and _PILLAR_LID_TOP_FOR_VOLUME).
 			lid_top_marker = _PILLAR_LID_TOP_FOR_VOLUME[pillar_marker]
 			lid_px_min = min(xs) - eff_radius - eps
 			lid_px_max = max(xs) + eff_radius + eps
@@ -489,7 +493,7 @@ class MicrotissuePillarsGeometry(Geometry):
 		# Gel envelope faces: the six outer faces of the assembled 3-patch rectangular
 		# box, each queried once across all three patches (not per-patch), claimed by
 		# exclusion so PILLAR_LID_TOP_* (coincident with TOP_GEL only when create_lids is
-		# False -- see the module docstring, section 2) is correctly excluded. No
+		# False -- see the *Pillars* paragraph of the module docstring) is correctly excluded. No
 		# exclusion is strictly required for the other five (pillar footprints never
 		# reach the lateral x/y envelope, and nothing else is tagged at z=0), but
 		# InBoundingBoxExcludingClaimed is used uniformly here for robustness/consistency.

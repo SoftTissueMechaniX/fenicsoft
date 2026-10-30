@@ -76,7 +76,7 @@ class Bicone:
 		if self.r_x <= 0 or self.r_y <= 0:
 			raise ValueError(f"The radiuses of the bicone must be strictly positive ({self})")
 		if self.q_x > 0 or self.q_y > 0:
-			raise ValueError(f"The asphericities (q_x, q_y) must be negative ({self})")
+			raise ValueError(f"The asphericities (q_x, q_y) must be negative or zero ({self})")
 		if self.q_x <= -1 or self.q_y <= -1:
 			raise ValueError(f"The asphericities (q_x, q_y) must be strictly greater than -1 ({self})")
 

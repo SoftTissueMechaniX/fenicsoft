@@ -60,7 +60,7 @@ class RectangleGeometry(Geometry):
 	def identifiers(self) -> Sequence[Tagger]:
 		r"""Return the taggers (bounding boxes of each edge and of the surface)."""
 		return [
-			# Surfaces
+			# Edges (1D boundary)
 			Tagger(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
 			Tagger(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
 			Tagger(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
