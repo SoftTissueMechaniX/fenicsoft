@@ -66,6 +66,12 @@ def build_alignment_potential(
 class OrientationChange(operators.Operator):
 	r"""Residual :math:`R_\theta` of one fiber angle (module docstring).
 
+	Register it per step (``problem.add_operator(op, k_step=k)``): ``dolfin_mech`` calls :meth:`set_dt` on step
+	operators only. Registered globally, it keeps :math:`\Delta t = 0` and the rate term
+	:math:`(\theta - \theta^n)/\Delta t` divides by zero.
+
+	On a 2D mesh, pass ``f0_builder=functools.partial(f0_from_theta, dim=2)`` (the default builds a 3-vector).
+
 	Args:
 	    angle: Angle :math:`\theta` (current iterate).
 	    angle_old: :math:`\theta^n`.
@@ -81,7 +87,7 @@ class OrientationChange(operators.Operator):
 
 	Attributes:
 	    measure: Integration measure.
-	    tv_dt: :math:`\Delta t`, updated by :meth:`set_dt`.
+	    tv_dt: :math:`\Delta t`, updated by :meth:`set_dt` (0 until then).
 	    res_form: Residual form.
 	    alignment_potential_floor: :math:`Q_{floor}`.
 	    scale_factor: :math:`s`.
@@ -102,7 +108,7 @@ class OrientationChange(operators.Operator):
 		f0_builder: Callable[[Any], Any] = f0_from_theta,
 		scale_factor: float = 1.0,
 	) -> None:
-		"""Initializes the monolithic single-angle orientation-change operator."""
+		r"""Build the residual form (:math:`\Delta t = 0` until :meth:`set_dt`)."""
 		assert dx is not None, "You must provide a global measure dx."
 
 		self.measure = dx
@@ -124,9 +130,9 @@ class OrientationChange(operators.Operator):
 		)
 
 	def set_dt(self, dt: float) -> None:
-		"""Update the time step value in the weak form without recompilation.
+		r"""Update :math:`\Delta t` in the form without recompilation.
 
 		Args:
-		    dt (float): The new time step size.
+		    dt: Time step.
 		"""
 		self.tv_dt.set_value(dt)

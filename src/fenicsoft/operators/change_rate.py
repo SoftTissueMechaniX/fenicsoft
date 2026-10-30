@@ -25,6 +25,9 @@ class ChangeRate(operators.Operator):
 	.. math::
 		R \mathrel{+}= s \int_{\Omega_0} \frac{f - f^n}{\Delta t}\, \delta p \, \mathrm{d}V
 
+	Register it per step (``problem.add_operator(op, k_step=k)``): ``dolfin_mech`` calls :meth:`set_dt` on step
+	operators only. Registered globally, it keeps :math:`\Delta t = 0` and the rate term divides by zero.
+
 	Args:
 	    function: Current value :math:`f`.
 	    function_old: :math:`f^n`.
@@ -34,7 +37,7 @@ class ChangeRate(operators.Operator):
 
 	Attributes:
 	    measure: Integration measure.
-	    tv_dt: :math:`\Delta t`, updated by :meth:`set_dt`.
+	    tv_dt: :math:`\Delta t`, updated by :meth:`set_dt` (0 until then).
 	    scale_factor: :math:`s`.
 	    res_form: Residual form.
 	"""
