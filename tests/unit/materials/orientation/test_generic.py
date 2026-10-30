@@ -14,6 +14,7 @@ from ufl_legacy import replace as ufl_replace
 from ufl_legacy.core.expr import Expr as UflExpr
 
 from fenicsoft.materials.orientation import generic as fiber_orientation
+from fenicsoft.materials.orientation import spherical
 
 # =============================================================================
 # Fixtures
@@ -730,6 +731,7 @@ def test_trigger_strain_execution(mock_remodel_strain: MagicMock) -> None:
 		kinematics="target_kinematics",
 		dt=0.05,  # 0.1 * 0.5
 		tau=1.5,
+		space_tensor=None,  # f0_target is not a dolfin.Function: no space built, remodel raises its TypeError
 	)
 
 
@@ -779,6 +781,7 @@ def test_trigger_stress_execution(mock_remodel_stress: MagicMock) -> None:
 		driving_tensor="target_tensor",
 		dt=0.05,  # 0.1 * 0.5
 		tau=1.5,
+		space_tensor=None,  # f0_target is not a dolfin.Function: no space built, remodel raises its TypeError
 	)
 
 
@@ -945,3 +948,84 @@ def test_reorientation_angle_non_unit_aligned_inputs(scalar_function_space: dolf
 	)
 
 	assert evaluate_scalar_ufl_at_center(theta, scalar_function_space) == pytest.approx(0.0, abs=1e-8)
+
+
+# =============================================================================
+# Tests: Trigger inputs (activation source, cached tensor space)
+# =============================================================================
+
+
+@pytest.mark.parametrize(
+	"trigger_cls", [fiber_orientation.RemodelTriggerStrain, fiber_orientation.RemodelTriggerStress]
+)
+def test_trigger_rejects_material_without_activation(trigger_cls: type) -> None:
+	r"""A material without ``current_activation`` (e.g. isotropic active law) raises ``TypeError``."""
+
+	class PowerOnlyMaterial:
+		"""Stand-in for the isotropic active law: power only, no activation."""
+
+		current_power = 1.0e3
+
+	with pytest.raises(TypeError, match="current_activation"):
+		trigger_cls(None, None, 1.0, PowerOnlyMaterial(), 0.2, 0.1)
+
+
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_strain")
+def test_trigger_strain_forwards_given_space_tensor(mock_remodel_strain: MagicMock) -> None:
+	r"""A pre-allocated ``space_tensor`` is forwarded unchanged to :func:`remodel_fibers_strain`."""
+	mock_active_mat = MagicMock(current_activation=0.5, current_dt=0.1)
+	trigger = fiber_orientation.RemodelTriggerStrain(
+		f0_target="target_f0",  # type: ignore
+		kinematics="target_kinematics",
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,
+		initial_dt=0.1,
+		space_tensor="target_space",  # type: ignore
+	)
+	trigger(0.0)
+	assert mock_remodel_strain.call_args.kwargs["space_tensor"] == "target_space"
+
+
+@patch("fenicsoft.materials.orientation.generic.remodel_fibers_stress")
+def test_trigger_stress_builds_space_tensor_once(mock_remodel_stress: MagicMock, unit_cube_mesh: dolfin.Mesh) -> None:
+	r"""Without ``space_tensor``, one DG0 tensor space is built at the first remodeling and reused afterwards."""
+	f0 = dolfin.Function(dolfin.VectorFunctionSpace(unit_cube_mesh, "DG", 0))
+	mock_active_mat = MagicMock(current_activation=0.5, current_dt=0.1)
+	trigger = fiber_orientation.RemodelTriggerStress(
+		f0_target=f0,
+		driving_tensor="target_tensor",  # type: ignore
+		tau=1.5,
+		active_material=mock_active_mat,
+		remodel_threshold=0.2,
+		initial_dt=0.1,
+	)
+	trigger(0.0)
+	first_space = mock_remodel_stress.call_args.kwargs["space_tensor"]
+	trigger(1.0)
+	second_space = mock_remodel_stress.call_args.kwargs["space_tensor"]
+
+	assert first_space is not None
+	assert first_space is second_space
+	assert first_space.ufl_element().family() == "Discontinuous Lagrange"
+	assert first_space.ufl_element().degree() == 0
+
+
+def test_spherical_conventions_are_swapped() -> None:
+	r"""``from_spherical_angles(phi, theta)`` (polar first) equals ``spherical.f0_from_theta_phi(theta, phi)``."""
+	mesh = dolfin.UnitIntervalMesh(1)
+	real_space = dolfin.VectorFunctionSpace(mesh, "Real", 0, dim=3)
+	theta, phi = 0.7, 1.1  # azimuth, polar (radians)
+
+	f_generic = fiber_orientation.from_spherical_angles(phi, theta, in_degrees=False)
+	f_spherical = spherical.f0_from_theta_phi(dolfin.Constant(theta), dolfin.Constant(phi))
+
+	diff = dolfin.project(f_generic - f_spherical, real_space)
+	assert np.allclose(diff.vector().get_local(), 0.0, rtol=0.0, atol=1e-12)
+
+
+def test_random_field_size_follows_mesh_dimension() -> None:
+	r"""On a 2D mesh, :func:`from_random_field` returns a 2-component unit vector."""
+	mesh = dolfin.UnitSquareMesh(2, 2)
+	f0_expr = fiber_orientation.from_random_field(mesh=mesh, seed=3)
+	assert f0_expr.ufl_shape == (2,)

@@ -7,6 +7,9 @@ r"""Fiber direction :math:`\mathbf{f}_0` of the active stress, :math:`\propto \m
 
 The angles are solved by :class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange`.
 
+Angle conventions differ: in :func:`generic.from_spherical_angles` :math:`\theta` is the polar angle (ISO
+80000-2), in :mod:`spherical` :math:`\theta` is the azimuth (extension of the :mod:`planar` angle).
+
 Author:
     Thomas Lavigne (LMS, Polytechnique)
 Fund:

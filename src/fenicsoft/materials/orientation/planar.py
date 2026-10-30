@@ -17,16 +17,29 @@ import ufl_legacy
 ExprType = Union[float, dolfin.Constant, dolfin.Expression, dolfin.Function, ufl_legacy.core.expr.Expr]
 
 
-def f0_from_theta(theta: ExprType) -> Any:
+def f0_from_theta(theta: ExprType, dim: int = 3) -> Any:
 	r"""Return :math:`\mathbf{f}_0(\theta) = \cos\theta\,\mathbf{e}_x + \sin\theta\,\mathbf{e}_y`.
+
+	The vector size must match the mesh dimension: ``dim=3`` gives :math:`(\cos\theta, \sin\theta, 0)` (3D mesh),
+	``dim=2`` gives :math:`(\cos\theta, \sin\theta)` (2D mesh). With
+	:class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange` on a 2D mesh, pass
+	``f0_builder=functools.partial(f0_from_theta, dim=2)``.
 
 	Args:
 	    theta: In-plane angle (rad).
+	    dim: Number of components, 2 or 3 (the mesh geometric dimension).
 
 	Returns:
-	    3-component UFL vector, usable as the ``f0`` of an active law.
+	    ``dim``-component UFL vector, usable as the ``f0`` of an active law.
+
+	Raises:
+	    ValueError: If ``dim`` is not 2 or 3.
 	"""
-	return dolfin.as_vector((dolfin.cos(theta), dolfin.sin(theta), dolfin.Constant(0.0)))
+	if dim == 2:
+		return dolfin.as_vector((dolfin.cos(theta), dolfin.sin(theta)))
+	if dim == 3:
+		return dolfin.as_vector((dolfin.cos(theta), dolfin.sin(theta), dolfin.Constant(0.0)))
+	raise ValueError(f"f0_from_theta: dim must be 2 or 3, got {dim}.")
 
 
 def theta_from_planar_vector(f0_vector: Any) -> Any:
