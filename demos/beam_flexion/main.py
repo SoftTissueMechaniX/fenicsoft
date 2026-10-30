@@ -234,7 +234,11 @@ def main():
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore
 	)
 
-	assert integrator.integrate(), "Error: Integrator failed! Aborting!"
+	try:
+		success = integrator.integrate()
+	finally:
+		integrator.close()  # flush and release the results XDMF/HDF5 and the .dat files
+	assert success, "Error: Integrator failed! Aborting!"
 
 
 if __name__ == "__main__":

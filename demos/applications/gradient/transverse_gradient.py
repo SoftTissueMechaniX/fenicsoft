@@ -221,7 +221,10 @@ def main():
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore
 	)
 
-	integrator.integrate()
+	try:
+		integrator.integrate()
+	finally:
+		integrator.close()  # flush and release the results XDMF/HDF5 and the .dat files
 
 
 if __name__ == "__main__":
