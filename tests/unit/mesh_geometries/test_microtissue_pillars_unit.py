@@ -10,7 +10,7 @@ from pathlib import Path
 import gmsh
 import pytest
 
-from fenicsoft.mesh_geometries.mesh_geometries import InBoundingBoxExcludingClaimed, MeshOptions
+from fenicsoft.mesh_geometries.mesh_geometries import InBoundingBoxExcludingClaimed, MeshGenerator, MeshOptions
 from fenicsoft.mesh_geometries.microtissue_pillars import (
 	MicrotissuePillarsGeometry,
 	MicrotissuePillarsMarker,
@@ -559,13 +559,14 @@ def test_conformal_fragmentation_preserves_volume(tmp_path: Path) -> None:
 		assert total_volume == pytest.approx(expected_volume, rel=1e-3)
 
 
-def test_deform_placeholder(tmp_path: Path) -> None:
-	r"""Inherited ``deform`` (no-op) runs without error."""
+def test_deform_is_the_inherited_no_op(tmp_path: Path) -> None:
+	r"""``deform`` is not overridden: the base-class no-op, returning ``None``."""
 	geom = MicrotissuePillarsGeometry(**_kwargs())
 	opts = MeshOptions(PILLAR_RADIUS, 4 * PILLAR_RADIUS)
 	generator = MicrotissuePillarsMeshGenerator(geom, opts, tmp_path)
 
-	generator.deform()
+	assert MicrotissuePillarsMeshGenerator.deform is MeshGenerator.deform
+	assert generator.deform() is None
 
 
 def test_no_lids_properties() -> None:

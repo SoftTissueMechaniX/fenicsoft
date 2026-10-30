@@ -92,8 +92,8 @@ def test_geometry_markers_property() -> None:
 	assert LocalMarker.TEST_DOMAIN in geom.markers
 
 
-def test_abstract_base_class_coverage(tmp_path: Path):
-	r"""Abstract ``identifiers``, ``ref_lengths`` and ``initialize`` run through ``super()``."""
+def test_abstract_base_class_coverage(tmp_path: Path) -> None:
+	r"""Abstract bodies (``identifiers``, ``ref_lengths``, ``initialize``) return ``None``; ``output_dir`` exists."""
 
 	class CoverageGeometry(Geometry):
 		dimension = 3
@@ -111,11 +111,14 @@ def test_abstract_base_class_coverage(tmp_path: Path):
 			return super().initialize()
 
 	geom = CoverageGeometry()
-	_ = geom.identifiers
-	_ = geom.ref_lengths
+	assert geom.identifiers is None
+	assert geom.ref_lengths is None
 
-	gen = CoverageGenerator(geom, None, tmp_path)  # type: ignore
-	gen.initialize()
+	output_dir = tmp_path / "not_yet_created"
+	gen = CoverageGenerator(geom, None, output_dir)  # type: ignore
+	assert output_dir.is_dir()
+	assert gen.initialize() is None
+	assert gen.deform() is None
 
 
 def test_mesh_generator_unmatched_identifier_error(tmp_path: Path) -> None:

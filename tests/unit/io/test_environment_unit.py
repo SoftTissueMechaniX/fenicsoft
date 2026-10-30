@@ -6,8 +6,6 @@ Requires ``dolfin``.
 from pathlib import Path
 from unittest.mock import patch
 
-import dolfin
-
 from fenicsoft.io.environment import SimulationPaths, configure_environment
 
 
@@ -70,7 +68,12 @@ def test_configure_environment_unlink_safety(tmp_path: Path) -> None:
 	(project_root / "fake.sta").touch()
 
 	with patch.object(Path, "unlink", side_effect=FileNotFoundError):
-		configure_environment(project_root, "test")
+		paths = configure_environment(project_root, "test")
+
+	assert (project_root / "fake.sta").exists()  # unlink "lost the race": the file is left, no error
+	assert paths.results_folder.is_dir()
+	assert paths.mesh_folder.is_dir()
+	assert paths.images_folder.is_dir()
 
 
 def test_environment_cleanup_integration(tmp_path: Path) -> None:
@@ -97,12 +100,10 @@ def test_environment_cleanup_integration(tmp_path: Path) -> None:
 	assert (project_root / "results").exists(), "Results directory was not recreated."
 
 
-def test_mpi_synchronization_safe() -> None:
-	r"""configure_environment (with its MPI barrier) completes without deadlock."""
-	try:
-		configure_environment(Path("./.tmp_mpi_test"), "mpi_sync")
-	finally:
-		if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
-			import shutil
+def test_configure_environment_waits_on_barrier(tmp_path: Path) -> None:
+	r"""Ranks synchronise exactly once (``comm.Barrier()``) and the workspace is created."""
+	with patch("fenicsoft.io.environment.comm") as mock_comm:
+		paths = configure_environment(tmp_path / "mpi_sync", "mpi_sync")
 
-			shutil.rmtree("./.tmp_mpi_test", ignore_errors=True)
+	mock_comm.Barrier.assert_called_once_with()
+	assert paths.results_folder.is_dir()
