@@ -20,7 +20,11 @@ classifiers = [
 ]
 dependencies = [
     "dolfin_mech>=2025.12.5",
+    "gmsh",
     "h5py",
+    "meshio",
+    "mpi4py",
+    "numpy",
     ]
 
 
@@ -105,7 +109,7 @@ convention = "google"
 [tool.ruff.lint]
 # E/W: pycodestyle, F: Pyflakes, I: isort, N: pep8-naming, D: ensure your Google docstrings are linted properly
 select = ["E", "W", "F", "I", "N", "D"]
-ignore = ["W191", "E101", "E111", "N817", "D203", "D206", "D213", "D206", "D300",]
+ignore = ["W191", "E101", "E111", "N817", "D203", "D206", "D213", "D300",]
 
 [tool.ruff.format]
 quote-style = "double"

@@ -769,10 +769,10 @@ def test_decimated_time_integrator_rejects_invalid_stagnation_plateau_relative_e
 		DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=[3.0, "loose"])  # type: ignore
 
 
-def test_step_is_stagnant_treats_every_subsol_unmonitored_as_trivially_stagnant(
+def test_step_is_stagnant_is_false_without_monitored_subsol(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	r"""With ``sol_tol = None`` for every subsol, ``_step_is_stagnant`` returns True without reading vectors."""
+	r"""With ``sol_tol = None`` for every subsol, no plateau is detectable: False, without reading vectors."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	step = _FakeStep(t_fin=1.0)
@@ -782,7 +782,7 @@ def test_step_is_stagnant_treats_every_subsol_unmonitored_as_trivially_stagnant(
 	integrator.step = step
 	integrator.solver = SimpleNamespace(sol_tol=[None, None])
 
-	assert integrator._step_is_stagnant() is True  # type: ignore
+	assert integrator._step_is_stagnant() is False  # type: ignore
 
 
 def test_integrate_zero_subsol_step_runs_inelastic_behaviors_and_wraps_the_writer(
