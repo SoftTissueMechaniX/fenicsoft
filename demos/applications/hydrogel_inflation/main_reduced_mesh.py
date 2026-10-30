@@ -35,8 +35,11 @@ Skeleton: Neo-Hookean + quadratic volumetric penalty (:math:`E` = 5 kPa, :math:`
 .. math::
 	R_u &= \int_{\Omega_0} \big(\mathbf P_{eff} - J p\, \mathbf F^{-T}\big) : \nabla\delta\mathbf u \,\mathrm dV
 	       + \int_{\Gamma_c} P\, J\mathbf F^{-T}\mathbf N\cdot\delta\mathbf u \,\mathrm dS = 0 \\
-	R_p &= \int_{\Omega_0} \dot J\,\delta p + \mathbf K \nabla p \cdot \nabla \delta p \,\mathrm dV
+	R_p &= \int_{\Omega_0} \dot J\,\delta p + \mathbf K_L \nabla p \cdot \nabla \delta p \,\mathrm dV
 	       + \int_{\Gamma_c} \frac{p - P_0}{R_{cell}}\,\delta p \,\mathrm dS = 0
+
+:math:`\mathbf K_L = k\, J\mathbf C^{-1}` (``materials.permeability.constant``): pull-back of the isotropic
+current conductivity :math:`k\,\mathbf I`, :math:`k = k_{int}/\eta`.
 
 The Robin term uses the peak inlet pressure :math:`P_0` (constant) at every step.
 
@@ -124,7 +127,6 @@ class UserInputs:
 	    steps: Time steps (s).
 	    hydraulic_resistance_cell: :math:`R_{cell}` (Pa s/m).
 	    hydraulic_conductivity_scalar: :math:`k = k_{int}/\mu`.
-	    hydraulic_conductivity_matrix: :math:`\mathbf K = k\,\mathbf I`.
 	    iso_params: Neo-Hookean parameters.
 	    vol_params: Volumetric penalty parameters.
 	    time_integrator_param: Adaptive time-stepping parameters.
@@ -188,13 +190,6 @@ class UserInputs:
 	)
 	hydraulic_resistance_cell: float = 1e12
 	hydraulic_conductivity_scalar: float = 4e-14 / 1e-3
-	hydraulic_conductivity_matrix: Any = dolfin.as_tensor(
-		[
-			[hydraulic_conductivity_scalar, 0, 0],
-			[0, hydraulic_conductivity_scalar, 0],
-			[0, 0, hydraulic_conductivity_scalar],
-		]
-	)
 
 	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
 		young=5e3, poisson=0.4
@@ -560,12 +555,16 @@ def set_weak_form(
 	    The problem.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
+	problem.permeability = materials.permeability.constant.Permeability(  # K_L = (k/eta) J C^-1
+		problem.kinematics,
+		materials.permeability.constant.Parameters(conductivity_0=user_inputs.hydraulic_conductivity_scalar),
+	)
 	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
 		test=problem.pl_subsol.dsubtest,
-		conductivity=user_inputs.hydraulic_conductivity_matrix,
+		conductivity=problem.permeability.tensor,
 		dx=problem.dV,
 	)
 
@@ -583,10 +582,9 @@ def set_weak_form(
 		measure=problem.dV,
 	)
 
-	operator_liquid_stress = operators.fluid_stress.biphasic.pk2.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.pk2.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
-		displacement=problem.displacement_subsol.subfunc,
 		test=problem.displacement_subsol.dsubtest,
 		measure=problem.dV,
 	)
@@ -619,7 +617,7 @@ def set_qois_fois(
 
 	* FOIs: :math:`\mathbf E_{gl}` and its von Mises value, :math:`\boldsymbol\sigma_s`,
 	  :math:`\boldsymbol\sigma_{tot} = \boldsymbol\sigma_s - p\mathbf I`, von Mises of :math:`\boldsymbol\sigma_s`,
-	  :math:`\mathbf w = -\frac{1}{J}\mathbf F\mathbf K\mathbf F^T\nabla p`.
+	  :math:`\mathbf w = -\frac{1}{J}\mathbf F\mathbf K_L\nabla_{\mathbf X} p = -k\nabla_{\mathbf x} p`.
 	* ``mean_radial_strain``: :math:`\varepsilon = \frac{1}{A R_0}\int_{\Gamma_c} -\mathbf u\cdot\mathbf N \,\mathrm dS`
 	  (:math:`A` = wall area, :math:`-\mathbf N` points away from the axis).
 	* ``disp_cyl_<line>_<i>_<j>``: :math:`u_j` at 20 points along the top, bottom, front and back wall lines.
@@ -643,7 +641,7 @@ def set_qois_fois(
 
 	# Von Mises Strain (Scalar invariant of the strain tensor)
 	identity = dolfin.Identity(problem.mesh.geometry().dim())
-	e_dev = e_gl - (1 / 3) * dolfin.tr(e_gl) * identity
+	e_dev = problem.kinematics.E_dev  # E - tr(E)/3 I
 	von_mises_strain = dolfin.sqrt(3 / 2 * dolfin.inner(e_dev, e_dev))
 	problem.add_foi(expr=von_mises_strain, fs=problem.sfoi_fs, name="von_mises_strain", update_type="project")
 
@@ -661,12 +659,12 @@ def set_qois_fois(
 	von_mises_sigma_s = dolfin.sqrt(3 / 2 * dolfin.inner(s_dev_s, s_dev_s))
 	problem.add_foi(expr=von_mises_sigma_s, fs=problem.sfoi_fs, name="von_mises_sigma_s", update_type="project")
 
-	# Darcy velocity: w= phi_l(vl-vs) = - 1/J F K_l F.T grad(p)
-	k_l_cur_expr = (1.0 / problem.kinematics.J) * dolfin.dot(
-		problem.kinematics.F,
-		dolfin.dot(user_inputs.hydraulic_conductivity_matrix, problem.kinematics.F.T),
+	# Darcy velocity (current configuration): w = -(1/J) F K_L grad_X(p) = -k grad_x(p)
+	darcy_vel_expr = (
+		-(1.0 / problem.kinematics.J)
+		* problem.kinematics.F
+		* dolfin.dot(problem.permeability.tensor, dolfin.grad(problem.pl_subsol.subfunc))
 	)
-	darcy_vel_expr = -k_l_cur_expr * dolfin.grad(problem.pl_subsol.subfunc)
 	problem.add_foi(expr=darcy_vel_expr, fs=problem.vfoi_fs, name="darcy_velocity", update_type="project")
 
 	# --- Surface and Radius Setup ---

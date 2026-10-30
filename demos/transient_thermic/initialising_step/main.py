@@ -34,7 +34,7 @@ import dolfin_mech
 import matplotlib
 import pandas
 
-from fenicsoft import integration, io
+from fenicsoft import integration, io, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	GmshKeys,
@@ -223,47 +223,42 @@ def set_boundary_dirichlet(
 	return problem
 
 
-class OperatorThermalDiffusion(dolfin_mech.operators.Operator):
-	r"""Heat diffusion residual :math:`R_T` (module docstring)."""
-
-	def __init__(self, problem: dolfin_mech.problems.Problem, k: float, rho_cp: float):
-		r"""Build :math:`R_T`.
-
-		Args:
-		    problem: Problem holding the temperature subsol.
-		    k: Conductivity :math:`k` (W/m/K).
-		    rho_cp: Volumetric heat capacity :math:`\rho C_p` (J/m^3/K).
-		"""
-		super().__init__()
-		temp = problem.temp_subsol.subfunc
-		temp_n = problem.temp_subsol.func_old
-		v = problem.temp_subsol.dsubtest
-		self.measure = problem.dV
-		self.tv_dt = dolfin_mech.core.TimeVaryingConstant(1.0)
-		dt = self.tv_dt.val
-
-		self.res_form = (
-			rho_cp * (temp - temp_n) / dt * v * self.measure
-			+ k * dolfin.dot(dolfin.grad(temp), dolfin.grad(v)) * self.measure
-		)
-
-	def set_dt(self, dt: float):
-		r"""Set :math:`\Delta t` without recompiling the form.
-
-		Args:
-		    dt: :math:`\Delta t`.
-		"""
-		self.tv_dt.set_value(dt)
-
-
 def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
-	r"""Register :math:`R_T` at every step."""
-	op_therm = OperatorThermalDiffusion(
-		problem, user_inputs.thermal_params["k_therm"], user_inputs.thermal_params["rho_cp"]
+	r"""Register :math:`R_T` at every step: storage (``ChangeRate``) + conduction (``DarcyGradient``).
+
+	.. math::
+		R_T = \underbrace{\rho C_p \int_{\Omega} \frac{T - T^n}{\Delta t}\,\delta T \,\mathrm dV}_{\texttt{ChangeRate}}
+		+ \underbrace{\int_{\Omega} \nabla\delta T \cdot (k\mathbf I)\, \nabla T \,\mathrm dV}_{\texttt{DarcyGradient}}
+
+	Args:
+	    problem: Problem holding the temperature subsol.
+	    user_inputs: Inputs (:math:`k`, :math:`\rho C_p`).
+
+	Returns:
+	    The problem.
+	"""
+	temperature = problem.temp_subsol
+	k_therm = user_inputs.thermal_params["k_therm"]  # W/m/K
+	rho_cp = user_inputs.thermal_params["rho_cp"]  # J/m^3/K
+	identity = dolfin.Identity(problem.mesh.geometry().dim())
+
+	op_storage = operators.ChangeRate(
+		function=temperature.subfunc,
+		function_old=temperature.func_old,
+		test=temperature.dsubtest,
+		dx=problem.dV,
+		scale_factor=rho_cp,
+	)
+	op_conduction = operators.DarcyGradient(
+		function=temperature.subfunc,
+		test=temperature.dsubtest,
+		conductivity=k_therm * identity,
+		dx=problem.dV,
 	)
 
 	for index_step in range(len(problem.steps)):
-		problem.add_operator(operator=op_therm, k_step=index_step)
+		problem.add_operator(operator=op_storage, k_step=index_step)
+		problem.add_operator(operator=op_conduction, k_step=index_step)
 	return problem
 
 

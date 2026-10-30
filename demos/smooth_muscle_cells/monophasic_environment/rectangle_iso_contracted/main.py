@@ -31,6 +31,7 @@ from typing import Any
 
 import dolfin
 import dolfin_mech
+from dolfin_mech.core import PinpointSubDomain
 from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft import integration, io
@@ -60,6 +61,8 @@ from fenicsoft.mesh_geometries import (
 	GmshKeys,
 	MeshOptions,
 )
+
+_PIN_TOL = 1e-7  # search radius of the 3-2-1 points (m)
 
 # MPI Setup
 comm = dolfin.MPI.comm_world
@@ -279,11 +282,8 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 	Returns:
 	    The composite law.
 	"""
-	young = user_inputs.young
-	poisson = user_inputs.poisson
-	mu = young / (2.0 * (1.0 + poisson))
-
-	params_iso = NeoHookeParams.from_shear_modulus(mu=mu)
+	young, poisson = user_inputs.young, user_inputs.poisson
+	params_iso = NeoHookeParams.from_young_poisson(young=young, poisson=poisson)
 	params_vol = VolumetricPenaltyParameters.from_young_poisson(young=young, poisson=poisson)
 
 	mat_iso = NeoHookeMaterial(problem.kinematics, params_iso, name="collagen_iso")
@@ -318,28 +318,10 @@ def set_boundary_conditions(
 	Returns:
 	    The problem.
 	"""
-	# Define the three points based on your geometry
-	lx, ly, _ = user_inputs.lx, user_inputs.ly, user_inputs.lz
-	tol = 1e-7
-
-	# 1. Point A: Origin (0, 0, 0)
-	class PointA(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], 0.0, tol) and dolfin.near(x[1], 0.0, tol) and dolfin.near(x[2], 0.0, tol)
-
-	# 2. Point B: Point on X-axis (lx, 0, 0)
-	class PointB(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], lx, tol) and dolfin.near(x[1], 0.0, tol) and dolfin.near(x[2], 0.0, tol)
-
-	# 3. Point C: Point on Y-axis (0, ly, 0)
-	class PointC(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], 0.0, tol) and dolfin.near(x[1], ly, tol) and dolfin.near(x[2], 0.0, tol)
-
-	pt_a = PointA()
-	pt_b = PointB()
-	pt_c = PointC()
+	lx, ly = user_inputs.lx, user_inputs.ly
+	pt_a = PinpointSubDomain(coords=[0.0, 0.0, 0.0], tol=_PIN_TOL)
+	pt_b = PinpointSubDomain(coords=[lx, 0.0, 0.0], tol=_PIN_TOL)
+	pt_c = PinpointSubDomain(coords=[0.0, ly, 0.0], tol=_PIN_TOL)
 
 	for step in range(len(problem.steps)):
 		# 3 DOFs at Point A: Fix X, Y, Z
