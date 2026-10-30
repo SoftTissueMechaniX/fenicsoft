@@ -89,8 +89,8 @@ class UserInputs:
 	    regenerate_mesh: Regenerate the mesh even if it exists.
 	    radius: :math:`R`.
 	    height: :math:`H`.
-	    min_char_length: Minimal mesh size.
-	    max_char_length: Maximal mesh size.
+	    mesh_min_divisor: :math:`n_{min}`, minimal mesh size :math:`R / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, maximal mesh size :math:`R / n_{max}`.
 	    loc_bc: Centre of the bottom face.
 	    tol_geom_bc: Geometric tolerance of the BC markers.
 	    tag_bottom_edge: Marker of the bottom ring.
@@ -100,19 +100,16 @@ class UserInputs:
 	        for a function of :math:`t`).
 	    rho_s: Collagen density :math:`\rho_s`.
 	    concentration_collagen_mg_ml: Collagen concentration (mg/mL).
-	    phi_s_0: :math:`\Phi_{s,0}`.
 	    permeability: Intrinsic permeability (m^2).
 	    viscosity_pa_s: Liquid viscosity (Pa s).
 	    young_modulus: :math:`E`.
 	    poisson_ratio: :math:`\nu`.
-	    iso_params: Neo-Hookean parameters.
-	    vol_params: Volumetric penalty parameters.
 	    v_ci: Volume of one cell (mm^3).
-	    phi_c_top: :math:`\Phi_{c,top}`.
-	    phi_c_bot: :math:`\Phi_{c,bot}`.
+	    cell_density_top: Initial cell density :math:`n_{top}` at the top (cells/mm^3).
+	    cell_density_bot: Initial cell density :math:`n_{bot}` at the bottom (cells/mm^3).
 	    phi_c_max: :math:`\Phi_{c,max}`.
 	    cellular_diffusion: :math:`D` (m^2/day).
-	    hapt_coeff: :math:`h`.
+	    hapt_ratio: :math:`a_h = h \rho_s / D`.
 	    prol_coeff: :math:`r` (1/day).
 	    cil_coeff: :math:`\lambda`.
 	    quadrature_degree: Quadrature degree.
@@ -140,8 +137,8 @@ class UserInputs:
 	# --- Geometry & Mesh ---
 	radius: float = 3e-3
 	height: float = 1.5e-3
-	min_char_length: float = radius / 15
-	max_char_length: float = radius / 15
+	mesh_min_divisor: float = 15.0
+	mesh_max_divisor: float = 15.0
 	loc_bc: tuple[float, float, float] = (0.0, 0.0, 0.0)
 	tol_geom_bc: float = 1e-4
 	tag_bottom_edge: int = 20
@@ -164,28 +161,19 @@ class UserInputs:
 	# --- Material Properties ---
 	rho_s: float = 1060.0
 	concentration_collagen_mg_ml: float = 4.0
-	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	young_modulus: float = 2.0e3
 	poisson_ratio: float = 0.2
 
-	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
-		young=young_modulus, poisson=poisson_ratio
-	)
-
-	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
-		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
-	)
-
 	# --- Biological & Active Parameters ---
 	v_ci: float = 2e-6
 	# cell/mm3 * mm3/cell
-	phi_c_top: float = 1000 * v_ci
-	phi_c_bot: float = 4000 * v_ci
+	cell_density_top: float = 1000.0
+	cell_density_bot: float = 4000.0
 	phi_c_max: float = 0.5  # 50%
 	cellular_diffusion: float = 4e-3 * 1e-6
-	hapt_coeff: float = 10 * cellular_diffusion / rho_s
+	hapt_ratio: float = 10.0
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	# --- Numerical & Solver ---
@@ -213,6 +201,50 @@ class UserInputs:
 			"decel_coeff": 2,
 		}
 	)
+
+	@property
+	def min_char_length(self) -> float:
+		r"""Minimal mesh size :math:`R / n_{min}`."""
+		return self.radius / self.mesh_min_divisor
+
+	@property
+	def max_char_length(self) -> float:
+		r"""Maximal mesh size :math:`R / n_{max}`."""
+		return self.radius / self.mesh_max_divisor
+
+	@property
+	def phi_s_0(self) -> float:
+		r""":math:`\Phi_{s,0} = c_{col} / \rho_s` (collagen concentration in kg/m^3 = mg/mL)."""
+		return self.concentration_collagen_mg_ml / self.rho_s
+
+	@property
+	def iso_params(self) -> materials.iso.neo_hooke.Parameters:
+		r"""Neo-Hookean parameters from :math:`(E, \nu)`."""
+		return materials.iso.neo_hooke.Parameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def vol_params(self) -> materials.volumetric.VolumetricPenaltyParameters:
+		r"""Volumetric penalty parameters from :math:`(E, \nu)`."""
+		return materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def phi_c_top(self) -> float:
+		r""":math:`\Phi_{c,top} = n_{top}\, v_{ci}`."""
+		return self.cell_density_top * self.v_ci
+
+	@property
+	def phi_c_bot(self) -> float:
+		r""":math:`\Phi_{c,bot} = n_{bot}\, v_{ci}`."""
+		return self.cell_density_bot * self.v_ci
+
+	@property
+	def hapt_coeff(self) -> float:
+		r""":math:`h = a_h D / \rho_s`."""
+		return self.hapt_ratio * self.cellular_diffusion / self.rho_s
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:

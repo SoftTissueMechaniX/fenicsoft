@@ -104,10 +104,9 @@ class UserInputs:
 	    length_box: :math:`L`.
 	    width_box: :math:`W`.
 	    height_box: :math:`H`.
-	    vessel_center: Channel inlet centre :math:`\mathbf X_0`.
-	    vessel_vector: Channel axis (length :math:`L` along :math:`x`).
+	    vessel_z: Height :math:`z_0` of the channel axis.
 	    vessel_radius: :math:`R_0`.
-	    sleeve_radius: Radius of the meshing sleeve around the channel.
+	    sleeve_ratio: :math:`a_s`, radius of the meshing sleeve around the channel :math:`a_s R_0`.
 	    min_char_length: Minimal mesh size.
 	    max_char_length: Maximal mesh size.
 	    refinement_cylinder: Wall refinement ``(min_size, dist_min, dist_max)``.
@@ -140,10 +139,9 @@ class UserInputs:
 	length_box: float = 15e-3 / 60
 	width_box: float = 2e-3 / 2
 	height_box: float = 3e-3 / 2
-	vessel_center: Tuple[float, float, float] = (0, width_box / 2, 4e-4)
-	vessel_vector: Tuple[float, float, float] = (length_box, 0, 0)
+	vessel_z: float = 4e-4
 	vessel_radius: float = 120e-6 / 2
-	sleeve_radius: float = 2.3 * vessel_radius
+	sleeve_ratio: float = 2.3
 	min_char_length: float = 2e-5
 	max_char_length: float = 6e-4
 	refinement_cylinder: Tuple[float, float, float] = (
@@ -209,6 +207,21 @@ class UserInputs:
 	)
 
 	n_iter_max: int = 10
+
+	@property
+	def vessel_center(self) -> Tuple[float, float, float]:
+		r"""Channel inlet centre :math:`\mathbf X_0 = (0, W/2, z_0)`."""
+		return (0.0, self.width_box / 2, self.vessel_z)
+
+	@property
+	def vessel_vector(self) -> Tuple[float, float, float]:
+		r"""Channel axis :math:`(L, 0, 0)`."""
+		return (self.length_box, 0.0, 0.0)
+
+	@property
+	def sleeve_radius(self) -> float:
+		r"""Radius of the meshing sleeve around the channel :math:`a_s R_0`."""
+		return self.sleeve_ratio * self.vessel_radius
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
@@ -668,9 +681,9 @@ def set_qois_fois(
 	problem.add_foi(expr=darcy_vel_expr, fs=problem.vfoi_fs, name="darcy_velocity", update_type="project")
 
 	# --- Surface and Radius Setup ---
-	# Calculate the wall surface area once (MPI-safe)
-	surf_local = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)))
-	surf_global = dolfin.MPI.sum(dolfin.MPI.comm_world, surf_local)
+	# Wall surface area. ``dolfin.assemble`` of a scalar form already returns the
+	# global (MPI-reduced) value, so no extra ``MPI.sum`` is needed.
+	surf_global = dolfin.assemble(dolfin.Constant(1.0) * problem.dS(int(CubeMinusCylinderMarker.CYL_WALL)))
 
 	# Reference Radius R0 from geometry
 	r0 = user_inputs.vessel_radius

@@ -74,7 +74,7 @@ class TerzaghiExpression(dolfin.UserExpression):
 		# Optimization: Precompute common terms
 		tv_factor = self.cv * (self.t - self.tstart) / (self.L**2)
 		geom_factor = (self.L - y) / self.L
-		for k in range(1, self.kmax):
+		for k in range(1, self.kmax + 1):
 			# Term index
 			m = 2 * k - 1
 			coeff = m * 0.5 * pi

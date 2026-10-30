@@ -89,28 +89,24 @@ class UserInputs:
 	    length_x: :math:`L_x`.
 	    width_y: :math:`L_y`.
 	    height_z: :math:`L_z`.
-	    min_char_length: Minimal mesh size.
-	    max_char_length: Maximal mesh size.
+	    mesh_min_divisor: :math:`n_{min}`, minimal mesh size :math:`H / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, maximal mesh size :math:`H / n_{max}`.
 	    sec_per_day: Seconds per day.
 	    steps: Time steps (days), each with its :math:`P_{cell}(t)` (``activation``; ``ActivePowerConfig.function``
 	        for a function of :math:`t`).
 	    rho_s: Collagen density :math:`\rho_s`.
 	    concentration_collagen_mg_ml: Collagen concentration (mg/mL).
-	    phi_s_0: :math:`\Phi_{s,0}`.
 	    permeability: Intrinsic permeability (m^2).
 	    viscosity_pa_s: Liquid viscosity (Pa s).
 	    young_modulus: :math:`E`.
 	    poisson_ratio: :math:`\nu`.
 	    v_ci: Volume of one cell (m^3).
 	    seeding_density_m3: Seeding density (cells/m^3).
-	    phi_c_init: :math:`\Phi_{c,0}`.
 	    phi_c_max: :math:`\Phi_{c,max}`.
 	    cellular_diffusion: :math:`D` (m^2/day).
-	    hapt_coeff: :math:`h`.
+	    hapt_ratio: :math:`a_h = h \rho_s / D`.
 	    prol_coeff: :math:`r` (1/day).
 	    cil_coeff: :math:`\lambda`.
-	    iso_params: Neo-Hookean parameters.
-	    vol_params: Volumetric penalty parameters.
 	    quadrature_degree: Quadrature degree.
 	    function_degree: Degree :math:`k` of :math:`\mathbf u` (others: :math:`k - 1`).
 	    foi_degree: Degree of the output fields.
@@ -137,8 +133,8 @@ class UserInputs:
 	length_x: float = 5.4e-3
 	width_y: float = 4.0e-3
 	height_z: float = 0.8e-3
-	min_char_length: float = height_z / 4
-	max_char_length: float = height_z / 4
+	mesh_min_divisor: float = 4.0
+	mesh_max_divisor: float = 4.0
 
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
@@ -157,7 +153,6 @@ class UserInputs:
 	# --- Material Properties ---
 	rho_s: float = 1060.0
 	concentration_collagen_mg_ml: float = 4.0
-	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	young_modulus: float = 200
@@ -168,21 +163,12 @@ class UserInputs:
 	v_ci: float = 3.5e-15
 	# Seeding = 100,000 cells/mL = 1e11 cells/m³
 	seeding_density_m3: float = 1e5 * 1e6
-	phi_c_init: float = seeding_density_m3 * v_ci
 	phi_c_max: float = 0.05
 	# 4e-3 mm^2/day converted to m^2/day
 	cellular_diffusion: float = 4e-3 * 1e-6
-	hapt_coeff: float = 10 * cellular_diffusion / rho_s
+	hapt_ratio: float = 10.0
 	prol_coeff: float = 0.1
 	cil_coeff: float = 50.0
-
-	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
-		young=young_modulus, poisson=poisson_ratio
-	)
-
-	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
-		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
-	)
 
 	# --- Numerical & Solver ---
 	quadrature_degree: int = 4
@@ -209,6 +195,45 @@ class UserInputs:
 			"decel_coeff": 2,
 		}
 	)
+
+	@property
+	def min_char_length(self) -> float:
+		r"""Minimal mesh size :math:`H / n_{min}`."""
+		return self.height_z / self.mesh_min_divisor
+
+	@property
+	def max_char_length(self) -> float:
+		r"""Maximal mesh size :math:`H / n_{max}`."""
+		return self.height_z / self.mesh_max_divisor
+
+	@property
+	def phi_s_0(self) -> float:
+		r""":math:`\Phi_{s,0} = c_{col} / \rho_s` (collagen concentration in kg/m^3 = mg/mL)."""
+		return self.concentration_collagen_mg_ml / self.rho_s
+
+	@property
+	def phi_c_init(self) -> float:
+		r""":math:`\Phi_{c,0} = n_{seed}\, v_{ci}`."""
+		return self.seeding_density_m3 * self.v_ci
+
+	@property
+	def hapt_coeff(self) -> float:
+		r""":math:`h = a_h D / \rho_s`."""
+		return self.hapt_ratio * self.cellular_diffusion / self.rho_s
+
+	@property
+	def iso_params(self) -> materials.iso.neo_hooke.Parameters:
+		r"""Neo-Hookean parameters from :math:`(E, \nu)`."""
+		return materials.iso.neo_hooke.Parameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def vol_params(self) -> materials.volumetric.VolumetricPenaltyParameters:
+		r"""Volumetric penalty parameters from :math:`(E, \nu)`."""
+		return materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:

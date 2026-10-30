@@ -12,7 +12,7 @@ Cube :math:`[0, L] \times [0, W] \times [0, H]`; follower pressure :math:`P` on 
 	\Psi = \frac{k_1}{2 k_2}\Big(e^{k_2 (\bar I_1 - 3)} - 1\Big) + \frac{\kappa}{2} (J - 1)^2, \qquad
 	R_u = \int_{\Omega_0} \mathbf P : \nabla\delta\mathbf u \,\mathrm dV - W_{ext}(P, \delta\mathbf u) = 0
 
-QOIs: :math:`u_z(0, 0, H)` and :math:`P`.
+QOIs: ``top_corner_uz`` :math:`u_z(0, 0, H)` and ``top_pressure`` :math:`P`.
 """
 
 from dataclasses import dataclass, field
@@ -51,14 +51,13 @@ class UserInputs:
 	    bc_bottom_val: :math:`\mathbf u` on BOTTOM.
 	    pressure_ini: :math:`P_{ini}`.
 	    pressure_fin: :math:`P_{fin}`.
-	    qoi_point: Probe of :math:`u_z`.
 	    solver_parameters: ``dolfin_mech`` solver parameters.
 	    integrator_parameters: ``dolfin_mech`` integrator parameters.
 	"""
 
 	project_prefix: Path = Path("./outputs")
-	stem_name: str = "box"
-	stem_mesh_name: str = "cornea_mesh"
+	stem_name: str = "cube_hgo"
+	stem_mesh_name: str = "cube_mesh"
 
 	length: float = 1.0
 	width: float = 1.0
@@ -80,7 +79,6 @@ class UserInputs:
 	bc_bottom_val: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 	pressure_ini: float = 0.0
 	pressure_fin: float = 1.0
-	qoi_point: Tuple[float, float, float] = (0.0, 0.0, 1.0)
 
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
@@ -97,6 +95,11 @@ class UserInputs:
 			"decel_coeff": 1.5,
 		}
 	)
+
+	@property
+	def qoi_point(self) -> Tuple[float, float, float]:
+		r"""Probe of :math:`u_z`: top corner :math:`(0, 0, H)`, follows ``height``."""
+		return (0.0, 0.0, self.height)
 
 
 def main():
@@ -199,14 +202,14 @@ def main():
 	problem.displacement_subsol.subfunc.set_allow_extrapolation(True)
 
 	problem.add_qoi(
-		name="apex_displacement",
+		name="top_corner_uz",
 		expr=problem.displacement_subsol.subfunc[2],
 		point=list(user_inputs.qoi_point),
 		update_type="direct",
 	)
 
 	problem.add_qoi(
-		name="internal_pressure",
+		name="top_pressure",
 		expr=pressure_operator.tv_P.val,
 		update_type="direct",
 	)
@@ -223,7 +226,11 @@ def main():
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore
 	)
 
-	assert integrator.integrate(), "Error: Integrator failed! Aborting!"
+	try:
+		success = integrator.integrate()
+	finally:
+		integrator.close()  # flush and release the results XDMF/HDF5 and the .dat files
+	assert success, "Error: Integrator failed! Aborting!"
 
 
 if __name__ == "__main__":

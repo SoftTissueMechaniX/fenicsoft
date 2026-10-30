@@ -1,22 +1,22 @@
 # Push Cornea Demo
 
-Simulation about finding the material parameters of the cornea.
+Identification of the material parameters of the cornea from an inflation test.
 
 ![push_cornea_diagram.svg](/_static/resources/push_cornea_diagram.svg)
 
-The simulation (see image above) works by holding the "wall" surface of the cornea (blue), and gradually an uniform pressure on the bottom surface (red), and monitor the displacement of the apex point of the cornea (green) for each values of pressure.
+The simulation (see image above) clamps the "wall" surface of the cornea (blue), gradually applies a uniform pressure on the bottom surface (red), and monitors the displacement of the apex point of the cornea (green) for each value of the pressure.
 
-These values are then compared to experimental data and a residual is then determined from it. 
+These values are compared to the experimental data, which gives the residual to minimise.
 
-For each set of parameters the code minimises the problem in res form:
+For each set of parameters the code solves the problem in residual form:
 
 $$
-\Pi \left(\underline{u}, \underline{v}\right) = \int_\Omega \mathbb{P}[\underline{u}] : \mathbb{F} [\underline{v}] \mathrm{d} V_0 + \int_{\partial \Omega_{\text{top}}} P \underline{n} \cdot J \mathbb{F}^{-1}[\underline{u}] \cdot \underline{v} \mathrm{d} \Gamma_0
+\Pi \left(\underline{u}, \underline{v}\right) = \int_\Omega \mathbb{P}[\underline{u}] : \mathbb{F} [\underline{v}] \mathrm{d} V_0 + \int_{\partial \Omega_{\text{bottom}}} P \underline{n} \cdot J \mathbb{F}^{-1}[\underline{u}] \cdot \underline{v} \mathrm{d} \Gamma_0
 $$
 
-## Instructions:
+## Instructions
 
-Each particular simulation is contained within the `main.py` file in each folder. Code in common is stores in the `.src/` folder.
+Each simulation is contained in the `main.py` file of its folder. Common code is stored in the `src/` folder.
 
 Run the desired simulation directly from this directory.
 
@@ -28,50 +28,50 @@ Run the desired simulation directly from this directory.
 
 - `svk_constant`
 - `svk_linear`
-- `svk_exopnential`
+- `svk_exponential`
 - `hgo_constant`
 - `hgo_linear`
-- `hgo_expoential`
+- `hgo_exponential`
 
 `PLATFORM` can be one of the following:
 
 - `local`: run the python `main.py` file like usual.
 - `docker`: will run the simulation inside a docker container. See the Asimov documentation for more details.
 
-Note that is `PLATFORM` is not specified, will default to the `local` option.
+If `PLATFORM` is not specified, it defaults to `local`.
 
-You can edit each `main.py` files to specify settings. See `src/user_inputs.py` for configuration options.
+You can edit each `main.py` file to specify the settings. See `src/user_inputs.py` for configuration options.
 
 ## Simulation types
 
 See the documentation entries on both material laws in order to know the expression of their stress-strain potentials.
 
-### SVK:
+### SVK
 
-Cornea will follow the SVK model: will try to optimize for the $\mu$ parameter (will not try to optimize $\lambda$, because we are in a case of near-incompressibility: $\lambda \gg \mu$ and $\lambda \propto \mu$).
+The cornea follows the SVK model: only $\mu$ is optimised ($\lambda$ is not, because the material is nearly incompressible: $\lambda \gg \mu$ and $\lambda \propto \mu$).
 
-If one is running a simulation with a gradient, it will try to optimize for a $\mu_{\text{bot}}$ and a $\mu_{\text{top}}$ parameters: the values $\mu$ will take respectively on the top and bottom surface.
+With a gradient, the optimised parameters are $\mu_{\text{bot}}$ and $\mu_{\text{top}}$: the values of $\mu$ on the bottom and top surfaces respectively.
 
 ### HGO
 
-Cornea will follow the SVK model: will try to optimize for the $k_1$ and $k_2$ parameters.
+The cornea follows the HGO model: $k_1$ and $k_2$ are optimised.
 
-If one is running a simulation with a gradient, it will try to optimize for a $k_{1, \text{bot}}$ and a $k_{1, \text{top}}$ parameters: the values $k_1$ will take respectively on the top and bottom surface.
+With a gradient, the optimised parameters are $k_{1, \text{bot}}$ and $k_{1, \text{top}}$: the values of $k_1$ on the bottom and top surfaces respectively.
 
 
 ## Gradients
 
-For each material law, you will have the option to set a parameter gradient instead of the parameter to be constant.
+For each material law, a parameter can follow a gradient instead of being constant.
 
 ![gradient_cornea_diagram.svg](/_static/resources/gradient_cornea_diagram.svg)
 
-One defines a gradient on the conrea mesh by setting the boundary counditions that it must be 0 on the bottom face (blue) and 1 on the top face (red). Then we use FEM to solve the following differential equation 
+The gradient on the cornea mesh is defined by the boundary conditions $g = 0$ on the bottom face (blue) and $g = 1$ on the top face (red), and by solving with FEM
 
 $$
 \Delta g_{\text{linear}} = 0
 $$
 
-This differential equation becomes in weak form:
+whose weak form is
 
 $$
 \Pi = \int_\Omega \underline{\nabla g_{\text{linear}}} \cdot \underline{\nabla g_{\text{test}}} \mathrm{d} V_0
@@ -79,7 +79,7 @@ $$
 
 ## References
 
-Please find bellow the reference for both images found in this folder.
+References of the two images of this folder.
 
 ### Image WQ
 
