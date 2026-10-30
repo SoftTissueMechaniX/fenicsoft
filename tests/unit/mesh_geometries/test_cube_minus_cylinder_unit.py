@@ -103,3 +103,29 @@ def test_conformal_fragmentation(tmp_path: Path) -> None:
 
 		expected_vol = 8.0 - (numpy.pi * 0.5)
 		assert total_vol == pytest.approx(expected_vol, rel=1e-3)
+
+
+def test_cylinders_extended_at_both_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""Hole and sleeve cylinders span :math:`[p_0 - f v,\ p_0 + (1 + f) v]` (both box faces overshot)."""
+	geom = CubeMinusCylinderGeometry(2, 2, 2, (1, 0, 1), (0, 2, 0), 0.5, 0.8)
+	generator = CubeMinusCylinderMeshGenerator(geom, MeshOptions(0.5, 0.5), tmp_path)
+	f = generator.fraction_offset
+
+	calls = []
+	original_add_cylinder = gmsh.model.occ.addCylinder
+
+	def recording_add_cylinder(x, y, z, dx, dy, dz, r, *args, **kwargs):  # type: ignore
+		calls.append((numpy.array([x, y, z]), numpy.array([dx, dy, dz]), r))
+		return original_add_cylinder(x, y, z, dx, dy, dz, r, *args, **kwargs)
+
+	monkeypatch.setattr(gmsh.model.occ, "addCylinder", recording_add_cylinder)
+
+	with generator:
+		generator.initialize()
+
+	p0 = numpy.array(geom.cyl_center, dtype=float)
+	v = numpy.array(geom.cyl_vector, dtype=float)
+	assert sorted(r for _, _, r in calls) == [0.5, 0.8]
+	for start, vector, _ in calls:
+		numpy.testing.assert_allclose(start, p0 - f * v, rtol=1e-12, atol=1e-12)
+		numpy.testing.assert_allclose(start + vector, p0 + (1.0 + f) * v, rtol=1e-12, atol=1e-12)
