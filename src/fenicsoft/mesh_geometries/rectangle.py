@@ -39,7 +39,7 @@ class RectangleMarker(Marker):
 	FRONT = auto()  # Face facing -y (1D)
 	BACK = auto()  # Face facing +y (1D)
 
-	DOMAIN = auto()  # Whole object (3D)
+	DOMAIN = auto()  # Whole surface (2D)
 
 
 @dataclass(slots=True, frozen=True)

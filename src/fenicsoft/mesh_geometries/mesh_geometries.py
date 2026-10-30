@@ -69,8 +69,11 @@ class MeshOptions:
 	Attributes:
 	    min_size: Global ``Mesh.MeshSizeMin``.
 	    max_size: Global ``Mesh.MeshSizeMax``.
-	    generate_quads: Recombine into quads/hexes (``Mesh.RecombineAll``, ``Mesh.Algorithm = 8``). Quad meshes are
-	        hard to load downstream: triangles are recommended.
+	    generate_quads: Recombine the 2D (surface) triangles into quadrangles (``Mesh.RecombineAll``,
+	        ``Mesh.Algorithm = 8``). It does not produce hexahedra: volumes are not recombined (that needs
+	        ``Mesh.Recombine3DAll`` or a transfinite/extruded volume, e.g. via ``extra_opts``), so a 3D mesh becomes
+	        mixed (tetrahedra plus pyramids under the quad faces). Quad meshes are hard to load downstream:
+	        triangles are recommended.
 	    refinements: Local :class:`RefinementZone` rules, combined by a Min field (smallest size wins).
 	    extra_opts: Additional Gmsh options ``{key: value}`` (see :class:`GmshKeys` for common keys).
 	"""
@@ -128,7 +131,14 @@ class BoundingBox:
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float, float, float, float]) -> BoundingBox:
-		r"""Build from Gmsh's flat ``(xmin, ymin, zmin, xmax, ymax, zmax)``."""
+		r"""Build from Gmsh's flat ``(xmin, ymin, zmin, xmax, ymax, zmax)``.
+
+		Args:
+		    t: Flat bounds, as returned by ``gmsh.model.getBoundingBox``.
+
+		Returns:
+		    The bounding box.
+		"""
 		return cls((t[0], t[1], t[2]), (t[3], t[4], t[5]))
 
 	def is_close_to(self, other: BoundingBox, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
@@ -161,8 +171,17 @@ class InBoundingBox:
 	@classmethod
 	def from_center_and_dims(
 		cls, center: Tuple[float, float, float], dims: Tuple[float, float, float], eps: float = 1e-6
-	):
-		r"""Build the box ``center ± dims/2`` padded by ``eps`` (e.g. a plane with a zero dimension)."""
+	) -> InBoundingBox:
+		r"""Build the box ``center ± dims/2`` padded by ``eps`` (e.g. a plane with a zero dimension).
+
+		Args:
+		    center: Box center :math:`(x, y, z)`.
+		    dims: Box sizes along :math:`x, y, z` (0 for a plane).
+		    eps: Padding added on every side.
+
+		Returns:
+		    The search box.
+		"""
 		return cls(
 			center[0] - dims[0] / 2 - eps,
 			center[1] - dims[1] / 2 - eps,
@@ -211,7 +230,14 @@ class CenterOfMass:
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float]) -> CenterOfMass:
-		r"""Build from a 3-tuple."""
+		r"""Build from a 3-tuple.
+
+		Args:
+		    t: Coordinates ``(x, y, z)``, as returned by ``gmsh.model.occ.getCenterOfMass``.
+
+		Returns:
+		    The center of mass selector.
+		"""
 		return cls(t[0], t[1], t[2])
 
 	def is_close_to(self, other: CenterOfMass, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
@@ -507,7 +533,7 @@ class MeshGenerator(ABC):
 	def generate(self, mesh_stem_name: str) -> Path:
 		r"""Build, tag, refine, mesh, deform and write ``output_dir/<mesh_stem_name>.msh``.
 
-		Field views are appended to the same ``.msh`` file.
+		Field views are appended to the same ``.msh`` file (no separate view file is written).
 
 		Args:
 		    mesh_stem_name: File name without extension.
@@ -536,8 +562,7 @@ class MeshGenerator(ABC):
 		logger.info(f"Gmsh mesh file generated at: {output_path}")
 
 		for field_name, view_tag in field_indexes.items():
-			field_output_file = self.output_dir / f"{mesh_stem_name}_view_{field_name}.msh"
 			gmsh.view.write(view_tag, str(output_path), append=True)
-			logger.info(f"Gmsh view file generated at: {field_output_file}")
+			logger.info(f"Gmsh view '{field_name}' appended to: {output_path}")
 
 		return output_path
