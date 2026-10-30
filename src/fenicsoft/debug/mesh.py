@@ -5,7 +5,6 @@ from typing import Sequence, Tuple, Union
 
 import dolfin
 import numpy
-import numpy as np
 from dolfin import File, MeshFunction, MeshQuality
 
 from ..mesh_geometries import Marker
@@ -78,13 +77,17 @@ def get_mesh_object_size_stats(mesh_obj: dolfin.Mesh) -> Tuple[float, float]:
 		\bar{h}_v = \frac{\sum_i h_i V_i}{\sum_i V_i}, \qquad
 		\sigma_v = \sqrt{\frac{\sum_i (h_i - \bar{h}_v)^2 V_i}{\sum_i V_i}}
 
+	Collective MPI operation: call it on every rank. The cell count and the integrals are global, so every rank
+	returns the same values (a rank without local cells still takes part in the assemblies).
+
 	Args:
 	    mesh_obj: Mesh.
 
 	Returns:
 	    ``(mean_h, std_h)``; ``(0, 0)`` for a zero-volume mesh, ``(nan, nan)`` for an empty one.
 	"""
-	if mesh_obj.num_cells() == 0:
+	comm = mesh_obj.mpi_comm()
+	if dolfin.MPI.sum(comm, float(mesh_obj.num_cells())) == 0:
 		return float("nan"), float("nan")
 	h = dolfin.CellDiameter(mesh_obj)
 	dx = dolfin.Measure("dx", domain=mesh_obj)
@@ -121,46 +124,57 @@ def check_mesh_quality(
 	which makes the assembly or Newton fail). If :math:`\min q <` ``threshold``, cells with :math:`q < 10\,`
 	``threshold`` are written to ``output_dir/bad_elements.pvd`` for Paraview.
 
+	Collective MPI operation: call it on every rank. Min, max and mean are reduced over all ranks, so every rank
+	takes the same branch and the (collective) ``.pvd`` write involves all of them; the summary is printed on
+	rank 0 only.
+
 	Args:
 	    mesh: Mesh.
-	    threshold: Quality warning limit.
+	    threshold: Quality warning limit. Defaults to ``1e-4``.
 	    output_dir: Folder of ``bad_elements.pvd``.
 
 	Returns:
-	    Minimum radius ratio.
+	    Global minimum radius ratio (same on every rank).
 	"""
 	# Compute the radius ratio: R_in / R_out (normalized by dimension)
 	# FEniCS provides this directly via MeshQuality
 	quality_mf = MeshQuality.radius_ratios(mesh)
-	q_array: np.ndarray = quality_mf.array()  # type: ignore
+	q_array: numpy.ndarray = quality_mf.array()  # type: ignore
 
-	min_q: float = float(q_array.min())
-	max_q: float = float(q_array.max())
-	mean_q: float = float(q_array.mean())
+	# Local reductions (a rank may own no cell), then global ones: every rank gets the same values
+	comm = mesh.mpi_comm()
+	is_root = dolfin.MPI.rank(comm) == 0
+	min_q = float(dolfin.MPI.min(comm, float(q_array.min()) if q_array.size > 0 else numpy.inf))
+	max_q = float(dolfin.MPI.max(comm, float(q_array.max()) if q_array.size > 0 else -numpy.inf))
+	n_cells = dolfin.MPI.sum(comm, float(q_array.size))
+	mean_q = float(dolfin.MPI.sum(comm, float(q_array.sum())) / n_cells) if n_cells > 0 else float("nan")
 
-	print("-" * 30)
-	print("Mesh Quality (Radius Ratio):")
-	print(f"  Min:  {min_q:.2e}")
-	print(f"  Max:  {max_q:.4f}")
-	print(f"  Mean: {mean_q:.4f}")
-	print("-" * 30)
+	if is_root:
+		print("-" * 30)
+		print("Mesh Quality (Radius Ratio):")
+		print(f"  Min:  {min_q:.2e}")
+		print(f"  Max:  {max_q:.4f}")
+		print(f"  Mean: {mean_q:.4f}")
+		print("-" * 30)
 
 	if min_q < threshold:
-		print(f"WARNING: Poor mesh quality detected (min < {threshold:.1e}).")
-		print("The matrix assembly is likely to explode due to near-zero volumes.")
+		if is_root:
+			print(f"WARNING: Poor mesh quality detected (min < {threshold:.1e}).")
+			print("The matrix assembly is likely to explode due to near-zero volumes.")
 
 		# Tag elements below the threshold for visualization in Paraview
 		bad_elements = MeshFunction("size_t", mesh, mesh.topology().dim(), 0)
 
-		# Use a slightly more generous threshold for visualization (1e-3)
-		# to see the distribution of elements near the fragment interface
+		# Exported cells: q < 10 * threshold (a margin above the warning limit), to see their distribution
 		bad_elements.array()[q_array < 10 * threshold] = 1
 
 		out_path = Path(output_dir)
 		out_path.mkdir(parents=True, exist_ok=True)
 
+		# Collective write: reached by every rank (global min_q)
 		pvd_file = File(str(out_path / "bad_elements.pvd"))
 		pvd_file << bad_elements  # type: ignore
-		print(f"Bad elements exported to {out_path / 'bad_elements.pvd'}")
+		if is_root:
+			print(f"Bad elements exported to {out_path / 'bad_elements.pvd'}")
 
 	return min_q
