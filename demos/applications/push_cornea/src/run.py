@@ -55,7 +55,10 @@ def run_problem(
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore
 	)
 
-	return integrator.integrate()
+	try:
+		return integrator.integrate()
+	finally:
+		integrator.close()  # release the files: they are rewritten at every optimiser evaluation
 
 
 def run_test_push_cornea(
@@ -166,7 +169,8 @@ def run_optimization(user_inputs: UserInputs) -> None:
 			options=user_inputs.optimize_parameters,
 		)
 
-		final_parameters = [var.history[-1] for var in user_inputs.material_parameters]
+		# Optimum found by the optimiser (the last history entry is only the last evaluated point)
+		final_parameters = [float(x) for x in res.x]
 
 		logger.log(logging.INFO, f"Optimiser Converged! The result found is {res}")
 
