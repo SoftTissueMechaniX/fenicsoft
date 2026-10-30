@@ -7,7 +7,7 @@ Date:
 """
 
 from . import ener, pk1, pk2
-from .incompressible_penalty import VolumetricConstraint
+from .incompressible_constraint import VolumetricConstraint
 
 __all__ = [
 	"pk1",

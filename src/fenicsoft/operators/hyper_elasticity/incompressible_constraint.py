@@ -11,7 +11,13 @@ class VolumetricConstraint(Operator):
 	r"""Constraint row of the pressure multiplier.
 
 	.. math::
-		R_p = s \int_{\Omega_0} (J - 1)\, \delta p \, \mathrm{d}V
+		R_p = -s \int_{\Omega_0} (J - 1)\, \delta p \, \mathrm{d}V
+
+	This is :math:`\partial_p` of the multiplier term :math:`-p(J - 1)` of
+	:class:`~fenicsoft.materials.iso.neo_hooke.Incompressible` (same sign as ``dolfin_mech``'s
+	``HyperIncompressibility``), so that the :math:`u`-:math:`p` and :math:`p`-:math:`u` blocks of the tangent are
+	transposed of each other (symmetric tangent for :math:`s = 1`). The sign of a row does not change the
+	converged solution.
 
 	Args:
 	    kinematics: Kinematics exposing ``J``.
@@ -35,4 +41,4 @@ class VolumetricConstraint(Operator):
 		r"""Build the residual form."""
 		self.measure = measure
 		self.scale_factor = scale_factor
-		self.res_form = scale_factor * (kinematics.J - 1.0) * p_test * self.measure
+		self.res_form = -scale_factor * (kinematics.J - 1.0) * p_test * self.measure
