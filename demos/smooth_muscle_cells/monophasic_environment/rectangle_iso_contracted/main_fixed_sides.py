@@ -4,7 +4,7 @@ Code author: Parsa Namazian, May 2026.
 
 Block :math:`L_x \times L_y \times L_z`, homogeneous cell fraction :math:`\phi_c`, no cell transport. LEFT and RIGHT
 are clamped, the other faces are traction-free: the stress concentrates near the clamps. :math:`P_{active}` is
-ramped by 1000 Pa per step over 5 steps (to 5000 Pa), then held (step 6).
+ramped by :math:`P_{active,max}/n` per step over :math:`n` steps (default :math:`n = 5`, to 5000 Pa), then held.
 
 .. image:: /_static/resources/rectangle_iso_contracted_fixed_sides_bcs.svg
 	:alt: Block clamped on its LEFT and RIGHT faces, other faces traction-free
@@ -85,7 +85,8 @@ class UserInputs:
 	    poisson: :math:`\nu`.
 	    phi_c: :math:`\phi_c`.
 	    cil_coeff: :math:`\lambda`.
-	    P_active: Maximal :math:`P_{active}`.
+	    P_active: Maximal :math:`P_{active}` (reached at the end of the ramps).
+	    n_ramps: Number :math:`n` of ramp steps (subcritical loading).
 	    displacement_family: Element family of :math:`\mathbf u`.
 	    displacement_name: Name of :math:`\mathbf u`.
 	    displacement_degree: Degree of :math:`\mathbf u`.
@@ -107,12 +108,13 @@ class UserInputs:
 
 	# Material
 	young: float = 50.0  # Pa
-	poisson: float = 0.3  # overridden at runtime
+	poisson: float = 0.3
 
 	# Cell
 	phi_c: float = 0.8
 	cil_coeff: float = 50.0
 	P_active: float = 5000.0  # Pa
+	n_ramps: int = 5
 
 	# Function spaces
 	displacement_family: str = "CG"
@@ -202,22 +204,32 @@ def main(user_inputs: UserInputs = UserInputs()) -> None:
 	integrator.close()
 
 
-def build_steps() -> tuple[ActivatedStep, ...]:
-	r"""Five ramps of 1000 Pa each (subcritical loading, :math:`P_{active}: 0 \to 5000` Pa), then hold.
+def build_steps(user_inputs: UserInputs) -> tuple[ActivatedStep, ...]:
+	r""":math:`n` ramps of :math:`\Delta P = P_{active}/n` each (subcritical loading), then hold.
+
+	Step :math:`k \in [0, n)`: :math:`P_{active}: k\,\Delta P \to (k + 1)\,\Delta P`; step :math:`n`: hold
+	:math:`P_{active}`.
+
+	Args:
+	    user_inputs: Inputs (:math:`P_{active}`, :math:`n`).
 
 	Returns:
-	    The six steps with their :math:`P_{active}(t)`.
+	    The :math:`n + 1` steps with their :math:`P_{active}(t)`.
 	"""
+	n = user_inputs.n_ramps
+	dp = user_inputs.P_active / n
 	ramps = tuple(
 		ActivatedStep(
 			duration=0.2,
 			init_dt=0.005,
 			min_dt=0.0005,
-			activation=ActivePowerConfig.ramp(ini=1000.0 * k, fin=1000.0 * (k + 1)),
+			activation=ActivePowerConfig.ramp(ini=dp * k, fin=dp * (k + 1)),
 		)
-		for k in range(5)
+		for k in range(n)
 	)
-	hold = ActivatedStep(duration=0.5, init_dt=0.05, min_dt=0.005, activation=ActivePowerConfig.constant(value=5000.0))
+	hold = ActivatedStep(
+		duration=0.5, init_dt=0.05, min_dt=0.005, activation=ActivePowerConfig.constant(value=user_inputs.P_active)
+	)
 	return (*ramps, hold)
 
 
@@ -228,7 +240,7 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	r"""Build the problem and its six steps (five ramps, one hold).
+	r"""Build the problem and its :math:`n + 1` steps (:math:`n` ramps, one hold).
 
 	Args:
 	    mesh: Mesh.
@@ -261,13 +273,13 @@ def initialise_problem(
 
 	problem.set_quadrature_degree(quadrature_degree=2)
 
-	integration.add_steps(problem, build_steps())
+	integration.add_steps(problem, build_steps(user_inputs))
 
 	return problem
 
 
 def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> Any:
-	r"""Build the law: Neo-Hooke + volumetric penalty + isotropic cell prestress (five ramps, hold).
+	r"""Build the law: Neo-Hooke + volumetric penalty + isotropic cell prestress (:math:`n` ramps, hold).
 
 	Args:
 	    problem: Problem (kinematics, steps).
@@ -285,7 +297,7 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 
 	active_params = ActiveParams(
 		phi_c=dolfin.Constant(user_inputs.phi_c),  # type: ignore
-		power_configs=configs_from_steps(build_steps()),
+		power_configs=configs_from_steps(build_steps(user_inputs)),
 		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)

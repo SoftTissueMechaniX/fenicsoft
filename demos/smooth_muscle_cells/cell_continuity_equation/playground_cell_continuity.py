@@ -61,8 +61,8 @@ class UserInputs:
 	    regenerate_mesh: Regenerate the mesh even if it exists.
 	    radius: :math:`R`.
 	    height: :math:`h`.
-	    min_char_length: Minimal mesh size.
-	    max_char_length: Maximal mesh size.
+	    mesh_min_divisor: :math:`n_{min}`, minimal mesh size :math:`R / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, maximal mesh size :math:`R / n_{max}`.
 	    loc_bc: Centre :math:`(x_0, y_0)` of the blob (its :math:`z` is :math:`h/2`).
 	    steps: Time steps.
 	    v_ci: Volume of one cell (unused).
@@ -91,11 +91,11 @@ class UserInputs:
 
 	radius: float = 3e-3
 	height: float = 1.5e-3
-	min_char_length: float = radius / 15
-	max_char_length: float = radius / 15
+	mesh_min_divisor: float = 15.0
+	mesh_max_divisor: float = 15.0
 	loc_bc: tuple[float, float, float] = (0.0, 0.0, 0.0)
 
-	# Simulation parameters (1 single 10-day step for clear observation)
+	# Simulation parameters (1 single 30-day step for clear observation)
 	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
 			integration.Step(duration=30.0, init_dt=0.1, min_dt=0.01),
@@ -130,6 +130,16 @@ class UserInputs:
 			"decel_coeff": 2,
 		}
 	)
+
+	@property
+	def min_char_length(self) -> float:
+		r"""Minimal mesh size :math:`R / n_{min}`."""
+		return self.radius / self.mesh_min_divisor
+
+	@property
+	def max_char_length(self) -> float:
+		r"""Maximal mesh size :math:`R / n_{max}`."""
+		return self.radius / self.mesh_max_divisor
 
 
 # =====================================================================
