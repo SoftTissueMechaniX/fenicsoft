@@ -12,7 +12,9 @@ Cylinder of radius :math:`R` and height :math:`H`, drained (:math:`p = 0`) and t
 zero cell flux. Initial cells stratified: :math:`\Phi_{c,0}(z) = \Phi_{c,bot} + (\Phi_{c,top} - \Phi_{c,bot})\, z/H`.
 Step 1 (0.5 day) ramps :math:`P_{cell}` to 50 kPa, step 2 (20.5 days) holds it.
 
-Rigid modes: :math:`u_x = u_y = 0` at the bottom centre, :math:`u_z = 0` on the bottom circle :math:`r = R`.
+Rigid modes: :math:`u_x = u_y = 0` at the bottom centre, :math:`u_y = 0` at the bottom anchor :math:`(R, 0, 0)`
+(rotation about :math:`z`), :math:`u_z = 0` on the bottom circle :math:`r = R`. Both points are snapped onto
+the closest mesh vertex (:func:`fenicsoft.mesh.closest_vertex`): a pointwise BC off a vertex is empty.
 
 Model
 -----
@@ -58,10 +60,12 @@ from typing import Any, Sequence
 
 import dolfin
 import dolfin_mech
+from dolfin_mech.core import PinpointSubDomain
 
 from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
+from fenicsoft.mesh import closest_vertex
 from fenicsoft.mesh_geometries import (
 	CylinderGeometry,
 	CylinderMarker,
@@ -86,30 +90,28 @@ class UserInputs:
 	    regenerate_mesh: Regenerate the mesh even if it exists.
 	    radius: :math:`R`.
 	    height: :math:`H`.
-	    min_char_length: Minimal mesh size.
-	    max_char_length: Maximal mesh size.
+	    mesh_min_divisor: :math:`n_{min}`, minimal mesh size :math:`R / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, maximal mesh size :math:`R / n_{max}`.
 	    loc_bc: Centre of the bottom face.
 	    tol_geom_bc: Geometric tolerance of the BC markers.
 	    tag_bottom_edge: Marker of the bottom circle.
 	    tag_bottom_center: Marker of the bottom centre point.
+	    tag_bottom_anchor: Marker of the bottom anchor point :math:`(R, 0, 0)`.
 	    sec_per_day: Seconds per day.
 	    steps: Time steps (days), each with its :math:`P_{cell}(t)` (``activation``; ``ActivePowerConfig.function``
 	        for a function of :math:`t`).
 	    rho_s: Collagen density :math:`\rho_s`.
 	    concentration_collagen_mg_ml: Collagen concentration (mg/mL).
-	    phi_s_0: :math:`\Phi_{s,0}`.
 	    permeability: Intrinsic permeability (m^2).
 	    viscosity_pa_s: Liquid viscosity (Pa s).
 	    young_modulus: :math:`E`.
 	    poisson_ratio: :math:`\nu`.
-	    iso_params: Neo-Hookean parameters.
-	    vol_params: Volumetric penalty parameters.
 	    v_ci: Volume of one cell (mm^3).
-	    phi_c_top: :math:`\Phi_{c,top}`.
-	    phi_c_bot: :math:`\Phi_{c,bot}`.
-	    phi_c_max: :math:`\Phi_{c,max}`.
+	    cell_density_top: Initial cell density :math:`n_{top}` at the top (cells/mm^3).
+	    cell_density_bot: Initial cell density :math:`n_{bot}` at the bottom (cells/mm^3).
+	    phi_c_max_factor: :math:`f_{max} = \Phi_{c,max} / \Phi_{c,bot}`.
 	    cellular_diffusion: :math:`D` (m^2/day).
-	    hapt_coeff: :math:`h`.
+	    hapt_ratio: :math:`a_h = h \rho_s / D`.
 	    prol_coeff: :math:`r` (1/day).
 	    cil_coeff: :math:`\lambda`.
 	    quadrature_degree: Quadrature degree.
@@ -135,12 +137,13 @@ class UserInputs:
 	# --- Geometry & Mesh ---
 	radius: float = 3e-3
 	height: float = 1.5e-3
-	min_char_length: float = radius / 15
-	max_char_length: float = radius / 15
+	mesh_min_divisor: float = 15.0
+	mesh_max_divisor: float = 15.0
 	loc_bc: tuple[float, float, float] = (0.0, 0.0, 0.0)
 	tol_geom_bc: float = 1e-4
 	tag_bottom_edge: int = 20
 	tag_bottom_center: int = 10
+	tag_bottom_anchor: int = 11
 
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
@@ -159,28 +162,19 @@ class UserInputs:
 	# --- Material Properties ---
 	rho_s: float = 1060.0
 	concentration_collagen_mg_ml: float = 4.0
-	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	young_modulus: float = 2.0e3
 	poisson_ratio: float = 0.2
 
-	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
-		young=young_modulus, poisson=poisson_ratio
-	)
-
-	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
-		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
-	)
-
 	# --- Biological & Active Parameters ---
 	v_ci: float = 2e-6
 	# cell/mm3 * mm3/cell
-	phi_c_top: float = 1000 * v_ci
-	phi_c_bot: float = 4000 * v_ci
-	phi_c_max: float = 1.5 * phi_c_bot
+	cell_density_top: float = 1000.0
+	cell_density_bot: float = 4000.0
+	phi_c_max_factor: float = 1.5
 	cellular_diffusion: float = 4e-3 * 1e-6
-	hapt_coeff: float = 10 * cellular_diffusion / rho_s
+	hapt_ratio: float = 10.0
 	prol_coeff: float = 0.25
 	cil_coeff: float = 50.0
 	# --- Numerical & Solver ---
@@ -206,6 +200,55 @@ class UserInputs:
 			"decel_coeff": 2,
 		}
 	)
+
+	@property
+	def min_char_length(self) -> float:
+		r"""Minimal mesh size :math:`R / n_{min}`."""
+		return self.radius / self.mesh_min_divisor
+
+	@property
+	def max_char_length(self) -> float:
+		r"""Maximal mesh size :math:`R / n_{max}`."""
+		return self.radius / self.mesh_max_divisor
+
+	@property
+	def phi_s_0(self) -> float:
+		r""":math:`\Phi_{s,0} = c_{col} / \rho_s` (collagen concentration in kg/m^3 = mg/mL)."""
+		return self.concentration_collagen_mg_ml / self.rho_s
+
+	@property
+	def iso_params(self) -> materials.iso.neo_hooke.Parameters:
+		r"""Neo-Hookean parameters from :math:`(E, \nu)`."""
+		return materials.iso.neo_hooke.Parameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def vol_params(self) -> materials.volumetric.VolumetricPenaltyParameters:
+		r"""Volumetric penalty parameters from :math:`(E, \nu)`."""
+		return materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def phi_c_top(self) -> float:
+		r""":math:`\Phi_{c,top} = n_{top}\, v_{ci}`."""
+		return self.cell_density_top * self.v_ci
+
+	@property
+	def phi_c_bot(self) -> float:
+		r""":math:`\Phi_{c,bot} = n_{bot}\, v_{ci}`."""
+		return self.cell_density_bot * self.v_ci
+
+	@property
+	def phi_c_max(self) -> float:
+		r""":math:`\Phi_{c,max} = f_{max}\, \Phi_{c,bot}`."""
+		return self.phi_c_max_factor * self.phi_c_bot
+
+	@property
+	def hapt_coeff(self) -> float:
+		r""":math:`h = a_h D / \rho_s`."""
+		return self.hapt_ratio * self.cellular_diffusion / self.rho_s
 
 	@property
 	def hydraulic_conductivity_scalar(self) -> float:
@@ -275,9 +318,14 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	tol = user_inputs.tol_geom_bc
 	r0 = user_inputs.radius
 
-	bottom_center = dolfin.CompiledSubDomain(
-		"near(x[0], x0, tol) && near(x[1], y0, tol) && near(x[2], z0, tol)", x0=x0, y0=y0, z0=z0, tol=tol
-	)
+	# Pointwise BCs need mesh vertices: snap the target points (the disc centre is not always a Gmsh node)
+	tol_pt = 1e-6 * user_inputs.min_char_length
+	c = closest_vertex(mesh, [x0, y0, z0])
+	a = closest_vertex(mesh, [x0 + r0, y0, z0])
+	bottom_center = PinpointSubDomain(coords=c, tol=tol_pt)
+	bottom_anchor = PinpointSubDomain(coords=a, tol=tol_pt)
+	if rank == 0:
+		logging.getLogger(__name__).info(f"Bottom centre snapped to {c}, bottom anchor to {a}.")
 
 	bottom_circle = dolfin.CompiledSubDomain(
 		"near(x[2], z0, tol) && near(sqrt(pow(x[0]-x0, 2) + pow(x[1]-y0, 2)), r0, tol)",
@@ -289,6 +337,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	)
 
 	bottom_center.mark(points_mf, user_inputs.tag_bottom_center)
+	bottom_anchor.mark(points_mf, user_inputs.tag_bottom_anchor)
 	bottom_circle.mark(edges_mf, user_inputs.tag_bottom_edge)
 
 	with dolfin.XDMFFile(comm, str(xdmf_base_path) + "-check-marked-points.xdmf") as f:
@@ -334,7 +383,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 	if rank == 0:
 		logging.getLogger(__name__).info("Initial Phi_c field exported for verification.")
 
-	problem = set_boundary_dirichlet(problem, boundaries_mf, bottom_center, bottom_circle)
+	problem = set_boundary_dirichlet(problem, boundaries_mf, bottom_center, bottom_anchor, bottom_circle)
 	problem = set_weak_form(problem, user_inputs, material=neo_hooke_mat)
 	problem = set_qois_fois(problem, user_inputs, material=neo_hooke_mat)
 
@@ -471,17 +520,21 @@ def initialise_problem(
 def set_boundary_dirichlet(
 	problem: dolfin_mech.problems.Problem,
 	boundaries_mf: dolfin.MeshFunction,
-	bottom_center: dolfin.CompiledSubDomain,
+	bottom_center: PinpointSubDomain,
+	bottom_anchor: PinpointSubDomain,
 	bottom_circle: dolfin.CompiledSubDomain,
 ) -> dolfin_mech.problems.Problem:
 	r"""Apply :math:`p = 0` on all faces and the rigid-mode BCs, also to the initial vector.
 
-	:math:`u_x = u_y = 0` at the bottom centre, :math:`u_z = 0` on the bottom circle.
+	:math:`u_x = u_y = 0` at the bottom centre (translations), :math:`u_y = 0` at the bottom anchor
+	:math:`(R, 0, 0)` (rotation about :math:`z`), :math:`u_z = 0` on the bottom circle (translation and rotations
+	about :math:`x, y`).
 
 	Args:
 	    problem: Problem.
 	    boundaries_mf: Facet markers.
-	    bottom_center: Bottom centre point.
+	    bottom_center: Bottom centre point (a mesh vertex).
+	    bottom_anchor: Bottom anchor point :math:`(R, 0, 0)` (a mesh vertex).
 	    bottom_circle: Bottom circle :math:`r = R`.
 
 	Returns:
@@ -507,6 +560,14 @@ def set_boundary_dirichlet(
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(1),
 			sub_domain=bottom_center,
+			val=0.0,
+			method="pointwise",
+			k_step=index_step,
+		)
+
+		problem.add_constraint(
+			V=problem.displacement_subsol.fs.sub(1),
+			sub_domain=bottom_anchor,
 			val=0.0,
 			method="pointwise",
 			k_step=index_step,
