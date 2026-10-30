@@ -9,12 +9,15 @@ SRC_DIR = src/
 PYTEST_CACHE = /tmp/pytest_$(USER)
 DOCTREE_CACHE = /tmp/sphinx_cache
 
+# Fast runs (test-fast / cov-fast): skip the slow Terzaghi consolidation integration tests
+SLOW_TESTS = --ignore=tests/integration/analytical_consolidation_1D
+
 # make demos-asimov: smoke run of every demo in the fenicsoft image (override on the command line)
 DEMOS_IMAGE ?= fenicsoft:latest
 DEMOS_NP ?= 16
 DEMOS_MEM ?= 128g
 
-.PHONY: install test cov clean docs help linter format demos demos-all demos-asimov
+.PHONY: install test test-fast cov cov-fast clean docs help linter format demos demos-all demos-asimov
 
 help:
 	@echo "Usage: make [target]"
@@ -24,7 +27,9 @@ help:
 	@echo "  linter     Execute ruff check"
 	@echo "  format     Execute ruff format"
 	@echo "  test      Run tests using pytest"
+	@echo "  test-fast Run tests without tests/integration/analytical_consolidation_1D (slow)"
 	@echo "  cov       Run tests and generate coverage reports (terminal + HTML)"
+	@echo "  cov-fast  Same as cov without analytical_consolidation_1D (no coverage threshold)"
 	@echo "  docs      Build documentation using Sphinx"
 	@echo "  demos     Smoke run of the demos, one increment per step (DEMOS_ARGS=\"--only REGEX --np N\")"
 	@echo "  demos-all Same, heavy applications included"
@@ -46,8 +51,14 @@ format:
 test:
 	pytest -v --tb=short -o "cache_dir=$(PYTEST_CACHE)"
 
+test-fast:
+	pytest -v --tb=short $(SLOW_TESTS) -o "cache_dir=$(PYTEST_CACHE)"
+
 cov:
 	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch --cov-fail-under=90 -o "cache_dir=$(PYTEST_CACHE)"
+
+cov-fast:
+	pytest -v $(SLOW_TESTS) --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch -o "cache_dir=$(PYTEST_CACHE)"
 
 docs:
 	@mkdir -p $(DOC_OUT)
