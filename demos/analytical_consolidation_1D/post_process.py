@@ -134,8 +134,11 @@ def compute_l2_error(
 ) -> Tuple[List[float], List[float]]:
 	r"""Compute :math:`\lVert p - p_T \rVert_{L^2}(t)` from the HDF5 results (serial).
 
+	The XDMF file holds :math:`p` at the mesh vertices, in vertex order; the values are put back in DOF order with
+	``dolfin.vertex_to_dof_map`` before :math:`\lVert p - p_T \rVert_{L^2}` is computed.
+
 	Args:
-	    function_space: Space of :math:`p`.
+	    function_space: Space of :math:`p` (scalar P1, the one used for the solve).
 	    t: Requested times.
 	    length: :math:`L`.
 	    load_magnitude: :math:`p_0`.
@@ -147,6 +150,9 @@ def compute_l2_error(
 
 	Returns:
 	    ``(l2_errors, times)``: errors and the times actually read.
+
+	Raises:
+	    ValueError: If ``function_space`` is not a scalar P1 space.
 	"""
 	# Setup paths
 	xdmf_path = f"{xdmf_stem_name}.xdmf"
@@ -187,6 +193,10 @@ def compute_l2_error(
 		available = set(a.get("Name") for a in root.findall(".//Attribute"))
 		print(f"Available variables: {available}")
 		return [], []
+	# XDMF (``XDMFFile.write``) stores P1 vertex values in mesh vertex order (serial): reorder them into DOF order
+	if function_space.ufl_element().degree() != 1 or function_space.num_sub_spaces() != 0:
+		raise ValueError("compute_l2_error expects a scalar P1 space (XDMF vertex values).")
+	vertex_to_dof = dolfin.vertex_to_dof_map(function_space)
 	# Setup FEniCS Functions
 	p_theo = dolfin.Function(function_space, name="Analytical Pressure")
 	p_num = dolfin.Function(function_space, name="Numerical Pressure")
@@ -212,29 +222,28 @@ def compute_l2_error(
 					continue
 				dataset_path = time_to_dataset.get(t_found)
 
-				# Ensure dataset_path is a string and not None
-				# & Check existence in HDF5 file
-				if isinstance(dataset_path, str) and dataset_path in f:
-					# Cast or ensure f[dataset_path] is accessed correctly
-					dataset = f[dataset_path]
-					if isinstance(dataset, h5py.Dataset):
-						data = dataset[:]
-
-						# Safety check on size
-						if data.size != p_num.vector().local_size():
-							print(f"Warning: Size mismatch at t={t_req}. Skipping.")
-							continue
-
-						p_num.vector().set_local(data)
-					p_num.vector().apply("insert")
-					# Compute Error
-					terzaghi_expr.t = t_req
-					p_theo.interpolate(terzaghi_expr)
-					error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
-					l2_errors.append(error_l2)
-					times_plotted.append(t_req)
-				else:
+				if not isinstance(dataset_path, str) or dataset_path not in f:
 					print(f"Warning: Path {dataset_path} not found in HDF5.")
+					continue
+				dataset = f[dataset_path]
+				if not isinstance(dataset, h5py.Dataset):
+					print(f"Warning: {dataset_path} is not a dataset. Skipping t={t_req}.")
+					continue
+				data = numpy.asarray(dataset[:]).ravel()
+				# XDMF stores vertex values (mesh vertex order), not the DOF vector
+				if data.size != vertex_to_dof.size:
+					print(f"Warning: Size mismatch at t={t_req} ({data.size} vs {vertex_to_dof.size}). Skipping.")
+					continue
+				values = numpy.empty_like(data)
+				values[vertex_to_dof] = data
+				p_num.vector().set_local(values)
+				p_num.vector().apply("insert")
+				# Compute Error
+				terzaghi_expr.t = t_req
+				p_theo.interpolate(terzaghi_expr)
+				error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
+				l2_errors.append(error_l2)
+				times_plotted.append(t_req)
 	except Exception as e:
 		print(f"Error reading HDF5: {e}")
 		return [], []
