@@ -98,7 +98,6 @@ exclude = [
     "tests/integration/analytical_consolidation_1D/debug_ressources",
     "docs/",
     "archives/",
-	"src/fenicsoft/operators/hyper_elasticity.py"
 ]
 [tool.ruff.lint.pydocstyle]
 convention = "google"
