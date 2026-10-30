@@ -57,8 +57,9 @@ class Bicone:
 	Args:
 	    r_x: Radius of curvature in x (> 0).
 	    r_y: Radius of curvature in y (> 0).
-	    q_x: Asphericity in x (<= 0).
-	    q_y: Asphericity in y (<= 0).
+	    q_x: Asphericity in x, in :math:`(-1, 0]` (:math:`q \le -1` gives no finite ellipse where the square root
+	        vanishes, see :meth:`get_ellipse_radius`).
+	    q_y: Asphericity in y, in :math:`(-1, 0]`.
 	"""
 
 	r_x: float
@@ -70,12 +71,14 @@ class Bicone:
 		r"""Check the parameters.
 
 		Raises:
-		    ValueError: If a radius is <= 0 or an asphericity is > 0.
+		    ValueError: If a radius is <= 0 or an asphericity is > 0 or <= -1.
 		"""
 		if self.r_x <= 0 or self.r_y <= 0:
 			raise ValueError(f"The radiuses of the bicone must be strictly positive ({self})")
 		if self.q_x > 0 or self.q_y > 0:
 			raise ValueError(f"The asphericities (q_x, q_y) must be negative ({self})")
+		if self.q_x <= -1 or self.q_y <= -1:
+			raise ValueError(f"The asphericities (q_x, q_y) must be strictly greater than -1 ({self})")
 
 		return
 
@@ -102,13 +105,17 @@ class Bicone:
 		)
 
 	def get_surface_normal(self, x: float, y: float) -> Tuple[float, float, float]:
-		r"""Return the unit vector :math:`(n_x, n_y, 1)/\lVert\cdot\rVert`, meant as the surface normal at (x, y).
+		r"""Return the unit vector :math:`(\partial_x f, \partial_y f, 1)/\lVert\cdot\rVert` at (x, y).
+
+		With :math:`n_x = \partial_x f` and :math:`n_y = \partial_y f` (closed forms below), this is the upward (+z)
+		unit normal of the deformed face :math:`z = -f(x, y)` (the mesh nodes are shifted by :math:`-f`, see
+		:meth:`CorneaGeometry.get_displaced_coordinates`).
 
 		.. math::
-			n_x = r_y x \left(2 r_x r_y^2 + 2 r_x r_y U + (1 + q_x) r_x r_y y^2 - (1 + q_x) r_y^2 x^2
+			n_x = r_y x \left(2 r_x^2 r_y^2 + 2 r_x r_y U + (1 + q_x) r_x r_y y^2 - (1 + q_x) r_y^2 x^2
 			- 2 (1 + q_y) r_x^2 y^2\right) / V
 
-			n_y = r_x y \left(2 r_y r_x^2 + 2 r_y r_x U + (1 + q_y) r_y r_x x^2 - (1 + q_y) r_x^2 y^2
+			n_y = r_x y \left(2 r_x^2 r_y^2 + 2 r_y r_x U + (1 + q_y) r_y r_x x^2 - (1 + q_y) r_x^2 y^2
 			- 2 (1 + q_x) r_y^2 x^2\right) / V
 
 			U = \sqrt{r_x^2 r_y^2 - (1 + q_x) r_y^2 x^2 - (1 + q_y) r_x^2 y^2}, \qquad V = (r_x r_y + U)^2 U
@@ -130,7 +137,7 @@ class Bicone:
 			self.r_y
 			* x
 			* (
-				2 * self.r_x * self.r_y**2
+				2 * self.r_x**2 * self.r_y**2
 				+ 2 * self.r_x * self.r_y * u
 				+ (1 + self.q_x) * self.r_x * self.r_y * y**2
 				- (1 + self.q_x) * self.r_y**2 * x**2
@@ -143,7 +150,7 @@ class Bicone:
 			self.r_x
 			* y
 			* (
-				2 * self.r_y * self.r_x**2
+				2 * self.r_x**2 * self.r_y**2
 				+ 2 * self.r_y * self.r_x * u
 				+ (1 + self.q_y) * self.r_y * self.r_x * x**2
 				- (1 + self.q_y) * self.r_x**2 * y**2
