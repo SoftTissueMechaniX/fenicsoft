@@ -1,4 +1,4 @@
-r"""Isotropic exponential law (isotropic part of HGO).
+r"""Isochoric exponential law of Demiray type (isotropic term of the Holzapfel-Ogden 2009 model).
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

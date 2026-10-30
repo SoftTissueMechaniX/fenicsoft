@@ -53,10 +53,14 @@ def _scalar_random_field(
 	family: str = "DG",
 	degree: int = 0,
 ) -> dolfin.Function:
-	r"""Scalar field with i.i.d. :math:`\mathcal{U}(min, max)` DOF values (local DOFs, MPI-safe).
+	r"""Scalar field with i.i.d. :math:`\mathcal{U}(min, max)` values drawn on the locally owned DOFs.
 
 	``"DG"`` gives one value per cell (no spatial correlation); a continuous family (``"CG"``) gives one value per node,
 	correlated over about one element size by the interpolation.
+
+	Each process draws its own owned DOFs from the global ``numpy`` generator, so it runs in parallel without
+	communication, but the field depends on the MPI partition (and every rank restarts from the same ``seed``). It is
+	reproducible only for a fixed number of processes and partition.
 
 	Args:
 	    mesh: Mesh.
@@ -152,6 +156,11 @@ def from_spherical_angles(
 	.. math::
 		\mathbf{f}_0 = (\sin\theta \cos\phi, \sin\theta \sin\phi, \cos\theta)
 
+	.. warning::
+		Physics (ISO 80000-2) convention, opposite to :mod:`~fenicsoft.materials.orientation.spherical` where
+		:math:`\theta` is the azimuth and :math:`\phi` the polar angle. Equivalence (radians):
+		``from_spherical_angles(phi, theta, in_degrees=False) == spherical.f0_from_theta_phi(theta, phi)``.
+
 	Args:
 	    polar_angle: :math:`\theta` (may be a UFL expression of the coordinates).
 	    azimuth_angle: :math:`\phi`.
@@ -181,18 +190,25 @@ def from_random_field(
 	degree: int = 0,
 	seed: int | None = None,
 ) -> UflExpr:
-	r"""Random 3D fiber field: each vector DOF component :math:`\sim \mathcal{U}(-1, 1)`, then normalized.
+	r"""Random fiber field: each vector DOF component :math:`\sim \mathcal{U}(-1, 1)`, then normalized.
 
-	Local DOFs only, so MPI-safe.
+	The vector has ``mesh.geometry().dim()`` components (2 on a 2D mesh, 3 on a 3D mesh), as built by
+	``dolfin.VectorFunctionSpace``. Normalizing a uniform draw in the cube is not uniform on the sphere (directions
+	are biased towards the diagonals); use
+	:func:`~fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0` for an isotropic field.
+
+	The values are drawn on the locally owned DOFs as in :func:`_scalar_random_field`: no communication, but the field
+	depends on the MPI partition (reproducible only for a fixed number of processes); the partition-independent
+	alternative is :func:`~fenicsoft.materials.orientation.spherical.sample_isotropic_theta_phi_dg0`.
 
 	Args:
 	    mesh: Mesh.
 	    family: Element family (``"DG"``: per cell).
 	    degree: Element degree.
-	    seed: ``numpy`` seed.
+	    seed: ``numpy`` seed (same on every rank).
 
 	Returns:
-	    UFL unit vector.
+	    UFL unit vector of size ``mesh.geometry().dim()``.
 	"""
 	if seed is not None:
 		np.random.seed(seed)
@@ -201,7 +217,7 @@ def from_random_field(
 	space = dolfin.VectorFunctionSpace(mesh, family, degree)
 	f_rand = dolfin.Function(space)
 
-	# MPI-safe generation of random values for local degrees of freedom
+	# Owned DOFs only: no communication, but the values depend on the MPI partition
 	# We sample between -1 and 1 for all components
 	local_size = f_rand.vector().local_size()
 	random_values = np.random.uniform(-1.0, 1.0, local_size)
@@ -431,17 +447,55 @@ def remodel_fibers_strain(
 	f0_function.vector().apply("insert")
 
 
+def _check_activation_source(active_material: Any) -> None:
+	r"""Check that ``active_material`` exposes a dimensionless activation ``current_activation``.
+
+	Args:
+	    active_material: Active law driving the remodeling.
+
+	Raises:
+	    TypeError: If ``current_activation`` is missing (e.g. the isotropic active law, which only exposes the
+	        dimensional power ``current_power`` in Pa: :math:`p\,\Delta t` would not be a time).
+	"""
+	if not hasattr(active_material, "current_activation"):
+		raise TypeError(
+			f"{type(active_material).__name__} has no 'current_activation': the remodeling triggers need a "
+			"dimensionless activation alpha in [0, 1] (e.g. the Hill active law)."
+		)
+
+
+def _dg0_tensor_space(f0_target: Any, space_tensor: dolfin.FunctionSpace | None) -> dolfin.FunctionSpace | None:
+	r"""Return ``space_tensor``, or a new DG0 ``TensorFunctionSpace`` on the mesh of ``f0_target`` if it is ``None``.
+
+	Args:
+	    f0_target: Fiber ``Function``.
+	    space_tensor: Cached space, or ``None``.
+
+	Returns:
+	    The DG0 tensor space; ``None`` if ``f0_target`` is not a ``dolfin.Function`` (the remodeling function then
+	    raises its ``TypeError``).
+	"""
+	if space_tensor is None and isinstance(f0_target, dolfin.Function):
+		space_tensor = dolfin.TensorFunctionSpace(f0_target.function_space().mesh(), "DG", 0)
+	return space_tensor
+
+
 class RemodelTriggerStrain:
 	r"""Callback running :func:`remodel_fibers_strain` while the cells are active.
 
 	When :math:`p_{act} >` ``remodel_threshold``, remodels with :math:`\Delta t_{eff} = p_{act}\, \Delta t`.
-	``active_material`` must expose ``current_activation`` (and ``current_dt``, else ``initial_dt`` is used).
+	``active_material`` must expose a dimensionless activation ``current_activation`` :math:`\in [0, 1]` (e.g. the
+	Hill active law; the isotropic active law, with its power ``current_power`` in Pa, is rejected). :math:`\Delta t` is
+	its ``current_dt`` if set, else ``initial_dt``. The DG0 tensor space is built once (first remodeling) and reused.
 
 	Attributes:
 	    f0_target: Fiber ``Function`` updated in place.
 	    kinematics: Kinematics providing ``C``.
 	    tau: Remodeling time :math:`\tau`.
 	    active_mat: Active material giving :math:`p_{act}`.
+	    remodel_threshold: Activation above which the cells remodel.
+	    initial_dt: Fallback time step.
+	    space_tensor: Cached DG0 tensor space passed to :func:`remodel_fibers_strain`.
 	"""
 
 	def __init__(
@@ -452,6 +506,7 @@ class RemodelTriggerStrain:
 		active_material: Any,
 		remodel_threshold: float,
 		initial_dt: float,
+		space_tensor: dolfin.FunctionSpace | None = None,
 	) -> None:
 		r"""Store the remodeling inputs.
 
@@ -462,13 +517,19 @@ class RemodelTriggerStrain:
 		    active_material: Active material giving ``current_activation``.
 		    remodel_threshold: Activation above which the cells remodel.
 		    initial_dt: Time step used when the material has no ``current_dt``.
+		    space_tensor: Pre-allocated DG0 tensor space (built at the first remodeling if ``None``).
+
+		Raises:
+		    TypeError: If ``active_material`` has no ``current_activation``.
 		"""
+		_check_activation_source(active_material)
 		self.f0_target = f0_target
 		self.kinematics = kinematics
 		self.tau = tau
 		self.active_mat = active_material
 		self.remodel_threshold = remodel_threshold
 		self.initial_dt = initial_dt
+		self.space_tensor = space_tensor
 
 	def __call__(self, _: float) -> float:
 		r"""Remodel with :math:`\Delta t_{eff} = p_{act} \Delta t` if :math:`p_{act} >` ``remodel_threshold``.
@@ -484,11 +545,13 @@ class RemodelTriggerStrain:
 
 		if p_act > self.remodel_threshold:
 			effective_dt = nominal_dt * p_act
+			self.space_tensor = _dg0_tensor_space(self.f0_target, self.space_tensor)
 			remodel_fibers_strain(
 				f0_function=self.f0_target,
 				kinematics=self.kinematics,
 				dt=effective_dt,
 				tau=self.tau,
+				space_tensor=self.space_tensor,
 			)
 
 		return float(nominal_dt)
@@ -578,13 +641,16 @@ class RemodelTriggerStress:
 	r"""Callback running :func:`remodel_fibers_stress` while the cells are active.
 
 	Anchored active cells align with the direction of highest resistance (stress) rather than of largest
-	deformation. Same activation rule as :class:`RemodelTriggerStrain`.
+	deformation. Same activation rule, requirements and space caching as :class:`RemodelTriggerStrain`.
 
 	Attributes:
 	    f0_target: Fiber ``Function`` updated in place.
 	    driving_tensor: UFL tensor driving the alignment (usually stress).
 	    tau: Remodeling time :math:`\tau`.
 	    active_mat: Active material giving :math:`p_{act}`.
+	    remodel_threshold: Activation above which the cells remodel.
+	    initial_dt: Fallback time step.
+	    space_tensor: Cached DG0 tensor space passed to :func:`remodel_fibers_stress`.
 	"""
 
 	def __init__(
@@ -595,6 +661,7 @@ class RemodelTriggerStress:
 		active_material: Any,
 		remodel_threshold: float,
 		initial_dt: float,
+		space_tensor: dolfin.FunctionSpace | None = None,
 	) -> None:
 		r"""Store the remodeling inputs.
 
@@ -605,13 +672,19 @@ class RemodelTriggerStress:
 		    active_material: Active material giving ``current_activation``.
 		    remodel_threshold: Activation above which the cells remodel.
 		    initial_dt: Time step used when the material has no ``current_dt``.
+		    space_tensor: Pre-allocated DG0 tensor space (built at the first remodeling if ``None``).
+
+		Raises:
+		    TypeError: If ``active_material`` has no ``current_activation``.
 		"""
+		_check_activation_source(active_material)
 		self.f0_target = f0_target
 		self.driving_tensor = driving_tensor
 		self.tau = tau
 		self.active_mat = active_material
 		self.remodel_threshold = remodel_threshold
 		self.initial_dt = initial_dt
+		self.space_tensor = space_tensor
 
 	def __call__(self, _: float) -> float:
 		r"""Remodel with :math:`\Delta t_{eff} = p_{act} \Delta t` if :math:`p_{act} >` ``remodel_threshold``.
@@ -627,11 +700,13 @@ class RemodelTriggerStress:
 
 		if p_act > self.remodel_threshold:
 			effective_dt = nominal_dt * p_act
+			self.space_tensor = _dg0_tensor_space(self.f0_target, self.space_tensor)
 			remodel_fibers_stress(
 				f0_function=self.f0_target,
 				driving_tensor=self.driving_tensor,
 				dt=effective_dt,
 				tau=self.tau,
+				space_tensor=self.space_tensor,
 			)
 
 		return float(nominal_dt)

@@ -5,9 +5,11 @@ Unlike ``dolfin_mech``, the Lamé parameters may be fields (``Function``), not o
 
 from dataclasses import dataclass
 from functools import cached_property
+from typing import cast
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
+from ufl_legacy.core.expr import Expr as UflExpr
 
 from ....ufl_functions import as_coefficient
 from ...materials import ConstitutiveLaw, MaterialParameters
@@ -39,14 +41,14 @@ class Parameters(MaterialParameters):
 		object.__setattr__(self, "lame_mu", as_coefficient(self.lame_mu))
 
 	@property
-	def young(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
+	def young(self) -> UflExpr:
 		r"""Young's modulus :math:`E = \frac{\mu(3\lambda + 2\mu)}{\lambda + \mu}`."""
-		return young_from_lame(self.lame_lambda, self.lame_mu)
+		return cast(UflExpr, young_from_lame(self.lame_lambda, self.lame_mu))
 
 	@property
-	def poisson(self) -> float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction:
+	def poisson(self) -> UflExpr:
 		r"""Poisson's ratio :math:`\nu = \frac{\lambda}{2(\lambda + \mu)}`."""
-		return poisson_from_lame(self.lame_lambda, self.lame_mu)
+		return cast(UflExpr, poisson_from_lame(self.lame_lambda, self.lame_mu))
 
 	@classmethod
 	def from_young_poisson(
@@ -54,7 +56,18 @@ class Parameters(MaterialParameters):
 		young: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 		poisson: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction,
 	) -> "Parameters":
-		r"""Build from Young's modulus and Poisson's ratio."""
+		r"""Build from Young's modulus and Poisson's ratio.
+
+		.. math::
+			\lambda = \frac{E\nu}{(1+\nu)(1-2\nu)}, \qquad \mu = \frac{E}{2(1+\nu)}
+
+		Args:
+		    young: Young's modulus :math:`E`.
+		    poisson: Poisson's ratio :math:`\nu`.
+
+		Returns:
+		    Lamé parameters.
+		"""
 		mu = lame_mu_from_young_poisson(young, poisson)
 		lmbda = lame_lambda_from_young_poisson(young, poisson)
 		return cls(lame_lambda=lmbda, lame_mu=mu)
@@ -78,30 +91,30 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		super().__init__(kinematics, parameters, name=name)
 
 	@cached_property
-	def ener(self) -> dolfin.Form:
+	def ener(self) -> UflExpr:
 		r"""Strain energy density :math:`\Psi`."""
 		lmbda = self._parameters.lame_lambda
 		mu = self._parameters.lame_mu
 		gl_strain = self._kinematics.E
 
-		return (lmbda / 2) * dolfin.tr(gl_strain) ** 2 + mu * dolfin.inner(gl_strain, gl_strain)
+		return cast(UflExpr, (lmbda / 2) * dolfin.tr(gl_strain) ** 2 + mu * dolfin.inner(gl_strain, gl_strain))
 
 	@cached_property
-	def pk2(self) -> dolfin.Form:
+	def pk2(self) -> UflExpr:
 		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
 		lmbda = self._parameters.lame_lambda
 		mu = self._parameters.lame_mu
 		gl_strain = self._kinematics.E
 		identity = self._kinematics.I
 
-		return lmbda * dolfin.tr(gl_strain) * identity + 2 * mu * gl_strain
+		return cast(UflExpr, lmbda * dolfin.tr(gl_strain) * identity + 2 * mu * gl_strain)
 
 	@cached_property
-	def pk1(self) -> dolfin.Form:
+	def pk1(self) -> UflExpr:
 		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
-	def cauchy(self) -> dolfin.Form:
+	def cauchy(self) -> UflExpr:
 		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J

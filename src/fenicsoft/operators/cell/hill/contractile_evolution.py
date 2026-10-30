@@ -1,13 +1,14 @@
 r"""Residual :math:`R_a` of the contractile element, implicit force form.
 
 .. math::
-	R_a = \int_{\Omega_0^{gel}} \Big[ T_{CE} + T_p(\lambda_a) - T_e\big(I_4 / \lambda_a^2\big) \Big]
+	R_a = s \int_{\Omega_0^{gel}} \Big[ T_{CE} + T_p(\lambda_a) - T_e\big(I_4 / \lambda_a^2\big) \Big]
 	      \delta\varepsilon \, \mathrm{d}V, \qquad
 	T_{CE} = \underbrace{f_{max}\,\alpha\, f_{FL}(\lambda_a)\, h(D_a)}_{\text{motor}}
 	       + \underbrace{\eta_0 D_a}_{\text{damper}}
 
-with :math:`T_0 = f_{max}\alpha f_{FL}` the isometric tension, :math:`h` the force--velocity law,
-:math:`T_p` the PEE and :math:`T_e` the SEE tensions (:mod:`fenicsoft.materials.cell.active.hill.functions`).
+with :math:`s` the row scale (``scale_factor``), :math:`T_0 = f_{max}\alpha f_{FL}` the isometric tension,
+:math:`h` the force--velocity law, :math:`T_p` the PEE and :math:`T_e` the SEE tensions
+(:mod:`fenicsoft.materials.cell.active.hill.functions`).
 :math:`T_{CE}` needs :math:`D_a`, hence :math:`\Delta t`: it lives here, not in the law.
 Unknown :math:`\varepsilon_a = \ln\lambda_a` (DG0); exponential-map rate (backward Euler on
 :math:`\varepsilon_a`, so :math:`\lambda_a > 0` for any step):
@@ -39,16 +40,18 @@ class ContractileEvolution(operators.Operator):
 	        parameters and the shared ``p_act`` (:math:`\alpha`).
 	    test: DG0 test function of the :math:`\varepsilon_a` subsol.
 	    dx: Gel measure (required: ``None`` fails the assert, as in fenicsoft operators).
-	    scale_factor: Multiplies the residual. :math:`1/\mu_0` for :math:`\tilde R_a = R_a/(\mu_0 L_0^3)` on a
-	        mesh rescaled by :math:`L_0` with tensions in Pa and times in s (``scale_factor`` method); 1 in SI or with
-	        dimensionless coefficients :math:`\hat f_{max}, \hat k_e, \hat k_p, \hat b, \hat\eta_0`.
+	    scale_factor: Row scale :math:`s`, multiplies the residual. :math:`1/\mu_0` for
+	        :math:`\tilde R_a = R_a/(\mu_0 L_0^3)` on a mesh rescaled by :math:`L_0` with tensions in Pa and times
+	        in s (``scale_factor`` method); 1 in SI or with dimensionless coefficients
+	        :math:`\hat f_{max}, \hat k_e, \hat k_p, \hat b, \hat\eta_0`.
 
 	Attributes:
 	    rate: :math:`D_a` (1/s, or :math:`1/t_0` in solve time :math:`\hat t`).
 	    isometric_tension: :math:`T_0 = f_{max}\,\alpha\, f_{FL}(\lambda_a)` (Pa).
 	    tension_motor: :math:`T_0\, h(D_a)` (Pa).
 	    tension_ce: :math:`T_{CE} = T_0\, h(D_a) + \eta_0 D_a` (Pa); :math:`= T_e - T_p` at convergence.
-	    tv_dt: Time-step constant, updated by :meth:`set_dt`.
+	    tv_dt: Time-step constant, updated by :meth:`set_dt` (0 until then).
+	    scale_factor: :math:`s`.
 	    res_form: Residual form.
 	"""
 

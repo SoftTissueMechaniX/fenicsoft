@@ -49,19 +49,18 @@ class HyperElasticity(Operator):
 		self.res_form = scale_factor * dolfin.derivative(material.ener, disp, disp_test) * self.measure
 
 	def set_value_at_t_step(self, t_step: float) -> None:
-		r"""Pass ``k_step`` and the time to the material.
+		r"""Pass ``k_step`` and the normalized step time to the material.
 
 		Args:
-		    t_step: Current time.
+		    t_step: Normalized time within the current step, :math:`t_{step} \in [0, 1]`.
 		"""
 		self.material.set_k_step(self.k_step)
 		self.material.update_time(t_step)
 
 	def set_dt(self, dt: float) -> None:
-		r"""Pass :math:`\Delta t` to the material, if it has ``set_dt``.
+		r"""Pass :math:`\Delta t` to the material (every :class:`~fenicsoft.materials.ConstitutiveLaw` has ``set_dt``).
 
 		Args:
 		    dt: Time step.
 		"""
-		if hasattr(self.material, "set_dt"):
-			self.material.set_dt(dt)
+		self.material.set_dt(dt)

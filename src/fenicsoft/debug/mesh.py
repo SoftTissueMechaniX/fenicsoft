@@ -162,7 +162,7 @@ def check_mesh_quality(
 			print(f"WARNING: Poor mesh quality detected (min < {threshold:.1e}).")
 			print("The matrix assembly is likely to explode due to near-zero volumes.")
 
-		# Tag elements below the threshold for visualization in Paraview
+		# Tag elements below 10 * threshold (not threshold) for visualization in Paraview
 		bad_elements = MeshFunction("size_t", mesh, mesh.topology().dim(), 0)
 
 		# Exported cells: q < 10 * threshold (a margin above the warning limit), to see their distribution

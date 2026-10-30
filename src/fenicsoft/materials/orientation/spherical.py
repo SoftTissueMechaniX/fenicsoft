@@ -7,6 +7,13 @@ r"""3D fiber direction parametrized by two angles :math:`(\theta, \phi)`.
 Head/tail symmetry: :math:`\mathbf{f}_0(\theta, \phi) = -\mathbf{f}_0(\theta + \pi, \pi - \phi)`;
 :math:`\theta` is undefined at the poles.
 
+.. warning::
+	Convention opposite to :func:`fenicsoft.materials.orientation.generic.from_spherical_angles`, where
+	:math:`\theta` is the *polar* angle and :math:`\phi` the azimuth. Here :math:`\theta` is the azimuth (it
+	extends the in-plane angle of :mod:`~fenicsoft.materials.orientation.planar`: ``f0_from_theta_phi(theta, pi/2)``
+	is ``planar.f0_from_theta(theta)``). Equivalence (radians):
+	``f0_from_theta_phi(theta, phi) == generic.from_spherical_angles(phi, theta, in_degrees=False)``.
+
 Each angle is solved by its own
 :class:`~fenicsoft.operators.cell.rotation.orientation_change.OrientationChange` instance (see that module).
 """

@@ -6,6 +6,7 @@ from typing import Sequence
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
+from ufl_legacy.core.expr import Expr as UflExpr
 
 from .....integration import Step
 from .....ufl_functions import as_coefficient
@@ -67,7 +68,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		self.schedule.update_time(t_step)
 
 	@cached_property
-	def pk2(self) -> dolfin.Form:
+	def pk2(self) -> UflExpr:
 		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}_c`."""
 		kin = self._kinematics
 		phi_c = self._parameters.phi_c
@@ -79,12 +80,12 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		return kin.J * sigma_act * kin.C_inv
 
 	@cached_property
-	def pk1(self) -> dolfin.Form:
+	def pk1(self) -> UflExpr:
 		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}_c`."""
 		return self._kinematics.F * self.pk2
 
 	@cached_property
-	def cauchy(self) -> dolfin.Form:
+	def cauchy(self) -> UflExpr:
 		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
 		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 

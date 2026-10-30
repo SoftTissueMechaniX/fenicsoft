@@ -1,6 +1,6 @@
 r"""Unit tests for the quadratic volumetric penalty. Requires ``dolfin``."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 import dolfin
 import pytest
@@ -37,10 +37,7 @@ def create_mock_kinematics() -> MagicMock:
 # =============================================================================
 
 
-@patch("fenicsoft.materials.volumetric.quad.dolfin.inner")
-def test_quadratic_penalty_tensors(
-	mock_dolfin_inner: MagicMock, penalty_parameters: VolumetricPenaltyParameters
-) -> None:
+def test_quadratic_penalty_tensors(penalty_parameters: VolumetricPenaltyParameters) -> None:
 	r"""ener, pk2, pk1, cauchy build on mocked kinematics."""
 	kin = create_mock_kinematics()
 	law = QuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)

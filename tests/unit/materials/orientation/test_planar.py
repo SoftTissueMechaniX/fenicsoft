@@ -89,3 +89,27 @@ def test_wrapped_theta_degrees_collapses_branches() -> None:
 		assert np.all(diff < 1e-8), (
 			f"Failed for input {angle_rad} rad. Expected {expected_deg} deg, got {values[0]} deg"
 		)
+
+
+def test_f0_from_theta_dim2_matches_2d_mesh() -> None:
+	r"""``dim=2`` gives a 2-component unit vector, projectable on a 2D vector space."""
+	mesh = dolfin.UnitSquareMesh(2, 2)
+	theta = dolfin.interpolate(dolfin.Constant(0.4), dolfin.FunctionSpace(mesh, "DG", 0))
+	f0_expr = planar_mod.f0_from_theta(theta, dim=2)
+	assert f0_expr.ufl_shape == (2,)
+
+	f0_projected = dolfin.project(f0_expr, dolfin.VectorFunctionSpace(mesh, "DG", 0))
+	components = f0_projected.vector().get_local().reshape(-1, 2)
+	assert np.allclose(components, [math.cos(0.4), math.sin(0.4)], rtol=0.0, atol=1e-10)
+
+
+def test_f0_from_theta_default_is_3d() -> None:
+	r"""The default ``dim=3`` keeps the 3-component vector (backward compatible)."""
+	assert planar_mod.f0_from_theta(dolfin.Constant(0.0)).ufl_shape == (3,)
+
+
+@pytest.mark.parametrize("dim", [1, 4])
+def test_f0_from_theta_invalid_dim(dim: int) -> None:
+	r"""``dim`` other than 2 or 3 raises ``ValueError``."""
+	with pytest.raises(ValueError, match="dim must be 2 or 3"):
+		planar_mod.f0_from_theta(dolfin.Constant(0.0), dim=dim)
