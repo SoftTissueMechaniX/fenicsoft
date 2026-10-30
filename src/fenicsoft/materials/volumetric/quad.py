@@ -35,13 +35,3 @@ class QuadraticVolumetricPenalty(ConstitutiveLaw[VolumetricPenaltyParameters]):
 		kappa = self._parameters.kappa
 		j = self._kinematics.J
 		return cast(UflExpr, kappa * j * (j - 1) * self._kinematics.C_inv)
-
-	@cached_property
-	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J

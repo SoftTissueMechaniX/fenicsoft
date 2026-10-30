@@ -17,11 +17,12 @@ from fenicsoft.materials.iso.exponential import (
 
 
 def test_parameters_initialization() -> None:
-	r"""Parameters stores ``k1`` and ``k2``."""
+	r"""Parameters stores ``k1`` and ``k2``, floats as ``dolfin.Constant``."""
 	params = Parameters(k1=15.0, k2=5.0)
 
-	assert params.k1 == 15.0
-	assert params.k2 == 5.0
+	assert isinstance(params.k1, dolfin.Constant) and isinstance(params.k2, dolfin.Constant)
+	assert float(params.k1) == 15.0
+	assert float(params.k2) == 5.0
 
 
 @pytest.mark.parametrize("k2", [0.0, -1.0, 0])

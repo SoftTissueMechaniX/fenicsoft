@@ -19,8 +19,9 @@ class Parameters(MaterialParameters):
 	r"""Parameters of the isotropic active cell stress.
 
 	Attributes:
-	    phi_c: Reference cell volume fraction :math:`\phi_c`.
-	    power_configs: One :class:`ActivePowerConfig` per step.
+	    phi_c: :math:`\Phi_c`, cell volume per unit reference volume (Eulerian fraction :math:`\phi_c = \Phi_c / J`).
+	    power_configs: :class:`ActivePowerConfig` of the activated steps only (other steps keep the last value),
+	        e.g. from :func:`~fenicsoft.materials.cell.active.activation.configs_from_steps`.
 	    simulation_steps: Global steps (durations, ``t_ini``, ``t_fin``).
 	    lmbda: Saturation parameter :math:`\lambda` (dimensionless, default 50).
 	"""
@@ -41,7 +42,7 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	Non-conservative: no energy, only a stress.
 
 	.. math::
-		\sigma_{act} = \frac{p_{cell}(t)\, \phi_c / J}{1 + \lambda \phi_c / J}, \qquad
+		\sigma_{act} = \frac{p_{cell}(t)\, \Phi_c / J}{1 + \lambda \Phi_c / J}, \qquad
 		\mathbf{S}_c = J \sigma_{act} \mathbf{C}^{-1}
 
 	Attributes:
@@ -78,16 +79,6 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		sigma_act = (self.p_cell * phi_c_euler) / (1.0 + lmbda * phi_c_euler)
 
 		return kin.J * sigma_act * kin.C_inv
-
-	@cached_property
-	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}_c`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 
 	@property
 	def current_power(self) -> float:

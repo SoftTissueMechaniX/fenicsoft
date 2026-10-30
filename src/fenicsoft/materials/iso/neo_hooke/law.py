@@ -33,7 +33,6 @@ class Parameters(MaterialParameters):
 	def __post_init__(self) -> None:
 		r"""Convert a float ``c1`` to ``dolfin.Constant`` (UFL-compatible)."""
 		object.__setattr__(self, "c1", as_coefficient(self.c1))
-		# Note: 'p' is a Lagrange multiplier from the solver, it stays untouched.
 
 	@property
 	def mu(self) -> UflExpr:
@@ -112,16 +111,6 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 
 		# S = 2 * C1 * J^(-2/d) * (I - (1/d) * I_c * C^-1)
 		return cast(UflExpr, 2 * c1 * (j ** (-2 / dim)) * (i_tensor - (1 / dim) * ic * c_inv))
-
-	@cached_property
-	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J
 
 	@cached_property
 	def pk2_zz(self) -> UflExpr:
