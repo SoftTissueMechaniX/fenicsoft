@@ -25,6 +25,13 @@ class FluidStress(operators.Operator):
 
 	Biphasic mixture (solid + liquid): :math:`\Phi_c = 0` (default), :math:`\mathbf{S}_f = -p\,J\,\mathbf{C}^{-1}`.
 
+	Note:
+	    :math:`\delta\mathbf{E} = \mathrm{sym}(\mathbf{F}^T \nabla\delta\mathbf{u})` holds for
+	    :math:`\mathbf{F} = \mathbf{I} + \nabla\mathbf{u}` (``dolfin_mech`` kinematics). For another :math:`\mathbf{F}`,
+	    e.g. a prestrain :math:`\mathbf{F} = (\mathbf{I} + \nabla\mathbf{u})\,\mathbf{F}_0`, the variation is
+	    :math:`\delta\mathbf{E} = \mathrm{sym}(\mathbf{F}^T \nabla\delta\mathbf{u}\,\mathbf{F}_0)` and this operator
+	    does not apply.
+
 	Args:
 	    kinematics: Kinematics exposing ``F``, ``J``, ``C_inv``.
 	    function: Pressure :math:`p`.
