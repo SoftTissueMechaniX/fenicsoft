@@ -20,6 +20,8 @@ class Step:
 	        ``dt_max = dt_ini``, which silently disables acceleration: pass a value ``> init_dt`` to let ``dt`` grow.
 	    min_simu_seconds: Simulated time after the step start before a plateau exit is checked
 	        (:class:`~fenicsoft.integration.DecimatedTimeIntegrator`, module docstring). ``None`` disables it.
+	        For held steps only: ignored on a step whose constraints or operators ramp a ``TimeVaryingConstant``,
+	        and an exit leaves a time gap up to the planned :math:`t_{fin}`.
 	        Not a ``dolfin_mech`` field: :func:`add_step` / :func:`add_steps` copy it on the ``dolfin_mech`` step.
 	"""
 

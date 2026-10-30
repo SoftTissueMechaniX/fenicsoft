@@ -19,6 +19,7 @@ from fenicsoft.integration.decimated_time_integrator import (
 	_DecimatedXDMFFile,  # type: ignore
 	is_subsol_stagnant,
 	should_write_at_call,
+	step_has_ramp,
 )
 
 
@@ -1007,3 +1008,92 @@ def test_is_subsol_stagnant_rejects_non_positive_min_relative_error() -> None:
 		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, min_relative_error=0.0)
 	with pytest.raises(ValueError):
 		is_subsol_stagnant(delta_norm=1.0, scale_norm=1.0, min_relative_error=-1e-6)
+
+
+# =============================================================================
+# Tests: no plateau exit on a ramped step
+# =============================================================================
+
+
+def _fake_time_varying_constant(val_ini: Any, val_fin: Any) -> SimpleNamespace:
+	r"""Duck-typed ``TimeVaryingConstant`` (``val_ini``, ``val_fin``, ``set_value_at_t_step``).
+
+	Args:
+	    val_ini: Value at ``t_step = 0``.
+	    val_fin: Value at ``t_step = 1``.
+
+	Returns:
+	    The fake constant.
+	"""
+	return SimpleNamespace(val_ini=val_ini, val_fin=val_fin, set_value_at_t_step=lambda t_step: None)
+
+
+class _FakeRampableConstraint(_FakeConstraint):
+	r"""Fake step constraint holding a ``tv_val`` like ``dolfin_mech.core.Constraint``."""
+
+	def __init__(self, val_ini: float, val_fin: float) -> None:
+		r"""Store a fake ``TimeVaryingConstant`` going from ``val_ini`` to ``val_fin``."""
+		super().__init__()
+		self.tv_val = _fake_time_varying_constant(val_ini, val_fin)
+
+
+def test_step_has_ramp_detects_ramped_constraint_and_operator() -> None:
+	r"""Ramped ``tv_val`` (constraint) or ``tau`` (operator), scalar or vector, are detected; held ones are not."""
+	assert step_has_ramp(SimpleNamespace(constraints=[], operators=[])) is False
+	assert step_has_ramp(SimpleNamespace()) is False
+
+	held = SimpleNamespace(constraints=[_FakeRampableConstraint(2.0, 2.0)], operators=[])
+	assert step_has_ramp(held) is False
+
+	ramped_constraint = SimpleNamespace(constraints=[_FakeRampableConstraint(0.0, 1.0)], operators=[])
+	assert step_has_ramp(ramped_constraint) is True
+
+	ramped_operator = SimpleNamespace(
+		constraints=[], operators=[SimpleNamespace(tau=_fake_time_varying_constant([0.0, 1.0], [0.0, 2.0]))]
+	)
+	assert step_has_ramp(ramped_operator) is True
+
+	held_vector_and_dt = SimpleNamespace(
+		constraints=[],
+		operators=[
+			SimpleNamespace(
+				tv_f=_fake_time_varying_constant([1.0, 2.0], [1.0, 2.0]),
+				tv_dt=_fake_time_varying_constant(0.0, 0.0),
+			)
+		],
+	)
+	assert step_has_ramp(held_vector_and_dt) is False
+
+
+def test_step_has_ramp_item_itself_ramped_and_non_numeric_values() -> None:
+	r"""A list item that is itself a ramped ``TimeVaryingConstant`` is detected; non-numeric values are not ramps."""
+	assert step_has_ramp(SimpleNamespace(constraints=[_fake_time_varying_constant(0.0, 1.0)], operators=[])) is True
+
+	non_numeric = SimpleNamespace(constraints=[], operators=[SimpleNamespace(tv=_fake_time_varying_constant("a", "b"))])
+	assert step_has_ramp(non_numeric) is False
+
+
+@pytest.mark.parametrize("val_fin, expected_t_end, expect_message", [(1.0, 5.0, True), (0.0, 2.0, False)])
+def test_integrate_plateau_exit_disabled_on_ramped_step(
+	monkeypatch: pytest.MonkeyPatch, val_fin: float, expected_t_end: float, expect_message: bool
+) -> None:
+	r"""With an always-stagnant step and ``min_simu_seconds = 2``.
+
+	* ramped constraint (0 to 1): no early exit, the step runs to :math:`t_{fin} = 5` and a message is printed;
+	* held constraint (0 to 0): the step exits at :math:`t = 2`.
+	"""
+	fake_file = _FakeXdmfFile()
+	solver = _FakeSolver(outcomes=[(True, 2)])
+	_patch_full_time_integrator_init(monkeypatch, fake_file, solver, write_sol=False)
+	constraint = _FakeRampableConstraint(0.0, val_fin)
+	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.05, constraints=[constraint], min_simu_seconds=2.0)
+	problem = _FakeProblem([step])
+
+	integrator = DecimatedTimeIntegrator(problem=problem)
+	monkeypatch.setattr(integrator, "_step_is_stagnant", lambda: True)
+
+	assert integrator.integrate() is True
+	assert integrator.table_printer.rows[-1][3] == pytest.approx(expected_t_end, rel=1e-12, abs=1e-12)
+	assert constraint.set_at[-1] == pytest.approx(expected_t_end / 5.0, rel=1e-12, abs=1e-12)
+	disabled_messages = [m for m in integrator.printer.messages if "plateau exit disabled" in m]
+	assert bool(disabled_messages) is expect_message

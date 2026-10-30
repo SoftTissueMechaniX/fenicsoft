@@ -28,6 +28,17 @@ Early exit on a plateaued step:
     with :math:`\varepsilon` = ``stagnation_plateau_relative_error``. Not divided by ``dt``: the
     verdict depends on the current ``dt``. ``min_simu_seconds=None`` (default) skips the check.
 
+    Meant for held steps only. The exit happens at :math:`t < t_{fin}`, so:
+
+    * a ramp of the step would stop at :math:`v(\tau_{exit})`: ``dolfin_mech`` constraints are incremental, the
+      remaining :math:`v_{fin} - v(\tau_{exit})` would never be applied. The exit is therefore disabled (with a
+      message) for a step that ramps (:func:`step_has_ramp`: ``val_ini != val_fin``) a ``TimeVaryingConstant``
+      held directly by one of its constraints or operators. A ramp held deeper (e.g. an activation schedule in a
+      material) is not detected: set ``min_simu_seconds`` on held steps only.
+    * the next step still starts at its own :math:`t_{ini}` (the planned :math:`t_{fin}` of the exited step): the
+      time series has a gap :math:`]t_{exit}, t_{fin}[`, and quantities driven by the absolute time
+      (``update_internal_variables_at_t``) jump over it.
+
 Selected fields and rank-0 logs:
     * ``functions_to_write``: fields of each XDMF frame (default: subsols, ``*_old``, FOIs). In a scaled solve,
       write the SI fields only (the raw unknowns :math:`\hat u`, :math:`\hat p` are not SI).
@@ -44,6 +55,7 @@ from typing import Any, List, Optional, Sequence, Union
 
 import dolfin
 import dolfin_mech
+import numpy
 from dolfin_mech.core import compute_error, write_VTU_file
 from dolfin_mech.core.xdmffile import XDMFFile
 from mpi4py import MPI
@@ -122,6 +134,48 @@ def is_subsol_stagnant(
 	if min_relative_error <= 0:
 		raise ValueError(f"min_relative_error must be strictly positive, got {min_relative_error}.")
 	return compute_error(val=delta_norm, ref=scale_norm) < min_relative_error
+
+
+def _is_ramped_time_varying_constant(obj: Any) -> bool:
+	r"""True if ``obj`` is a ``TimeVaryingConstant`` (duck-typed) whose ``val_ini`` and ``val_fin`` differ.
+
+	Args:
+	    obj: Any object.
+
+	Returns:
+	    True for a ramped ``TimeVaryingConstant``; False otherwise (held constant, or not a ``TimeVaryingConstant``).
+	"""
+	if not all(hasattr(obj, name) for name in ("val_ini", "val_fin", "set_value_at_t_step")):
+		return False
+	try:
+		val_ini = numpy.asarray(obj.val_ini, dtype=float)
+		val_fin = numpy.asarray(obj.val_fin, dtype=float)
+	except (TypeError, ValueError):
+		return False
+	return not numpy.array_equal(val_ini, val_fin)
+
+
+def step_has_ramp(step: Any) -> bool:
+	r"""True if a constraint or operator of ``step`` holds a ramped ``TimeVaryingConstant`` (``val_ini != val_fin``).
+
+	Only the direct attributes of ``step.constraints`` and ``step.operators`` are inspected (e.g. ``tv_val`` of a
+	``dolfin_mech`` ``Constraint``, ``tv_P`` of a loading operator, ``tau`` of an
+	:class:`~fenicsoft.constraints.ExpressionFaceConstraint`); a ramp held deeper (e.g. in a material) is not seen.
+	Used to disable the plateau exit on a ramped step (module docstring).
+
+	Args:
+	    step: ``dolfin_mech`` step (``constraints`` and ``operators`` lists; missing lists count as empty).
+
+	Returns:
+	    True if a ramped ``TimeVaryingConstant`` is found.
+	"""
+	for item in list(getattr(step, "constraints", [])) + list(getattr(step, "operators", [])):
+		if _is_ramped_time_varying_constant(item):
+			return True
+		attributes = vars(item).values() if hasattr(item, "__dict__") else ()
+		if any(_is_ramped_time_varying_constant(value) for value in attributes):
+			return True
+	return False
 
 
 class _DecimatedXDMFFile:
@@ -356,6 +410,13 @@ class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 			self.step = self.problem.steps[k_step - 1]
 			# -- new: this step's own optional plateau-exit floor; None means "feature off". --
 			min_simu_seconds = getattr(self.step, "min_simu_seconds", None)
+			# -- new: no plateau exit on a ramped step (the ramp would be left unfinished). --
+			if min_simu_seconds is not None and step_has_ramp(self.step):
+				self.printer.print_str(
+					f"Step {k_step} ramps a TimeVaryingConstant: plateau exit disabled "
+					f"(min_simu_seconds={min_simu_seconds:.6g} ignored), the step runs to t_fin."
+				)
+				min_simu_seconds = None
 
 			t = self.step.t_ini
 			dt = self.step.dt_ini
