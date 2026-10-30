@@ -86,7 +86,9 @@ class Parameters(MaterialParameters):
 	    phi_c: :math:`\Phi_c`, cell volume per unit reference volume (``Constant``, ``Function`` or unknown).
 	    f0: Unit reference fibre direction :math:`\mathbf f_0` (UFL vector).
 	    activation_configs: :math:`\alpha(t)`, one
-	        :class:`~fenicsoft.materials.cell.active.activation.ActivePowerConfig` per step.
+	        :class:`~fenicsoft.materials.cell.active.activation.ActivePowerConfig` per activated step only (other
+	        steps keep the last value), e.g. from
+	        :func:`~fenicsoft.materials.cell.active.activation.configs_from_steps`.
 	    simulation_steps: ``problem.steps``.
 	    f_max: Maximal isometric tension :math:`f_{max}` (Pa).
 	    eps_a: :math:`\varepsilon_a` (current iterate of the DG0 subsol).
@@ -234,13 +236,3 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		"""
 		p = self._parameters
 		return p.phi_c * self.tension_see / self.inv4 * dolfin.outer(p.f0, p.f0)
-
-	@cached_property
-	def pk1(self) -> Any:
-		r""":math:`\mathbf P_h = \mathbf F \mathbf S_h`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> Any:
-		r""":math:`\boldsymbol\sigma_h = \mathbf P_h \mathbf F^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J

@@ -53,11 +53,12 @@ class CompactionVolumetricPenaltyParameters(VolumetricPenaltyParameters):
 	x_floor: float = 1e-8
 
 	def __post_init__(self) -> None:
-		r"""Check :math:`J_{\min} < 1` when it is a number or a ``dolfin.Constant`` (a UFL field is not checked).
+		r"""Convert ``kappa`` (parent); check :math:`J_{\min} < 1` for a number or ``Constant`` (UFL field: no check).
 
 		Raises:
 		    ValueError: :math:`J_{\min} \ge 1` (no fluid at :math:`J = 1`, :math:`x` undefined).
 		"""
+		VolumetricPenaltyParameters.__post_init__(self)  # float kappa -> Constant (no zero-arg super with slots)
 		jc = self.solid_jacobian
 		if isinstance(jc, (numbers.Real, dolfin.Constant)) and float(jc) >= 1.0:
 			raise ValueError(f"solid_jacobian = {float(jc)} >= 1: no fluid in the reference state.")
@@ -133,13 +134,3 @@ class CompactionVolumetricPenalty(ConstitutiveLaw[CompactionVolumetricPenaltyPar
 		jc = self._parameters.solid_jacobian
 		d_ener = self._parameters.kappa * (1.0 - jc) * (1.0 - 1.0 / self.x_bar)
 		return self._kinematics.J * d_ener * self._kinematics.C_inv
-
-	@cached_property
-	def pk1(self) -> Any:
-		r""":math:`\mathbf P = \mathbf F \mathbf S`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> Any:
-		r""":math:`\boldsymbol\sigma = \mathbf P \mathbf F^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J

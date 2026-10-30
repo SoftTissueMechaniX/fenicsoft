@@ -44,10 +44,10 @@ def test_change_rate_set_dt(basic_setup: tuple) -> None:  # type: ignore
 
 
 def test_change_rate_missing_dx(basic_setup: tuple) -> None:  # type: ignore
-	r"""``dx=None`` raises ``AssertionError``."""
+	r"""``dx`` is a required argument: omitting it raises ``TypeError``."""
 	f, f_old, q, _ = basic_setup
-	with pytest.raises(AssertionError, match="You must provide a global measure dx"):
-		ChangeRate(f, f_old, q, dx=None)
+	with pytest.raises(TypeError, match="dx"):
+		ChangeRate(f, f_old, q)  # type: ignore[call-arg]
 
 
 def test_change_rate_assembly_value() -> None:

@@ -19,15 +19,14 @@ Each angle is solved by its own
 """
 
 import math
-from typing import Any, Tuple, Union
+from typing import Any, Tuple
 
 import dolfin
 import numpy as np
 import ufl_legacy
 
 from fenicsoft.materials.orientation import planar as planar_mod
-
-ExprType = Union[float, dolfin.Constant, dolfin.Expression, dolfin.Function, ufl_legacy.core.expr.Expr]
+from fenicsoft.ufl_functions import ExprType
 
 
 def f0_from_theta_phi(theta: ExprType, phi: ExprType) -> Any:

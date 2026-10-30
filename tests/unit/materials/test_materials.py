@@ -1,9 +1,11 @@
 r"""Unit tests for the material base classes (:class:`ConstitutiveLaw`, composites, parameters)."""
 
 from functools import cached_property
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 from fenicsoft.materials import (
@@ -128,6 +130,50 @@ def test_constitutive_law_not_implemented_errors(kinematics: MockKinematics, par
 		_ = law.pk1
 	with pytest.raises(NotImplementedError, match="has not been implemented"):
 		_ = law.cauchy
+
+
+class _Matrix:
+	r"""UFL stand-in for a 2-tensor: ``*`` is the matrix product, ``/`` divides by a scalar, ``.T`` transposes."""
+
+	def __init__(self, values: Any) -> None:
+		r"""Store the entries as a ``numpy`` array."""
+		self.values = np.asarray(values, dtype=float)
+
+	def __mul__(self, other: "_Matrix") -> "_Matrix":
+		r""":math:`\mathbf A \mathbf B`."""
+		return _Matrix(self.values @ other.values)
+
+	def __truediv__(self, scalar: float) -> "_Matrix":
+		r""":math:`\mathbf A / s`."""
+		return _Matrix(self.values / scalar)
+
+	@property
+	def T(self) -> "_Matrix":  # noqa: N802 (UFL name)
+		r""":math:`\mathbf A^T`."""
+		return _Matrix(self.values.T)
+
+
+class Pk2OnlyLaw(ConstitutiveLaw[DummyParameters]):
+	r"""Law defining ``pk2`` only: ``pk1`` and ``cauchy`` come from the base class."""
+
+	@cached_property
+	def pk2(self) -> Any:
+		r""":math:`\mathbf{S}` stored in the parameters."""
+		return self._parameters.pk2  # type: ignore[attr-defined]
+
+
+def test_constitutive_law_default_pk1_and_cauchy() -> None:
+	r"""Defaults :math:`\mathbf P = \mathbf F \mathbf S` and :math:`\boldsymbol\sigma = \mathbf P \mathbf F^T / J`.
+
+	:class:`_Matrix` stands in for UFL: ``*`` is the matrix product and ``.T`` the transpose.
+	"""
+	f = np.array([[1.0, 0.5, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]])
+	s = np.array([[1.0, 2.0, 0.0], [2.0, 4.0, 1.0], [0.0, 1.0, 5.0]])
+	kin = SimpleNamespace(F=_Matrix(f), J=float(np.linalg.det(f)))
+	law = Pk2OnlyLaw(kin, SimpleNamespace(pk2=_Matrix(s)), name="pk2_only")  # type: ignore[arg-type]
+
+	np.testing.assert_allclose(law.pk1.values, f @ s, rtol=1e-14, atol=1e-14)
+	np.testing.assert_allclose(law.cauchy.values, f @ s @ f.T / 6.0, rtol=1e-14, atol=1e-14)
 
 
 def test_constitutive_law_update_time(kinematics: MockKinematics, params: DummyParameters) -> None:

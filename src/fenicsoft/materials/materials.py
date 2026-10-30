@@ -1,11 +1,11 @@
 r"""Base classes of material parameters and constitutive laws, and their sum (composite law)."""
 
-import operator
 from abc import ABC
 from dataclasses import dataclass
-from functools import cached_property, reduce
-from typing import Any, Generic, Sequence, TypeVar
+from functools import cached_property
+from typing import Any, Generic, Sequence, TypeVar, cast
 
+import dolfin
 from dolfin_mech.kinematics import Kinematics
 from ufl_legacy.core.expr import Expr as UflExpr
 
@@ -36,6 +36,22 @@ class CompositeParameters(MaterialParameters):
 
 T_Params = TypeVar("T_Params", bound=MaterialParameters, covariant=True)
 
+
+def _sum(terms: Sequence[UflExpr]) -> UflExpr:
+	r""":math:`\sum_i t_i` (at least one term).
+
+	Args:
+	    terms: UFL expressions of the same shape.
+
+	Returns:
+	    Their sum.
+	"""
+	total = terms[0]
+	for term in terms[1:]:
+		total = total + term
+	return total
+
+
 # =============================================================================
 # Constitutive Laws
 # =============================================================================
@@ -44,8 +60,20 @@ T_Params = TypeVar("T_Params", bound=MaterialParameters, covariant=True)
 class ConstitutiveLaw(ABC, Generic[T_Params]):
 	r"""Base constitutive law: ``ener``, ``pk2``, ``pk1``, ``cauchy`` on a ``dolfin_mech`` kinematics.
 
-	Each stress/energy property raises ``NotImplementedError`` unless overridden. Laws sharing the same kinematics
-	are summed with ``+`` into a :class:`CompositeConstitutiveLaw`.
+	A law overrides any non-empty subset of ``ener``, ``pk1``, ``pk2``, ``cauchy``; the others are derived from it,
+	through :math:`\mathbf{P}`:
+
+	.. math::
+		\mathbf{P} = \frac{\partial \Psi}{\partial \mathbf{F}} = \mathbf{F}\mathbf{S}
+		= J \boldsymbol{\sigma} \mathbf{F}^{-T}, \qquad
+		\mathbf{S} = \mathbf{F}^{-1}\mathbf{P}, \qquad \boldsymbol{\sigma} = \frac{1}{J}\mathbf{P}\mathbf{F}^T
+
+	A derived :math:`\mathbf{P}` comes from the first overridden of ``pk2``, ``cauchy``, ``ener`` (in this order).
+	An overridden property is always used as written (hand-derived closed form). ``ener`` cannot be derived from a
+	stress: it raises ``NotImplementedError`` unless overridden, and so does every property when none is.
+	:math:`\partial\Psi/\partial\mathbf{F}` needs ``kinematics.F`` to be a UFL ``variable`` (as in ``dolfin_mech``).
+
+	Laws sharing the same kinematics are summed with ``+`` into a :class:`CompositeConstitutiveLaw`.
 	"""
 
 	def __init__(self, kinematics: Kinematics, parameters: T_Params, name: str | None = None):
@@ -99,33 +127,51 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 
 		return CompositeConstitutiveLaw(*(my_components + other_components))
 
-	@cached_property
-	def ener(self) -> UflExpr:
-		r"""Strain energy density :math:`\Psi`."""
-		raise NotImplementedError(
-			f"'ener' property has not been implemented for the material law: {self.__class__.__name__}."
+	def _overrides(self, name: str) -> bool:
+		r"""True if the law's class redefines ``name`` (``ener``, ``pk1``, ``pk2`` or ``cauchy``)."""
+		return getattr(type(self), name) is not getattr(ConstitutiveLaw, name)
+
+	def _not_implemented(self, name: str) -> NotImplementedError:
+		r"""Error raised when ``name`` is neither overridden nor derivable."""
+		return NotImplementedError(
+			f"'{name}' property has not been implemented for the material law: {self.__class__.__name__} "
+			"(override at least one of ener, pk1, pk2, cauchy; ener cannot be derived from a stress)."
 		)
 
 	@cached_property
-	def pk2(self) -> UflExpr:
-		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S}`."""
-		raise NotImplementedError(
-			f"'pk2' property has not been implemented for the material law: {self.__class__.__name__}."
-		)
+	def ener(self) -> UflExpr:
+		r"""Strain energy density :math:`\Psi` (not derivable from a stress)."""
+		raise self._not_implemented("ener")
 
 	@cached_property
 	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P}`."""
-		raise NotImplementedError(
-			f"'pk1' property has not been implemented for the material law: {self.__class__.__name__}."
-		)
+		r"""First Piola-Kirchhoff stress, from ``pk2``, else ``cauchy``, else ``ener``.
+
+		.. math::
+			\mathbf{P} = \mathbf{F}\mathbf{S} \quad\text{or}\quad J \boldsymbol{\sigma} \mathbf{F}^{-T}
+			\quad\text{or}\quad \frac{\partial \Psi}{\partial \mathbf{F}}
+		"""
+		kin = self._kinematics
+		if self._overrides("pk2"):
+			return kin.F * self.pk2
+		if self._overrides("cauchy"):
+			return kin.J * self.cauchy * dolfin.inv(kin.F).T
+		if self._overrides("ener"):
+			return cast(UflExpr, dolfin.diff(self.ener, kin.F))
+		raise self._not_implemented("pk1")
+
+	@cached_property
+	def pk2(self) -> UflExpr:
+		r"""Second Piola-Kirchhoff stress :math:`\mathbf{S} = \mathbf{F}^{-1}\mathbf{P}` (``pk1`` given or derived)."""
+		if not any(self._overrides(name) for name in ("pk1", "cauchy", "ener")):
+			raise self._not_implemented("pk2")
+		return dolfin.inv(self._kinematics.F) * self.pk1
 
 	@cached_property
 	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma}`."""
-		raise NotImplementedError(
-			f"'cauchy' property has not been implemented for the material law: {self.__class__.__name__}."
-		)
+		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J` (``pk1`` given or derived)."""
+		pk1 = self.pk1  # first: raises NotImplementedError before the kinematics is read
+		return pk1 * self._kinematics.F.T / self._kinematics.J
 
 
 class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
@@ -186,23 +232,19 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 	@cached_property
 	def ener(self) -> UflExpr:
 		r""":math:`\Psi = \sum_i \Psi_i`."""
-		forms = [m.ener for m in self.components]
-		return reduce(operator.add, forms)
+		return _sum([m.ener for m in self.components])
 
 	@cached_property
 	def pk2(self) -> UflExpr:
 		r""":math:`\mathbf{S} = \sum_i \mathbf{S}_i`."""
-		forms = [m.pk2 for m in self.components]
-		return reduce(operator.add, forms)
+		return _sum([m.pk2 for m in self.components])
 
 	@cached_property
 	def pk1(self) -> UflExpr:
 		r""":math:`\mathbf{P} = \sum_i \mathbf{P}_i`."""
-		forms = [m.pk1 for m in self.components]
-		return reduce(operator.add, forms)
+		return _sum([m.pk1 for m in self.components])
 
 	@cached_property
 	def cauchy(self) -> UflExpr:
 		r""":math:`\boldsymbol{\sigma} = \sum_i \boldsymbol{\sigma}_i`."""
-		forms = [m.cauchy for m in self.components]
-		return reduce(operator.add, forms)
+		return _sum([m.cauchy for m in self.components])

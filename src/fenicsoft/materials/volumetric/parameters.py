@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import dolfin
 
+from ...ufl_functions import as_coefficient
 from ..materials import MaterialParameters
 from ..parameters_conversions import (
 	bulk_modulus_from_lame,
@@ -16,10 +17,14 @@ class VolumetricPenaltyParameters(MaterialParameters):
 	r"""Bulk modulus of a volumetric penalty, given directly or from (E, nu) / Lamé.
 
 	Attributes:
-	    kappa: Bulk modulus :math:`\kappa` (penalty parameter).
+	    kappa: Bulk modulus :math:`\kappa` (penalty parameter; floats become ``dolfin.Constant``).
 	"""
 
 	kappa: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
+
+	def __post_init__(self) -> None:
+		r"""Convert a float ``kappa`` to ``dolfin.Constant`` (UFL-compatible)."""
+		object.__setattr__(self, "kappa", as_coefficient(self.kappa))
 
 	@classmethod
 	def from_young_poisson(

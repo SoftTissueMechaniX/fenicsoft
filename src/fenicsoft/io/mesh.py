@@ -41,7 +41,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	logger.info(f"Reading mesh: {msh_path}")
 	msh = meshio.read(str(msh_path))
 
-	print("Fields found in msh:", msh.cell_data_dict.keys())
+	logger.debug(f"Fields found in msh: {list(msh.cell_data_dict.keys())}")
 
 	# Define cell hierarchies
 	cells_3d = {"tetra", "hexahedron", "wedge", "pyramid"}

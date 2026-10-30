@@ -26,7 +26,8 @@ Early exit on a plateaued step:
         \frac{\lVert u - u_{old} \rVert}{\max(\lVert u \rVert, \lVert u_{old} \rVert)} < \varepsilon,
 
     with :math:`\varepsilon` = ``stagnation_plateau_relative_error``. Not divided by ``dt``: the
-    verdict depends on the current ``dt``. ``min_simu_seconds=None`` (default) skips the check.
+    verdict depends on the current ``dt``. ``min_simu_seconds=None`` (default) skips the check, and so does a
+    problem without any monitored subsol (no plateau can be detected).
 
     Meant for held steps only. The exit happens at :math:`t < t_{fin}`, so:
 
@@ -369,15 +370,21 @@ class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 		r"""True if every monitored subsol (``sol_tol is not None``) is stagnant (:func:`is_subsol_stagnant`).
 
 		Compares ``subsol.func`` to ``subsol.func_old``; MPI-reduced (``MIN``) like the other substep decisions.
+		Without any monitored subsol, no plateau can be detected: False (the step runs to :math:`t_{fin}`).
+		``sol_tol`` is the same on every rank, so all ranks skip the reduction together.
 
 		Returns:
 		    True if the step has plateaued.
 		"""
+		monitored = [
+			(k_subsol, subsol)
+			for k_subsol, subsol in enumerate(self.problem.subsols)
+			if self.solver.sol_tol[k_subsol] is not None
+		]
+		if not monitored:
+			return False
 		local_stagnant = 1
-		for k_subsol, subsol in enumerate(self.problem.subsols):
-			sol_tol = self.solver.sol_tol[k_subsol]
-			if sol_tol is None:
-				continue
+		for k_subsol, subsol in monitored:
 			min_relative_error = (
 				self.stagnation_plateau_relative_error
 				if isinstance(self.stagnation_plateau_relative_error, (int, float))

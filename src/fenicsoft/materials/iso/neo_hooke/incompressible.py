@@ -118,16 +118,6 @@ class Incompressible(ConstitutiveLaw[IncompressibleParameters]):
 		return cast(UflExpr, 2 * c1 * i_tensor - p * j * c_inv)
 
 	@cached_property
-	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J
-
-	@cached_property
 	def pk2_zz(self) -> UflExpr:
 		r"""Out-of-plane stress :math:`S_{zz} = 2 C_1 - p J` in 2D plane strain (:math:`C_{zz} = 1`); 0 in 3D."""
 		c1 = self._parameters.c1

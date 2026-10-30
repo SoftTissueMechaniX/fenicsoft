@@ -25,16 +25,13 @@ fixed (not differentiated), and the two residuals sum to the coupled relaxation.
 	op_phi = OrientationChange(angle=phi, ..., f0_builder=lambda ph: f0_from_theta_phi(theta, ph))
 """
 
-from typing import Any, Callable, Optional, Union
+from typing import Any, Callable, Optional
 
 import dolfin
-import ufl_legacy
 from dolfin_mech import core, operators
 
 from ....materials.orientation.planar import f0_from_theta
 from ....ufl_functions import floored
-
-ExprType = Union[float, dolfin.Constant, ufl_legacy.core.expr.Expr, dolfin.Expression, dolfin.Function]
 
 
 def build_alignment_potential(

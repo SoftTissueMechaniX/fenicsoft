@@ -44,6 +44,10 @@ def build_indicator_meshfunction(
 
 	Returns:
 	    ``size_t`` cell MeshFunction.
+
+	Note:
+	    Only the regular cells are visited (``dolfin.cells``): ghost cells (``ghost_mode != "none"``) stay at 0.
+	    Use :func:`fenicsoft.materials.domain_fields.cell_indicator` for a parallel-safe DG0 indicator.
 	"""
 	tag_set = frozenset(int(tag) for tag in tags)
 	indicator = dolfin.MeshFunction("size_t", mesh, mesh.topology().dim())

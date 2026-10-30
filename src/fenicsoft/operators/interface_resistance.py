@@ -7,6 +7,8 @@ from typing import Any, Optional, Union
 import dolfin
 from dolfin_mech import operators
 
+from ..ufl_functions import as_coefficient
+
 ################################################################################
 
 
@@ -65,15 +67,13 @@ class InterfaceResistance(operators.Operator):
 		self.scale_factor = scale_factor
 		self.tv_p_lumen = None
 
-		if isinstance(p_lumen, (float, int)):
-			p_lum_const = dolfin.Constant(p_lumen)
-		elif hasattr(p_lumen, "val") and hasattr(p_lumen, "set_value_at_t_step"):  # core.TimeVaryingConstant
+		if hasattr(p_lumen, "val") and hasattr(p_lumen, "set_value_at_t_step"):  # core.TimeVaryingConstant
 			self.tv_p_lumen = p_lumen
 			p_lum_const = p_lumen.val
 		else:
-			p_lum_const = p_lumen
+			p_lum_const = as_coefficient(p_lumen)
 
-		r_cell = resistance if isinstance(resistance, dolfin.Constant) else dolfin.Constant(resistance)
+		r_cell = as_coefficient(resistance)
 
 		# Outward Darcy flux w.N = (p_pore - p_lumen) / R_cell: > 0 when fluid leaves the gel into the lumen
 		self.res_form = scale_factor * ((p_pore - p_lum_const) / r_cell) * p_test * self.measure

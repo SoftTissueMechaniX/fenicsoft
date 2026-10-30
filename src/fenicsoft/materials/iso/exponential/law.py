@@ -12,6 +12,7 @@ import dolfin
 from dolfin_mech.kinematics import Kinematics
 from ufl_legacy.core.expr import Expr as UflExpr
 
+from ....ufl_functions import as_coefficient
 from ...materials import ConstitutiveLaw, MaterialParameters
 
 
@@ -20,8 +21,10 @@ class Parameters(MaterialParameters):
 	r"""Parameters of the isotropic exponential (Demiray-type) energy.
 
 	Attributes:
-	    k1: Stress-like parameter :math:`k_1` (Pa); the small-strain shear modulus is :math:`\mu = k_1`.
-	    k2: Dimensionless stiffening parameter :math:`k_2 > 0` (it divides :math:`\Psi`).
+	    k1: Stress-like parameter :math:`k_1` (Pa); the small-strain shear modulus is :math:`\mu = k_1` (floats
+	        become ``dolfin.Constant``).
+	    k2: Dimensionless stiffening parameter :math:`k_2 > 0` (it divides :math:`\Psi`; floats become
+	        ``dolfin.Constant``).
 
 	Raises:
 	    ValueError: If ``k2`` is a number or a scalar ``dolfin.Constant`` with :math:`k_2 \le 0`. Spatial fields
@@ -32,15 +35,11 @@ class Parameters(MaterialParameters):
 	k2: float | dolfin.Constant | dolfin.Function | dolfin.MultiMeshFunction
 
 	def __post_init__(self) -> None:
-		r"""Check :math:`k_2 > 0` when its value is known at construction (number or scalar ``Constant``)."""
-		if isinstance(self.k2, (int, float)):
-			k2_value = float(self.k2)
-		elif isinstance(self.k2, dolfin.Constant) and self.k2.value_size() == 1:
-			k2_value = float(self.k2)
-		else:
-			return
-		if k2_value <= 0.0:
-			raise ValueError(f"The exponential law requires k2 > 0 (got k2 = {k2_value}).")
+		r"""Convert float ``k1``, ``k2`` to ``Constant``; check :math:`k_2 > 0` for a scalar ``Constant``."""
+		object.__setattr__(self, "k1", as_coefficient(self.k1))
+		object.__setattr__(self, "k2", as_coefficient(self.k2))
+		if isinstance(self.k2, dolfin.Constant) and self.k2.value_size() == 1 and float(self.k2) <= 0.0:
+			raise ValueError(f"The exponential law requires k2 > 0 (got k2 = {float(self.k2)}).")
 
 
 class Constitutive(ConstitutiveLaw[Parameters]):
@@ -85,13 +84,3 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 		# S_iso = k1 * exp(k2 * (Ic_bar - d)) * J^(-2/d) * (I - (1/d) * Ic * C^-1)
 		stiffening = k1 * dolfin.exp(k2 * (ic_bar - dim))
 		return cast(UflExpr, stiffening * (j ** (-2 / dim)) * (i_tensor - (1 / dim) * ic * c_inv))
-
-	@cached_property
-	def pk1(self) -> UflExpr:
-		r"""First Piola-Kirchhoff stress :math:`\mathbf{P} = \mathbf{F}\mathbf{S}`."""
-		return self._kinematics.F * self.pk2
-
-	@cached_property
-	def cauchy(self) -> UflExpr:
-		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J`."""
-		return self.pk1 * self._kinematics.F.T / self._kinematics.J

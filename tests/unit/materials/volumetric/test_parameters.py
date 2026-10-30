@@ -3,6 +3,7 @@ r"""Unit tests for :class:`VolumetricPenaltyParameters`."""
 import dataclasses
 from unittest.mock import MagicMock, patch
 
+import dolfin
 import pytest
 
 from fenicsoft.materials.volumetric import VolumetricPenaltyParameters
@@ -13,9 +14,10 @@ from fenicsoft.materials.volumetric import VolumetricPenaltyParameters
 
 
 def test_volumetric_penalty_initialization() -> None:
-	r"""``kappa`` is stored."""
+	r"""``kappa`` is stored, a float as ``dolfin.Constant``."""
 	params = VolumetricPenaltyParameters(kappa=1e6)
-	assert params.kappa == 1e6
+	assert isinstance(params.kappa, dolfin.Constant)
+	assert float(params.kappa) == 1e6
 
 
 def test_volumetric_penalty_frozen() -> None:
@@ -41,7 +43,7 @@ def test_from_young_poisson(mock_bulk_from_young: MagicMock) -> None:
 	params = VolumetricPenaltyParameters.from_young_poisson(young=young, poisson=poisson)
 
 	assert isinstance(params, VolumetricPenaltyParameters)
-	assert params.kappa == 8.33e8
+	assert float(params.kappa) == 8.33e8
 	mock_bulk_from_young.assert_called_once_with(young, poisson)
 
 
@@ -55,5 +57,5 @@ def test_from_lame(mock_bulk_from_lame: MagicMock) -> None:
 	params = VolumetricPenaltyParameters.from_lame(lame_lambda=lmbda, lame_mu=mu)
 
 	assert isinstance(params, VolumetricPenaltyParameters)
-	assert params.kappa == 5e6
+	assert float(params.kappa) == 5e6
 	mock_bulk_from_lame.assert_called_once_with(lmbda, mu)
