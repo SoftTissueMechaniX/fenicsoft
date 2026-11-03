@@ -84,6 +84,76 @@ default:
       }
 
 #-----------------------------------------------------------------------
+# TEMPORARY: diagnose the Koda setup (Artifactory repositories, podman), remove once the pipeline works.
+# Never fails and never prints the token itself: its length and claims, the Artifactory repositories of the project,
+# the HTTP status of the PyPI index and of the CI image tags under each repository name, then whether podman can log
+# in to Artifactory and run a container inside the job.
+debug:
+  stage: build
+  needs: []
+  image: bin.koda.cnrs.fr/docker-ci/podman/stable:v5
+  cache: []
+  variables:
+    _CONTAINERS_USERNS_CONFIGURED: "1"
+  before_script: []
+  script:
+    - |
+      python3 - <<'EOF'
+      import base64, json, os, urllib.error, urllib.request
+
+      token = os.environ.get("JFROG_PLATFORM_ACCESS_TOKEN", "")
+      user = os.environ["ARTIFACTORY_USER"]
+      base = "https://bin.koda.cnrs.fr/artifactory"
+      print("user:", user)
+      print("token length:", len(token))
+      if token.count(".") == 2:
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+          for key in ("sub", "scp", "aud", "exp"):
+              print(f"token {key}:", claims.get(key))
+      else:
+          print("token is not a JWT")
+
+      def status(url, headers):
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+                  return r.status, r.read()
+          except urllib.error.HTTPError as e:
+              return e.code, b""
+          except Exception as e:
+              return type(e).__name__, b""
+
+      basic = {"Authorization": "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode()}
+      bearer = {"Authorization": "Bearer " + token}
+
+      print("\n--- repositories of the project")
+      for name, headers in [("anonymous", {}), ("bearer token", bearer)]:
+          code, body = status(f"{base}/api/repositories", headers)
+          print(f"repository list with {name}:", code)
+          if code == 200:
+              keys = [(r["key"], r.get("type")) for r in json.loads(body) if r.get("key", "").startswith(user)]
+              for key, kind in keys:
+                  print("  ", key, kind)
+              if not keys:
+                  print(f"   none starting with {user}: check the kodalabo-tools topic and .kodalabo/artifactory.yml on main")
+
+      print("\n--- PyPI index (package 'build')")
+      for repo in (f"{user}-virtual-pypi", f"{user}-pypi-virtual"):
+          for name, headers in [("anonymous", {}), ("basic user:token", basic)]:
+              print(f"{repo} with {name}:", status(f"{base}/api/pypi/{repo}/simple/build/", headers)[0])
+
+      print("\n--- CI image tags (fenicsoft-ci)")
+      for repo in (f"{user}-virtual-docker", f"{user}-docker-virtual", f"{user}-local-docker", f"{user}-docker-local"):
+          code, body = status(f"{base}/api/docker/{repo}/v2/fenicsoft-ci/tags/list", basic)
+          print(f"{repo}:", code, body.decode(errors="replace")[:200])
+      EOF
+    - echo "--- podman"
+    - podman info --format "podman {{.Version.Version}}, rootless {{.Host.Security.Rootless}}, storage {{.Store.GraphDriverName}}" || true
+    - echo "$JFROG_PLATFORM_ACCESS_TOKEN" | podman login --username "$ARTIFACTORY_USER" --password-stdin bin.koda.cnrs.fr && echo "podman login OK" || echo "podman login FAILED"
+    - podman run --rm bin.koda.cnrs.fr/docker-ci/busybox:latest echo "podman run OK" || echo "podman run FAILED (see the error above)"
+
+#-----------------------------------------------------------------------
 # Lint and format, with the ruff version of .pre-commit-config.yaml
 format:
   stage: build
