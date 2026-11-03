@@ -24,7 +24,7 @@ then sets :math:`k` from the step position, so steps and configs cannot get out 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Callable, Sequence
+from typing import Any, Callable, Sequence
 
 import dolfin
 import dolfin_mech as dmech
@@ -135,14 +135,15 @@ class ActivationSchedule:
 
 	Args:
 	    configs: One :class:`ActivePowerConfig` per activated step (steps without one keep the last value).
-	    simulation_steps: ``problem.steps`` (``t_ini``, ``t_fin`` of each step).
+	    simulation_steps: ``problem.steps``, the ``dolfin_mech`` steps (``t_ini``, ``t_fin`` of each step), not the
+	        :class:`~fenicsoft.integration.Step` definitions.
 
 	Attributes:
 	    p_act: :math:`\alpha`, UFL constant shared by every form using it.
 	    time: Global time :math:`t` of the last :meth:`update_time` (solve units, as ``simulation_steps``).
 	"""
 
-	def __init__(self, configs: Sequence[ActivePowerConfig], simulation_steps: Sequence[Step]) -> None:
+	def __init__(self, configs: Sequence[ActivePowerConfig], simulation_steps: Sequence[Any]) -> None:
 		"""Index the configs by step and create ``p_act = 0``.
 
 		Until the first :meth:`set_k_step`, the current step is the first one with a constant or ramp config

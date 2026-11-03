@@ -2,13 +2,12 @@ r"""Isotropic active cell stress with a time-dependent contractile power :math:`
 
 from dataclasses import dataclass
 from functools import cached_property
-from typing import Sequence
+from typing import Any, Sequence
 
 import dolfin
 from dolfin_mech.kinematics import Kinematics
 from ufl_legacy.core.expr import Expr as UflExpr
 
-from .....integration import Step
 from .....ufl_functions import as_coefficient
 from ....materials import ConstitutiveLaw, MaterialParameters
 from ..activation import ActivationSchedule, ActivePowerConfig
@@ -22,13 +21,13 @@ class Parameters(MaterialParameters):
 	    phi_c: :math:`\Phi_c`, cell volume per unit reference volume (Eulerian fraction :math:`\phi_c = \Phi_c / J`).
 	    power_configs: :class:`ActivePowerConfig` of the activated steps only (other steps keep the last value),
 	        e.g. from :func:`~fenicsoft.materials.cell.active.activation.configs_from_steps`.
-	    simulation_steps: Global steps (durations, ``t_ini``, ``t_fin``).
+	    simulation_steps: ``problem.steps``, the ``dolfin_mech`` steps (``t_ini``, ``t_fin``).
 	    lmbda: Saturation parameter :math:`\lambda` (dimensionless, default 50).
 	"""
 
 	phi_c: dolfin.Function | dolfin.Constant
 	power_configs: Sequence[ActivePowerConfig]
-	simulation_steps: Sequence[Step]
+	simulation_steps: Sequence[Any]
 	lmbda: float | dolfin.Constant = 50.0
 
 	def __post_init__(self) -> None:
