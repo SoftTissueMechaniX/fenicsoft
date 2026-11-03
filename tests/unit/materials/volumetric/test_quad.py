@@ -1,8 +1,9 @@
-"""Unit tests for the Quadratic Volumetric Penalty material law."""
+r"""Unit tests for the quadratic volumetric penalty. Requires ``dolfin``."""
 
-from unittest.mock import MagicMock, patch
+from typing import Any, Callable
 
 import dolfin
+import numpy as np
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
@@ -11,51 +12,58 @@ from fenicsoft.materials.volumetric import (
 	VolumetricPenaltyParameters,
 )
 
-# =============================================================================
-# Fixtures
-# =============================================================================
+KAPPA = 1000.0
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
 
 
-@pytest.fixture
-def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
-	return VolumetricPenaltyParameters(kappa=1e6)
-
-
-def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object."""
-	kin = MagicMock()
-	kin.J = MagicMock()  # Jacobian
-	kin.C_inv = MagicMock()  # Inverse Right Cauchy-Green tensor
-	kin.F = MagicMock()  # Deformation gradient
-	kin.F.T = MagicMock()
-	return kin
+def _law(state: tuple[Kinematics, Any]) -> tuple[QuadraticVolumetricPenalty, Any]:
+	r"""Quadratic penalty (:math:`\kappa = 1000`) on ``state = (kinematics, mesh)``."""
+	kin, mesh = state
+	return QuadraticVolumetricPenalty(kinematics=kin, parameters=VolumetricPenaltyParameters(kappa=KAPPA)), mesh
 
 
 # =============================================================================
-# Tests: UFL Graph Construction (Mocks)
+# Tests: Closed forms on a homogeneous deformation
 # =============================================================================
 
 
-@patch("fenicsoft.materials.volumetric.quad.dolfin.inner")
-def test_quadratic_penalty_tensors(
-	mock_dolfin_inner: MagicMock, penalty_parameters: VolumetricPenaltyParameters
+def test_quadratic_penalty_values(
+	deform: Callable[..., tuple[Kinematics, Any]],
+	ref_kin: Callable[..., Any],
+	mean: Callable[..., float],
+	tensor_mean: Callable,
 ) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
+	r"""Closed forms on :data:`GRAD_DEF`.
 
-	Verifies the algebraic structure of the UFL tree using MagicMocks.
+	.. math::
+		\Psi = \tfrac{\kappa}{2}(J - 1)^2, \quad \mathbf S = \kappa J(J - 1)\mathbf C^{-1}, \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \mathbf P\mathbf F^T/J = \kappa(J - 1)\mathbf I
 	"""
-	kin = create_mock_kinematics()
-	law = QuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
+	law, mesh = _law(deform(GRAD_DEF))
+	ref = ref_kin(GRAD_DEF)
+	pk2 = KAPPA * ref.J * (ref.J - 1.0) * ref.C_inv
 
-	# Trigger cached properties
-	assert law.ener is not None
-	assert law.pk2 is not None
-	assert law.pk1 is not None
-	assert law.cauchy is not None
+	assert mean(law.ener, mesh) == pytest.approx(0.5 * KAPPA * (ref.J - 1.0) ** 2, rel=1e-12, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), ref.F @ pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), KAPPA * (ref.J - 1.0) * ref.I, rtol=1e-12, atol=1e-12)
 
-	# Verify the Jacobian was accessed (central to volumetric laws)
-	assert kin.J.called or hasattr(kin, "J")
+
+def test_quadratic_penalty_stress_free_reference(
+	dilate: Callable[[float], tuple[Kinematics, Any]], mean: Callable[..., float], tensor_mean: Callable
+) -> None:
+	r""":math:`J = 1`: :math:`\Psi = 0`, :math:`\mathbf S = \mathbf 0`."""
+	law, mesh = _law(dilate(1.0))
+	assert mean(law.ener, mesh) == pytest.approx(0.0, rel=0.0, abs=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), np.zeros((3, 3)), rtol=0.0, atol=1e-12)
+
+
+def test_quadratic_penalty_pk1_derives_from_energy(
+	deform: Callable[..., tuple[Kinematics, Any]], virtual_work: Callable
+) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` (UFL derivative)."""
+	energy_derivative, work = virtual_work(*_law(deform(GRAD_DEF)))
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)
 
 
 # =============================================================================
@@ -64,18 +72,7 @@ def test_quadratic_penalty_tensors(
 
 
 def test_quadratic_penalty_assembly_value() -> None:
-	"""Verify the quadratic penalty residual with 'mental-math' values.
-
-	Setup on a unit cube:
-	- Expansion factor s = 2.0  => F = 2*I, J = 8.0
-	- Stiffness kappa = 1.0
-	- Displacement u = (s-1)*x = 1.0*x
-	- Test function delta_u = x => grad(delta_u) = I
-
-	Analytical Calculation:
-	dPi = 3 * kappa * s^2 * (s^3 - 1)
-	dPi = 3 * 1.0 * 4.0 * (8.0 - 1.0) = 12.0 * 7.0 = 84.0
-	"""
+	r"""Residual for F = 2I, kappa = 1, du = x is :math:`3\kappa s^2(s^3 - 1) = 84` (s = 2)."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 

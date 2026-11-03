@@ -70,13 +70,13 @@ def apply_physical_groups(geometry: dict[str, Any], markers: dict[str, int]):
 
 	for line in lines:
 		com = gmsh.model.occ.getCenterOfMass(line[0], line[1])
-		if numpy.isclose(com[0], 0):
+		if numpy.isclose(com[0], 0, rtol=1e-05, atol=1e-08):
 			groups["Left"].append(line[1])
-		elif numpy.isclose(com[1], height):
+		elif numpy.isclose(com[1], height, rtol=1e-05, atol=1e-08):
 			groups["Top"].append(line[1])
-		elif numpy.isclose(com[0], length):
+		elif numpy.isclose(com[0], length, rtol=1e-05, atol=1e-08):
 			groups["Right"].append(line[1])
-		elif numpy.isclose(com[1], 0):
+		elif numpy.isclose(com[1], 0, rtol=1e-05, atol=1e-08):
 			groups["Bottom"].append(line[1])
 
 	# Register physical groups for boundaries

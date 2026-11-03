@@ -1,19 +1,16 @@
-"""Unit tests for the environment management module.
+r"""Unit tests for :func:`~fenicsoft.io.environment.configure_environment` (folder layout, cleanup).
 
-This module validates that simulation directory structures are correctly
-initialized and that the path logic follows established conventions.
+Requires ``dolfin``.
 """
 
 from pathlib import Path
 from unittest.mock import patch
 
-import dolfin
-
 from fenicsoft.io.environment import SimulationPaths, configure_environment
 
 
 def test_simulation_paths_dataclass() -> None:
-	"""Verify that the SimulationPaths dataclass stores paths correctly."""
+	r"""SimulationPaths stores the given paths unchanged."""
 	paths = SimulationPaths(
 		mesh_folder=Path("m"),
 		results_folder=Path("r"),
@@ -26,11 +23,7 @@ def test_simulation_paths_dataclass() -> None:
 
 
 def test_configure_environment_path_logic(tmp_path: Path) -> None:
-	"""Verify the naming convention and folder hierarchy.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""Paths follow ``root/{mesh,results,images}``, ``root/base`` and ``root/results/base``."""
 	project_root = tmp_path / "sim_01"
 	base_name = "case_alpha"
 
@@ -45,11 +38,7 @@ def test_configure_environment_path_logic(tmp_path: Path) -> None:
 
 
 def test_configure_environment_creates_directories(tmp_path: Path) -> None:
-	"""Ensure that the required physical directories are created.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""The ``mesh``, ``results`` and ``images`` directories are created."""
 	project_root = tmp_path / "my_project"
 	configure_environment(project_root, "test")
 
@@ -59,7 +48,7 @@ def test_configure_environment_creates_directories(tmp_path: Path) -> None:
 
 
 def test_configure_environment_logging_branch(tmp_path: Path, caplog) -> None:  # type: ignore
-	"""Trigger the logging info line when a project directory already exists."""
+	r"""An existing project directory logs "Cleaning project directory"."""
 	project_root = tmp_path / "existing_project"
 	project_root.mkdir()
 
@@ -73,23 +62,22 @@ def test_configure_environment_logging_branch(tmp_path: Path, caplog) -> None:  
 
 
 def test_configure_environment_unlink_safety(tmp_path: Path) -> None:
-	"""Trigger the FileNotFoundError exception during log file cleanup."""
+	r"""A FileNotFoundError while removing a ``.sta`` file is ignored."""
 	project_root = tmp_path / "race_condition_test"
 	project_root.mkdir()
 	(project_root / "fake.sta").touch()
 
 	with patch.object(Path, "unlink", side_effect=FileNotFoundError):
-		configure_environment(project_root, "test")
+		paths = configure_environment(project_root, "test")
+
+	assert (project_root / "fake.sta").exists()  # unlink "lost the race": the file is left, no error
+	assert paths.results_folder.is_dir()
+	assert paths.mesh_folder.is_dir()
+	assert paths.images_folder.is_dir()
 
 
 def test_environment_cleanup_integration(tmp_path: Path) -> None:
-	"""Test that existing log files and folders are purged upon reconfiguration.
-
-	This ensures that new simulation runs do not mix with stale data.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""Reconfiguring purges old results, images and ``.sta`` files and recreates ``results``."""
 	project_root = tmp_path / "integration_test"
 	project_root.mkdir()
 
@@ -112,16 +100,10 @@ def test_environment_cleanup_integration(tmp_path: Path) -> None:
 	assert (project_root / "results").exists(), "Results directory was not recreated."
 
 
-def test_mpi_synchronization_safe() -> None:
-	"""Verify that configure_environment completes without deadlock.
+def test_configure_environment_waits_on_barrier(tmp_path: Path) -> None:
+	r"""Ranks synchronise exactly once (``comm.Barrier()``) and the workspace is created."""
+	with patch("fenicsoft.io.environment.comm") as mock_comm:
+		paths = configure_environment(tmp_path / "mpi_sync", "mpi_sync")
 
-	Since configure_environment contains a comm.Barrier(), this test
-	ensures the collective operation is properly implemented.
-	"""
-	try:
-		configure_environment(Path("./.tmp_mpi_test"), "mpi_sync")
-	finally:
-		if dolfin.MPI.rank(dolfin.MPI.comm_world) == 0:
-			import shutil
-
-			shutil.rmtree("./.tmp_mpi_test", ignore_errors=True)
+	mock_comm.Barrier.assert_called_once_with()
+	assert paths.results_folder.is_dir()

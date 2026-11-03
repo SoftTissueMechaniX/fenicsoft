@@ -84,7 +84,8 @@ autoapi_type = "python"
 autoapi_dirs = [
 	str(project_root / "src/fenicsoft"),
 	str(project_root / "tests"),
-	str(project_root / "demos")
+	str(project_root / "demos"),
+	str(project_root / "archives"),
 ]
 autoapi_ignore = [
 	"*tests/integration/analytical_consolidation_1D/debug_ressources/*",
@@ -105,6 +106,7 @@ autoapi_prepare_getattr = True
 autoapi_options = [
 	"members",
 	# "undoc-members",
+	"private-members",  # documented _names (e.g. _DecimatedXDMFFile); undocumented ones stay hidden
 	"show-inheritance",
 	"imported-members",  
 ]
@@ -156,10 +158,16 @@ def generate_simple_toc(app):
 	pillars = [
 		("fenicsoft", "Core Package"),
 		("demos", "Simulation Demos"),
+		("demos/applications", "Applications"),
 		("tests/integration", "Integration Tests"),
 		("tests/unit", "Unit Tests"),
 		("tests/environment", "Environment Tests"),
+		("tests/conventions", "Test Conventions"),
+		("tests/conftest", "Shared Test Helpers"),
+		("archives", "Archives (not maintained)"),
 	]
+	# Sub-folders documented as their own section, not inside their parent's index
+	own_sections = {rel_path for rel_path, _ in pillars}
 
 	def ensure_index_exists(folder_path, title, current_rel_path):
 		"""
@@ -171,7 +179,7 @@ def generate_simple_toc(app):
 
 		# Pass 1: Directories
 		for item in folder_path.iterdir():
-			if item.is_dir() and item.name != "index.rst":
+			if item.is_dir() and item.name != "index.rst" and f"{current_rel_path}/{item.name}" not in own_sections:
 				folder_label = item.name.replace('_', ' ').title()
 				# Pass the updated relative path to the next level
 				ensure_index_exists(item, folder_label, f"{current_rel_path}/{item.name}")

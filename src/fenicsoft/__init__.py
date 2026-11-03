@@ -1,9 +1,8 @@
-"""Model biological soft tissues using dolfin_mech.
+r"""Soft biological tissue mechanics on top of dolfin_mech.
 
-This package provides a high-level wrapper for  [dolfin_mech](https://github.com/mgenet/dolfin_mech)
-([docs](https://th0maslavigne.github.io/dolfin_mech_doc/)) (FEniCS-based) simulations of
-soft tissue mechanics, including specialized material models, mesh generation
-for complex geometries, and poroelastic operators.
+High-level wrapper of `dolfin_mech <https://github.com/mgenet/dolfin_mech>`_
+(`docs <https://th0maslavigne.github.io/dolfin_mech_doc/>`_, FEniCS-based): material laws, mesh generation for
+complex geometries, poroelastic operators.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)
@@ -20,7 +19,18 @@ except importlib.metadata.PackageNotFoundError:
 	__version__ = "0.0.0"
 
 # Expose sub-packages
-from . import constraints, debug, io, materials, mesh_geometries, operators
+from . import constraints, debug, integration, io, materials, mesh, mesh_geometries, operators, scaling, ufl_functions
 
 # Define what gets imported when someone uses `from fenicsoft import *`
-__all__ = ["constraints", "io", "materials", "mesh_geometries", "operators", "debug"]
+__all__ = [
+	"constraints",
+	"debug",
+	"integration",
+	"io",
+	"materials",
+	"mesh",
+	"mesh_geometries",
+	"operators",
+	"scaling",
+	"ufl_functions",
+]

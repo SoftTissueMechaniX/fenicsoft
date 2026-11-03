@@ -1,11 +1,6 @@
 # coding=utf8
 
-"""Darcy flux operator for porous media flow in ROSALY.
-
-This module provides the DarcyGradient class, implementing the spatial
-diffusion term for fluid pressure in a Lagrangian description.
-
-"""
+r"""Darcy term of the pressure row, in the reference configuration."""
 
 from typing import Any
 
@@ -16,30 +11,22 @@ from dolfin_mech import operators
 
 
 class DarcyGradient(operators.Operator):
-	r"""Implement the Darcy flux term for fluid flow in a porous medium.
-
-	This operator contributes the spatial gradient term of Darcy's Law
-	(diffusion) to the residual, formulated in the reference configuration.
-
-	**Weak Formulation:**
-
-	The residual form contribution :math:`R(p, q)` is defined as:
+	r"""Darcy diffusion term of the pressure row.
 
 	.. math::
-	    R(p, q) = \int_{\Omega_0} \nabla q :(\mathbf{K}_l \cdot \nabla p) \, dX
+		R_p \mathrel{+}= s \int_{\Omega_0} \nabla\delta p \cdot (\mathbf{K}_l\, \nabla p) \, \mathrm{d}V
 
 	Args:
-	    function (Union[dolfin.Function, dolfin.Argument]): The trial function
-	        for fluid pressure :math:`p`.
-	    test (dolfin.TestFunction): The test function for fluid pressure :math:`q`.
-	    conductivity (dolfin.as_tensor): The hydraulic conductivity tensor in
-	        the reference configuration (:math:`\mathbf{K}_l`).
-	    dx (Optional[dolfin.Measure]): The integration measure. Must be provided.
+	    function: Pressure :math:`p`.
+	    test: Test function :math:`\delta p`.
+	    conductivity: Hydraulic conductivity :math:`\mathbf{K}_l` (reference configuration).
+	    dx: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure used for the form.
-	    res_form (dolfin.Form): The UFL form representing the Darcy flux residual.
-
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -48,9 +35,11 @@ class DarcyGradient(operators.Operator):
 		test: Any,  # type: ignore
 		conductivity: dolfin.as_tensor,  # type: ignore
 		dx: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initialize the Darcy gradient operator with conductivity and measure."""
+		r"""Build the residual form."""
 		self.measure = dx  # typically dx(0) or full domain
+		self.scale_factor = scale_factor
 
 		# --- Gradients ---
 		# Gradient w.r.t reference coordinates X
@@ -59,4 +48,4 @@ class DarcyGradient(operators.Operator):
 
 		# Flux term (Darcy flow in reference config)
 		# Inner product: (grad_q)^T * K_l * grad_p
-		self.res_form = dolfin.inner(grad_pl_test, dolfin.dot((conductivity), grad_pl)) * self.measure
+		self.res_form = scale_factor * dolfin.inner(grad_pl_test, dolfin.dot((conductivity), grad_pl)) * self.measure

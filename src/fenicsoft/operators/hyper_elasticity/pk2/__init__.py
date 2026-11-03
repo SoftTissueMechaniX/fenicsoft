@@ -1,4 +1,4 @@
-"""Hyper-elastic operators.
+r"""Hyper-elastic operator, PK2 form.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)

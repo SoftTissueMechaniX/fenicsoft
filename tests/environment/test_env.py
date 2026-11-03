@@ -1,8 +1,4 @@
-"""Environment checking and dependency validation suite using pytest.
-
-This module verifies that the numerical and mechanical simulation stack
-is correctly installed, importable, and functionally linked.
-"""
+r"""Installed stack: imports, versions, basic linkage of the numerical libraries and FFC per-integral quadrature."""
 
 import importlib
 import importlib.metadata
@@ -26,20 +22,13 @@ PACKAGES: Dict[str, str] = {
 	"scipy": "Scipy",
 	"numpy": "Numpy",
 	"dolfin_mech": "Dolfin Mech",
+	"h5py": "h5py",
 }
 
 
 @pytest.mark.parametrize("mod_name, label", PACKAGES.items())
 def test_package_import(mod_name: str, label: str) -> None:
-	"""Checks if each package can be imported and retrieves its version.
-
-	Args:
-		mod_name: The actual python module name used in import statements.
-		label: The human-readable name of the package.
-
-	Raises:
-		AssertionError: If the module fails to import or version cannot be found.
-	"""
+	r"""Each package of ``PACKAGES`` imports and reports a version."""
 	try:
 		lib = importlib.import_module(mod_name)
 		assert lib is not None, f"Failed to import {label} ({mod_name})"
@@ -54,18 +43,11 @@ def test_package_import(mod_name: str, label: str) -> None:
 
 
 def test_nlopt_optimization() -> None:
-	"""Validates NLopt functionality with a simple constrained optimization problem.
-
-	The test solves:
-		minimize f(x) = x^2
-		subject to x >= 2
-
-	This ensures the NLopt C-extensions are correctly linked to the Python interpreter.
-	"""
+	r"""NLopt (MMA) solves :math:`\min x^2` s.t. :math:`x \ge 2`: :math:`x = 2` (atol :math:`10^{-3}`)."""
 
 	# Problem: min x^2 subject to x >= 2
 	def myfunc(x: np.ndarray[Any, np.dtype[np.float64]], grad: np.ndarray[Any, np.dtype[np.float64]]) -> float:
-		"""Objective function for NLopt: f(x) = x^2."""
+		r""":math:`f(x) = x^2` and its gradient."""
 		if grad.size > 0:
 			grad[0] = 2.0 * x[0]
 		return x[0] ** 2
@@ -77,16 +59,12 @@ def test_nlopt_optimization() -> None:
 
 	x = opt.optimize([10.0])
 
-	assert np.isclose(x[0], 2.0, atol=1e-3), f"Optimization failed: expected 2.0, got {x[0]}"
+	assert np.isclose(x[0], 2.0, atol=1e-3, rtol=0.0), f"Optimization failed: expected 2.0, got {x[0]}"
 	assert opt.last_optimum_value() is not None
 
 
 def test_scipy_numpy_linkage() -> None:
-	"""Checks SciPy/NumPy linkage via SVD (Singular Value Decomposition).
-
-	This test ensures that SciPy is correctly interfacing with underlying
-	BLAS/LAPACK libraries through NumPy arrays.
-	"""
+	r"""SciPy SVD of a NumPy :math:`5 \times 5` matrix returns 5 singular values (BLAS/LAPACK link)."""
 	try:
 		a = np.random.rand(5, 5)
 		_u, s, _vh = scipy.linalg.svd(a)
@@ -96,13 +74,33 @@ def test_scipy_numpy_linkage() -> None:
 
 
 def test_dolfin_mech_specific() -> None:
-	"""Performs a specific health check for the dolfin_mech package.
-
-	Ensures the module is not only present but contains expected metadata.
-	"""
+	r"""``dolfin_mech`` imports and has a ``__version__``."""
 	try:
 		import dolfin_mech
 
 		assert hasattr(dolfin_mech, "__version__")
 	except ImportError:
 		pytest.fail("dolfin_mech is missing")
+
+
+def test_quadrature_degree_per_integral() -> None:
+	r"""FFC honours ``dx(degree=q)`` per integral in residuals and Jacobians (``ResidualRows``).
+
+	A summed residual and its Jacobian, with one term at degree 8 and one at degree 2, equal the sums of
+	the separately assembled terms. Not true for a scalar functional (rank 0), see ``ResidualRows``.
+	"""
+	import dolfin
+
+	mesh = dolfin.UnitCubeMesh(2, 2, 2)
+	x = dolfin.SpatialCoordinate(mesh)[0]  # type: ignore  # ufl_legacy: __getitem__ added at runtime
+	space = dolfin.FunctionSpace(mesh, "CG", 2)
+	u, test = dolfin.Function(space), dolfin.TestFunction(space)
+	u.interpolate(dolfin.Expression("1.0 + x[0]*x[1]", degree=2))
+	high = x**4 * u**3 * test * dolfin.dx(domain=mesh, degree=8)
+	low = x**6 * u * test * dolfin.dx(domain=mesh, degree=2)
+	split = dolfin.assemble(high).get_local() + dolfin.assemble(low).get_local()
+	exact_low = x**6 * u * test * dolfin.dx(domain=mesh, degree=8)
+	assert abs(dolfin.assemble(low).get_local() - dolfin.assemble(exact_low).get_local()).max() > 1e-8  # degree acts
+	assert dolfin.assemble(high + low).get_local() == pytest.approx(split, rel=0.0, abs=1e-14)
+	jac = dolfin.assemble(dolfin.derivative(high, u)).array() + dolfin.assemble(dolfin.derivative(low, u)).array()
+	assert dolfin.assemble(dolfin.derivative(high + low, u)).array() == pytest.approx(jac, rel=0.0, abs=1e-14)

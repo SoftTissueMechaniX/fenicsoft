@@ -1,8 +1,6 @@
-"""Poroelastic finite element operators for ROSALY.
+r"""Weak-form operators: mass balance rate, Darcy flux, fluid stress, hyper-elasticity, interface and cell terms.
 
-This sub-package provides a collection of weak form operators for modeling
-coupled fluid-solid interactions, including mass balance rates, Darcy
-diffusion, and fluid-to-solid stress coupling.
+``ResidualRows`` gives each term the quadrature degree and ``scale_factor`` of its residual row.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)
@@ -14,6 +12,7 @@ from . import cell, fluid_stress, hyper_elasticity
 from .change_rate import ChangeRate
 from .darcy_gradient import DarcyGradient
 from .interface_resistance import InterfaceResistance
+from .residual_rows import ResidualRows
 
 __all__ = [
 	"cell",
@@ -22,4 +21,5 @@ __all__ = [
 	"fluid_stress",
 	"hyper_elasticity",
 	"InterfaceResistance",
+	"ResidualRows",
 ]

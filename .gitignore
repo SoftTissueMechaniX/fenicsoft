@@ -90,6 +90,9 @@ slurm-*.out
 *[Oo]utput*/
 *[Rr]esult*/
 *[Mm]esh/
+# ...but not the source package fenicsoft.mesh and its tests
+!src/fenicsoft/mesh/
+!tests/unit/mesh/
 *[Ii]mage*/
 *[Dd]ata/
 
@@ -144,6 +147,7 @@ slurm-*.out
 .ruff_cache/
 .pytest_cache/
 .coverage
+htmlcov/
 
 # documentation build
 *api_toc.md

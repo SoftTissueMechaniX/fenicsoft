@@ -5,35 +5,20 @@
 # Date:            18-12-2025           #
 # ----------------------------------- #
 
-r"""Transient thermal diffusion simulation on a 2D rectangular domain.
+r"""Transient heat diffusion in a rectangle, with an initialising step.
 
-This module provides a structured implementation of a heat equation solver.
-It simulates temperature evolution in a solid medium with a Dirichlet boundary condition at the left inlet.
+Rectangle :math:`[0, L] \times [0, W]` at :math:`T_0 = 100`, cooled through its left face. Step 1
+(:math:`10^{-5}` s) ramps the left temperature from :math:`T_0` to 0; step 2 is the diffusion.
 
-Mathematical Formulation
-------------------------
-The transient heat equation is solved using an Implicit Euler scheme:
+.. image:: /_static/resources/transient_thermic_bcs.svg
+	:alt: Rectangle at T0, left face held at T = 0, other faces adiabatic
+	:width: 100%
+	:align: center
+
+Backward Euler:
 
 .. math::
-   \rho C_p \frac{T - T_n}{\Delta t} - \nabla \cdot (k \nabla T) = 0
-
-**Unknowns:**
-
-	* Temperature: :math:`T \in H^1(\Omega)`
-
-
-Boundary Conditions
--------------------
-
-* **At** :math:`x = 0` **(Inlet)**: Fixed cold temperature :math:`T = 0.0 °C`. An initial step is introduced to move
-   on the boundary from :math:`T_{initial}` to 0.0 °C.
-* **Other boundaries:** Adiabatic (natural :math:`\nabla T \cdot \mathbf{n} = 0`).
-
-
-Initial Conditions
-------------------
-
-* **Temperature:** :math:`T(x, y, t=0) = 100.0` throughout the domain :math:`\Omega`.
+	R_T = \int_{\Omega} \rho C_p \frac{T - T^n}{\Delta t}\,\delta T + k \nabla T \cdot \nabla \delta T \,\mathrm dV = 0
 """
 
 import logging
@@ -49,7 +34,7 @@ import dolfin_mech
 import matplotlib
 import pandas
 
-from fenicsoft import io
+from fenicsoft import integration, io, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
 from fenicsoft.mesh_geometries import (
 	GmshKeys,
@@ -79,7 +64,7 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class UserInputs:
-	"""Configuration parameters for the thermal diffusion simulation."""
+	r"""Inputs of the demo (SI units, :math:`T` in :math:`^\circ\mathrm C`)."""
 
 	project_prefix: Path = Path("./outputs")
 	stem_name: str = "thermal_diffusion_2steps"
@@ -96,10 +81,10 @@ class UserInputs:
 	sol_tol: Any = field(default_factory=lambda: [1e-12])
 	function_degree: int = 1
 
-	steps: Sequence[Any] = field(
+	steps: Sequence[integration.Step] = field(
 		default_factory=lambda: [
-			{"duration": 1e-5, "dt_ini": 1e-5, "dt_min": 1e-5},
-			{"duration": 1.0, "dt_ini": 0.05, "dt_min": 0.05},
+			integration.Step(duration=1e-5, init_dt=1e-5, min_dt=1e-5),
+			integration.Step(duration=1.0, init_dt=0.05, min_dt=0.05),
 		]
 	)
 
@@ -126,7 +111,7 @@ class UserInputs:
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Orchestrates the thermal FEM simulation and post-processing."""
+	r"""Run the demo: mesh, problem, solve, post-processing (MPI-aware)."""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
 
@@ -192,7 +177,7 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Construct the thermal problem object and temporal sequence."""
+	r"""Build the :math:`T` problem and its steps."""
 	problem = dolfin_mech.problems.Problem()
 	problem.set_mesh(mesh, define_facet_normals=True)
 	problem.set_measures(domains=domains_mf, boundaries=boundaries_mf, points=points_mf)
@@ -209,8 +194,7 @@ def initialise_problem(
 	problem.set_solution_function_space()
 	problem.set_solution_functions()
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element["duration"], dt_ini=element["dt_ini"], dt_min=element["dt_min"])
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 
@@ -218,7 +202,7 @@ def initialise_problem(
 def set_boundary_dirichlet(
 	problem: dolfin_mech.problems.Problem, boundaries_mf: dolfin.MeshFunction, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	"""Apply two-phase Dirichlet BCs: instantaneous drop followed by fixed value."""
+	r"""Apply :math:`T` on LEFT: ramp :math:`T_0 \to 0` in step 1, then 0."""
 	# Step 0: Ramp from T_initial to 0.0
 	problem.add_constraint(
 		V=problem.temp_subsol.fs,
@@ -239,76 +223,47 @@ def set_boundary_dirichlet(
 	return problem
 
 
-class OperatorThermalDiffusion(dolfin_mech.operators.Operator):
-	r"""Define the governing variational statement for transient thermal diffusion.
-
-	This operator implements the weak form of the heat equation using a
-	First-Order Implicit Euler temporal discretization. It balances the
-	rate of internal energy change (storage) with heat conduction (Fourier's Law).
-
-	**Mathematical Formulation:**
-	The residual form :math:`\mathcal{R}_T` is defined as:
+def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
+	r"""Register :math:`R_T` at every step: storage (``ChangeRate``) + conduction (``DarcyGradient``).
 
 	.. math::
-	   \mathcal{R}_T = \int_{\Omega} \left( \rho C_p \frac{T - T_n}{\Delta t} v
-	   + k \nabla T \cdot \nabla v \right) d\Omega = 0
+		R_T = \underbrace{\rho C_p \int_{\Omega} \frac{T - T^n}{\Delta t}\,\delta T \,\mathrm dV}_{\texttt{ChangeRate}}
+		+ \underbrace{\int_{\Omega} \nabla\delta T \cdot (k\mathbf I)\, \nabla T \,\mathrm dV}_{\texttt{DarcyGradient}}
 
-	where:
-	    * :math:`T` is the temperature at the current time step.
-	    * :math:`T_n` is the temperature at the previous time step.
-	    * :math:`v` is the scalar test function.
-	    * :math:`\Delta t` is the time increment.
+	Args:
+	    problem: Problem holding the temperature subsol.
+	    user_inputs: Inputs (:math:`k`, :math:`\rho C_p`).
+
+	Returns:
+	    The problem.
 	"""
+	temperature = problem.temp_subsol
+	k_therm = user_inputs.thermal_params["k_therm"]  # W/m/K
+	rho_cp = user_inputs.thermal_params["rho_cp"]  # J/m^3/K
+	identity = dolfin.Identity(problem.mesh.geometry().dim())
 
-	def __init__(self, problem: dolfin_mech.problems.Problem, k: float, rho_cp: float):
-		r"""Initialize the thermal diffusion operator.
-
-		Args:
-		    problem (dolfin_mech.problems.Problem): The mechanics problem container holding
-		        the temperature sub-solution and measures.
-		    k (float): Thermal conductivity of the medium (:math:`W \cdot m^{-1} \cdot K^{-1}`).
-		    rho_cp (float): Volumetric heat capacity (:math:`\rho \cdot C_p`, in :math:`J \cdot m^{-3} \cdot K^{-1}`).
-
-		"""
-		super().__init__()
-		temp = problem.temp_subsol.subfunc
-		temp_n = problem.temp_subsol.func_old
-		v = problem.temp_subsol.dsubtest
-		self.measure = problem.dV
-		self.tv_dt = dolfin_mech.core.TimeVaryingConstant(1.0)
-		dt = self.tv_dt.val
-
-		self.res_form = (
-			rho_cp * (temp - temp_n) / dt * v * self.measure
-			+ k * dolfin.dot(dolfin.grad(temp), dolfin.grad(v)) * self.measure
-		)
-
-	def set_dt(self, dt: float):
-		r"""Update the time step value in the weak form.
-
-		This method is called by the dolfin_mech TimeIntegrator at each increment
-		to ensure the temporal term remains accurate during adaptive stepping.
-
-		Args:
-		    dt (float): The current time increment :math:`\Delta t`.
-
-		"""
-		self.tv_dt.set_value(dt)
-
-
-def set_weak_form(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> dolfin_mech.problems.Problem:
-	"""Define and register the thermal operator for all simulation steps."""
-	op_therm = OperatorThermalDiffusion(
-		problem, user_inputs.thermal_params["k_therm"], user_inputs.thermal_params["rho_cp"]
+	op_storage = operators.ChangeRate(
+		function=temperature.subfunc,
+		function_old=temperature.func_old,
+		test=temperature.dsubtest,
+		dx=problem.dV,
+		scale_factor=rho_cp,
+	)
+	op_conduction = operators.DarcyGradient(
+		function=temperature.subfunc,
+		test=temperature.dsubtest,
+		conductivity=k_therm * identity,
+		dx=problem.dV,
 	)
 
 	for index_step in range(len(problem.steps)):
-		problem.add_operator(operator=op_therm, k_step=index_step)
+		problem.add_operator(operator=op_storage, k_step=index_step)
+		problem.add_operator(operator=op_conduction, k_step=index_step)
 	return problem
 
 
 def set_qois(problem: dolfin_mech.problems.Problem, geometry_config: RectangleGeometry) -> dolfin_mech.problems.Problem:
-	"""Define monitoring probes at key domain locations."""
+	r"""Register the temperature probes."""
 	pts = {
 		"temp_right": [geometry_config.length, geometry_config.width / 2],
 		"temp_middle": [geometry_config.length / 2, geometry_config.width / 2],
@@ -328,7 +283,7 @@ def set_qois(problem: dolfin_mech.problems.Problem, geometry_config: RectangleGe
 def solve_problem(
 	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
 ) -> bool:
-	"""Execute the temporal integration with adaptive time-stepping."""
+	r"""Solve with Newton and the adaptive time integrator."""
 	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
 		parameters={
@@ -355,7 +310,7 @@ def solve_problem(
 
 
 def post_processing(results_base_name: Path, images_folder: Path) -> None:
-	"""Analyze results and generate time-series plots."""
+	r"""Plot the probed temperatures against time."""
 	dat_file = str(results_base_name) + "-qois.dat"
 	if rank == 0:
 		if Path(dat_file).exists():

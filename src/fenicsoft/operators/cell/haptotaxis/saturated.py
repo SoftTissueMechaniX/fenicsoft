@@ -5,11 +5,18 @@
 # Date:            23-03-2026         #
 # ----------------------------------- #
 
-"""Module for cell haptotaxis flux operators in biomechanical simulations.
+r"""Saturated cell haptotaxis :math:`R_c`: haptotactic flux switched off as :math:`\Phi_c` reaches :math:`\Phi_c^{max}`.
 
-This module provides the implementation of haptotactic movement, where cell
-migration is driven by the gradient of an adhesive substrate concentration.
-It leverages an internal smoothed variable to ensure numerical stability.
+.. math::
+	\mathbf{Q}_h = h_\phi\, \max\Big(1 - \frac{\Phi_c}{\Phi_c^{max}}, 0\Big)\,
+	\Phi_c\, \mathbf{C}^{-1} \nabla(\phi_s \rho_s), \qquad
+	R_c \mathrel{+}= -s \int_{\Omega_0} \mathbf{Q}_h \cdot \nabla\delta\Phi_c \, \mathrm{d}V
+
+The clamp at 0 (:func:`~fenicsoft.ufl_functions.macaulay`) avoids a reversed, anti-diffusive flux when
+oscillations push :math:`\Phi_c` above :math:`\Phi_c^{max}`. :class:`SaturatedHaptotaxisFlux` uses
+:math:`\phi_s = \phi_{s0}/J`;
+:class:`SaturatedHaptotaxisFluxSmooth` uses the projection :math:`\tilde\phi_s` of
+:class:`~fenicsoft.operators.cell.haptotaxis.internal_variable.SubstrateProjection`.
 """
 
 from __future__ import annotations
@@ -19,59 +26,29 @@ from typing import Any, Union
 import dolfin
 import dolfin_mech
 
+from ....materials.saturated_mixture import solid_fraction
+from ....ufl_functions import macaulay
+
 
 class SaturatedHaptotaxisFlux(dolfin_mech.operators.Operator):
-	r"""Operator representing the physically limited haptotactic flux of cells.
+	r"""Saturated haptotaxis term with :math:`\phi_s = \phi_{s0}/J` (module docstring).
 
-	This class models the directed migration of cells towards higher substrate
-	gradients, while explicitly enforcing a physical limit on how closely cells
-	can pack together (steric saturation).
-
-	The haptotactic velocity is scaled down by a saturation multiplier calculated
-	as (1.0 - (current_concentration / max_concentration)). As the local cellular
-	density approaches the maximum allowed threshold, this multiplier smoothly
-	reduces the migration speed to zero. This physically represents a fully
-	congested porous matrix where cells can no longer advance.
-
-	The haptotactic flux is defined as:
-
-	.. math::
-		\mathbf{Q}_{\text{hapt}} = h_{\phi} * sat * \Phi_c \mathbf{C}^{-1} \nabla_X () \frac{\phi_{s0}}{J} \rho_s )
-
-	where :math:`\Phi_c` is the cellular volume fraction in the reference configuration,
-	:math:`h_{\phi}` is the haptotactic sensitivity, and :math:`\phi_s = \phi_{s0}/J`
-	is the current solid fraction. :math:`\left(1-\frac{\Phi_c}{\Phi_{c_{max}}}\right)`
-
-	.. note::
-		**Solver Safety & Anti-Diffusion Prevention:**
-			In standard Finite Element Methods, minor numerical oscillations can
-			temporarily push the concentration slightly above the maximum physical
-			limit. If evaluated purely mathematically, the saturation multiplier
-			would become negative. This creates a highly unstable 'anti-diffusion'
-			effect (cells repelling the gradient and moving backwards), which rapidly
-			causes the Newton solver to crash.
-
-			To guarantee stability, this operator uses a FEniCS conditional statement
-			to strictly clip the saturation multiplier at a minimum of 0.0. If the
-			cell fraction exceeds the maximum limit, the advection flux is simply
-			switched off, allowing other operators (like diffusion or apoptosis)
-			to naturally dissipate the congestion.
-
-	Parameters:
-		phi_c (dolfin.Function):The cellular volume fraction (reference).
-		phi_s_0 (dolfin.Function or dolfin.Constant or float):The initial solid volume fraction.
-		rho_s (dolfin.Function or dolfin.Constant or float):The solid density.
-		problem (dolfin_mech.problems.MechanicsProblem): The mechanics problem container providing
-		   kinematics (notably :math:`J` and :math:`\mathbf{C}^{-1}`).
-		h_phi (float or dolfin.Constant): The haptotactic sensitivity coefficient.
-		phi_c_max: The absolute maximum allowable cellular volume fraction.
-		test (dolfin.TestFunction): The test function associated with the cell transport equation.
-		measure  (dolfin.Measure): The integration measure (typically ``dx``).
+	Args:
+	    phi_c: Cell fraction :math:`\Phi_c` (reference).
+	    phi_s_0: Initial solid fraction :math:`\phi_{s0}`.
+	    rho_s: Solid density :math:`\rho_s`.
+	    problem: Mechanics problem exposing ``kinematics.J`` and ``kinematics.C_inv``.
+	    h_phi: Haptotactic sensitivity :math:`h_\phi`.
+	    phi_c_max: Maximum cell fraction :math:`\Phi_c^{max}`.
+	    test: Test function :math:`\delta\Phi_c`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-		Q (ufl.Form): The symbolic haptotactic flux vector.
-		res_form (ufl.Form): The resulting residual contribution
-		   :math:`-\int_{\Omega_0} \mathbf{Q}_{\text{hapt}} \cdot \nabla_X \psi \, dV`.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    Q: Flux :math:`\mathbf{Q}_h`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -84,72 +61,45 @@ class SaturatedHaptotaxisFlux(dolfin_mech.operators.Operator):
 		phi_c_max: float | dolfin.Constant | dolfin.Function,
 		test: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initalise operator."""
+		r"""Build :math:`\mathbf{Q}_h` and the residual form."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 		kin = problem.kinematics
 
-		# Steric Saturation Term
-		raw_saturation = 1.0 - (phi_c / phi_c_max)
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
 
-		saturation = dolfin.conditional(phi_c > phi_c_max, 0.0, raw_saturation)
-
-		grad_phi_s = dolfin.grad(phi_s_0 * rho_s / kin.J)
+		grad_phi_s = dolfin.grad(solid_fraction(kin.J, phi_s_0) * rho_s)
 
 		# Q_hapt = h_phi * Phi_c * C_inv * grad_X(phi_s)
 		self.Q = saturation * h_phi * phi_c * kin.C_inv * grad_phi_s
 
 		# R_hapt = - integral( Q_hapt . grad_X(test) dV )
-		self.res_form = -dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
+		self.res_form = -scale_factor * dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
 
 
 class SaturatedHaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
-	r"""Operator representing saturated haptotaxis using a smoothed substrate field.
+	r"""Saturated haptotaxis term with the smoothed fraction :math:`\tilde\phi_s` (module docstring).
 
-	This class provides the same physical limits and solver safeguards as
-	`SaturatedHaptotaxisFlux`, but calculates the substrate gradient using a
-	continuously smoothed projection field. This avoids the disruptive gradient
-	discontinuities that occur when evaluating the raw kinematics Jacobian over
-	discrete finite elements.
-
-	The haptotactic velocity is scaled by a clamped saturation multiplier to
-	ensure that cells stop migrating once the local space is fully occupied,
-	completely preventing numerical anti-diffusion crashes.
-
-	.. math::
-		\mathbf{Q}_{hapt} = h_{\phi} * sat * \Phi_c \mathbf{C}^{-1} \nabla_X (\tilde{\phi}_s \rho_s)
-
-	where :math:`\tilde{\phi}_s` is the continuously smoothed substrate volume
-	fraction (computed monolithically via :class:`SubstrateProjection`), acting as
-	a stable surrogate for :math:`\phi_{s0} / J`. :math:`\left(1-\frac{\Phi_c}{\Phi_{c_{max}}}\right)`
-
-	.. note::
-		**Combined Stability:**
-			This operator offers maximum robustness by combining two safeguards:
-			1. The `phi_s_smooth` variable prevents infinite spikes caused by
-			differentiating discrete Jacobian discontinuities during large strains.
-			2. The conditional saturation clamp prevents negative advection fluxes
-			caused by localized numerical overshoots above the maximum cell density.
+	Combines both safeguards: no :math:`\nabla(1/J)` and no negative saturation factor.
 
 	Args:
-		phi_c (dolfin.Function): The cellular volume fraction in the reference
-			configuration.
-		phi_s_smooth (dolfin.Function): The continuously smoothed substrate volume
-			fraction, acting as the numerically stable proxy for the true
-			concentration.
-		problem (Any): The mechanics problem container holding the kinematic
-			variables (e.g., :math:`\mathbf{C}^{-1}`) and mesh data.
-		h_phi (Union[float, dolfin.Constant]): The haptotactic sensitivity
-			coefficient.
-		phi_c_max: The absolute maximum allowable cellular volume fraction.
-		test (Any): The test function associated with the cell concentration field.
-		measure (dolfin.Measure): The FEniCS integration measure.
+	    phi_c: Cell fraction :math:`\Phi_c` (reference).
+	    phi_s_smooth: Smoothed solid fraction :math:`\tilde\phi_s`, surrogate of :math:`\phi_{s0}/J`.
+	    rho_s: Solid density :math:`\rho_s`.
+	    problem: Mechanics problem exposing ``kinematics.C_inv``.
+	    h_phi: Haptotactic sensitivity :math:`h_\phi`.
+	    phi_c_max: Maximum cell fraction :math:`\Phi_c^{max}`.
+	    test: Test function :math:`\delta\Phi_c`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-		measure (dolfin.Measure): The integration measure.
-		Q (dolfin.Form): The symbolic haptotactic flux vector expression.
-		res_form (dolfin.Form): The resulting residual form added to the global
-			weak formulation.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    Q: Flux :math:`\mathbf{Q}_h`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -162,14 +112,13 @@ class SaturatedHaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 		phi_c_max: float | dolfin.Constant | dolfin.Function,
 		test: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initalise operator."""
+		r"""Build :math:`\mathbf{Q}_h` and the residual form."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 		kin = problem.kinematics
-		# Steric Saturation Term
-		raw_saturation = 1.0 - (phi_c / phi_c_max)
-
-		saturation = dolfin.conditional(phi_c > phi_c_max, 0.0, raw_saturation)
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
 
 		grad_phi_s = dolfin.grad(phi_s_smooth * rho_s)
 
@@ -177,4 +126,4 @@ class SaturatedHaptotaxisFluxSmooth(dolfin_mech.operators.Operator):
 		self.Q = saturation * h_phi * phi_c * kin.C_inv * grad_phi_s
 
 		# R_hapt = - integral( Q_hapt . grad_X(test) dV )
-		self.res_form = -dolfin.dot(self.Q, dolfin.grad(test)) * self.measure
+		self.res_form = -scale_factor * dolfin.dot(self.Q, dolfin.grad(test)) * self.measure

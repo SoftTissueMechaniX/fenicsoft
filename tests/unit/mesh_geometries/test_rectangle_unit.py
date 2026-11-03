@@ -1,10 +1,4 @@
-"""Unit tests for the rectangle geometry definition.
-
-This module validates the 2D coordinate logic for rectangle edges and
-the integrity of the RectangleMarker enumeration.
-Validates the Gmsh 2D rectangle creation and the identification of
-1D boundary edges versus the 2D domain surface.
-"""
+r"""Unit tests for :mod:`fenicsoft.mesh_geometries.rectangle`: edge identifiers and 2D gmsh generation."""
 
 from pathlib import Path
 
@@ -17,7 +11,7 @@ from fenicsoft.mesh_geometries.rectangle import RectangleGeometry, RectangleMark
 
 
 def test_rectangle_geometry_initialization() -> None:
-	"""Verify that RectangleGeometry correctly stores dimensions and ref_lengths."""
+	r"""``RectangleGeometry`` stores length, width and ``ref_lengths = (L, W, W)``."""
 	len, wid = 10.0, 2.0
 	geom = RectangleGeometry(length=len, width=wid)
 	assert geom.length == len
@@ -26,10 +20,7 @@ def test_rectangle_geometry_initialization() -> None:
 
 
 def test_rectangle_identifiers_logic() -> None:
-	"""Verify that 1D bounding boxes for edges are correctly calculated.
-
-	Specifically checks the RIGHT and BACK edges for correct coordinate alignment.
-	"""
+	r"""RIGHT, BACK and DOMAIN bounding boxes have the expected corners."""
 	len, wid = 5.0, 3.0
 	geom = RectangleGeometry(length=len, width=wid)
 	ids = {tagger.marker: tagger.identifier for tagger in geom.identifiers}
@@ -45,20 +36,13 @@ def test_rectangle_identifiers_logic() -> None:
 
 
 def test_rectangle_marker_values() -> None:
-	"""Ensure RectangleMarkers are distinct and properly enumerated."""
+	r"""``RectangleMarker`` has 5 distinct members."""
 	assert RectangleMarker.LEFT != RectangleMarker.RIGHT
 	assert len(set(RectangleMarker)) == 5
 
 
 def test_rectangle_mesh_generation_and_tagging(tmp_path: Path) -> None:
-	"""Verify the full pipeline for generating a 2D rectangle mesh.
-
-	This confirms that the 4 edges and the 1 surface are correctly
-	identified by Gmsh using BoundingBox logic.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""A unit rectangle mesh has 4 edge groups and 1 surface group, LEFT named ``"LEFT"``."""
 	geom = RectangleGeometry(length=1.0, width=1.0)
 	opts = MeshOptions(min_size=0.2, max_size=0.2)
 
@@ -81,7 +65,7 @@ def test_rectangle_mesh_generation_and_tagging(tmp_path: Path) -> None:
 
 
 def test_rectangle_area_calculation(tmp_path: Path) -> None:
-	"""Verify that the generated surface area matches L * W."""
+	r"""The gmsh surface area equals :math:`L W`."""
 	len, wid = 2.0, 4.0
 	geom = RectangleGeometry(length=len, width=wid)
 	opts = MeshOptions(1.0, 1.0)
@@ -94,11 +78,11 @@ def test_rectangle_area_calculation(tmp_path: Path) -> None:
 		surfaces = gmsh.model.getEntities(dim=2)
 		actual_area = gmsh.model.occ.getMass(2, surfaces[0][1])
 
-		assert actual_area == pytest.approx(len * wid)
+		assert actual_area == pytest.approx(len * wid, rel=1e-12, abs=0.0)
 
 
 def test_rectangle_mesh_vertex_positions(tmp_path: Path) -> None:
-	"""Verify that mesh vertices stay within the geometric bounds."""
+	r"""Mesh nodes stay in :math:`[0, L] \times [0, W]` and include both opposite corners."""
 	length, width = 5.0, 2.0
 	geom = RectangleGeometry(length=length, width=width)
 	opts = MeshOptions(min_size=1.0, max_size=1.0)
@@ -114,15 +98,15 @@ def test_rectangle_mesh_vertex_positions(tmp_path: Path) -> None:
 		assert np.min(points[:, 1]) >= -1e-9
 		assert np.max(points[:, 1]) <= width + 1e-9
 
-		has_origin = any(np.allclose(p, [0, 0, 0], atol=1e-7) for p in points)
-		has_far_corner = any(np.allclose(p, [length, width, 0], atol=1e-7) for p in points)
+		has_origin = any(np.allclose(p, [0, 0, 0], atol=1e-7, rtol=0.0) for p in points)
+		has_far_corner = any(np.allclose(p, [length, width, 0], atol=1e-7, rtol=0.0) for p in points)
 
 		assert has_origin, "Mesh does not contain the origin vertex."
 		assert has_far_corner, "Mesh does not contain the far corner vertex."
 
 
 def test_rectangle_mesh_connectivity(tmp_path: Path) -> None:
-	"""Ensure basic manifold connectivity (no dangling elements)."""
+	r"""Every node used by a 2D element is a mesh node."""
 	geom = RectangleGeometry(length=1.0, width=1.0)
 	opts = MeshOptions(min_size=0.5, max_size=0.5)
 	generator = RectangleMeshGenerator(geom, opts, tmp_path)

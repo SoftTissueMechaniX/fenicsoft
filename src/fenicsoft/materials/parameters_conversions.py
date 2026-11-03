@@ -1,127 +1,131 @@
-"""Elasticity property calculations for ANR ROSALY.
+r"""Conversions between isotropic elastic moduli (:math:`E, \nu, \lambda, \mu, \kappa, M, C_1`).
 
-This module provides functions to derive various mechanical properties and
-elastic moduli required for finite element simulations.
+All functions accept floats or ``dolfin`` objects (``Constant``, ``Function``, ``MultiMeshFunction``). They return
+a ``float`` for float inputs, else a UFL expression (an arithmetic of ``dolfin`` coefficients is not a ``dolfin``
+object).
 """
 
 from typing import Union
 
 import dolfin
+from ufl_legacy.core.expr import Expr as UflExpr
 
 DolfinType = Union[float, dolfin.Constant, dolfin.Function, dolfin.MultiMeshFunction]
+ResultType = Union[float, UflExpr]
 
 
-def lame_lambda_from_young_poisson(young: DolfinType, poisson: DolfinType) -> DolfinType:
-	r"""Calculate the first Lamé parameter (lambda) from Young's modulus and Poisson's ratio.
-
-	The formula is given by:
-
-	.. math::
-	   \lambda = \frac{E\nu}{(1+\nu)(1-2\nu)}
+def lame_lambda_from_young_poisson(young: DolfinType, poisson: DolfinType) -> ResultType:
+	r"""First Lamé parameter :math:`\lambda = \frac{E\nu}{(1+\nu)(1-2\nu)}`.
 
 	Args:
-		young (DolfinType): Young's modulus (E).
-		poisson (DolfinType): Poisson's ratio (nu).
+	    young: Young's modulus :math:`E`.
+	    poisson: Poisson's ratio :math:`\nu`.
 
 	Returns:
-		DolfinType: The first Lamé parameter lambda.
+	    :math:`\lambda`.
 	"""
 	return (young * poisson) / ((1.0 + poisson) * (1.0 - 2.0 * poisson))
 
 
-def lame_mu_from_young_poisson(young: DolfinType, poisson: DolfinType) -> DolfinType:
-	r"""Calculate the second Lamé parameter (mu) / Shear modulus from Young's modulus and Poisson's ratio.
-
-	The formula is given by:
-
-	.. math::
-	   \mu = \frac{E}{2(1+\nu)}
+def lame_mu_from_young_poisson(young: DolfinType, poisson: DolfinType) -> ResultType:
+	r"""Shear modulus (second Lamé parameter) :math:`\mu = \frac{E}{2(1+\nu)}`.
 
 	Args:
-		young (DolfinType): Young's modulus (E).
-		poisson (DolfinType): Poisson's ratio (nu).
+	    young: Young's modulus :math:`E`.
+	    poisson: Poisson's ratio :math:`\nu`.
 
 	Returns:
-		DolfinType: The second Lamé parameter mu (shear modulus).
+	    :math:`\mu`.
 	"""
 	return young / (2.0 * (1.0 + poisson))
 
 
-def young_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> DolfinType:
-	r"""Calculate Young's modulus from Lamé parameters.
-
-	The formula is given by:
-
-	.. math::
-	   E = \frac{\mu(3\lambda + 2\mu)}{\lambda + \mu}
+def young_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> ResultType:
+	r"""Young's modulus :math:`E = \frac{\mu(3\lambda + 2\mu)}{\lambda + \mu}`.
 
 	Args:
-		lame_lambda (DolfinType): First Lamé parameter lambda.
-		lame_mu (DolfinType): Second Lamé parameter mu.
+	    lame_lambda: First Lamé parameter :math:`\lambda`.
+	    lame_mu: Shear modulus :math:`\mu`.
 
 	Returns:
-		DolfinType: The Young's modulus (E).
+	    :math:`E`.
 	"""
 	return lame_mu * (3.0 * lame_lambda + 2.0 * lame_mu) / (lame_lambda + lame_mu)
 
 
-def poisson_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> DolfinType:
-	r"""Calculate Poisson's ratio from Lamé parameters.
-
-	The formula is given by:
-
-	.. math::
-	   \nu = \frac{\lambda}{2(\lambda + \mu)}
+def poisson_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> ResultType:
+	r"""Poisson's ratio :math:`\nu = \frac{\lambda}{2(\lambda + \mu)}`.
 
 	Args:
-		lame_lambda (DolfinType): First Lamé parameter lambda.
-		lame_mu (DolfinType): Second Lamé parameter mu.
+	    lame_lambda: First Lamé parameter :math:`\lambda`.
+	    lame_mu: Shear modulus :math:`\mu`.
 
 	Returns:
-		DolfinType: The Poisson's ratio (nu).
+	    :math:`\nu`.
 	"""
 	return lame_lambda / (2.0 * (lame_lambda + lame_mu))
 
 
-def get_longitudinal_modulus_young_poisson(young: DolfinType, nu: DolfinType) -> DolfinType:
-	r"""Calculate the longitudinal modulus from Young's modulus and Poisson's ratio.
+def get_longitudinal_modulus_young_poisson(young: DolfinType, nu: DolfinType) -> ResultType:
+	r"""Longitudinal (P-wave, confined compression) modulus :math:`M = \frac{E(1-\nu)}{(1+\nu)(1-2\nu)}`.
 
-	The longitudinal modulus (:math:`M`), assuming E>0 and :math:`\nu \in [0,\,0.5]` is determined
-	using the following formula:
-
-	.. math::
-	   M = \frac{E(1 - \nu)}{(1 + \nu)(1 - 2\nu)}
+	Valid for :math:`E > 0`, :math:`\nu \in [0, 0.5)`.
 
 	Args:
-	    young (float): Young's modulus (:math:`E`) of the material.
-	    nu (float): Poisson's ratio (:math:`\nu`) of the material.
+	    young: Young's modulus :math:`E`.
+	    nu: Poisson's ratio :math:`\nu`.
 
 	Returns:
-	    float: The calculated longitudinal modulus.
-
-	Note:
-	    This modulus, also known as the P-wave modulus, is used in
-	    linear elasticity for constrained compression.
-
+	    :math:`M`.
 	"""
 	return (young * (1 - nu)) / ((1 + nu) * (1 - 2 * nu))
 
 
-def c1_from_shear_modulus(mu: DolfinType) -> DolfinType:
-	"""Calculate the Neo-Hookean C1 parameter from the shear modulus (mu)."""
+def c1_from_shear_modulus(mu: DolfinType) -> ResultType:
+	r"""Neo-Hookean :math:`C_1 = \mu / 2`.
+
+	Args:
+	    mu: Shear modulus :math:`\mu`.
+
+	Returns:
+	    :math:`C_1`.
+	"""
 	return mu / 2.0
 
 
-def shear_modulus_from_c1(c1: DolfinType) -> DolfinType:
-	"""Calculate the shear modulus (mu) from the Neo-Hookean C1 parameter."""
+def shear_modulus_from_c1(c1: DolfinType) -> ResultType:
+	r"""Shear modulus :math:`\mu = 2 C_1` from the neo-Hookean :math:`C_1`.
+
+	Args:
+	    c1: Neo-Hookean coefficient :math:`C_1`.
+
+	Returns:
+	    :math:`\mu`.
+	"""
 	return c1 * 2.0
 
 
-def bulk_modulus_from_young_poisson(young: DolfinType, poisson: DolfinType) -> DolfinType:
-	"""Calculate Bulk Modulus (kappa) from Young's modulus and Poisson's ratio."""
+def bulk_modulus_from_young_poisson(young: DolfinType, poisson: DolfinType) -> ResultType:
+	r"""Bulk modulus :math:`\kappa = \frac{E}{3(1-2\nu)}` (3D).
+
+	Args:
+	    young: Young's modulus :math:`E`.
+	    poisson: Poisson's ratio :math:`\nu`.
+
+	Returns:
+	    :math:`\kappa`.
+	"""
 	return young / (3.0 * (1.0 - 2.0 * poisson))
 
 
-def bulk_modulus_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> DolfinType:
-	"""Calculate Bulk Modulus (kappa) from Lamé parameters."""
+def bulk_modulus_from_lame(lame_lambda: DolfinType, lame_mu: DolfinType) -> ResultType:
+	r"""Bulk modulus :math:`\kappa = \lambda + \frac{2}{3}\mu` (3D).
+
+	Args:
+	    lame_lambda: First Lamé parameter :math:`\lambda`.
+	    lame_mu: Shear modulus :math:`\mu`.
+
+	Returns:
+	    :math:`\kappa`.
+	"""
 	return lame_lambda + (2.0 / 3.0) * lame_mu

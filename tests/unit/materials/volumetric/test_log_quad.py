@@ -1,116 +1,73 @@
-"""Unit tests for the LogQuadratic Volumetric Penalty material law."""
+r"""Unit tests for the log-quadratic volumetric penalty: storage and closed-form values. Requires ``dolfin``."""
 
-from unittest.mock import MagicMock, patch
+import math
+from typing import Any, Callable
+from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
+from dolfin_mech.kinematics import Kinematics
 
 from fenicsoft.materials.volumetric import (
 	LogQuadraticVolumetricPenalty,
 	VolumetricPenaltyParameters,
 )
 
-# =============================================================================
-# Fixtures
-# =============================================================================
+KAPPA = 1000.0
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
 
 
-@pytest.fixture
-def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
-	return VolumetricPenaltyParameters(kappa=1e6)
+def _law(state: tuple[Kinematics, Any]) -> tuple[LogQuadraticVolumetricPenalty, Any]:
+	r"""Log-quadratic penalty (:math:`\kappa = 1000`) on ``state = (kinematics, mesh)``."""
+	kin, mesh = state
+	return LogQuadraticVolumetricPenalty(kinematics=kin, parameters=VolumetricPenaltyParameters(kappa=KAPPA)), mesh
 
 
-def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object.
-
-	Provides the specific tensors required by volumetric penalties.
-	"""
-	kin = MagicMock()
-
-	kin.J = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	kin.F.T = MagicMock()
-
-	return kin
-
-
-# =============================================================================
-# Tests: Initialization
-# =============================================================================
-
-
-def test_log_quadratic_initialization(penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that the penalty law initializes its base attributes correctly."""
-	kin = create_mock_kinematics()
-	law = LogQuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters, name="vol_penalty")
+def test_log_quadratic_initialization(mock_kinematics: MagicMock) -> None:
+	r"""The law stores name, kinematics and parameters."""
+	parameters = VolumetricPenaltyParameters(kappa=KAPPA)
+	law = LogQuadraticVolumetricPenalty(kinematics=mock_kinematics, parameters=parameters, name="vol_penalty")
 
 	assert law.name == "vol_penalty"
-	assert law.kinematics is kin
-	assert law.parameters is penalty_parameters
+	assert law.kinematics is mock_kinematics
+	assert law.parameters is parameters
 
 
-# =============================================================================
-# Tests: Constitutive Law Tensors
-# =============================================================================
-
-
-@patch("fenicsoft.materials.volumetric.log_quad.dolfin.ln")
-def test_log_quadratic_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that ener, pk2, pk1, and cauchy assemble without Python errors.
-
-	We patch `dolfin.ln` to return a MagicMock, preventing the need for an
-	active FEniCS UFL environment while validating the mathematical graph operations.
-	"""
-	mock_ln_result = MagicMock()
-	mock_dolfin_ln.return_value = mock_ln_result
-
-	kin = create_mock_kinematics()
-	law = LogQuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
-
-	ener = law.ener
-	assert ener is not None
-	# Verify dolfin.ln was called exactly with the Jacobian J
-	mock_dolfin_ln.assert_called_with(kin.J)
-
-	mock_dolfin_ln.reset_mock()
-
-	pk2 = law.pk2
-	assert pk2 is not None
-	mock_dolfin_ln.assert_called_once_with(kin.J)
-	assert kin.C_inv.called or hasattr(kin, "C_inv")
-
-	pk1 = law.pk1
-	assert pk1 is not None
-	assert kin.F.called or hasattr(kin, "F")
-
-	cauchy = law.cauchy
-	assert cauchy is not None
-
-	# J is used both inside ln(J) and in the Cauchy push-forward division
-	assert kin.J.called or hasattr(kin, "J")
-
-
-# =============================================================================
-# Tests: Mathematical Singularities
-# =============================================================================
-
-
-@patch("fenicsoft.materials.volumetric.log_quad.dolfin.ln")
-def test_log_quadratic_jacobian_singularity(
-	mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters
+def test_log_quadratic_values(
+	deform: Callable[..., tuple[Kinematics, Any]],
+	ref_kin: Callable[..., Any],
+	mean: Callable[..., float],
+	tensor_mean: Callable,
 ) -> None:
-	"""Tests that a non-physical inverted element (J <= 0) propagates errors.
+	r"""Closed forms on :data:`GRAD_DEF`.
 
-	If FEniCS evaluation attempts to compute ln(J) where J <= 0, it raises a ValueError
-	or math domain error. We verify the class doesn't swallow this exception.
+	.. math::
+		\Psi = \tfrac{\kappa}{2}(\ln J)^2, \quad \mathbf S = \kappa\ln J\,\mathbf C^{-1}, \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \mathbf P\mathbf F^T/J = \kappa J^{-1}\ln J\,\mathbf I
 	"""
-	# Simulate a math domain error when ln() receives an invalid J
-	mock_dolfin_ln.side_effect = ValueError("math domain error: J <= 0")
+	law, mesh = _law(deform(GRAD_DEF))
+	ref = ref_kin(GRAD_DEF)
+	log_j = math.log(ref.J)
+	pk2 = KAPPA * log_j * ref.C_inv
 
-	kin = create_mock_kinematics()
-	law = LogQuadraticVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
+	assert mean(law.ener, mesh) == pytest.approx(0.5 * KAPPA * log_j**2, rel=1e-12, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), ref.F @ pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), KAPPA * log_j / ref.J * ref.I, rtol=1e-12, atol=1e-12)
 
-	# Attempting to construct the energy graph with a failed ln() should raise
-	with pytest.raises(ValueError, match="math domain error: J <= 0"):
-		_ = law.ener
+
+def test_log_quadratic_small_strain_bulk_modulus_is_kappa(
+	dilate: Callable[[float], tuple[Kinematics, Any]], mean: Callable[..., float]
+) -> None:
+	r"""Near :math:`J = 1`, :math:`\sigma_{xx} = \kappa\ln J / J \approx \kappa(J - 1)`."""
+	jac = 1.0 + 1e-6
+	law, mesh = _law(dilate(jac))
+	assert mean(law.cauchy[0, 0], mesh) == pytest.approx(KAPPA * (jac - 1.0), rel=1e-5, abs=0.0)
+
+
+def test_log_quadratic_pk1_derives_from_energy(
+	deform: Callable[..., tuple[Kinematics, Any]], virtual_work: Callable
+) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` (UFL derivative)."""
+	energy_derivative, work = virtual_work(*_law(deform(GRAD_DEF)))
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)

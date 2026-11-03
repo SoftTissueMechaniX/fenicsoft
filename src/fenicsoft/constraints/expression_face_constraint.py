@@ -1,35 +1,11 @@
-r"""A coordinate-continuous, ramped Dirichlet constraint for ``dolfin_mech``.
+r"""Ramped Dirichlet constraint whose value varies with the coordinates, for ``dolfin_mech`` steps.
 
-``dolfin_mech.core.constraint.Constraint`` wraps a single ``dolfin.DirichletBC``
-together with a :class:`dolfin_mech.core.timevaryingconstant.TimeVaryingConstant`:
-the boundary value is a plain scalar or vector ``dolfin.Constant`` that is
-*spatially uniform* over the whole constrained (sub)domain and ramps linearly
-in the step's normalized time :math:`\tau`,
-
-.. math::
-
-    v(\tau) = (1 - \tau)\, v_{ini} + \tau\, v_{fin}.
-
-where :math:`v_{ini}` and :math:`v_{fin}` are the boundary values at the
-start and end of the step (``val_ini`` / ``val_fin``).
-
-There is no public API to make that value vary continuously over the
-constrained facets/subdomain as a function of the query point's coordinates
-(e.g. a ``lambda x: ...``) -- ``Problem.add_constraint`` only ever forwards to
-``Constraint.__init__``, which only accepts ``float``/``int`` (or plain
-lists/arrays for vector constants), asserted with an exact ``type(...) in
-(...)`` check.
-
-This module provides :class:`ExpressionFaceConstraint`, a minimal duck-typed
-alternative with the same public interface ``dolfin_mech``'s own time
-integrator and nonlinear solver expect from anything placed directly into
-``dolfin_mech.core.step.Step.constraints`` (bypassing
-``Problem.add_constraint`` entirely): a ``.bc`` attribute holding a real
-``dolfin.DirichletBC``, plus ``set_value_at_t_step``, ``restore_old_value``
-and ``homogenize`` methods. See the class docstring's "Mechanism" section for
-why these four members, specifically, are required, and how this class
-reuses ``TimeVaryingConstant`` itself (rather than reimplementing its
-increment bookkeeping) to stay correct.
+``dolfin_mech``'s ``Constraint`` only imposes a spatially uniform ``Constant`` ramped in the normalized step time
+:math:`\tau`, :math:`v(\tau) = (1-\tau) v_{ini} + \tau v_{fin}`; ``Problem.add_constraint`` accepts no
+coordinate-dependent value. :class:`ExpressionFaceConstraint` is a duck-typed replacement placed directly in
+``Step.constraints``: a ``.bc`` plus ``set_value_at_t_step``, ``restore_old_value`` and ``homogenize``.
+:func:`add_expression_constraint` is its ``Problem.add_constraint`` counterpart for a facet marker.
+Example of use: ``demos/beam_flexion`` (rigid rotation of a beam end).
 """
 
 from typing import Any
@@ -41,160 +17,105 @@ from dolfin_mech.core.timevaryingconstant import TimeVaryingConstant
 
 
 class ExpressionFaceConstraint:
-	r"""Ramped, coordinate-continuous Dirichlet constraint for ``dolfin_mech``.
+	r"""Dirichlet BC :math:`\mathbf{u} = \tau\, \mathrm{shape}(\mathbf{x})` driven by a ``TimeVaryingConstant``.
 
-	Builds one ``dolfin.DirichletBC`` from a ``dolfin.Expression`` instead of
-	a uniform ``dolfin.Constant``, so the imposed value can vary over the
-	constrained facets as a function of the physical coordinates
-	:math:`(x_0, x_1, x_2)`, while still ramping in time like a normal
-	``Constraint`` and remaining a drop-in element of
-	``dolfin_mech.core.step.Step.constraints`` / ``Problem.constraints``.
+	The imposed field must be linear in :math:`\tau` and zero at :math:`\tau = 0`. The Newton solve of
+	``dolfin_mech`` is incremental, so the Expression carries the increment ``dtau`` (not :math:`\tau`):
+	``tau`` computes the increment, homogenization and rollback, and its value is copied onto ``expression.dtau``.
+	For a facet marker, :func:`add_expression_constraint` builds and registers it in one call.
 
-	Requires the imposed field to be linear in the ramp parameter, i.e. of
-	the form :math:`\tau \cdot \mathrm{shape}(x)` with a zero field at
-	:math:`\tau = 0` (see
-	:func:`~analytics.beam_bending.rigid_cross_section_point_displacement`).
-	Under that assumption the class reuses an internal
-	``TimeVaryingConstant`` as a scalar increment calculator and copies its
-	value onto the compiled ``Expression``'s ``dtau`` parameter.
+	Example:
+	    .. code-block:: python
 
-	Attributes:
-	            bc (dolfin.DirichletBC): The underlying Dirichlet condition, built
-	                    from the coordinate-continuous ``dolfin.Expression``. This is the
-	                    only attribute ``dolfin_mech``'s assembly step reads.
-	            expression (dolfin.Expression): The live expression backing ``bc``;
-	                    exposed mainly for debugging/inspection.
+	        expression = dolfin.Expression("dtau*x[1]", degree=1, dtau=0.0)
+	        bc = dolfin.DirichletBC(V.sub(1), expression, boundaries_mf, marker_id)
+	        tau = TimeVaryingConstant(val_ini=0.0, val_fin=1.0)
+	        problem.steps[k_step].constraints.append(ExpressionFaceConstraint(expression, bc, tau))
 
 	Args:
-	            function_space (dolfin.FunctionSpace): The (sub)space the constraint
-	                    applies to, e.g. ``problem.displacement_subsol.fs.sub(1)``.
-	            cppcode (str): Raw C++ expression code for the spatial shape,
-	                    referencing ``x[0]``/``x[1]``/``x[2]`` and the scalar ramp
-	                    variable ``dtau`` (bound automatically by this class -- do not
-	                    pass ``dtau`` in ``spatial_kwargs``). For example,
-	                    ``"dtau*(w0 + x[1]*(cos(theta0) - 1.0))"``.
-	            spatial_kwargs (dict[str, float]): Fixed (non-ramped) scalar
-	                    parameters referenced by ``cppcode``, e.g. ``{"w0": 0.012,
-	                    "theta0": 0.0872}``. These are baked into the compiled expression
-	                    at construction time; build a new instance if they change (e.g.
-	                    between end faces, or if the analytical target itself changes).
-	            sub_domain (dolfin.SubDomain | None): A ``SubDomain`` identifying
-	                    where the BC applies. Mutually exclusive with
-	                    ``sub_domains``/``sub_domain_id``. Defaults to ``None``.
-	            sub_domains (dolfin.MeshFunction | None): A facet ``MeshFunction``.
-	                    Requires ``sub_domain_id``. Mutually exclusive with
-	                    ``sub_domain``. Defaults to ``None``.
-	            sub_domain_id (int | None): The marker value within ``sub_domains``
-	                    identifying the facets to constrain. Defaults to ``None``.
-	            tau_ini (float): Ramp start value, applied at ``t_step=0`` of
-	                    whichever step this constraint is registered on. Defaults to
-	                    ``0.0``.
-	            tau_fin (float): Ramp end value, applied at ``t_step=1``. Pass
-	                    ``tau_ini == tau_fin`` (e.g. both ``1.0``) for a step that holds
-	                    the field fixed at its already-reached value, mirroring a plain
-	                    ``Constraint``'s ``val=...`` (as opposed to ``val_ini``/
-	                    ``val_fin``) behavior. Defaults to ``1.0``.
-	            degree (int): Interpolation/quadrature degree passed to
-	                    ``dolfin.Expression``; should match the target function space's
-	                    degree. Defaults to ``1``.
-	            method (str | None): FEniCS BC search method (``"topological"``,
-	                    ``"geometric"``, ``"pointwise"``). Defaults to ``None`` (dolfin's
-	                    own default, ``"topological"``).
+	    expression: Field :math:`\mathrm{d}\tau\, \mathrm{shape}(\mathbf{x})`, with a ``dtau`` parameter
+	        (initialized to ``0.0``).
+	    bc: ``dolfin.DirichletBC`` built from ``expression``.
+	    tau: Ramp :math:`\tau_{ini} \to \tau_{fin}` of the step; ``val_ini == val_fin`` holds the field fixed.
+	        One instance per constraint (not shared: each call advances it).
 
-	Raises:
-	            AssertionError: If neither, or both, of ``sub_domain`` and
-	                    (``sub_domains``, ``sub_domain_id``) are provided.
+	Attributes:
+	    expression: The ``dolfin.Expression`` behind ``bc``.
+	    bc: The ``dolfin.DirichletBC`` read by ``dolfin_mech``.
+	    tau: The ramp driving ``expression.dtau``.
 	"""
 
-	def __init__(
-		self,
-		function_space: dolfin.FunctionSpace,
-		cppcode: str,
-		spatial_kwargs: dict[str, float],
-		sub_domain: Any | None = None,
-		sub_domains: Any | None = None,
-		sub_domain_id: int | None = None,
-		tau_ini: float = 0.0,
-		tau_fin: float = 1.0,
-		degree: int = 1,
-		method: str | None = None,
-	) -> None:
-		"""Initializes the ramp driver, the compiled Expression, and the DirichletBC."""
-		assert (sub_domain is not None) != (
-			sub_domains is not None and sub_domain_id is not None
-		), "Must provide exactly one of `sub_domain` or (`sub_domains` and `sub_domain_id`). Aborting."
-
-		# `TimeVaryingConstant` is reused purely as the scalar increment/
-		# homogenize/restore *calculator* for `dtau` -- see the class
-		# docstring's "Mechanism" section. Its own internal `dolfin.Constant`
-		# (`self._tau.val`) is not shared with the Expression below; instead,
-		# `dtau` starts at a plain-float placeholder (0.0) and is kept in
-		# sync via ordinary attribute assignment after every call into
-		# `self._tau` (see `_sync_dtau`).
-		self._tau = TimeVaryingConstant(val_ini=tau_ini, val_fin=tau_fin)
-
-		self.expression = dolfin.Expression(cppcode, degree=degree, dtau=0.0, **spatial_kwargs)
-
-		if sub_domain is not None:
-			bc_args = (function_space, self.expression, sub_domain)
-		else:
-			bc_args = (function_space, self.expression, sub_domains, sub_domain_id)
-
-		self.bc = dolfin.DirichletBC(*bc_args, method) if method is not None else dolfin.DirichletBC(*bc_args)
+	def __init__(self, expression: dolfin.Expression, bc: dolfin.DirichletBC, tau: TimeVaryingConstant) -> None:
+		r"""Store the Expression, its BC and the ramp."""
+		self.expression = expression
+		self.bc = bc
+		self.tau = tau
 
 	def _sync_dtau(self) -> None:
-		"""Copies ``TimeVaryingConstant``'s current scalar value onto the compiled Expression.
-
-		``self._tau.val`` is a ``dolfin.Constant``; ``float(...)`` reads its
-		current numeric value, which is then written onto the compiled
-		``dolfin.Expression``'s ``dtau`` parameter via plain attribute
-		assignment -- the standard ``dolfin`` idiom for updating a compiled
-		Expression's runtime parameters (e.g. the classic ``u_D.t = t``
-		pattern), applied here instead of relying on ``dolfin.Constant``
-		identity-sharing between the two objects.
-		"""
-		self.expression.dtau = float(self._tau.val)
+		r"""Copy the current ``tau`` value onto ``expression.dtau``."""
+		self.expression.dtau = float(self.tau.val)
 
 	def set_value_at_t_step(self, t_step: float) -> None:
-		r"""Updates the live increment ``dtau`` for the substep about to be attempted.
-
-		Delegates to ``TimeVaryingConstant.set_dvalue_at_t_step``, which sets
-		its wrapped ``dolfin.Constant`` to :math:`\tau(t_{step}) -
-		\tau_{old}` (the increment since the previous call), not the
-		absolute ramped value -- see the class docstring's "Mechanism"
-		section for why this, and not the absolute value, is what
-		``dolfin_mech``'s incremental Newton solve requires -- then syncs
-		that value onto the compiled Expression (see :meth:`_sync_dtau`).
+		r"""Set ``dtau`` to the increment :math:`\tau(t_{step}) - \tau_{old}` of the substep to attempt.
 
 		Args:
-			t_step (float): Normalized step progress, in :math:`[0, 1]`.
+		    t_step: Normalized step time in :math:`[0, 1]`.
 		"""
-		self._tau.set_dvalue_at_t_step(t_step)
+		self.tau.set_dvalue_at_t_step(t_step)
 		self._sync_dtau()
 
 	def restore_old_value(self) -> None:
-		"""Rolls the increment bookkeeping back after a substep failed to converge.
-
-		Delegates to ``TimeVaryingConstant.restore_old_value``, which only
-		rewinds the internal ``val_cur``/``val_old`` bookkeeping (not
-		``self._tau.val`` itself) so that the *next*
-		``set_value_at_t_step`` call computes a correct increment from
-		where the simulation actually is. No assembly happens between a
-		failed substep and that next call, so the compiled Expression's
-		current ``dtau`` is harmlessly stale in the meantime; it is synced
-		again regardless, for defensive consistency.
-		"""
-		self._tau.restore_old_value()
+		r"""Roll back the increment bookkeeping after a substep failed to converge."""
+		self.tau.restore_old_value()
 		self._sync_dtau()
 
 	def homogenize(self) -> None:
-		"""Zeroes ``dtau`` so later Newton iterations of the same substep add no further increment.
-
-		Delegates to ``TimeVaryingConstant.homogenize``, then syncs the
-		resulting zero onto the compiled Expression. Called once per
-		substep by ``NonlinearSolver.solve``, after the first Newton
-		iteration has already applied the actual increment -- see the class
-		docstring's "Mechanism" section.
-		"""
-		self._tau.homogenize()
+		r"""Set ``dtau = 0`` after the first Newton iteration (called by ``NonlinearSolver.solve``)."""
+		self.tau.homogenize()
 		self._sync_dtau()
+
+
+def add_expression_constraint(
+	problem: Any,
+	function_space: dolfin.FunctionSpace,
+	cppcode: str,
+	sub_domains: dolfin.MeshFunction,
+	sub_domain_id: int,
+	k_step: int,
+	parameters: dict[str, float] | None = None,
+	val: float | None = None,
+	val_ini: float | None = None,
+	val_fin: float | None = None,
+	degree: int = 1,
+) -> ExpressionFaceConstraint:
+	r"""Impose :math:`u = \tau\, \mathrm{shape}(\mathbf{x})` on the facets ``sub_domain_id`` during step ``k_step``.
+
+	Same call as ``Problem.add_constraint(V=, sub_domains=, sub_domain_id=, val= | val_ini=, val_fin=, k_step=)``,
+	with ``function_space`` for ``V`` and ``cppcode`` for the shape. Builds the Expression (``dtau = 0``), its
+	``DirichletBC`` and a new ``TimeVaryingConstant`` for :math:`\tau`, then appends the
+	:class:`ExpressionFaceConstraint` to ``problem.steps[k_step].constraints``. For another BC form, build an
+	:class:`ExpressionFaceConstraint` directly.
+
+	Args:
+	    problem: ``dolfin_mech`` problem holding ``steps``.
+	    function_space: (Sub)space constrained, e.g. ``problem.displacement_subsol.fs.sub(1)``.
+	    cppcode: C++ code of :math:`\mathrm{d}\tau\, \mathrm{shape}(\mathbf{x})` using ``x[i]`` and ``dtau``, e.g.
+	        ``"dtau*(w0 + x[1]*(cos(theta0) - 1.0))"``.
+	    sub_domains: Facet ``MeshFunction``.
+	    sub_domain_id: Marker of the constrained facets.
+	    k_step: Index of the step in ``problem.steps``.
+	    parameters: Fixed scalar parameters of ``cppcode`` (``dtau`` excluded), e.g. ``{"w0": 0.1}``.
+	    val: :math:`\tau` held fixed over the step (exclusive with ``val_ini``/``val_fin``).
+	    val_ini: :math:`\tau` at ``t_step = 0``.
+	    val_fin: :math:`\tau` at ``t_step = 1``.
+	    degree: Degree of the Expression (match ``function_space``).
+
+	Returns:
+	    The constraint appended to the step.
+	"""
+	expression = dolfin.Expression(cppcode, degree=degree, dtau=0.0, **(parameters or {}))
+	bc = dolfin.DirichletBC(function_space, expression, sub_domains, sub_domain_id)
+	tau = TimeVaryingConstant(val=val, val_ini=val_ini, val_fin=val_fin)
+	constraint = ExpressionFaceConstraint(expression, bc, tau)
+	problem.steps[k_step].constraints.append(constraint)
+	return constraint

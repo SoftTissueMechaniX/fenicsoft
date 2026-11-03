@@ -1,4 +1,4 @@
-"""Material utilities for ANR ROSALY.
+r"""Neo-Hookean laws: isochoric (with a volumetric penalty) and incompressible (mixed, pressure).
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)

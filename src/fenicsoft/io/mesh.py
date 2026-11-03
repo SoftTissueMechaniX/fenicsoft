@@ -1,9 +1,4 @@
-"""Mesh processing utilities for ANR ROSALY.
-
-This module provides tools for converting GMSH files to FEniCS-compatible
-XDMF formats and loading those meshes directly into DOLFIN structures.
-
-"""
+r"""GMSH ``.msh`` to XDMF conversion and loading of the mesh and its tags into dolfin."""
 # ----------------------------------- #
 #             Libraries               #
 # ----------------------------------- #
@@ -16,13 +11,7 @@ import dolfin
 import meshio
 from dolfin import Mesh, MeshFunction
 
-# Configure Logging
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
-
-# --- ADD THESE LINES TO SILENCE FENICS INTERNALS ---
-for module in ["ffc", "FFC", "ufl", "dolfin"]:
-	logging.getLogger(module).setLevel(logging.DEBUG)
 
 # ----------------------------------- #
 #              Content                #
@@ -33,40 +22,17 @@ PHYS_DATA_KEY = "gmsh:physical"
 
 
 def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
-	"""Convert a GMSH .msh file to .xdmf files compatible with FEniCS/DOLFIN.
+	r"""Convert a GMSH ``.msh`` into ``<stem>_domain.xdmf`` and ``<stem>_boundaries.xdmf`` (next to it).
 
-	This function automatically detects the dimensionality of the input mesh.
-	It extracts the highest-dimensional cells as the 'domain' and the
-	cells of one lower dimension as the 'boundaries'. It creates separate
-	XDMF files for each component found.
-
-	For 3D meshes:
-		- Domain: Tetrahedra, Hexahedra, Wedges, Pyramids.
-		- Boundaries: Triangles, Quads.
-		- Note: prune_z is ignored to preserve 3D geometry.
-
-	For 2D meshes:
-		- Domain: Triangles, Quads.
-		- Boundaries: Lines.
+	Domain = highest-dimensional cells (3D: tetra, hexahedron, wedge, pyramid; else 2D: triangle, quad); boundaries =
+	cells of one dimension lower. If several cell types are present, one file per type (``<stem>_domain_<type>.xdmf``).
 
 	Args:
-		msh_path (Path): The file path to the source .msh file.
-		prune_z (bool, optional): If True, removes the z-coordinate from points.
-			Automatically disabled if 3D cells are detected. Defaults to False.
-
-	Returns:
-		None: The function writes .xdmf and .h5 files to disk but returns nothing.
+	    msh_path: Source ``.msh`` file.
+	    prune_z: Drop the z coordinate (2D meshes only, ignored in 3D). Defaults to False.
 
 	Raises:
-		FileNotFoundError: If the source msh_path does not exist.
-		ValueError: If the mesh contains no recognizable cell types.
-
-	Example:
-		>>> from pathlib import Path
-		>>> path = Path("meshes/cylinder.msh")
-		>>> convert_msh_to_xdmf(path, prune_z=True)
-		# Output: meshes/cylinder_domain.xdmf, meshes/cylinder_boundaries.xdmf
-
+	    FileNotFoundError: If ``msh_path`` does not exist.
 	"""
 	if not msh_path.exists():
 		logger.error(f"File not found: {msh_path}")
@@ -75,7 +41,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	logger.info(f"Reading mesh: {msh_path}")
 	msh = meshio.read(str(msh_path))
 
-	print("Fields found in msh:", msh.cell_data_dict.keys())
+	logger.debug(f"Fields found in msh: {list(msh.cell_data_dict.keys())}")
 
 	# Define cell hierarchies
 	cells_3d = {"tetra", "hexahedron", "wedge", "pyramid"}
@@ -103,7 +69,7 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 	points = msh.points[:, :2] if prune_z else msh.points
 
 	def _extract_and_write(target_types: set[str], name_suffix: str) -> None:
-		"""Extract specific cell types and write to XDMF."""
+		r"""Write the cells of ``target_types`` present in the mesh to ``<stem>_<name_suffix>.xdmf``."""
 		# Find which of the target types actually exist in this mesh
 		valid_types = existing_types.intersection(target_types)
 
@@ -149,19 +115,19 @@ def convert_msh_to_xdmf(msh_path: Path, prune_z: bool = False) -> None:
 def load_mesh_data(
 	xdmf_base_path: Path, data_label: str = PHYS_DATA_KEY
 ) -> Tuple[Mesh, MeshFunction, MeshFunction, MeshFunction]:
-	"""Load mesh geometry and physical tags (domains/boundaries) from XDMF files.
+	r"""Load a mesh and its tags from ``<base>_domain.xdmf`` and ``<base>_boundaries.xdmf``.
+
+	A missing boundaries file gives empty boundary tags (warning). Point tags are all 0 (required by ``dolfin_mech``).
 
 	Args:
-		xdmf_base_path (Path): msh_filename. match msh_filename.stem
-		markers (list): List of expected physical tags.
-		data_label (str): The label used for the data array in the XDMF file.
+	    xdmf_base_path: Common path prefix of the XDMF files (``.msh`` path without suffix).
+	    data_label: Name of the tag array in the XDMF files. Defaults to ``"gmsh:physical"``.
 
 	Returns:
-		Tuple[Mesh, MeshFunction, MeshFunction, MeshFunction]: (mesh, domains_mf, boundaries_mf, points_mf)
+	    ``(mesh, domains_mf, boundaries_mf, points_mf)``.
 
 	Raises:
-		FileNotFoundError: If the domain XDMF file is not found.
-
+	    FileNotFoundError: If the domain XDMF file is not found.
 	"""
 	domain_path = Path(f"{xdmf_base_path}_domain.xdmf")
 	boundary_path = Path(f"{xdmf_base_path}_boundaries.xdmf")

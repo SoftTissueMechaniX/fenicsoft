@@ -1,7 +1,6 @@
-"""Unit tests for the VolumetricConstraint operator.
+r"""Unit tests for ``VolumetricConstraint``, residual :math:`-(J - 1)\,\delta p`.
 
-This module tests the strict incompressibility constraint residual assembly
-using FEniCS and dolfin_mech.
+:class:`~fenicsoft.operators.hyper_elasticity.VolumetricConstraint` (requires ``dolfin``, ``dolfin_mech``).
 """
 
 from typing import Any, Tuple
@@ -11,33 +10,18 @@ import dolfin_mech
 import numpy as np
 import pytest
 
-# Adjust this import based on your project's actual structure
 from fenicsoft.operators.hyper_elasticity import VolumetricConstraint
 
 
 @pytest.fixture
-def setup_fenics_environment() -> (
-	Tuple[
-		dolfin.Mesh,
-		dolfin.Function,
-		dolfin_mech.kinematics.Kinematics,
-		Any,
-		dolfin.Measure,
-	]
-):
-	r"""Provide a minimal FEniCS environment for testing mechanics operators.
-
-	Creates a 3D unit cube mesh, a vector function space for displacement,
-	a scalar function space for pressure, and the integration measure.
-
-	Returns:
-	    Tuple containing:
-	        - The computational mesh.
-	        - The displacement function (:math:`\mathbf{u}`).
-	        - The kinematics object.
-	        - The pressure test function (:math:`\delta p`).
-	        - The integration measure (:math:`dx`).
-	"""
+def setup_fenics_environment() -> Tuple[
+	dolfin.Mesh,
+	dolfin.Function,
+	dolfin_mech.kinematics.Kinematics,
+	Any,
+	dolfin.Measure,
+]:
+	r"""``(mesh, u, kinematics, p_test, dx)`` on a CG1 unit cube."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 
 	v_space = dolfin.VectorFunctionSpace(mesh, "CG", 1)
@@ -61,11 +45,7 @@ def test_volumetric_constraint_initialization(
 		dolfin.Measure,
 	],
 ) -> None:
-	"""Verify that the VolumetricConstraint initializes with the correct attributes.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""The operator stores ``measure`` and builds ``res_form``."""
 	_, _, kinematics, p_test, dx = setup_fenics_environment
 
 	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
@@ -84,16 +64,7 @@ def test_volumetric_constraint_undeformed_state(
 		dolfin.Measure,
 	],
 ) -> None:
-	r"""Verify that the residual is strictly zero for an undeformed state.
-
-	When displacement :math:`\mathbf{u} = \mathbf{0}`, the deformation gradient
-	is the identity :math:`\mathbf{F} = \mathbf{I}`, meaning the Jacobian
-	:math:`J = 1`. Consequently, the residual :math:`(J - 1) \delta p` must assemble
-	to a null vector.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""With u = 0 (:math:`J = 1`) the residual vector is 0."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 
 	# Ensure displacement is zero
@@ -103,7 +74,7 @@ def test_volumetric_constraint_undeformed_state(
 	assembled_res = dolfin.assemble(operator.res_form)
 
 	# The L2 norm of the assembled residual vector should be 0.0
-	assert np.isclose(assembled_res.norm("l2"), 0.0), "Residual must be zero when J=1."
+	assert np.isclose(assembled_res.norm("l2"), 0.0, rtol=1e-12, atol=1e-12), "Residual must be zero when J=1."
 
 
 def test_volumetric_constraint_expanded_state(
@@ -115,20 +86,7 @@ def test_volumetric_constraint_expanded_state(
 		dolfin.Measure,
 	],
 ) -> None:
-	r"""Verify that the residual computes correctly for a volumetric expansion.
-
-	If we apply a uniform displacement field :math:`\mathbf{u}(\mathbf{X}) = \mathbf{X}`,
-	the current coordinates become :math:`\mathbf{x} = 2\mathbf{X}`.
-	This yields :math:`\mathbf{F} = 2\mathbf{I}` and :math:`J = 8`.
-	The residual form integrates to :math:`\int (8 - 1) \delta p \, dx = 7 \int \delta p \, dx`.
-
-	For CG1 elements on a unit volume, the sum of the integrated test functions
-	equals the total volume (1.0). Therefore, the sum of the residual vector
-	components must equal exactly 7.0.
-
-	Args:
-	    setup_fenics_environment: The FEniCS fixture.
-	"""
+	r"""With :math:`\mathbf{u} = \mathbf{X}` (:math:`J = 8`) the residual entries sum to :math:`-(8 - 1) = -7`."""
 	_, u, kinematics, p_test, dx = setup_fenics_environment
 
 	# Apply uniform expansion u = (X, Y, Z)
@@ -138,7 +96,83 @@ def test_volumetric_constraint_expanded_state(
 	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
 	assembled_res = dolfin.assemble(operator.res_form)
 
-	# Sum of the assembled vector should be (J - 1) * Volume = (8 - 1) * 1.0 = 7.0
+	# Sum of the assembled vector should be -(J - 1) * Volume = -(8 - 1) * 1.0 = -7.0
 	total_residual_sum = assembled_res.sum()
 
-	assert np.isclose(total_residual_sum, 7.0), f"Expected residual sum of 7.0, but got {total_residual_sum:.4f}"
+	assert np.isclose(total_residual_sum, -7.0, rtol=1e-12, atol=0.0), (
+		f"Expected residual sum of -7.0, but got {total_residual_sum:.4f}"
+	)
+
+
+def test_volumetric_constraint_default_scale_factor_is_backward_compatible(
+	setup_fenics_environment: Tuple[
+		dolfin.Mesh,
+		dolfin.Function,
+		dolfin_mech.kinematics.Kinematics,
+		Any,
+		dolfin.Measure,
+	],
+) -> None:
+	r"""``scale_factor`` defaults to 1: expanded case sums to -7."""
+	_, u, kinematics, p_test, dx = setup_fenics_environment
+
+	expansion_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	u.interpolate(expansion_expr)
+
+	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
+	assert operator.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
+
+	assembled_res = dolfin.assemble(operator.res_form)
+	assert np.isclose(assembled_res.sum(), -7.0, rtol=1e-12, atol=0.0)
+
+
+def test_volumetric_constraint_scale_factor_scales_the_assembled_residual(
+	setup_fenics_environment: Tuple[
+		dolfin.Mesh,
+		dolfin.Function,
+		dolfin_mech.kinematics.Kinematics,
+		Any,
+		dolfin.Measure,
+	],
+) -> None:
+	r"""``scale_factor = k`` gives the sum :math:`-7 k`."""
+	_, u, kinematics, p_test, dx = setup_fenics_environment
+	k = 2.5e-1
+
+	expansion_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	u.interpolate(expansion_expr)
+
+	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx, scale_factor=k)
+	assert operator.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
+
+	assembled_res = dolfin.assemble(operator.res_form)
+	assert np.isclose(assembled_res.sum(), -k * 7.0, rtol=1e-12, atol=0.0)
+
+
+def test_volumetric_constraint_is_the_pressure_derivative_of_the_multiplier_term(
+	setup_fenics_environment: Tuple[
+		dolfin.Mesh,
+		dolfin.Function,
+		dolfin_mech.kinematics.Kinematics,
+		Any,
+		dolfin.Measure,
+	],
+) -> None:
+	r""":math:`R_p = \partial_p \int -p (J - 1)`: same sign as the multiplier term of the incompressible law.
+
+	Checked on a non-homogeneous deformation (:math:`\mathbf{u} = (0.1 x y, 0.2 y z, 0.05 x z)`), so that the
+	residual vector is not trivially proportional to the lumped mass.
+	"""
+	_, u, kinematics, p_test, dx = setup_fenics_environment
+
+	u.interpolate(dolfin.Expression(("0.1*x[0]*x[1]", "0.2*x[1]*x[2]", "0.05*x[0]*x[2]"), degree=2))
+
+	p = dolfin.Function(p_test.function_space())
+	multiplier_energy = -p * (kinematics.J - 1.0) * dx
+
+	operator = VolumetricConstraint(kinematics=kinematics, p_test=p_test, measure=dx)
+	residual = dolfin.assemble(operator.res_form).get_local()
+	expected = dolfin.assemble(dolfin.derivative(multiplier_energy, p, p_test)).get_local()
+
+	assert np.linalg.norm(expected) > 0.0
+	np.testing.assert_allclose(residual, expected, rtol=1e-12, atol=1e-14)

@@ -2,14 +2,10 @@
 # Author:          Thomas Lavigne     #
 # Affiliation:     LMS, Polytechnique #
 # Fund:            ANR ROSALY         #
-# Date:            23-03-2026         #
+# Date:            27-10-2026         #
 # ----------------------------------- #
 
-"""Module defining cell proliferation operators for biomechanical simulations.
-
-This module contains the mathematical representation of cellular source terms,
-typically representing growth or division rates within a given domain.
-"""
+r"""Saturated cell proliferation :math:`R_c`: logistic source term, clipped at :math:`\Phi_c^{max}`."""
 
 from __future__ import annotations
 
@@ -18,26 +14,31 @@ from typing import Any
 import dolfin
 import dolfin_mech
 
+from ....ufl_functions import macaulay
+
 
 class SaturatedProliferation(dolfin_mech.operators.Operator):
-	r"""Operator representing the saturated proliferation (source term) of a cell population.
+	r"""Logistic source term of the cell row.
 
-	This class defines the weak form for a linear source term, often used to
-	model exponential growth or constant production rates of a concentration
-	field :math:`\Phi_c`.
+	.. math::
+		R_c \mathrel{+}= -s \int_{\Omega_0} r \Big\langle 1 - \frac{\Phi_c}{\Phi_c^{max}}\Big\rangle_+
+		\Phi_c\, \delta\Phi_c \, \mathrm{d}V
+
+	The positive part (:func:`~fenicsoft.ufl_functions.macaulay`) keeps it a source: zero at and above
+	:math:`\Phi_c^{max}`, never a sink.
 
 	Args:
-	    phi_c (dolfin.Function): The cell volume fraction or concentration.
-	    r (float | dolfin.Constant): The proliferation rate (source coefficient).
-	    test_c (dolfin.TestFunction): The test function associated with the
-	        concentration field.
-	    measure (dolfin.Measure): The FEniCS measure used for integration
-	        (e.g., ``dx``).
+	    phi_c: Cell fraction :math:`\Phi_c`.
+	    r: Proliferation rate :math:`r`.
+	    phi_c_max: Maximum cell fraction :math:`\Phi_c^{max}`.
+	    test_c: Test function :math:`\delta\Phi_c`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure.
-	    res_form (dolfin.Form): The resulting residual form:
-	        :math:`R = -\int r \left(1-\frac{\Phi_c}{\Phi_{c_{max}}}\right) \Phi_c \psi \, d\Omega`.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -47,9 +48,10 @@ class SaturatedProliferation(dolfin_mech.operators.Operator):
 		phi_c_max: float | dolfin.Constant | dolfin.Function,
 		test_c: Any,
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initializes the CellProliferation operator."""
+		r"""Build the residual form."""
 		self.measure = measure
-		# Steric Saturation Term
-		saturation = 1.0 - (phi_c / phi_c_max)
-		self.res_form = -r * saturation * phi_c * test_c * self.measure
+		self.scale_factor = scale_factor
+		saturation = macaulay(1.0 - phi_c / phi_c_max)
+		self.res_form = -scale_factor * r * saturation * phi_c * test_c * self.measure

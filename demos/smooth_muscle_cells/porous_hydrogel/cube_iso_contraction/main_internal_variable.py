@@ -5,98 +5,50 @@
 # Date:            23-03-2026         #
 # ----------------------------------- #
 
-r"""--------------------------------------
+r"""Cell-seeded collagen gel contracting in a well (box), with haptotaxis and proliferation.
 
-This module simulates the dynamic contraction and haptotaxis of cell-seeded collagen hydrogels.
-It contains the internal variable :math:`\tilde{\phi_s}` for stability.
+Box :math:`[0, L_x] \times [0, L_y] \times [0, L_z]`, clamped on its bottom and lateral faces, drained and
+traction-free on its top. The cell prestress :math:`P_{cell}` is ramped in step 1, then held.
 
-1. Mathematical Framework & Kinematics
---------------------------------------
-The domain :math:`\Omega` is a fully saturated mixture of three incompressible phases:
+.. image:: /_static/resources/cube_iso_contraction_bcs.svg
+	:alt: Box clamped on bottom and lateral faces, drained and traction-free on top
+	:width: 100%
+	:align: center
 
-* **Solid scaffold (s):** Passive collagen matrix.
-* **Interstitial fluid (f):** Nutrient-carrying water phase.
-* **Cells (c):** Active biological species (Smooth Muscle Cells/SMCs).
+Model
+-----
+Saturated mixture of collagen (s), liquid (l) and cells (c), all incompressible:
+:math:`\phi_s + \phi_l + \phi_c = 1`, :math:`\Phi_s = \Phi_{s,0}` (Lagrangian fractions :math:`\Phi = J\phi`).
+Isotropic cell prestress, saturated by contact inhibition of locomotion (CIL):
 
-**Global Saturation Constraint:**
-    :math:`\phi_s + \phi_f + \phi_c = 1`, where :math:`\phi_c = c V_{ci}`
+.. math::
+	\boldsymbol\sigma_c = \frac{P_{cell}\,\phi_c}{1 + \lambda\phi_c}\,\mathbf I, \qquad
+	\mathbf P_c = J \boldsymbol\sigma_c \mathbf F^{-T}, \qquad
+	s = 1 - \frac{\Phi_c}{\Phi_{c,max}}
 
-**Species Conservation (Lagrangian):**
-    * Solid: :math:`\Phi_s = \Phi_{s,0}`
-    * Cells: :math:`\dot{\Phi}_c + \nabla_X \cdot (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) = r * sat * \Phi_c`
-    * Fluid: :math:`\phi_f = 1 - \frac{\Phi_{s,0} + \Phi_c}{J}`
-    * Steric saturation term :math:`sat = (1 - \frac{\Phi_{c}}{\Phi_{c, max})`
+Cell fluxes (reference configuration), with the smoothed substrate fraction :math:`\tilde\phi_s`:
 
-**Active Stress Model:**
-    Isotropic internal cellular prestress:
+.. math::
+	\mathbf Q_{diff} = -D\, J \mathbf C^{-1} \nabla \Big(\frac{\Phi_c}{J}\Big), \qquad
+	\mathbf Q_{hapt} = h\, \Phi_c\, \mathbf C^{-1} \nabla (\tilde\phi_s \rho_s)
 
-    .. math::
-       \boldsymbol{\sigma}_{c} = \frac{P_{cell} \phi_c}{1 + \lambda \phi_c} \mathbb{1}
+Residuals, unknowns :math:`(\mathbf u, p, \Phi_c, \tilde\phi_s)`
+------------------------------------------------------------------
+.. math::
+	R_u &= \int_{\Omega_0} \big(\mathbf P_{eff} + \mathbf P_c - (J - \Phi_c)\, p\, \mathbf F^{-T}\big)
+	       : \nabla\delta\mathbf u \,\mathrm dV = 0 \\
+	R_p &= \int_{\Omega_0} \frac{J - J^n}{\Delta t}\,\delta p + \mathbf K_L \nabla p \cdot \nabla\delta p
+	       - (\mathbf Q_{diff} + s\,\mathbf Q_{hapt}) \cdot \nabla\delta p \,\mathrm dV = 0 \\
+	R_c &= \int_{\Omega_0} \frac{\Phi_c - \Phi_c^n}{\Delta t}\,\delta\Phi_c
+	       - (\mathbf Q_{diff} + s\,\mathbf Q_{hapt}) \cdot \nabla\delta\Phi_c
+	       - r\, s\, \Phi_c\, \delta\Phi_c \,\mathrm dV = 0 \\
+	R_s &= \int_{\Omega_0} \Big(\tilde\phi_s - \frac{\Phi_{s,0}}{J}\Big)\, \delta\tilde\phi_s \,\mathrm dV = 0
 
-    Where :math:`P_{cell}` is contractile power and :math:`\lambda` is the Contact Inhibition of Locomotion
-    saturation parameter.
+:math:`\mathbf K_L = k\, J\mathbf C^{-1}` (``materials.permeability.constant``): pull-back of the isotropic
+current conductivity :math:`k\,\mathbf I`, :math:`k = k_{int}/\eta`.
 
-**Primary Unknowns (Trial Functions):**
-    * :math:`\mathbf{u}_s`: Solid displacement (typically P2 or P3 Lagrange).
-    * :math:`p_l`: Interstitial liquid pressure (typically P1 or P2 Lagrange).
-    * :math:`\Phi_c`: Cell reference volume fraction (typically P1 or P2 Lagrange).
-    * :math:`\tilde{\phi}_s`: Smoothed substrate volume fraction (internal stabilizing variable).
-
-2. Variational Formulation (Weak Form)
---------------------------------------
-The system is solved monolithically. Find :math:`(\mathbf{u}_s, p_l, \Phi_c, \tilde{\phi}_s)` such that:
-
-**:math:`R_u` (Momentum Balance):**
-    .. math::
-       \int_{\Omega_0} ( \mathbf{P}_{eff} + \mathbf{P}_c - J p_l \mathbf{F}^{-T} ) : \nabla_X(\delta \mathbf{u}) dV
-       - \int_{\partial \Omega_0} \mathbf{t}_0 \cdot \delta \mathbf{u} dA = 0
-
-    where :math:`\mathbf{P}_c = J \boldsymbol{\sigma}_c \mathbf{F}^{-T}`.
-
-**:math:`R_p` (Mixture Mass Balance):**
-    .. math::
-       \int_{\Omega_0} [ \frac{J - J^n}{\Delta t} \delta p + \nabla_X p_l \cdot \mathbf{K}_L \cdot \nabla_X \delta p
-       - (\mathbf{Q}_{diff} + \mathbf{Q}_{hapt}) \cdot \nabla_X \delta p ] dV = 0
-
-    where :math:`\mathbf{K}_L` is the hydraulic conductivity tensor in the reference configuration.
-
-**:math:`R_c` (Cell Species Conservation):**
-    .. math::
-       \int_{\Omega_0} [ \frac{\Phi_c - \Phi_c^n}{\Delta t} \delta c
-       - (\mathbf{Q}_{diff} + sat * \mathbf{Q}_{hapt}) \cdot \nabla_X \delta c - r * sat * \Phi_c \delta c ] dV = 0
-
-**:math:`R_s` (Monolithic Substrate Smoothing):**
-    .. math::
-       \int_{\Omega_0} (\tilde{\phi}_s - \frac{\Phi_{s,0}}{J}) \delta \phi_s dV = 0
-
-3. Flux Operators (Lagrangian)
-------------------------------
-* **Diffusion:** :math:`\mathbf{Q}_{diff} = - D_\phi J \mathbf{F}^{-1} \mathbf{F}^{-T} \nabla_X (\Phi_c / J)`
-* **Haptotaxis:** :math:`\mathbf{Q}_{hapt} = h_\phi \Phi_c \mathbf{F}^{-1}\mathbf{F}^{-T}\nabla_X(\tilde{\phi}_s\rho_s)`
-
-4. Simulation Setup & Boundary Conditions
------------------------------------------
-**Mechanical:**
-    * **Dirichlet:** Fixed lateral and bottom surfaces :math:`(u_x, u_y, u_z) = 0` to eliminate rigid body modes.
-    * **Neumann:** Top surface is traction-free.
-
-**Hydraulic:**
-    * **Dirichlet:** :math:`p_l = 0` on top boundary.
-
-**Biological:**
-    * **Neumann:** Zero flux on all boundaries.
-    * **Initial Condition:** Isotropic concentration.
-
-.. note::
-   **Numerical Stability via Monolithic Projection:**
-   Evaluating the haptotaxis flux requires the spatial gradient of the
-   substrate fraction, mathematically proportional to :math:`1/J`. Because
-   :math:`J` derives from the displacement gradient, computing :math:`\nabla_X (1/J)`
-   directly on standard finite elements yields discontinuous, oscillatory fields
-   that cause Newton solver divergence (NaN) and severe memory spikes (OOM) during
-   form compilation. This implementation circumvents this by introducing a continuous
-   auxiliary variable :math:`\tilde{\phi}_s` (smoothed substrate), which is solved
-   monolithically via an L2-projection alongside the mechanics.
+:math:`R_s` is a monolithic :math:`L^2` projection: :math:`\nabla(\Phi_{s,0}/J)` computed directly from
+:math:`\mathbf u` oscillates and makes Newton diverge.
 """
 
 import logging
@@ -109,8 +61,9 @@ from typing import Any, Sequence
 import dolfin
 import dolfin_mech
 
-from fenicsoft import io, materials, operators
+from fenicsoft import integration, io, materials, operators
 from fenicsoft.debug.mesh import get_mesh_object_size_stats
+from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.mesh_geometries import (
 	BoxGeometry,
 	BoxMarker,
@@ -126,56 +79,48 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class UserInputs:
-	"""Configuration parameters for the triphasic mechanobiological simulation.
-
-	This class centralizes geometric, material, and numerical settings for a
-	rectangular box hydrogel. It uses a frozen dataclass to maintain immutability.
+	r"""Inputs of the demo (SI units, time in days).
 
 	Attributes:
-		project_prefix (Path): Root directory for simulation outputs.
-		stem_name (str): Base filename for results and logs.
-		stem_mesh_name (str): Filename for the generated Gmsh mesh.
-		regenerate_mesh (bool): If True, forces mesh regeneration.
-		length_x (float): Dimension along the X-axis in meters.
-		width_y (float): Dimension along the Y-axis in meters.
-		height_z (float): Dimension along the Z-axis (height) in meters.
-		min_char_length (float): Minimum element size for the mesh.
-		max_char_length (float): Maximum element size for the mesh.
-		sec_per_day (float): Seconds in one day (86400).
-		steps (Sequence[io.Step]): Temporal phase definitions (duration and dt in days).
-		rho_s (float): Density of the solid collagen phase in kg/m^3.
-		concentration_collagen_mg_ml (float): Collagen concentration in mg/mL.
-		phi_s_0 (float): Initial solid volume fraction (derived from concentration).
-		permeability (float): Intrinsic scaffold permeability in m^2.
-		viscosity_pa_s (float): Fluid dynamic viscosity in Pa.s.
-		young_modulus (float): Young modulus of the scaffold in Pa.
-		poisson_ratio (float): Poisson ratio.
-		v_ci (float): Individual cell volume in m^3/cell.
-		seeding_density_m3 (float): Initial cell density in cells/m^3.
-		phi_c_init (float): Initial cell reference volume fraction.
-		phi_c_max (float): Maximum cell volume fraction (steric limit).
-		cellular_diffusion (float): Diffusion coefficient for cell motility in m^2/day.
-		hapt_coeff (float): Haptotactic sensitivity coefficient.
-		prol_coeff (float): Cell proliferation rate in days^-1.
-		cil_coeff (float): Contact Inhibition of Locomotion parameter.
-		iso_params (materials.iso.neo_hooke.Parameters): Isochoric elastic parameters.
-		vol_params (materials.volumetric.VolumetricPenaltyParameters): Volumetric penalty parameters.
-		contractile_power (Sequence[ActivePowerConfig]): Cellular active stress magnitude.
-		quadrature_degree (int): Integration degree for weak form assembly.
-		function_degree (int): FE degree for displacement.
-		foi_degree (int): Field of Interest FE degree.
-		n_iter_max (int): Max Newton-Raphson iterations.
-		sol_tol (list[float]): Solver tolerances for sub-solutions.
-		time_integrator_param (dict[str, int]): Adaptive stepping parameters.
-		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
-		displacement_name (str): Name given to the displacement subsol.
-		pressure_family (str): Finite element family (e.g. "CG", "DG") for the liquid pressure subsol.
-		pressure_name (str): Name given to the liquid pressure subsol.
-		cell_fraction_family (str): Finite element family (e.g. "CG", "DG") for the cell fraction subsol.
-		cell_fraction_name (str): Name given to the cell fraction subsol.
-		substrate_smoothed_family (str): Finite element family (e.g. "CG", "DG") for the smoothed substrate
-			internal variable subsol.
-		substrate_smoothed_name (str): Name given to the smoothed substrate internal variable subsol.
+	    project_prefix: Output root folder.
+	    stem_name: Base name of results and logs.
+	    stem_mesh_name: Base name of the mesh files.
+	    regenerate_mesh: Regenerate the mesh even if it exists.
+	    length_x: :math:`L_x`.
+	    width_y: :math:`L_y`.
+	    height_z: :math:`L_z`.
+	    mesh_min_divisor: :math:`n_{min}`, minimal mesh size :math:`H / n_{min}`.
+	    mesh_max_divisor: :math:`n_{max}`, maximal mesh size :math:`H / n_{max}`.
+	    sec_per_day: Seconds per day.
+	    steps: Time steps (days), each with its :math:`P_{cell}(t)` (``activation``; ``ActivePowerConfig.function``
+	        for a function of :math:`t`).
+	    rho_s: Collagen density :math:`\rho_s`.
+	    concentration_collagen_mg_ml: Collagen concentration (mg/mL).
+	    permeability: Intrinsic permeability (m^2).
+	    viscosity_pa_s: Liquid viscosity (Pa s).
+	    young_modulus: :math:`E`.
+	    poisson_ratio: :math:`\nu`.
+	    v_ci: Volume of one cell (m^3).
+	    seeding_density_m3: Seeding density (cells/m^3).
+	    phi_c_max: :math:`\Phi_{c,max}`.
+	    cellular_diffusion: :math:`D` (m^2/day).
+	    hapt_ratio: :math:`a_h = h \rho_s / D`.
+	    prol_coeff: :math:`r` (1/day).
+	    cil_coeff: :math:`\lambda`.
+	    quadrature_degree: Quadrature degree.
+	    function_degree: Degree :math:`k` of :math:`\mathbf u` (others: :math:`k - 1`).
+	    foi_degree: Degree of the output fields.
+	    n_iter_max: Maximal Newton iterations.
+	    sol_tol: Newton tolerances per unknown.
+	    time_integrator_param: Adaptive time-stepping parameters.
+	    displacement_family: Element family of :math:`\mathbf u`.
+	    displacement_name: Name of :math:`\mathbf u`.
+	    pressure_family: Element family of :math:`p`.
+	    pressure_name: Name of :math:`p`.
+	    cell_fraction_family: Element family of :math:`\Phi_c`.
+	    cell_fraction_name: Name of :math:`\Phi_c`.
+	    substrate_smoothed_family: Element family of :math:`\tilde\phi_s`.
+	    substrate_smoothed_name: Name of :math:`\tilde\phi_s`.
 	"""
 
 	# --- File System & IO ---
@@ -188,23 +133,26 @@ class UserInputs:
 	length_x: float = 5.4e-3
 	width_y: float = 4.0e-3
 	height_z: float = 0.8e-3
-	min_char_length: float = height_z / 4
-	max_char_length: float = height_z / 4
+	mesh_min_divisor: float = 4.0
+	mesh_max_divisor: float = 4.0
 
 	# --- Temporal Constants ---
 	sec_per_day: float = 24.0 * 3600.0
 	# duration_total: float = 21.0
-	steps: Sequence[io.Step] = field(
+	steps: Sequence[ActivatedStep] = field(
 		default_factory=lambda: [
-			io.Step(duration=0.1, init_dt=0.01, min_dt=0.005),
-			io.Step(duration=10.0, init_dt=0.1, min_dt=0.01),
+			ActivatedStep(
+				duration=0.1, init_dt=0.01, min_dt=0.005, activation=ActivePowerConfig.ramp(ini=0.0, fin=50e3)
+			),  # P_cell: 0 -> 50 kPa
+			ActivatedStep(
+				duration=10.0, init_dt=0.1, min_dt=0.01, activation=ActivePowerConfig.constant(value=50e3)
+			),  # hold
 		]
 	)
 
 	# --- Material Properties ---
 	rho_s: float = 1060.0
 	concentration_collagen_mg_ml: float = 4.0
-	phi_s_0: float = concentration_collagen_mg_ml / rho_s
 	permeability: float = 1.8e-15
 	viscosity_pa_s: float = 1e-3
 	young_modulus: float = 200
@@ -215,29 +163,12 @@ class UserInputs:
 	v_ci: float = 3.5e-15
 	# Seeding = 100,000 cells/mL = 1e11 cells/m³
 	seeding_density_m3: float = 1e5 * 1e6
-	phi_c_init: float = seeding_density_m3 * v_ci
 	phi_c_max: float = 0.05
 	# 4e-3 mm^2/day converted to m^2/day
 	cellular_diffusion: float = 4e-3 * 1e-6
-	hapt_coeff: float = 10 * cellular_diffusion / rho_s
+	hapt_ratio: float = 10.0
 	prol_coeff: float = 0.1
 	cil_coeff: float = 50.0
-
-	iso_params: materials.iso.neo_hooke.Parameters = materials.iso.neo_hooke.Parameters.from_young_poisson(
-		young=young_modulus, poisson=poisson_ratio
-	)
-
-	vol_params: materials.volumetric.VolumetricPenaltyParameters = (
-		materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(young=young_modulus, poisson=poisson_ratio)
-	)
-
-	# if function of t, materials.cell.active.iso.ActivePowerConfig(k_step= int , func= func_name)
-	contractile_power: Sequence[materials.cell.active.iso.ActivePowerConfig] = field(
-		default_factory=lambda: [
-			materials.cell.active.iso.ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=50e3),
-			materials.cell.active.iso.ActivePowerConfig.constant(k_step=1, value=50e3),
-		]
-	)
 
 	# --- Numerical & Solver ---
 	quadrature_degree: int = 4
@@ -266,34 +197,58 @@ class UserInputs:
 	)
 
 	@property
-	def hydraulic_conductivity_scalar(self) -> float:
-		"""Effective hydraulic conductivity scaled by seconds per day."""
-		return (self.permeability / self.viscosity_pa_s) * self.sec_per_day
+	def min_char_length(self) -> float:
+		r"""Minimal mesh size :math:`H / n_{min}`."""
+		return self.height_z / self.mesh_min_divisor
 
 	@property
-	def hydraulic_conductivity_matrix(self) -> Any:
-		"""Dolfin tensor representation of the hydraulic conductivity."""
-		k = self.hydraulic_conductivity_scalar
-		return dolfin.as_tensor([[k, 0, 0], [0, k, 0], [0, 0, k]])
+	def max_char_length(self) -> float:
+		r"""Maximal mesh size :math:`H / n_{max}`."""
+		return self.height_z / self.mesh_max_divisor
+
+	@property
+	def phi_s_0(self) -> float:
+		r""":math:`\Phi_{s,0} = c_{col} / \rho_s` (collagen concentration in kg/m^3 = mg/mL)."""
+		return self.concentration_collagen_mg_ml / self.rho_s
+
+	@property
+	def phi_c_init(self) -> float:
+		r""":math:`\Phi_{c,0} = n_{seed}\, v_{ci}`."""
+		return self.seeding_density_m3 * self.v_ci
+
+	@property
+	def hapt_coeff(self) -> float:
+		r""":math:`h = a_h D / \rho_s`."""
+		return self.hapt_ratio * self.cellular_diffusion / self.rho_s
+
+	@property
+	def iso_params(self) -> materials.iso.neo_hooke.Parameters:
+		r"""Neo-Hookean parameters from :math:`(E, \nu)`."""
+		return materials.iso.neo_hooke.Parameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def vol_params(self) -> materials.volumetric.VolumetricPenaltyParameters:
+		r"""Volumetric penalty parameters from :math:`(E, \nu)`."""
+		return materials.volumetric.VolumetricPenaltyParameters.from_young_poisson(
+			young=self.young_modulus, poisson=self.poisson_ratio
+		)
+
+	@property
+	def hydraulic_conductivity_scalar(self) -> float:
+		r"""Hydraulic conductivity :math:`k_{int} / \eta`, per day."""
+		return (self.permeability / self.viscosity_pa_s) * self.sec_per_day
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> bool:
-	"""Orchestrates the poromechanical FEM simulation and post-processing.
-
-	This function coordinates the full simulation lifecycle: environment setup,
-	mesh generation (conditional), problem assembly, solving, and post-processing.
-	It is MPI-aware, ensuring filesystem operations and data synchronization
-	are handled correctly across multiple processes.
+	r"""Run the demo: mesh, problem, solve, post-processing (MPI-aware).
 
 	Args:
-	    user_inputs (UserInputs): Instance of UserInputs dataclass containing
-	        geometric, material, and solver parameters. Defaults to a standard
-	        UserInputs configuration.
+	    user_inputs: Inputs.
 
 	Returns:
-	    bool: True if the simulation and temporal integration reached completion
-	    successfully; False otherwise.
-
+	    True if the time integration completed.
 	"""
 	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
@@ -349,7 +304,7 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 	active_params = materials.cell.active.iso.Parameters(
 		phi_c=problem.phic_subsol.subfunc,
-		power_configs=user_inputs.contractile_power,
+		power_configs=configs_from_steps(user_inputs.steps),
 		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)
@@ -427,34 +382,19 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	r"""Initialize the poromechanical problem, function spaces, and time steps.
+	r"""Build the :math:`(\mathbf u, p, \Phi_c, \tilde\phi_s)` problem and its steps.
 
-	This function sets up the mixed finite element formulation (u-p-phi_c-phi_s coupling)
-	and the temporal discretization. It implements a Taylor-Hood-like Pk-Pk_1-Pk_1-Pk_1
-	element pair to ensure numerical stability.
-
-	.. note::
-		**Element Stability and Monolithic Projection:**
-		The displacement field uses :math:`P_k` Lagrange elements, while the liquid
-		pressure and cell concentration use :math:`P_{k-1}` elements. This satisfies
-		the Ladyshenskaya-Babuška-Brezzi (LBB) condition.
-		Additionally, a fourth continuous sub-solution, ``phis_subsol``, is added
-		using :math:`P_{k-1}` elements. This represents the internal smoothed
-		substrate variable used to stably compute the haptotaxis gradient without
-		triggering divergence or excessive memory consumption caused by the
-		discontinuous Jacobian.
+	Elements :math:`P_k / P_{k-1}` (LBB-stable).
 
 	Args:
-		mesh (dolfin.Mesh): The computational domain mesh.
-		domains_mf (dolfin.MeshFunction): Subdomain markers for cell-wise data.
-		boundaries_mf (dolfin.MeshFunction): Facet markers for BC application.
-		points_mf (dolfin.MeshFunction): Point markers for singular constraints.
-		user_inputs (UserInputs): Configuration dataclass containing degrees
-			of freedom and time-step definitions.
+	    mesh: Mesh.
+	    domains_mf: Cell markers.
+	    boundaries_mf: Facet markers.
+	    points_mf: Point markers.
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem: An initialized problem container with
-		sub-solutions, kinematics, and the configured time sequence.
+	    Problem with subsols, kinematics and steps.
 	"""
 	problem = dolfin_mech.problems.Problem()
 
@@ -507,8 +447,7 @@ def initialise_problem(
 		U=problem.displacement_subsol.subfunc, U_old=problem.displacement_subsol.func_old
 	)
 
-	for element in user_inputs.steps:
-		problem.add_step(Deltat=element.duration, dt_ini=element.init_dt, dt_min=element.min_dt)
+	integration.add_steps(problem, user_inputs.steps)
 
 	return problem
 
@@ -517,25 +456,16 @@ def set_boundary_dirichlet(
 	problem: dolfin_mech.problems.Problem,
 	boundaries_mf: dolfin.MeshFunction,
 ) -> dolfin_mech.problems.Problem:
-	r"""Apply Dirichlet boundary conditions for displacement and pressure.
+	r"""Apply :math:`\mathbf u = \mathbf 0` on BOTTOM and the lateral faces, :math:`p = 0` on TOP.
 
-	This function implements the essential kinematic and hydraulic constraints
-	for a 3D cubic poromechanical simulation.
-
-	Pressure Boundary Conditions:
-		- Top surface: Fixed at 0.0 to simulate a drained, ambient-pressure environment.
-
-	Displacement Boundary Conditions:
-		- Lateral and Bottom surfaces: :math:`u_x = 0` and :math:`u_y = 0` and :math:`u_z = 0`.
+	Also applied to the initial vector.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The poromechanical problem container.
-		boundaries_mf (dolfin.MeshFunction): Facet markers identifying the
-			external boundaries of the cylinder (Wall, Top, Bottom).
+	    problem: Problem.
+	    boundaries_mf: Facet markers.
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with step-specific
-		Dirichlet constraints registered.
+	    The problem.
 	"""
 	for index_step in range(len(problem.steps)):
 		for tag in [BoxMarker.BOTTOM, BoxMarker.LEFT, BoxMarker.RIGHT, BoxMarker.FRONT, BoxMarker.BACK]:
@@ -571,41 +501,28 @@ def set_weak_form(
 	user_inputs: UserInputs,
 	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
-	r"""Define the governing variational statements for coupled poromechanics.
-
-	This function assembles the weak form by registering all required operators
-	onto the problem formulation.
-
-	.. note::
-		**Stabilized Haptotaxis Integration:**
-		To stably compute the haptotaxis flux, this setup registers an explicit
-		``SubstrateProjection`` operator (`operator_phis`). This forces the solver
-		to compute a continuously smoothed proxy of the target substrate fraction
-		(:math:`\Phi_{s0} / J`) at each Newton iteration. The resulting field
-		(``phis_subsol.subfunc``) is then securely fed into the ``HaptotaxisFlux``
-		operator, completely avoiding the catastrophic compilation and oscillation
-		issues associated with differentiating the discontinuous inverse Jacobian.
+	r"""Register :math:`R_u, R_p, R_c, R_s` (module docstring) at every step.
 
 	Args:
-		problem (dolfin_mech.problems.Problem): The problem container to populate
-			with weak form operators.
-		user_inputs (UserInputs): Configuration dataclass containing material
-			properties, constants, and tensors.
-		material (materials.ConstitutiveLaw[materials.MaterialParameters]):
-			Constructor of the solid constitutive law mapping.
+	    problem: Problem.
+	    user_inputs: Inputs.
+	    material: Solid law (passive gel + cell prestress).
 
 	Returns:
-		dolfin_mech.problems.Problem: The problem object with governing equations
-		assigned to all simulation steps.
+	    The problem.
 	"""
 	problem.hydraulic_conductivity_scalar = user_inputs.hydraulic_conductivity_scalar
+	problem.permeability = materials.permeability.constant.Permeability(  # K_L = (k/eta) J C^-1
+		problem.kinematics,
+		materials.permeability.constant.Parameters(conductivity_0=user_inputs.hydraulic_conductivity_scalar),
+	)
 
 	problem.mat_params = material.parameters
 
 	operator_darcy_gradient = operators.DarcyGradient(
 		function=problem.pl_subsol.subfunc,
 		test=problem.pl_subsol.dsubtest,
-		conductivity=user_inputs.hydraulic_conductivity_matrix,
+		conductivity=problem.permeability.tensor,
 		dx=problem.dV,
 	)
 
@@ -631,7 +548,7 @@ def set_weak_form(
 		problem.phic_subsol.subfunc, problem, user_inputs.cellular_diffusion, problem.pl_subsol.dsubtest, problem.dV
 	)
 
-	operator_liquid_stress = operators.fluid_stress.triphasic.pk1.FluidStress(
+	operator_liquid_stress = operators.fluid_stress.pk1.FluidStress(
 		kinematics=problem.kinematics,
 		function=problem.pl_subsol.subfunc,
 		phi_c=problem.phic_subsol.subfunc,
@@ -706,14 +623,18 @@ def set_qois_fois(
 	user_inputs: UserInputs,
 	material: materials.ConstitutiveLaw[materials.MaterialParameters],
 ) -> dolfin_mech.problems.Problem:
-	"""FOIs and QOIs for Box geometry and split Cauchy stress analysis."""
+	r"""Register the outputs.
+
+	FOIs: :math:`\phi_l`, total and solid Cauchy stresses. QOIs: :math:`u_z` at the top centre, :math:`p` at the
+	bottom centre, :math:`P_{cell}`.
+	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()
 
 	phi_c = problem.phic_subsol.subfunc
 	phi_s_0 = user_inputs.phi_s_0
 	jac = problem.kinematics.J
-	phi_f_euler = 1.0 - (phi_c + phi_s_0) / jac
+	phi_f_euler = materials.saturated_mixture.eulerian_porosity(jac, phi_s_0, phi_c)
 	problem.add_foi(name="current_fluid_fraction", expr=phi_f_euler, fs=problem.sfoi_fs, update_type="project")
 
 	# material.sigma returns the total stress of the mixture
@@ -771,47 +692,19 @@ def set_qois_fois(
 def solve_problem(
 	problem: dolfin_mech.problems.Problem, results_base_name: Path, outputs_base_name: Path, user_inputs: UserInputs
 ) -> bool:
-	r"""Executes the temporal integration of the poromechanical system.
-
-	This function instantiates the nonlinear Newton-Raphson solver and the
-	adaptive time-integrator. It manages the iterative solution of the coupled
-	system across the specified time steps, handling file I/O for both
-	spatial fields (XDMF) and scalar quantities of interest (DAT).
-
-	**Solver Configuration:**
-
-	    * **Newton-Raphson:** Uses a constant relaxation approach with a strict
-	      tolerance across all sub-solutions (displacement and
-	      pressure).
-	    * **Adaptive Time-Stepping:** The integrator monitors the number of
-	      iterations required for convergence. It "accelerates" (doubles :math:`dt`)
-	      if the system converges quickly and "decelerates" (halves :math:`dt`)
-	      if nonlinearities prove difficult to resolve.
-
-
-
-	**Output Management:**
-
-	    * ``results_base_name``: Primary path for spatial solution fields
-	      and field-of-interest (FOI) data.
-	    * ``outputs_base_name``: Destination for solver statistics (``.sta``)
-	      and convergence logs (``.out``).
+	r"""Solve with Newton and the adaptive time integrator (:math:`\Delta t` doubled or halved).
 
 	Args:
-	    problem (dolfin_mech.problems.Problem): The fully configured poromechanical
-	        problem with weak forms, BCs, and FOIs.
-	    results_base_name (Path): Prefix for XDMF and HDF5 solution data.
-	    outputs_base_name (Path): Prefix for solver performance metadata.
-	    user_inputs (UserInputs): Configuration dataclass containing solver
-	        tolerances and adaptive step parameters.
+	    problem: Problem.
+	    results_base_name: Prefix of the XDMF and QOI files.
+	    outputs_base_name: Prefix of the ``.sta`` and ``.out`` logs.
+	    user_inputs: Inputs.
 
 	Returns:
-	    bool: True if the entire temporal sequence reached completion
-	    successfully.
+	    True if the integration completed.
 
 	Raises:
-	    AssertionError: If the integrator fails to converge within the
-	        minimum time-step limits specified in `user_inputs`.
+	    AssertionError: If the integration fails.
 	"""
 	solver = dolfin_mech.core.NonlinearSolver(
 		problem=problem,
@@ -842,7 +735,7 @@ def solve_problem(
 
 
 def plot_qois(qoi_file_path: str, images_dir: str, stem_name: str) -> None:
-	"""Reads QOI data for the box geometry and generates evolution plots."""
+	r"""Plot the QOIs against time."""
 	import matplotlib
 
 	matplotlib.use("Agg")

@@ -1,7 +1,4 @@
-"""Visualization utilities for ROSALY.
-
-This module provides functions to generate high-quality plots for mechanical
-data, such as displacement vs. time curves, for simulation validation.
+r"""Plot utilities of the thermal demo.
 
 Author:
     Thomas Lavigne (LMS, Polytechnique)
@@ -15,21 +12,13 @@ from matplotlib import pyplot
 
 
 def plot_data(values: Sequence[float], t: Sequence[float], labels: Sequence[str], filename: str) -> None:
-	"""Plot time-series data and save the figure to a file.
-
-	This function generates a standardized plot with markers, labels,
-	and a grid, then exports it as a high-resolution image.
+	r"""Plot ``values(t)`` and save the figure.
 
 	Args:
-	    values (Sequence[float]): The data values to plot on the y-axis.
-	    t (Sequence[float]): The time points or x-axis values.
-	    labels (Sequence[str]): A sequence containing [ylabel, xlabel].
-	    filename (str): The path and name of the file to save (e.g., 'plot.png').
-
-	Note:
-	    The plot is configured with a predefined style including green
-	    lines and square markers to maintain consistency across reports.
-
+	    values: Ordinates.
+	    t: Times.
+	    labels: ``[y label, x label]``.
+	    filename: Figure path.
 	"""
 	pyplot.figure(figsize=(10, 6))
 	# Plot Displacement vs Time

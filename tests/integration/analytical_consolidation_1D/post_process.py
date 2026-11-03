@@ -4,15 +4,9 @@
 # Fund:		  ANR ROSALY		   #
 # Date:		  18-12-2025		   #
 # ----------------------------------- #
-"""Terzaghi post-processing and error analysis module.
+r"""Terzaghi post-processing: plots against the analytical solution and :math:`L^2` errors.
 
-This module provides utilities for plotting numerical results against Terzaghi
-analytical solutions and computing L2 error norms from XDMF/HDF5 data.
-
-.. note::
-	**Headless Environments:** If running on a server or container without
-	a display, ensure the Matplotlib backend is set to 'Agg' to avoid
-	TclErrors related to display connections.
+Headless runs need the Matplotlib backend ``Agg``.
 """
 
 import os
@@ -40,19 +34,18 @@ def plot_p_vs_p_analytics(
 	t_init: float,
 	kmax: int,
 ) -> None:
-	"""Plot numerical pressure vs. Terzaghi analytical solution over time.
+	r"""Plot :math:`p(t)` against :math:`p_T(t)` at one point.
 
 	Args:
-		p: Numerical pressure values.
-		t: Time steps corresponding to the pressure values.
-		filename: Path where the resulting plot will be saved.
-		length: Drainage path length.
-		x_loc: Spatial coordinates [x, y, z] for the analytical evaluation.
-		load_magnitude: Initial applied load (p0).
-		cv: Coefficient of consolidation.
-		t_init: Start time of consolidation.
-		kmax: Number of Fourier terms for the analytical series.
-
+	    p: Computed pressure.
+	    t: Times.
+	    filename: Figure path.
+	    length: :math:`L`.
+	    x_loc: Point :math:`(x, y, z)`.
+	    load_magnitude: :math:`p_0`.
+	    cv: :math:`c_v`.
+	    t_init: :math:`t_{start}`.
+	    kmax: :math:`k_{max}`.
 	"""
 	terzaghi_expr = terzaghi_analytics.TerzaghiExpression(
 		p0=load_magnitude, length=length, cv=cv, t=0.0, tstart=t_init, kmax=kmax, degree=2
@@ -81,14 +74,13 @@ def plot_data(
 	labels: Tuple[str, str],
 	filename: str,
 ) -> None:
-	"""Plot generic data (e.g., Displacement vs Time).
+	r"""Plot ``values(t)``.
 
 	Args:
-		values: Data points to plot on the Y-axis.
-		t: Time steps for the X-axis.
-		labels: A tuple containing (Y-axis label, X-axis label).
-		filename: Path to save the plot.
-
+	    values: Ordinates.
+	    t: Times.
+	    labels: ``(y label, x label)``.
+	    filename: Figure path.
 	"""
 	pyplot.figure(figsize=(10, 6))
 	# Plot Displacement vs Time
@@ -120,27 +112,27 @@ def compute_l2_error(
 	xdmf_stem_name: str,
 	pl_func_name: str,
 ) -> Tuple[List[float], List[float]]:
-	"""Compute L2 error norms by reading HDF5 data directly via h5py.
+	r"""Compute :math:`\lVert p - p_T \rVert_{L^2}(t)` from the HDF5 results (serial).
 
-	Note:
-		This method is primarily for serial execution or specific HDF5 structures.
-		For parallel/MPI runs, use `compute_l2_error_test`.
+	The XDMF file holds :math:`p` at the mesh vertices, in vertex order; the values are put back in DOF order with
+	``dolfin.vertex_to_dof_map`` before :math:`\lVert p - p_T \rVert_{L^2}` is computed.
 
 	Args:
-		function_space: The FEniCS function space for the solution.
-		t: Array of requested time steps.
-		length: Drainage path length.
-		load_magnitude: Initial pressure load.
-		cv: Consolidation coefficient.
-		t_init: Consolidation start time.
-		kmax: Fourier terms.
-		xdmf_stem_name: Base name of the XDMF/H5 files.
-		pl_func_name: Name of the variable inside the XDMF file.
+	    function_space: Space of :math:`p` (scalar P1, the one used for the solve).
+	    t: Requested times.
+	    length: :math:`L`.
+	    load_magnitude: :math:`p_0`.
+	    cv: :math:`c_v`.
+	    t_init: :math:`t_{start}`.
+	    kmax: :math:`k_{max}`.
+	    xdmf_stem_name: Base name of the XDMF/HDF5 files.
+	    pl_func_name: Name of :math:`p` in the file.
 
 	Returns:
-		A tuple (l2_errors, times_plotted) containing the calculated errors
-		and the corresponding successful time steps.
+	    ``(l2_errors, times)``: errors and the times actually read.
 
+	Raises:
+	    ValueError: If ``function_space`` is not a scalar P1 space.
 	"""
 	# Setup paths
 	xdmf_path = f"{xdmf_stem_name}.xdmf"
@@ -181,6 +173,10 @@ def compute_l2_error(
 		available = set(a.get("Name") for a in root.findall(".//Attribute"))
 		print(f"Available variables: {available}")
 		return [], []
+	# XDMF (``XDMFFile.write``) stores P1 vertex values in mesh vertex order (serial): reorder them into DOF order
+	if function_space.ufl_element().degree() != 1 or function_space.num_sub_spaces() != 0:
+		raise ValueError("compute_l2_error expects a scalar P1 space (XDMF vertex values).")
+	vertex_to_dof = dolfin.vertex_to_dof_map(function_space)
 	# 2. Setup FEniCS Functions
 	p_theo = dolfin.Function(function_space, name="Analytical Pressure")
 	p_num = dolfin.Function(function_space, name="Numerical Pressure")
@@ -206,29 +202,28 @@ def compute_l2_error(
 					continue
 				dataset_path = time_to_dataset.get(t_found)
 
-				# 1. Ensure dataset_path is a string and not None
-				# 2. Check existence in HDF5 file
-				if isinstance(dataset_path, str) and dataset_path in f:
-					# Cast or ensure f[dataset_path] is accessed correctly
-					dataset = f[dataset_path]
-					if isinstance(dataset, h5py.Dataset):
-						data = dataset[:]
-
-						# Safety check on size
-						if data.size != p_num.vector().local_size():
-							print(f"Warning: Size mismatch at t={t_req}. Skipping.")
-							continue
-
-						p_num.vector().set_local(data)
-					p_num.vector().apply("insert")
-					# Compute Error
-					terzaghi_expr.t = t_req
-					p_theo.interpolate(terzaghi_expr)
-					error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
-					l2_errors.append(error_l2)
-					times_plotted.append(t_req)
-				else:
+				if not isinstance(dataset_path, str) or dataset_path not in f:
 					print(f"Warning: Path {dataset_path} not found in HDF5.")
+					continue
+				dataset = f[dataset_path]
+				if not isinstance(dataset, h5py.Dataset):
+					print(f"Warning: {dataset_path} is not a dataset. Skipping t={t_req}.")
+					continue
+				data = numpy.asarray(dataset[:]).ravel()
+				# XDMF stores vertex values (mesh vertex order), not the DOF vector
+				if data.size != vertex_to_dof.size:
+					print(f"Warning: Size mismatch at t={t_req} ({data.size} vs {vertex_to_dof.size}). Skipping.")
+					continue
+				values = numpy.empty_like(data)
+				values[vertex_to_dof] = data
+				p_num.vector().set_local(values)
+				p_num.vector().apply("insert")
+				# Compute Error
+				terzaghi_expr.t = t_req
+				p_theo.interpolate(terzaghi_expr)
+				error_l2 = dolfin.errornorm(p_theo, p_num, "L2")
+				l2_errors.append(error_l2)
+				times_plotted.append(t_req)
 	except Exception as e:
 		print(f"Error reading HDF5: {e}")
 		return [], []

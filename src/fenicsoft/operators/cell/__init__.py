@@ -1,4 +1,4 @@
-"""Cell level operators.
+r"""Cell operators: diffusion, haptotaxis, proliferation, fiber reorientation and Hill contractile evolution.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)
@@ -18,19 +18,21 @@ from .haptotaxis.saturated import (
 	SaturatedHaptotaxisFlux,
 	SaturatedHaptotaxisFluxSmooth,
 )
+from .hill.contractile_evolution import ContractileEvolution
 from .proliferation.constant import Proliferation
 from .proliferation.saturated import SaturatedProliferation
-from .rotation.theta_relaxation import ThetaRelaxation, build_alignment_potential
+from .rotation.orientation_change import OrientationChange, build_alignment_potential
 
 __all__ = [
 	"build_alignment_potential",
+	"ContractileEvolution",
 	"HaptotaxisFlux",
 	"HaptotaxisFluxSmooth",
 	"IsotropicDiffusion",
+	"OrientationChange",
 	"Proliferation",
 	"SaturatedHaptotaxisFlux",
 	"SaturatedHaptotaxisFluxSmooth",
 	"SaturatedProliferation",
 	"SubstrateProjection",
-	"ThetaRelaxation",
 ]

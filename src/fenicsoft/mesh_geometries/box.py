@@ -1,4 +1,4 @@
-"""Module defining the 3D box primitives, boundary markers, and the corresponding GMSH mesh generation logic.
+r"""Box :math:`[0, L] \times [0, W] \times [0, H]` (3D), with its face markers.
 
 .. image:: /_static/resources/box_geometry.png
    :align: center
@@ -21,17 +21,16 @@ from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator, Tagge
 
 @unique
 class BoxMarker(Marker):
-	"""Represent boundary and domain markers for a box geometry.
+	r"""Box markers.
 
 	Attributes:
-	    LEFT: Face facing -x.
-	    RIGHT: Face facing +x.
-	    FRONT: Face facing -y.
-	    BACK: Face facing +y.
-	    BOTTOM: Face facing -z.
-	    TOP: Face facing +z.
-	    DOMAIN: The entire 3D volume.
-
+	    LEFT: Face :math:`x = 0`.
+	    RIGHT: Face :math:`x = L`.
+	    FRONT: Face :math:`y = 0`.
+	    BACK: Face :math:`y = W`.
+	    BOTTOM: Face :math:`z = 0`.
+	    TOP: Face :math:`z = H`.
+	    DOMAIN: Whole volume (3D).
 	"""
 
 	LEFT = auto()  # Face facing -x (2D)
@@ -46,13 +45,12 @@ class BoxMarker(Marker):
 
 @dataclass(slots=True, frozen=True)
 class BoxGeometry(Geometry):
-	"""Define the dimensions and identifiers for a rectangular box.
+	r"""Box dimensions.
 
 	Args:
-	    length (float): Dimension along the x-axis.
-	    width (float): Dimension along the y-axis.
-	    height (float): Dimension along the z-axis.
-
+	    length: :math:`L` along x.
+	    width: :math:`W` along y.
+	    height: :math:`H` along z.
 	"""
 
 	dimension: ClassVar[int] = 3
@@ -63,11 +61,7 @@ class BoxGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return the mapping of markers to geometric bounding boxes.
-
-		Returns:
-		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
-		"""
+		r"""Return the taggers (bounding boxes of each face and of the volume)."""
 		return [
 			# Surfaces
 			Tagger(BoxMarker.LEFT, 2, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, self.height))),
@@ -82,29 +76,15 @@ class BoxGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the reference lengths of the geometry.
-
-		Returns:
-		    Tuple[float, float, float]: (length, width, height).
-
-		"""
+		r"""Return ``(length, width, height)``."""
 		return (self.length, self.width, self.height)
 
 
 class BoxMeshGenerator(MeshGenerator):
-	"""Generate a tetrahedral or hexahedral mesh for a box geometry.
-
-	Attributes:
-	    geometry (BoxGeometry): The box dimensions used for mesh generation.
-
-	"""
+	r"""Mesh a :class:`BoxGeometry`."""
 
 	geometry: BoxGeometry
 
 	def initialize(self) -> None:
-		"""Initialize the GMSH model with the box geometry.
-
-		This uses the OpenCASCADE (OCC) kernel to add a volume primitive
-		to the current GMSH model.
-		"""
+		r"""Add the OCC box with corner at the origin."""
 		gmsh.model.occ.addBox(0, 0, 0, self.geometry.length, self.geometry.width, self.geometry.height)

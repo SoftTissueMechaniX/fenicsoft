@@ -1,7 +1,4 @@
-"""Rectangle geometry and mesh generation for ROSALY.
-
-This module defines the 2D rectangle primitives, boundary markers, and the
-corresponding GMSH mesh generation logic using the OpenCASCADE kernel.
+r"""Rectangle :math:`[0, L] \times [0, W]` in the xy-plane (2D), with its edge markers.
 
 .. image:: /_static/resources/rectangle_geometry.png
    :align: center
@@ -27,15 +24,14 @@ from .mesh_geometries import BoundingBox, Geometry, Marker, MeshGenerator, Tagge
 
 @unique
 class RectangleMarker(Marker):
-	"""Represent boundary and domain markers for a rectangle geometry.
+	r"""Rectangle markers.
 
 	Attributes:
-	    LEFT: Edge facing -x (1D).
-	    RIGHT: Edge facing +x (1D).
-	    FRONT: Edge facing -y (1D).
-	    BACK: Edge facing +y (1D).
-	    DOMAIN: The entire 2D surface area (2D).
-
+	    LEFT: Edge :math:`x = 0` (1D).
+	    RIGHT: Edge :math:`x = L` (1D).
+	    FRONT: Edge :math:`y = 0` (1D).
+	    BACK: Edge :math:`y = W` (1D).
+	    DOMAIN: Whole surface (2D).
 	"""
 
 	LEFT = auto()  # Face facing -x (1D)
@@ -43,17 +39,16 @@ class RectangleMarker(Marker):
 	FRONT = auto()  # Face facing -y (1D)
 	BACK = auto()  # Face facing +y (1D)
 
-	DOMAIN = auto()  # Whole object (3D)
+	DOMAIN = auto()  # Whole surface (2D)
 
 
 @dataclass(slots=True, frozen=True)
 class RectangleGeometry(Geometry):
-	"""Define the dimensions and markers for a 2D rectangle.
+	r"""Rectangle dimensions.
 
 	Args:
-	    length (float): Dimension along the x-axis.
-	    width (float): Dimension along the y-axis.
-
+	    length: :math:`L` along x.
+	    width: :math:`W` along y.
 	"""
 
 	dimension: ClassVar[int] = 2
@@ -63,13 +58,9 @@ class RectangleGeometry(Geometry):
 
 	@property
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return the mapping of markers to geometric bounding boxes.
-
-		Returns:
-		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
-		"""
+		r"""Return the taggers (bounding boxes of each edge and of the surface)."""
 		return [
-			# Surfaces
+			# Edges (1D boundary)
 			Tagger(RectangleMarker.LEFT, 1, BoundingBox((0.0, 0.0, 0.0), (0.0, self.width, 0.0))),
 			Tagger(RectangleMarker.RIGHT, 1, BoundingBox((self.length, 0.0, 0.0), (self.length, self.width, 0.0))),
 			Tagger(RectangleMarker.FRONT, 1, BoundingBox((0.0, 0.0, 0.0), (self.length, 0.0, 0.0))),
@@ -80,29 +71,15 @@ class RectangleGeometry(Geometry):
 
 	@property
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the reference lengths for the geometry.
-
-		Returns:
-		    Tuple[float, float, float]: (length, width, characteristic_thickness).
-
-		"""
+		r"""Return ``(length, width, min(length, width))``."""
 		return (self.length, self.width, min(self.length, self.width))
 
 
 class RectangleMeshGenerator(MeshGenerator):
-	"""Generate a mesh for a rectangle geometry.
-
-	Attributes:
-	    geometry (RectangleGeometry): The rectangle dimensions used for generation.
-
-	"""
+	r"""Mesh a :class:`RectangleGeometry`."""
 
 	geometry: RectangleGeometry
 
 	def initialize(self) -> None:
-		"""Initialize the GMSH model with the rectangle geometry.
-
-		This uses the OpenCASCADE (OCC) kernel to add a rectangular surface
-		on the xy-plane starting at the origin.
-		"""
+		r"""Add the OCC rectangle with corner at the origin."""
 		gmsh.model.occ.addRectangle(0.0, 0.0, 0.0, self.geometry.length, self.geometry.width)

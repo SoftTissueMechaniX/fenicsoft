@@ -1,8 +1,6 @@
-"""Unit tests for the fenicsoft mesh generation pipeline.
+r"""Mesh generators: Gmsh to XDMF conversion, physical markers and size statistics, in 2D and 3D.
 
-This module validates the generation of 2D and 3D geometries, ensuring that
-Gmsh-to-XDMF conversion, physical tagging, and mesh quality statistics
-meet the required simulation standards.
+Requires Gmsh and ``dolfin``.
 """
 
 from dataclasses import replace
@@ -40,24 +38,7 @@ from fenicsoft.mesh_geometries import (
 
 
 def run_mesh_validation(msh_file: Path, geometry: Geometry, options: MeshOptions) -> Tuple[float, float]:
-	"""Encapsulates the assertion logic for all meshing tests.
-
-	This utility performs the full post-generation pipeline: conversion to XDMF,
-	loading the resulting mesh, verifying that all physical groups (markers)
-	defined in the geometry are present in the mesh, and calculating size statistics.
-
-	Args:
-		msh_file (Path): Path to the generated Gmsh .msh file.
-		geometry (Geometry): The geometry object used to generate the mesh.
-		options (MeshOptions): The configuration options used for meshing.
-
-	Returns:
-		A tuple containing (mean_element_size, std_dev_element_size).
-
-	Raises:
-		ValueError: If tagging sanity check fails.
-		AssertionError: If mesh statistics are invalid.
-	"""
+	r"""Convert to XDMF, load, check every marker of ``geometry`` is tagged, return ``(mean, std)`` of the cell size."""
 	convert_msh_to_xdmf(msh_file)
 	mesh_stem: Path = msh_file.parent / msh_file.stem
 
@@ -74,11 +55,7 @@ def run_mesh_validation(msh_file: Path, geometry: Geometry, options: MeshOptions
 
 @pytest.fixture
 def base_options() -> MeshOptions:
-	"""Provides a standard MeshOptions configuration for testing.
-
-	Returns:
-			A MeshOptions instance with Netgen optimization and Gmsh 2.2 compatibility.
-	"""
+	r"""Mesh options of the tests: sizes 0.1-0.2, Netgen optimisation, 2D algorithm 6."""
 	return MeshOptions(
 		min_size=0.1,
 		max_size=0.2,
@@ -92,11 +69,7 @@ def base_options() -> MeshOptions:
 
 
 def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
-	"""Test 2D Rectangle generation with specific micron-scale sizes.
-
-	Validates that the generator handles very small float dimensions without
-	precision loss in the Gmsh API.
-	"""
+	r"""A micron-scale rectangle (sizes 2-3 :math:`\mu` m) meshes with all markers."""
 	# MeshOptions is frozen; use replace for modification
 	options = replace(base_options, min_size=2.0e-6, max_size=3.0e-6)
 	geometry = RectangleGeometry(length=1e-4, width=1e-5)
@@ -141,7 +114,7 @@ def test_meshing_rectangle(tmp_path: Path, base_options: MeshOptions) -> None:
 	],
 )
 def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factory: Any, gen_class: Any) -> None:
-	"""Parametrized test for 3D geometries using factories to satisfy type checkers."""
+	r"""Box, cylinder, refined cube minus cylinder and cornea mesh with all markers."""
 	# Factory handles the specific arguments, so Pylance stays happy
 	geometry = factory()
 
@@ -152,7 +125,7 @@ def test_geometries(tmp_path: Path, base_options: MeshOptions, name: str, factor
 
 
 def test_meshing_cube_minus_cylinder_variations(tmp_path: Path) -> None:
-	"""Test suite for CubeMinusCylinderGeometry with complex configurations."""
+	r"""Refined cube minus cylinder meshes with all markers: diagonal, blind, internal and full cylinders."""
 	# Off-center, diagonal orientation (Piercing 2 faces at once: BOTTOM and BACK)
 	# Start at (2,0,0), move toward +y and +z diagonally.
 	diag_geom = CubeMinusCylinderGeometry(

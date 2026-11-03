@@ -1,4 +1,19 @@
-"""Demo about a cube following the HGO material law being pressed."""
+r"""Cube with an isotropic HGO matrix, clamped at its bottom and pressed on its top.
+
+Cube :math:`[0, L] \times [0, W] \times [0, H]`; follower pressure :math:`P` on TOP, ramped from
+:math:`P_{ini}` to :math:`P_{fin}` in one step:
+
+.. image:: /_static/resources/cube_hgo_bcs.svg
+	:alt: Cube clamped on its bottom face, pressure on its top face, u_z probed at (0, 0, H)
+	:width: 70%
+	:align: center
+
+.. math::
+	\Psi = \frac{k_1}{2 k_2}\Big(e^{k_2 (\bar I_1 - 3)} - 1\Big) + \frac{\kappa}{2} (J - 1)^2, \qquad
+	R_u = \int_{\Omega_0} \mathbf P : \nabla\delta\mathbf u \,\mathrm dV - W_{ext}(P, \delta\mathbf u) = 0
+
+QOIs: ``top_corner_uz`` :math:`u_z(0, 0, H)` and ``top_pressure`` :math:`P`.
+"""
 
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -13,43 +28,36 @@ from fenicsoft.mesh_geometries import BoxGeometry, BoxMarker, BoxMeshGenerator, 
 
 @dataclass(slots=True, frozen=True)
 class UserInputs:
-	"""Configuration parameters for the HGO cube demo.
+	r"""Inputs of the demo.
 
 	Attributes:
-		project_prefix (Path): Root directory for simulation outputs.
-		stem_name (str): Base filename for output files.
-		stem_mesh_name (str): Base name for the generated mesh files.
-
-		length (float): Box dimension along X in meters.
-		width (float): Box dimension along Y in meters.
-		height (float): Box dimension along Z in meters.
-		mesh_min_size (float): Minimum element size for the mesh.
-		mesh_max_size (float): Maximum element size for the mesh.
-
-		displacement_family (str): Finite element family (e.g. "CG", "DG") for the displacement subsol.
-		displacement_name (str): Name given to the displacement subsol.
-		displacement_degree (int): Polynomial degree for the displacement field.
-		foi_degree (int): Polynomial degree for the fields of interests (foi).
-		quadrature_degree (int): Polynomial degree for the quadrature.
-
-		k1 (float): First isochoric exponential material parameter.
-		k2 (float): Second isochoric exponential material parameter.
-		kappa (float): Volumetric penalty bulk modulus.
-
-		nb_steps (float): Number of substeps (Deltat) for the single loading step.
-		dt_ini (float): Initial pseudo-time increment for the loading step.
-		bc_bottom_val (Tuple[float, float, float]): Prescribed displacement on the bottom face.
-		pressure_ini (float): Initial value of the applied surface pressure.
-		pressure_fin (float): Final value of the applied surface pressure.
-		qoi_point (Tuple[float, float, float]): Point at which the apex displacement QOI is evaluated.
-
-		solver_parameters (Dict[str, Any]): dolfin_mech solver parameters.
-		integrator_parameters (Dict[str, Any]): dolfin_mech integrator parameters.
+	    project_prefix: Output root folder.
+	    stem_name: Base name of the outputs.
+	    stem_mesh_name: Base name of the mesh files.
+	    length: :math:`L`.
+	    width: :math:`W`.
+	    height: :math:`H`.
+	    mesh_min_size: Minimal mesh size.
+	    mesh_max_size: Maximal mesh size.
+	    displacement_family: Element family of :math:`\mathbf u`.
+	    displacement_name: Name of :math:`\mathbf u`.
+	    displacement_degree: Degree of :math:`\mathbf u`.
+	    foi_degree: Degree of the output fields.
+	    quadrature_degree: Quadrature degree.
+	    k1: :math:`k_1`.
+	    k2: :math:`k_2`.
+	    kappa: :math:`\kappa`.
+	    step: Loading step (duration, time increments).
+	    bc_bottom_val: :math:`\mathbf u` on BOTTOM.
+	    pressure_ini: :math:`P_{ini}`.
+	    pressure_fin: :math:`P_{fin}`.
+	    solver_parameters: ``dolfin_mech`` solver parameters.
+	    integrator_parameters: ``dolfin_mech`` integrator parameters.
 	"""
 
 	project_prefix: Path = Path("./outputs")
-	stem_name: str = "box"
-	stem_mesh_name: str = "cornea_mesh"
+	stem_name: str = "cube_hgo"
+	stem_mesh_name: str = "cube_mesh"
 
 	length: float = 1.0
 	width: float = 1.0
@@ -67,12 +75,10 @@ class UserInputs:
 	k2: float = 0.5
 	kappa: float = 1.0e3
 
-	nb_steps: float = 10.0
-	dt_ini: float = 1.0
+	step: fenicsoft.integration.Step = fenicsoft.integration.Step(duration=10.0, init_dt=1.0, min_dt=1.0)
 	bc_bottom_val: Tuple[float, float, float] = (0.0, 0.0, 0.0)
 	pressure_ini: float = 0.0
 	pressure_fin: float = 1.0
-	qoi_point: Tuple[float, float, float] = (0.0, 0.0, 1.0)
 
 	solver_parameters: Dict[str, Any] = field(
 		default_factory=lambda: {
@@ -90,9 +96,14 @@ class UserInputs:
 		}
 	)
 
+	@property
+	def qoi_point(self) -> Tuple[float, float, float]:
+		r"""Probe of :math:`u_z`: top corner :math:`(0, 0, H)`, follows ``height``."""
+		return (0.0, 0.0, self.height)
+
 
 def main():
-	"""Main function."""
+	r"""Run the demo: mesh, problem, solve."""
 	user_inputs = UserInputs()
 
 	geometry = BoxGeometry(
@@ -172,10 +183,7 @@ def main():
 		)
 	)
 
-	step = problem.add_step(
-		Deltat=user_inputs.nb_steps,
-		dt_ini=user_inputs.dt_ini,
-	)
+	step = fenicsoft.integration.add_step(problem, user_inputs.step)
 
 	problem.add_constraint(
 		V=problem.displacement_subsol.fs,
@@ -194,14 +202,14 @@ def main():
 	problem.displacement_subsol.subfunc.set_allow_extrapolation(True)
 
 	problem.add_qoi(
-		name="apex_displacement",
+		name="top_corner_uz",
 		expr=problem.displacement_subsol.subfunc[2],
 		point=list(user_inputs.qoi_point),
 		update_type="direct",
 	)
 
 	problem.add_qoi(
-		name="internal_pressure",
+		name="top_pressure",
 		expr=pressure_operator.tv_P.val,
 		update_type="direct",
 	)
@@ -218,7 +226,11 @@ def main():
 		write_sol=str(simulation_paths.results_base_name),  # type:ignore
 	)
 
-	assert integrator.integrate(), "Error: Integrator failed! Aborting!"
+	try:
+		success = integrator.integrate()
+	finally:
+		integrator.close()  # flush and release the results XDMF/HDF5 and the .dat files
+	assert success, "Error: Integrator failed! Aborting!"
 
 
 if __name__ == "__main__":

@@ -5,12 +5,7 @@
 # Date:            23-03-2026         #
 # ----------------------------------- #
 
-"""Module for cell haptotaxis flux operators in biomechanical simulations.
-
-This module provides the implementation of haptotactic movement, where cell
-migration is driven by the gradient of an adhesive substrate concentration.
-It leverages an internal smoothed variable to ensure numerical stability.
-"""
+r"""Smoothed substrate fraction :math:`R_{\tilde\phi_s}`: continuous L2 projection of :math:`\phi_{s0}/J`."""
 
 from __future__ import annotations
 
@@ -19,45 +14,31 @@ from typing import Any, Union
 import dolfin
 import dolfin_mech
 
+from ....materials.saturated_mixture import solid_fraction
+
 
 class SubstrateProjection(dolfin_mech.operators.Operator):
-	r"""Operator for the monolithic projection of the substrate volume fraction.
+	r"""Projection row of :math:`\tilde\phi_s`, solved monolithically with the mechanics.
 
-	This class defines the weak form required to project the discontinuous
-	Eulerian substrate concentration, defined theoretically as :math:`\phi_{s0} / J`,
-	onto a continuous finite element space.
+	.. math::
+		R_{\tilde\phi_s} = s \int_{\Omega_0} \Big(\tilde\phi_s - \frac{\phi_{s0}}{J}\Big)\,
+		\delta\tilde\phi_s \, \mathrm{d}V
 
-	.. note::
-		**Stability Considerations:**
-		In a large-strain poromechanical formulation, the Jacobian :math:`J` is
-		computed from the deformation gradient :math:`\mathbf{F} = \mathbf{I} + \nabla \mathbf{u}`.
-		If the displacement :math:`\mathbf{u}` is approximated using standard continuous
-		Lagrange elements (e.g., P2 or P3), its gradient and consequently :math:`J` are
-		discontinuous across element boundaries. Directly computing the spatial
-		gradient of the inverse Jacobian, :math:`\nabla (1/J)`, to evaluate the
-		haptotactic flux leads to severe numerical oscillations, Dirac impulses at
-		element interfaces, and ultimately Newton solver divergence or out-of-memory
-		errors due to explosive symbolic rational expressions during form compilation.
-
-		To circumvent this, this operator introduces an internal smooth variable
-		(the trial function ``phi_s_func``) that is monolithically solved alongside
-		the mechanical problem via an L2-projection:
-		:math:`\int (\tilde{\phi}_s - \phi_{s0}/J) \delta \phi_s dV = 0`.
+	With continuous Lagrange :math:`\mathbf{u}`, :math:`J` is discontinuous across elements: :math:`\nabla(1/J)` gives
+	oscillations and huge UFL forms. The haptotactic flux differentiates the continuous :math:`\tilde\phi_s` instead.
 
 	Args:
-		phi_s_func (dolfin.Function): The continuous trial function representing
-			the smoothed substrate volume fraction.
-		test_phi_s (Any): The test function associated with the smoothed
-			substrate field.
-		kin_j (Any): The symbolic representation of the Jacobian :math:`J` from
-			the problem kinematics.
-		phi_s0 (Union[float, dolfin.Constant]): The initial, reference solid
-			substrate volume fraction.
-		measure (dolfin.Measure): The integration measure used for the weak form.
+	    phi_s_func: Smoothed solid fraction :math:`\tilde\phi_s` (unknown).
+	    test_phi_s: Test function :math:`\delta\tilde\phi_s`.
+	    kin_j: :math:`J`.
+	    phi_s0: Initial solid fraction :math:`\phi_{s0}`.
+	    measure: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-		measure (dolfin.Measure): The integration measure.
-		res_form (dolfin.Form): The resulting residual weak form for the projection.
+	    measure: Integration measure.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -67,10 +48,12 @@ class SubstrateProjection(dolfin_mech.operators.Operator):
 		kin_j: Any,
 		phi_s0: Union[float, dolfin.Constant],
 		measure: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initialize the substrate projection operator."""
+		r"""Build the projection residual."""
 		self.measure = measure
+		self.scale_factor = scale_factor
 
-		cible = (phi_s0) / kin_j
+		cible = solid_fraction(kin_j, phi_s0)
 
-		self.res_form = (phi_s_func - cible) * test_phi_s * self.measure
+		self.res_form = scale_factor * (phi_s_func - cible) * test_phi_s * self.measure

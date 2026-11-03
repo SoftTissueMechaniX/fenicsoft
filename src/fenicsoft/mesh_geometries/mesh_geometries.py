@@ -1,8 +1,7 @@
-"""Mesh generation infrastructure for ROSALY.
+r"""Gmsh mesh generation: geometry definitions, physical-group tagging and generation options.
 
-This module provides the abstract base classes and configuration containers
-for geometric modeling and Gmsh-based mesh generation, including robust
-physical group tagging via geometric identifiers.
+A :class:`Geometry` lists :class:`Tagger` objects (marker, dimension, identifier); a :class:`MeshGenerator` builds
+the OCC model, tags physical groups (id = marker value, name = marker name), meshes and writes the ``.msh``.
 """
 
 from __future__ import annotations
@@ -17,15 +16,11 @@ from typing import Any, Callable, ClassVar, Dict, List, Sequence, Tuple, Union
 import gmsh
 import numpy
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 logger = logging.getLogger(__name__)
 
 
 class GmshKeys:
-	"""Namespace for valid Gmsh option keys to avoid typo errors.
-
-	see https://gmsh.info/doc/texinfo/gmsh.html#Mesh-options.
-	"""
+	r"""Gmsh option keys as constants, to avoid typos (https://gmsh.info/doc/texinfo/gmsh.html#Mesh-options)."""
 
 	TERMINAL = "General.Terminal"
 	GEOMETRY_TOLERANCE = "Geometry.Tolerance"
@@ -45,31 +40,20 @@ class GmshKeys:
 
 @dataclass(slots=True, frozen=True)
 class RefinementZone:
-	"""Configuration for local mesh refinement near a specific marker.
+	r"""Local refinement near a marker, as a function of the distance :math:`d` to it.
 
-	This class defines a spatial refinement zone based on a distance gradient.
-	The element size will be ``min_size`` for any distance up to ``dist_min``
-	from the target marker, then linearly interpolate up to the global
-	maximum size at ``dist_max``.
+	.. math::
+		h(d) = \begin{cases} h_{min} & d \le d_{min} \\
+		\text{linear from } h_{min} \text{ to } h_{max} & d_{min} < d < d_{max} \\
+		h_{max} & d \ge d_{max} \end{cases}
 
-	.. code-block:: text
-
-				Size
-				^
-		global  |           __________
-		max_size|          /
-				|         /
-		min_size|________/
-				|
-				+--------+--------+---> Distance
-					dist_min  dist_max
+	with :math:`h_{max}` the global ``MeshOptions.max_size``.
 
 	Args:
-	    marker (Marker): The physical group marker to refine around.
-	    min_size (float): The target element size within the immediate vicinity.
-	    dist_min (float): Distance from the marker where ``min_size`` is constant.
-	    dist_max (float): Distance from the marker where refinement ends.
-
+	    marker: Physical group to refine around (its curves and surfaces).
+	    min_size: :math:`h_{min}`.
+	    dist_min: :math:`d_{min}`.
+	    dist_max: :math:`d_{max}`.
 	"""
 
 	marker: Marker
@@ -80,48 +64,18 @@ class RefinementZone:
 
 @dataclass(slots=True, frozen=True)
 class MeshOptions:
-	"""Configuration container for Gmsh generation parameters.
+	r"""Gmsh generation parameters.
 
 	Attributes:
-		min_size (float): Global minimum mesh element size (Mesh.MeshSizeMin).
-		max_size (float): Global maximum mesh element size (Mesh.MeshSizeMax).
-		generate_quads (bool): If True, recombines triangles to generate quadrilaterals (2D)
-					or prisms/hexahedra (3D). Defaults to False. it is hard to load the quads.
-					try forcing a "Transfinite"	(structured grid) algorithm in Gmsh but triangles are recommended
-		refinements (List[RefinementZone]): A list of local refinement rules applied
-					to specific geometric markers. These are combined using a Min field to
-					ensure the smallest requested size is always respected.
-		extra_opts (Dict[str, float]): A dictionary of additional Gmsh option keys and values.
-
-			**Common 'extra_opts' keys:**
-
-			* General Settings:
-				- "General.Terminal": 1 to show output in console, 0 to hide.
-				- "General.NumThreads": Number of threads for parallel meshing (e.g., 4).
-
-			* Mesh Generation Algorithms (2D):
-				- "Mesh.Algorithm":
-					1: MeshAdapt, 2: Automatic, 5: Delaunay, 6: Frontal-Delaunay,
-					8: Frontal-Delaunay for Quads.
-
-			* Mesh Generation Algorithms (3D):
-				- "Mesh.Algorithm3D":
-					1: Delaunay, 4: Frontal, 10: HXT (Parallel Delaunay).
-
-			* Refinement & Sizing:
-				- "Mesh.MeshSizeFactor": Global scaling factor (default 1.0).
-				- "Mesh.MeshSizeFromCurvature": 0 (off) or >0 (number of elements per 2*pi).
-				- "Mesh.MeshSizeExtendFromBoundary": 0 (off) or 1 (on).
-
-			* Optimization (Smoothing):
-				- "Mesh.Optimize": 1 to enable specific tetrahedral optimizer.
-				- "Mesh.OptimizeNetgen": 1 to enable Netgen optimizer (high quality).
-				- "Mesh.Smoothing": Number of smoothing steps (int, e.g., 10).
-
-			* File Output:
-				- "Mesh.MshFileVersion": File format version (e.g., 2.2 for legacy, 4.1 for modern).
-				- "Mesh.Binary": 1 to write binary .msh files (smaller), 0 for ASCII.
-
+	    min_size: Global ``Mesh.MeshSizeMin``.
+	    max_size: Global ``Mesh.MeshSizeMax``.
+	    generate_quads: Recombine the 2D (surface) triangles into quadrangles (``Mesh.RecombineAll``,
+	        ``Mesh.Algorithm = 8``). It does not produce hexahedra: volumes are not recombined (that needs
+	        ``Mesh.Recombine3DAll`` or a transfinite/extruded volume, e.g. via ``extra_opts``), so a 3D mesh becomes
+	        mixed (tetrahedra plus pyramids under the quad faces). Quad meshes are hard to load downstream:
+	        triangles are recommended.
+	    refinements: Local :class:`RefinementZone` rules, combined by a Min field (smallest size wins).
+	    extra_opts: Additional Gmsh options ``{key: value}`` (see :class:`GmshKeys` for common keys).
 	"""
 
 	min_size: float
@@ -131,17 +85,21 @@ class MeshOptions:
 	extra_opts: Dict[str, Union[float, int]] = field(default_factory=dict)
 
 	def __post_init__(self):
-		"""Validate options after initialization."""
+		r"""Check sizes.
+
+		Raises:
+		    ValueError: If ``min_size > max_size`` or ``min_size <= 0``.
+		"""
 		if self.min_size > self.max_size:
 			raise ValueError(f"min_size ({self.min_size}) cannot be larger than max_size ({self.max_size})")
 		if self.min_size <= 0:
 			raise ValueError("Mesh size must be positive.")
 
 	def configure_gmsh(self) -> None:
-		"""Apply these options to the active Gmsh session.
+		r"""Apply the options to the active Gmsh session.
 
-		This maps the class attributes to their corresponding Gmsh option names
-		and applies any extra options provided.
+		Raises:
+		    ValueError: If Gmsh rejects a key of ``extra_opts``.
 		"""
 		gmsh.option.setNumber("Mesh.MeshSizeMin", self.min_size)
 		gmsh.option.setNumber("Mesh.MeshSizeMax", self.max_size)
@@ -161,12 +119,11 @@ class MeshOptions:
 
 @dataclass(slots=True, frozen=True)
 class BoundingBox:
-	"""Define a 3D axial bounding box for element identification.
+	r"""Axis-aligned box matched against an entity's bounding box (within ``rel_tol * ref_lengths``).
 
 	Args:
-		x_min (Tuple[float, float, float]): Minimum (x, y, z) coordinates.
-		x_max (Tuple[float, float, float]): Maximum (x, y, z) coordinates.
-
+	    x_min: Minimum (x, y, z).
+	    x_max: Maximum (x, y, z).
 	"""
 
 	x_min: Tuple[float, float, float]
@@ -174,11 +131,18 @@ class BoundingBox:
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float, float, float, float]) -> BoundingBox:
-		"""Create a BoundingBox from a flat 6-element tuple."""
+		r"""Build from Gmsh's flat ``(xmin, ymin, zmin, xmax, ymax, zmax)``.
+
+		Args:
+		    t: Flat bounds, as returned by ``gmsh.model.getBoundingBox``.
+
+		Returns:
+		    The bounding box.
+		"""
 		return cls((t[0], t[1], t[2]), (t[3], t[4], t[5]))
 
 	def is_close_to(self, other: BoundingBox, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
-		"""Check if two bounding boxes are equivalent within a relative tolerance."""
+		r"""Return True if every bound matches within ``rel_tol * ref_lengths[i]`` per axis."""
 		return all(
 			numpy.isclose(self.x_min[i], other.x_min[i], atol=abs(rel_tol * ref_lengths[i]))
 			and numpy.isclose(self.x_max[i], other.x_max[i], atol=abs(rel_tol * ref_lengths[i]))
@@ -188,15 +152,13 @@ class BoundingBox:
 
 @dataclass(slots=True, frozen=True)
 class InBoundingBox:
-	"""Identify all entities within a specific 3D axial bounding box.
+	r"""Select all entities inside a search box (``gmsh.model.occ.getEntitiesInBoundingBox``).
 
-	This identifier is essential for geometries involving Boolean operations (e.g., fragment,
-	cut) where a single logical boundary face is split into multiple geometric surfaces.
-	It performs a spatial search using ``gmsh.model.getEntitiesInBoundingBox``.
+	Needed after Boolean operations (fragment, cut) that split one logical face into several surfaces.
 
 	Args:
-	    x_min, y_min, z_min (float): Lower-bound coordinates of the search volume.
-	    x_max, y_max, z_max (float): Upper-bound coordinates of the search volume.
+	    x_min, y_min, z_min: Lower corner of the search box.
+	    x_max, y_max, z_max: Upper corner of the search box.
 	"""
 
 	x_min: float
@@ -209,8 +171,17 @@ class InBoundingBox:
 	@classmethod
 	def from_center_and_dims(
 		cls, center: Tuple[float, float, float], dims: Tuple[float, float, float], eps: float = 1e-6
-	):
-		"""Helper to create a box around a plane or point with a small tolerance."""
+	) -> InBoundingBox:
+		r"""Build the box ``center ± dims/2`` padded by ``eps`` (e.g. a plane with a zero dimension).
+
+		Args:
+		    center: Box center :math:`(x, y, z)`.
+		    dims: Box sizes along :math:`x, y, z` (0 for a plane).
+		    eps: Padding added on every side.
+
+		Returns:
+		    The search box.
+		"""
 		return cls(
 			center[0] - dims[0] / 2 - eps,
 			center[1] - dims[1] / 2 - eps,
@@ -222,14 +193,35 @@ class InBoundingBox:
 
 
 @dataclass(slots=True, frozen=True)
-class CenterOfMass:
-	"""Represent the center of mass of a geometric entity.
+class InBoundingBoxExcludingClaimed:
+	r"""Like :class:`InBoundingBox`, minus entities already tagged by an earlier Tagger of the same dimension.
+
+	For a "remainder" region whose bounding box equals that of the whole region (an interior notch does not change
+	the outer extent), a plain :class:`InBoundingBox` would also catch the sub-features. Ordering constraint: list
+	this Tagger *after* the taggers of the sub-features in :attr:`Geometry.identifiers` (taggers are processed in
+	list order per dimension).
 
 	Args:
-		x (float): X coordinate.
-		y (float): Y coordinate.
-		z (float): Z coordinate.
+	    x_min, y_min, z_min: Lower corner of the search box.
+	    x_max, y_max, z_max: Upper corner of the search box.
+	"""
 
+	x_min: float
+	y_min: float
+	z_min: float
+	x_max: float
+	y_max: float
+	z_max: float
+
+
+@dataclass(slots=True, frozen=True)
+class CenterOfMass:
+	r"""Select entities whose center of mass matches (x, y, z) within ``rel_tol * ref_lengths``.
+
+	Args:
+	    x: X coordinate.
+	    y: Y coordinate.
+	    z: Z coordinate.
 	"""
 
 	x: float
@@ -238,11 +230,18 @@ class CenterOfMass:
 
 	@classmethod
 	def from_tuple(cls, t: Tuple[float, float, float]) -> CenterOfMass:
-		"""Create a CenterOfMass from a 3-element tuple."""
+		r"""Build from a 3-tuple.
+
+		Args:
+		    t: Coordinates ``(x, y, z)``, as returned by ``gmsh.model.occ.getCenterOfMass``.
+
+		Returns:
+		    The center of mass selector.
+		"""
 		return cls(t[0], t[1], t[2])
 
 	def is_close_to(self, other: CenterOfMass, ref_lengths: Tuple[float, float, float], rel_tol: float) -> bool:
-		"""Check if two centers of mass are equivalent within a relative tolerance."""
+		r"""Return True if each coordinate matches within ``rel_tol * ref_lengths[i]``."""
 		return all(
 			(
 				numpy.isclose(self.x, other.x, atol=abs(rel_tol * ref_lengths[0])),
@@ -254,10 +253,10 @@ class CenterOfMass:
 
 @dataclass(slots=True, frozen=True)
 class NumberOfEdges:
-	"""Identify a surface by its number of boundary edges.
+	r"""Select entities with exactly ``n`` boundary entities (e.g. a cylinder wall has 2 edges).
 
 	Args:
-		n (int): Expected number of edges.
+	    n: Expected number of boundary entities.
 	"""
 
 	n: int
@@ -265,29 +264,29 @@ class NumberOfEdges:
 
 @dataclass(slots=True, frozen=True)
 class Everything:
-	"""Identify all entities of a given dimension."""
+	r"""Select all entities of the Tagger's dimension."""
 
 	pass
 
 
-Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox]
+Identifier = Union[BoundingBox, CenterOfMass, NumberOfEdges, Everything, InBoundingBox, InBoundingBoxExcludingClaimed]
 """General identifier type."""
 
 
 class Marker(IntEnum):
-	"""Base class for mesh physical markers."""
+	r"""Base enum of physical markers (value = physical group id)."""
 
 	pass
 
 
 @dataclass(slots=True, frozen=True)
 class Tagger:
-	"""Identifier class to tag mesh elements.
+	r"""Tag the entities of one dimension selected by an identifier with a marker.
 
 	Args:
-		marker (Marker): Marker to tag the element.
-		dimension (int): Dimension of the element to be tagged.
-		identifier (Identifier): Method to identify the element.
+	    marker: Physical marker.
+	    dimension: Entity dimension (0 to 3).
+	    identifier: Selection rule (:class:`BoundingBox`, :class:`InBoundingBox`, :class:`CenterOfMass`, ...).
 	"""
 
 	marker: Marker
@@ -305,62 +304,46 @@ and returns a vector under the form (x, y, z).
 
 @dataclass(slots=True, frozen=True)
 class Geometry(ABC):
-	"""Abstract base class for geometric definitions.
-
-	Subclasses must define the topological dimension, identification
-	logic for physical groups, and reference lengths for tolerances.
-	"""
+	r"""Abstract geometry: dimension, taggers of the physical groups and reference lengths for tolerances."""
 
 	dimension: ClassVar[int]
 
 	@property
 	@abstractmethod
 	def identifiers(self) -> Sequence[Tagger]:
-		"""Return a mapping of markers to geometric identifiers.
+		r"""Return the taggers, processed in list order per dimension.
 
 		Returns:
-		    Sequence[Tagger]: List of tagger objects to properly identify and tag the mesh elements.
+		    Sequence of :class:`Tagger`.
 		"""
 		pass
 
 	@property
 	@abstractmethod
 	def ref_lengths(self) -> Tuple[float, float, float]:
-		"""Return the characteristic lengths used for tolerance calculations."""
+		r"""Return the (x, y, z) reference lengths scaling the matching tolerance."""
 		pass
 
 	@property  # TODO: make so we don´t have to make this a property anymore
 	def markers(self) -> Sequence[Marker]:
-		"""Return the list of markers associated with the geometry.
-
-		Note:
-			This property serves as a compatibility layer and may be
-			refactored in future versions.
-
-		"""
+		r"""Return the markers of :attr:`identifiers` (compatibility layer)."""
 		return [tagger.marker for tagger in self.identifiers]
 
 	@property
 	def fields(self) -> Dict[str, FieldFunction]:
-		"""List of fields this geometry has.
-
-		Default implementation.
-
-		Returns:
-			Dict[str, FieldFunction]: An empty dictionary.
-		"""
+		r"""Return the nodal fields ``{name: f(x, y, z) -> (vx, vy, vz)}`` written with the mesh (none by default)."""
 		return {}
 
 
 @dataclass(slots=True, frozen=True)
 class MeshGenerator(ABC):
-	"""Handle the generation and deformation of meshes using Gmsh.
+	r"""Build, tag, mesh and write a :class:`Geometry` with Gmsh; use as a context manager.
 
 	Args:
-		geometry (Geometry): Geometric primitive to mesh.
-		options (MeshOptions): Gmsh configuration parameters.
-		output_dir (Path): Directory where the .msh file will be saved.
-		rel_tol (float): Relative tolerance for geometric matching.
+	    geometry: Geometry to mesh.
+	    options: Gmsh parameters.
+	    output_dir: Directory of the ``.msh`` (created if missing).
+	    rel_tol: Relative tolerance of the geometric matching.
 	"""
 
 	geometry: Geometry
@@ -370,39 +353,35 @@ class MeshGenerator(ABC):
 
 	@abstractmethod
 	def initialize(self) -> None:
-		"""Build the initial geometry in the Gmsh model."""
+		r"""Build the OCC geometry in the current Gmsh model."""
 		pass
 
 	def deform(self) -> None:
-		"""Apply geometric deformations to the mesh nodes (optional)."""
+		r"""Move mesh nodes after meshing (optional, no-op by default)."""
 		return None
 
 	def __post_init__(self) -> None:
-		"""Ensure the output directory exists."""
+		r"""Create ``output_dir``."""
 		self.output_dir.mkdir(parents=True, exist_ok=True)
 
 	def __enter__(self):
-		"""Initialize and configures the Gmsh API context."""
+		r"""Initialize Gmsh and apply :attr:`options`."""
 		gmsh.initialize()
 		self.options.configure_gmsh()
 
 		return self
 
 	def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any):
-		"""Finalize the Gmsh API context."""
+		r"""Finalize Gmsh."""
 		gmsh.finalize()
 
 	def _apply_physical_groups(self) -> None:
-		"""Identify boundaries and assigns physical markers.
+		r"""Create one physical group per marker and dimension from :attr:`Geometry.identifiers`.
 
-		Uses Bounding Box logic which is robust for rectangles.
+		Tags are applied before :meth:`deform`, i.e. on the undeformed shape.
 
-		Note:
-			Unttill now the elements are tagged *before* the base shape is deformed!
-			Maybe for the future modify this to be able to apply tags to different sections of same element/surface
-
-		Returns:
-			None
+		Raises:
+		    ValueError: If an identifier matches no entity.
 		"""
 
 		def identify_elements(dim: int) -> Dict[Marker, List[int]]:
@@ -421,6 +400,19 @@ class MeshGenerator(ABC):
 							ref.x_min, ref.y_min, ref.z_min, ref.x_max, ref.y_max, ref.z_max, dim
 						)
 						group_map[marker].extend([t[1] for t in tags_in_box])
+
+					case InBoundingBoxExcludingClaimed():
+						# Same spatial lookup as InBoundingBox, but excluding any tag
+						# already claimed by an earlier Tagger of this dimension --
+						# see the identifier's own docstring for why this is needed
+						# (a "remainder" region's own bounding box coincides with a
+						# larger region's, so a plain InBoundingBox query would also
+						# match the smaller, already-tagged sub-features within it).
+						tags_in_box = gmsh.model.occ.getEntitiesInBoundingBox(
+							ref.x_min, ref.y_min, ref.z_min, ref.x_max, ref.y_max, ref.z_max, dim
+						)
+						already_claimed = {tag for tags in group_map.values() for tag in tags}
+						group_map[marker].extend([t[1] for t in tags_in_box if t[1] not in already_claimed])
 
 					case BoundingBox():
 						for _, tag in entities:
@@ -459,9 +451,10 @@ class MeshGenerator(ABC):
 		return
 
 	def _set_fields(self) -> Dict[str, int]:
-		"""Sets the fields of the mesh.
+		r"""Create one Gmsh nodal view per :attr:`Geometry.fields` entry.
 
-		Returns: Dict[str, int]: A dictionary containing the field names and their corresponding tags.
+		Returns:
+		    ``{field name: view tag}``.
 		"""
 		node_tags, coords, _ = gmsh.model.mesh.getNodes(returnParametricCoord=False)
 
@@ -487,36 +480,37 @@ class MeshGenerator(ABC):
 		return field_index
 
 	def _configure_mesh_fields(self) -> None:
-		"""Applies all refinement zones and combines them using a Min field.
+		r"""Set the background size field: one Distance + Threshold per :class:`RefinementZone`, combined by Min.
 
-		Returns:
-			None
+		The Distance field is computed to the marker's curves (``CurvesList``, dim 1) and surfaces
+		(``SurfacesList``, dim 2). Zones whose marker has no curve or surface physical group are skipped with a
+		warning.
 		"""
 		if not self.options.refinements:
 			return
 
 		field_ids = []
+		list_option_by_dim = {1: "CurvesList", 2: "SurfacesList"}
+
 		for zone in self.options.refinements:
-			entities = []
-			# dim 1 = Curves (Edges), dim 2 = Surfaces
-			for dim in [1, 2]:
-				# FIX: Check if this marker was actually assigned to this dimension
-				# to avoid "Physical Group does not exist" errors.
-				physical_groups = gmsh.model.getPhysicalGroups(dim)
-				available_tags = [tag for _, tag in physical_groups]
+			entities_by_dim: Dict[int, List[int]] = {}
+			for dim in list_option_by_dim:
+				# Only query the dimensions where the marker exists ("Physical Group does not exist" otherwise)
+				available_tags = [tag for _, tag in gmsh.model.getPhysicalGroups(dim)]
 
 				if zone.marker.value in available_tags:
 					tags = gmsh.model.getEntitiesForPhysicalGroup(dim, zone.marker.value)
-					entities.extend(tags)
+					if len(tags) > 0:
+						entities_by_dim[dim] = [int(t) for t in tags]
 
-			if not entities:
+			if not entities_by_dim:
 				logger.warning(f"No entities found for refinement marker: {zone.marker.name}")
 				continue
 
-			# Create Distance field
+			# Distance to the marker's curves and/or surfaces
 			d_field = gmsh.model.mesh.field.add("Distance")
-			# Ensure we pass the list of surface/curve tags
-			gmsh.model.mesh.field.setNumbers(d_field, "SurfacesList", [t for t in entities])
+			for dim, tags in entities_by_dim.items():
+				gmsh.model.mesh.field.setNumbers(d_field, list_option_by_dim[dim], tags)
 
 			# Create Threshold field (Size Gradient)
 			t_field = gmsh.model.mesh.field.add("Threshold")
@@ -537,14 +531,15 @@ class MeshGenerator(ABC):
 		return
 
 	def generate(self, mesh_stem_name: str) -> Path:
-		"""Generate the .msh file.
+		r"""Build, tag, refine, mesh, deform and write ``output_dir/<mesh_stem_name>.msh``.
+
+		Field views are appended to the same ``.msh`` file (no separate view file is written).
 
 		Args:
-			mesh_stem_name (str): The name of the output file (without extension).
+		    mesh_stem_name: File name without extension.
 
 		Returns:
-			filepath (Path): The path to the generated .msh file.
-
+		    Path of the ``.msh`` file.
 		"""
 		gmsh.model.add(str(self.geometry))
 
@@ -567,8 +562,7 @@ class MeshGenerator(ABC):
 		logger.info(f"Gmsh mesh file generated at: {output_path}")
 
 		for field_name, view_tag in field_indexes.items():
-			field_output_file = self.output_dir / f"{mesh_stem_name}_view_{field_name}.msh"
 			gmsh.view.write(view_tag, str(output_path), append=True)
-			logger.info(f"Gmsh view file generated at: {field_output_file}")
+			logger.info(f"Gmsh view '{field_name}' appended to: {output_path}")
 
 		return output_path

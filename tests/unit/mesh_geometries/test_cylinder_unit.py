@@ -1,10 +1,4 @@
-"""Unit tests for the cylinder geometry definition.
-
-This module validates the coordinate logic for cylinder face centers and
-the integrity of the CylinderMarker enumeration.
-Validates the Gmsh cylinder primitive creation and the topological
-identification of the lateral wall versus the circular caps.
-"""
+r"""Unit tests for :mod:`fenicsoft.mesh_geometries.cylinder`: cap/wall identifiers and gmsh generation."""
 
 from pathlib import Path
 
@@ -22,7 +16,7 @@ from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 
 def test_cylinder_geometry_properties() -> None:
-	"""Verify that CylinderGeometry correctly stores radii and height."""
+	r"""``CylinderGeometry`` stores radius, height and ``ref_lengths = (r, r, h)``."""
 	rad, hei = 5.0, 10.0
 	geom = CylinderGeometry(radius=rad, height=hei)
 	assert geom.radius == rad
@@ -31,11 +25,7 @@ def test_cylinder_geometry_properties() -> None:
 
 
 def test_cylinder_identifiers_logic() -> None:
-	"""Verify that markers are mapped to the correct geometric identifiers.
-
-	Specifically checks that TOP and BOTTOM caps are centered correctly
-	and the WALL uses the NumberOfEdges logic.
-	"""
+	r"""Caps are ``CenterOfMass`` at z = 0 and z = h; WALL is ``NumberOfEdges(2)``."""
 	hei = 2.5
 	geom = CylinderGeometry(radius=1.0, height=hei)
 	ids = {tagger.marker: tagger.identifier for tagger in geom.identifiers}
@@ -50,20 +40,13 @@ def test_cylinder_identifiers_logic() -> None:
 
 
 def test_cylinder_marker_uniqueness() -> None:
-	"""Ensure all CylinderMarkers are distinct."""
+	r"""``CylinderMarker`` members are unique."""
 	markers = list(CylinderMarker)
 	assert len(markers) == len(set(markers))
 
 
 def test_cylinder_mesh_generation_and_tagging(tmp_path: Path) -> None:
-	"""Verify the full pipeline for generating a cylinder mesh.
-
-	This confirms that the NumberOfEdges(2) logic correctly identifies
-	the lateral wall in the Gmsh model.
-
-	Args:
-	    tmp_path: Pytest fixture for a temporary directory.
-	"""
+	r"""The cylinder mesh has 3 surface groups, the wall named ``"WALL"``."""
 	geom = CylinderGeometry(radius=1.0, height=2.0)
 	opts = MeshOptions(min_size=0.5, max_size=0.5)
 
@@ -85,7 +68,7 @@ def test_cylinder_mesh_generation_and_tagging(tmp_path: Path) -> None:
 
 
 def test_cylinder_volume_consistency(tmp_path: Path) -> None:
-	"""Check if the generated volume matches the analytical cylinder volume."""
+	r"""The gmsh volume equals :math:`\pi r^2 h` (:math:`r = 1`, :math:`h = 3`)."""
 	rad, hei = 1.0, 3.0
 	geom = CylinderGeometry(radius=rad, height=hei)
 	opts = MeshOptions(1.0, 1.0)

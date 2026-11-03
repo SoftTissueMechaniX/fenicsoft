@@ -1,9 +1,10 @@
-"""Unit tests for the Ogden Volumetric Penalty material law."""
+r"""Unit tests for the Ogden volumetric penalty: storage and closed-form values. Requires ``dolfin``."""
 
 import math
-from unittest.mock import MagicMock, patch
+from typing import Any, Callable
+from unittest.mock import MagicMock
 
-import dolfin
+import numpy as np
 import pytest
 from dolfin_mech.kinematics import Kinematics
 
@@ -12,126 +13,60 @@ from fenicsoft.materials.volumetric import (
 	VolumetricPenaltyParameters,
 )
 
-# =============================================================================
-# Fixtures
-# =============================================================================
+KAPPA = 1000.0
+GRAD_DEF = ((1.1, 0.05, 0.0), (0.02, 0.95, 0.03), (0.0, -0.04, 1.05))  # non-symmetric, J != 1
 
 
-@pytest.fixture
-def penalty_parameters() -> VolumetricPenaltyParameters:
-	"""Provides a basic VolumetricPenaltyParameters instance."""
-	return VolumetricPenaltyParameters(kappa=1000.0)
+def _law(state: tuple[Kinematics, Any]) -> tuple[OgdenVolumetricPenalty, Any]:
+	r"""Ogden penalty (:math:`\kappa = 1000`) on ``state = (kinematics, mesh)``."""
+	kin, mesh = state
+	return OgdenVolumetricPenalty(kinematics=kin, parameters=VolumetricPenaltyParameters(kappa=KAPPA)), mesh
 
 
-@pytest.fixture
-def unit_cube_kinematics() -> Kinematics:
-	"""Provides a real Kinematics object based on a 1x1x1 FEniCS Mesh."""
-	mesh = dolfin.UnitCubeMesh(1, 1, 1)
-	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
-	u = dolfin.Function(v_vec)
-	return Kinematics(U=u)
-
-
-def create_mock_kinematics() -> MagicMock:
-	"""Helper to generate a mock Kinematics object."""
-	kin = MagicMock()
-	kin.J = MagicMock()
-	kin.C_inv = MagicMock()
-	kin.F = MagicMock()
-	kin.F.T = MagicMock()
-	return kin
-
-
-# =============================================================================
-# Tests: Numerical Verification (Actual Values)
-# =============================================================================
-
-
-def test_ogden_assembly_exact(
-	unit_cube_kinematics: Kinematics, penalty_parameters: VolumetricPenaltyParameters
-) -> None:
-	r"""Verifies the numerical output of the Ogden law against an analytical solution.
-
-	We prescribe a uniform displacement:
-
-	.. math::
-	    \mathbf{u} = [0.1x, 0, 0]^T \implies J = 1.1
-
-	With :math:`\kappa = 1000`, the expected volumetric Cauchy stress is:
-
-	.. math::
-	    \sigma_{xx} = \frac{\kappa (J^2 - 1)}{2J} = \frac{1000 (1.21 - 1)}{2.2} \approx 95.4545
-	"""
-	# 1. Prescribe displacement u = [0.1*x, 0, 0]
-	v_space = unit_cube_kinematics.U.function_space()
-	u_expr = dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1)
-	unit_cube_kinematics.U.assign(dolfin.interpolate(u_expr, v_space))
-
-	law = OgdenVolumetricPenalty(kinematics=unit_cube_kinematics, parameters=penalty_parameters)
-
-	# 2. Hand-calculate expected values
-	kappa = float(penalty_parameters.kappa)
-	jacob = 1.1
-	expected_ener = 0.5 * kappa * (0.5 * (jacob**2 - 1) - math.log(jacob))
-	expected_cauchy_xx = (kappa * (jacob**2 - 1)) / (2 * jacob)
-
-	# 3. Assemble from the UFL expressions
-	dx = dolfin.dx(domain=v_space.mesh())
-
-	# Verify Energy Density
-	actual_ener = dolfin.assemble(law.ener * dx)
-	assert actual_ener == pytest.approx(expected_ener, rel=1e-6)
-
-	# Verify Cauchy Stress (Component 0,0)
-	extract_xx = dolfin.Constant(((1.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
-	actual_cauchy_xx = dolfin.assemble(dolfin.inner(law.cauchy, extract_xx) * dx)
-	assert actual_cauchy_xx == pytest.approx(expected_cauchy_xx, rel=1e-6)
-
-
-# =============================================================================
-# Tests: Initialization & Mocked Graph Assembly
-# =============================================================================
-
-
-def test_ogden_initialization(penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that the Ogden penalty law initializes its base attributes correctly."""
-	kin = create_mock_kinematics()
-	law = OgdenVolumetricPenalty(kinematics=kin, parameters=penalty_parameters, name="ogden_penalty")
+def test_ogden_initialization(mock_kinematics: MagicMock) -> None:
+	r"""The law stores name, kinematics and parameters."""
+	parameters = VolumetricPenaltyParameters(kappa=KAPPA)
+	law = OgdenVolumetricPenalty(kinematics=mock_kinematics, parameters=parameters, name="ogden_penalty")
 
 	assert law.name == "ogden_penalty"
-	assert law.kinematics is kin
-	assert law.parameters is penalty_parameters
+	assert law.kinematics is mock_kinematics
+	assert law.parameters is parameters
 
 
-@patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
-def test_ogden_tensors(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that tensors assemble without Python errors using mocks."""
-	mock_ln_result = MagicMock()
-	mock_dolfin_ln.return_value = mock_ln_result
+def test_ogden_uniaxial_stretch(deform: Callable[..., tuple[Kinematics, Any]], mean: Callable[..., float]) -> None:
+	r"""Uniaxial :math:`\mathbf F = \operatorname{diag}(J, 1, 1)`: :math:`\sigma_{xx} = \kappa(J^2 - 1)/(2J)`."""
+	jac = 1.1
+	law, mesh = _law(deform(np.diag([jac, 1.0, 1.0])))
 
-	kin = create_mock_kinematics()
-	law = OgdenVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
-
-	assert law.ener is not None
-	mock_dolfin_ln.assert_called_once_with(kin.J)
-
-	assert law.pk2 is not None
-	assert law.pk1 is not None
-	assert law.cauchy is not None
+	assert mean(law.ener, mesh) == pytest.approx(0.25 * KAPPA * (jac**2 - 1 - 2 * math.log(jac)), rel=1e-12, abs=0.0)
+	assert mean(law.cauchy[0, 0], mesh) == pytest.approx(KAPPA * (jac**2 - 1) / (2 * jac), rel=1e-12, abs=0.0)
 
 
-# =============================================================================
-# Tests: Mathematical Singularities
-# =============================================================================
+def test_ogden_values(
+	deform: Callable[..., tuple[Kinematics, Any]],
+	ref_kin: Callable[..., Any],
+	mean: Callable[..., float],
+	tensor_mean: Callable,
+) -> None:
+	r"""Closed forms on :data:`GRAD_DEF`.
+
+	.. math::
+		\Psi = \tfrac{\kappa}{4}(J^2 - 1 - 2\ln J), \quad \mathbf S = \tfrac{\kappa}{2}(J^2 - 1)\mathbf C^{-1}, \quad
+		\mathbf P = \mathbf F\mathbf S, \quad \boldsymbol\sigma = \tfrac{\kappa}{2}(J - J^{-1})\mathbf I
+	"""
+	law, mesh = _law(deform(GRAD_DEF))
+	ref = ref_kin(GRAD_DEF)
+	pk2 = 0.5 * KAPPA * (ref.J**2 - 1.0) * ref.C_inv
+	ener = 0.25 * KAPPA * (ref.J**2 - 1.0 - 2.0 * math.log(ref.J))
+
+	assert mean(law.ener, mesh) == pytest.approx(ener, rel=1e-10, abs=0.0)
+	np.testing.assert_allclose(tensor_mean(law.pk2, mesh), pk2, rtol=1e-12, atol=1e-12)
+	np.testing.assert_allclose(tensor_mean(law.pk1, mesh), ref.F @ pk2, rtol=1e-12, atol=1e-12)
+	cauchy = 0.5 * KAPPA * (ref.J - 1.0 / ref.J) * ref.I
+	np.testing.assert_allclose(tensor_mean(law.cauchy, mesh), cauchy, rtol=1e-12, atol=1e-12)
 
 
-@patch("fenicsoft.materials.volumetric.ogden.dolfin.ln")
-def test_ogden_jacobian_singularity(mock_dolfin_ln: MagicMock, penalty_parameters: VolumetricPenaltyParameters) -> None:
-	"""Tests that non-physical J <= 0 propagates errors via the ln() call."""
-	mock_dolfin_ln.side_effect = ValueError("math domain error: J <= 0")
-
-	kin = create_mock_kinematics()
-	law = OgdenVolumetricPenalty(kinematics=kin, parameters=penalty_parameters)
-
-	with pytest.raises(ValueError, match="math domain error: J <= 0"):
-		_ = law.ener
+def test_ogden_pk1_derives_from_energy(deform: Callable[..., tuple[Kinematics, Any]], virtual_work: Callable) -> None:
+	r""":math:`D\Psi[\mathbf u](\delta\mathbf u) = \int \mathbf P : \nabla\delta\mathbf u` (UFL derivative)."""
+	energy_derivative, work = virtual_work(*_law(deform(GRAD_DEF)))
+	assert energy_derivative == pytest.approx(work, rel=1e-12, abs=1e-12)

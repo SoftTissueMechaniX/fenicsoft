@@ -35,7 +35,8 @@ RUN pip3 install --no-cache-dir \
     pytz scikit-optimize
 
 # Dolfin_mech 
-RUN pip3 install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" 
+ADD https://api.github.com/repos/th0maslavigne/dolfin_mech_devel_lavigne/git/refs/heads/master /tmp/dolfin_mech_version.json
+RUN pip3 install --no-cache-dir "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" 
 
 # --- User Setup ---
 ARG USER_ID=1000

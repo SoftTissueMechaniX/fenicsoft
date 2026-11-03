@@ -1,114 +1,26 @@
-r"""Active Stress Contraction Simulation.
+r"""Free isotropic contraction of a cell-populated gel block.
 
-Code Author: Parsa Namazian, 2026
+Code author: Parsa Namazian, 2026.
 
-This module provides a reference implementation of a finite-strain hyperelastic
-simulation for a cell-populated collagen hydrogel. It is designed to isolate the
-mechanical effects of active stress generation within a homogeneous medium,
-subjected to isotropic active contraction without external mechanical loading.
+Block :math:`L_x \times L_y \times L_z`, homogeneous cell fraction :math:`\phi_c`, no cell transport. All faces are
+traction-free; rigid-body modes are removed by 3-2-1 point constraints. :math:`P_{active}` is ramped from 0
+(0--0.5 s), then held (0.5--1 s).
 
-To study the unconstrained contraction of the medium, the boundaries are treated
-as free surfaces. Rigid body motion is explicitly removed using a 3-2-1 pointwise
-kinematic constraint approach.
-
-Problem Description
--------------------
-The computational domain consists of a rectangular collagen block of dimensions
-:math:`L_x \times L_y \times L_z`. A spatially homogeneous distribution of active
-cells is assumed, meaning no biological transport, remodeling, or cell population
-evolution equations are included.
-
-The loading protocol consists of two sequential phases:
-
-1. **Ramp phase (0.0 to 0.5 s):** Active stress gradually increases from zero to
-   its maximum prescribed value, :math:`P_{active}`.
-2. **Hold phase (0.5 to 1.0 s):** Active stress remains constant to observe the
-   equilibrium contracted state.
-
-Strong Form & Kinematics
-------------------------
-The simulation is formulated as a nonlinear finite deformation problem. The
-deformation kinematics are defined by the mapping from the reference configuration
-:math:`\mathbf{X}` to the current configuration :math:`\mathbf{x}` via the
-displacement field :math:`\mathbf{u}`:
+.. image:: /_static/resources/rectangle_iso_contracted_free_bcs.svg
+	:alt: Traction-free block, point A clamped, point B fixed in y and z, point C fixed in z
+	:width: 70%
+	:align: center
 
 .. math::
-   \mathbf{x} = \mathbf{X} + \mathbf{u}
+	\Psi = \Psi_{NH}(\bar I_1;\ \mu) + \frac{\kappa}{2} (J - 1)^2, \qquad
+	\boldsymbol\sigma_c = \frac{P_{active}(t)\,\phi_c}{1 + \lambda\phi_c}\,\mathbf I, \qquad
+	R_u = \int_{\Omega_0} \mathbf P : \nabla\delta\mathbf u \,\mathrm dV = 0
 
-The deformation gradient tensor is given by:
+with :math:`\mathbf P` the passive stress plus :math:`J\boldsymbol\sigma_c\mathbf F^{-T}`. Output (DG0): von Mises
+stress :math:`\sigma_{VM} = \sqrt{\tfrac{3}{2}\,\mathbf s : \mathbf s}`,
+:math:`\mathbf s = \operatorname{dev}\boldsymbol\sigma`.
 
-.. math::
-   \mathbf{F} = \mathbf{I} + \nabla_X \mathbf{u}
-
-Neglecting inertial terms (quasi-static assumption) and in the absence of body
-forces, the spatial equilibrium equation is:
-
-.. math::
-   \nabla_x \cdot \boldsymbol{\sigma} = \mathbf{0}
-
-where :math:`\boldsymbol{\sigma}` is the total Cauchy stress tensor.
-
-Constitutive Model
-------------------
-The material is modeled with a total strain energy density composed of passive
-and active contributions.
-
-**1. Passive Hyperelasticity:**
-The passive collagen matrix is split into isochoric and volumetric parts:
-
-.. math::
-   W_{passive} = W_{iso}(\bar{I}_1) + W_{vol}(J)
-
-* **Isochoric:** A Neo-Hookean model governed by the shear modulus :math:`\mu`.
-* **Volumetric:** A quadratic penalty formulation governed by the bulk modulus
-  :math:`\kappa`, enforcing near-incompressibility based on the Poisson ratio.
-
-**2. Active Cell Stress:**
-Cell-induced contractility is introduced as an active stress contribution. The
-magnitude of the isotropic active stress is dependent on the cell volume
-fraction :math:`\phi_c`, the cell interaction parameter :math:`\lambda`, and
-the maximum active stress :math:`P_{active}`.
-
-Weak Form
----------
-The governing equilibrium equation is derived from the principle of virtual work
-and solved in the reference configuration.
-
-**Momentum Balance:**
-
-.. math::
-   \int_{\Omega_0} \mathbf{P} : \nabla_X (\delta \mathbf{u}) \, d\Omega_0 = 0
-
-where :math:`\mathbf{P}` is the first Piola-Kirchhoff stress tensor and
-:math:`\delta \mathbf{u}` is the virtual displacement field. Both the nonlinear
-residual and tangent operators are assembled for the monolithic Newton solver.
-
-Boundary Conditions
--------------------
-To allow free volumetric contraction while preventing numerical singularities
-due to rigid body modes (translations and rotations), a specific set of
-pointwise constraints (3-2-1 method) is applied:
-
-* **Point A (Origin, X=(0, 0, 0):** Fixed in X, Y, Z (eliminates all translations).
-* **Point B (X-axis, X=(Lx,0,0)):** Fixed in Y, Z (eliminates rotations around Y and Z axes).
-* **Point C (Y-axis, X=(0,Ly,0)):** Fixed in Z (eliminates rotation around the X axis).
-
-All other exterior facets are traction-free.
-
-Postprocessing
---------------
-Following convergence of the displacement field, the Cauchy stress tensor
-:math:`\boldsymbol{\sigma}` is computed. The deviatoric stress is isolated:
-
-.. math::
-   \mathbf{s} = \boldsymbol{\sigma} - \frac{1}{3} \text{tr}(\boldsymbol{\sigma}) \mathbf{I}
-
-and the Von Mises stress is evaluated and projected into a Discontinuous
-Galerkin (DG0) space for visualization:
-
-.. math::
-   \sigma_{VM} = \sqrt{\frac{3}{2} (\mathbf{s} : \mathbf{s})}
-
+Notes: ``parsa_namazian_internship_notes/``.
 """
 
 import logging
@@ -119,9 +31,11 @@ from typing import Any
 
 import dolfin
 import dolfin_mech
+from dolfin_mech.core import PinpointSubDomain
 from dolfin_mech.kinematics import Kinematics
 
-from fenicsoft import io
+from fenicsoft import integration, io
+from fenicsoft.materials.cell.active.activation import ActivatedStep, configs_from_steps
 from fenicsoft.materials.cell.active.iso import (
 	ActivePowerConfig,
 )
@@ -148,6 +62,8 @@ from fenicsoft.mesh_geometries import (
 	MeshOptions,
 )
 
+_PIN_TOL = 1e-7  # search radius of the 3-2-1 points (m)
+
 # MPI Setup
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -155,50 +71,27 @@ rank = dolfin.MPI.rank(comm)
 
 @dataclass(frozen=True)
 class UserInputs:
-	r"""Configuration dataclass for the active stress contraction simulation.
-
-	This immutable dataclass encapsulates all user-defined parameters required
-	to run the simulation. It centralizes file system paths, geometric dimensions,
-	mesh discretization sizes, material properties, and cellular activity variables.
+	r"""Inputs of the demo (SI units).
 
 	Attributes:
-		project_prefix : pathlib.Path
-			The root directory where all simulation outputs and meshes will be saved.
-		stem_name : str
-			The base name used for generating result folders and output files.
-		stem_mesh_name : str
-			The base name used for generating the Gmsh mesh files.
-		regenerate_mesh : bool
-			If True, forces the regeneration of the mesh even if the mesh file already exists.
-		lx : float
-			Length of the computational domain in the X-direction (meters).
-		ly : float
-			Width of the computational domain in the Y-direction (meters).
-		lz : float
-			Height of the computational domain in the Z-direction (meters).
-		min_char_length : float
-			Minimum characteristic element size for Gmsh (meters).
-		max_char_length : float
-			Maximum characteristic element size for Gmsh (meters).
-		young : float
-			Young's modulus of the passive collagen matrix in Pascals (Pa).
-		poisson : float
-			Poisson's ratio of the passive collagen matrix, governing compressibility.
-		phi_c : float
-			Volume fraction of the active cells within the medium (:math:`\phi_c`).
-		cil_coeff : float
-			Cell interaction parameter regulating active stress (:math:`\lambda`).
-		P_active : float
-			Maximum magnitude of the active isotropic contraction stress in Pascals (Pa).
-		displacement_family : str
-			Finite element family (e.g. "CG", "DG") for the displacement subsol.
-		displacement_name : str
-			Name given to the displacement subsol.
-		displacement_degree : int
-			Polynomial degree for the displacement field.
-		foi_degree : int
-			Polynomial degree for the fields of interests (foi).
-
+	    project_prefix: Output root folder.
+	    stem_name: Base name of the outputs.
+	    stem_mesh_name: Base name of the mesh files.
+	    regenerate_mesh: Regenerate the mesh even if it exists.
+	    lx: :math:`L_x`.
+	    ly: :math:`L_y`.
+	    lz: :math:`L_z`.
+	    min_char_length: Minimal mesh size.
+	    max_char_length: Maximal mesh size.
+	    young: :math:`E`.
+	    poisson: :math:`\nu`.
+	    phi_c: :math:`\phi_c`.
+	    cil_coeff: :math:`\lambda`.
+	    P_active: Maximal :math:`P_{active}`.
+	    displacement_family: Element family of :math:`\mathbf u`.
+	    displacement_name: Name of :math:`\mathbf u`.
+	    displacement_degree: Degree of :math:`\mathbf u`.
+	    foi_degree: Degree of the output fields.
 	"""
 
 	# File system
@@ -231,19 +124,10 @@ class UserInputs:
 
 
 def main(user_inputs: UserInputs = UserInputs()) -> None:
-	"""Executes the active stress contraction simulation pipeline.
-
-	This function acts as the primary orchestrator for the simulation. It handles
-	environment setup, mesh generation (via Gmsh) or loading, and the sequential
-	assembly of the finite element problem including materials, boundary conditions,
-	and weak forms. Finally, it initializes the nonlinear solver and time integrator
-	to compute the solution over the prescribed time steps.
+	r"""Run the demo: mesh, problem, solve.
 
 	Args:
-		user_inputs : UserInputs, optional
-			A dataclass instance containing all geometric, material, cellular, and
-			file system parameters. Defaults to the base UserInputs configuration.
-
+	    user_inputs: Inputs.
 	"""
 	# Mesh
 	sim_paths = io.configure_environment(
@@ -320,6 +204,28 @@ def main(user_inputs: UserInputs = UserInputs()) -> None:
 	integrator.close()
 
 
+def build_steps(user_inputs: UserInputs) -> tuple[ActivatedStep, ...]:
+	r"""Ramp :math:`P_{active}: 0 \to P_{active}`, then hold.
+
+	Args:
+	    user_inputs: Inputs (:math:`P_{active}`).
+
+	Returns:
+	    The two steps with their :math:`P_{active}(t)`.
+	"""
+	return (
+		ActivatedStep(
+			duration=0.5,
+			init_dt=0.01,
+			min_dt=0.001,
+			activation=ActivePowerConfig.ramp(ini=0.0, fin=user_inputs.P_active),
+		),
+		ActivatedStep(
+			duration=0.5, init_dt=0.05, min_dt=0.005, activation=ActivePowerConfig.constant(value=user_inputs.P_active)
+		),
+	)
+
+
 def initialise_problem(
 	mesh: dolfin.Mesh,
 	domains_mf: dolfin.MeshFunction,
@@ -327,29 +233,17 @@ def initialise_problem(
 	points_mf: dolfin.MeshFunction,
 	user_inputs: UserInputs,
 ) -> dolfin_mech.problems.Problem:
-	"""Initializes the finite element problem, function spaces, and kinematics.
-
-	Configures a continuous Galerkin (CG) function space of degree 2 for the
-	displacement field. It also sets up the kinematic mapping between the reference
-	and current configurations, and defines the temporal loading protocol
-	(a ramp phase followed by a hold phase).
+	r"""Build the problem and its two steps (ramp, hold).
 
 	Args:
-		mesh : dolfin.Mesh
-			The computational mesh representing the domain.
-		domains_mf : dolfin.MeshFunction
-			Mesh function marking volumetric subdomains.
-		boundaries_mf : dolfin.MeshFunction
-			Mesh function marking boundary facets.
-		points_mf : dolfin.MeshFunction
-			Mesh function marking specific vertices/points.
-		user_inputs : UserInputs
-			Dataclass containing simulation configuration parameters.
+	    mesh: Mesh.
+	    domains_mf: Cell markers.
+	    boundaries_mf: Facet markers.
+	    points_mf: Point markers.
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem
-			The initialized FEniCS mechanical problem object.
-
+	    Problem with the :math:`\mathbf u` subsol (CG2), kinematics and steps.
 	"""
 	problem = dolfin_mech.problems.Problem()
 	problem.set_mesh(mesh, define_facet_normals=True)
@@ -373,39 +267,23 @@ def initialise_problem(
 
 	problem.set_quadrature_degree(quadrature_degree=2)
 
-	problem.add_step(Deltat=0.5, dt_ini=0.01, dt_min=0.001)  # ramp
-	problem.add_step(Deltat=0.5, dt_ini=0.05, dt_min=0.005)  # hold
+	integration.add_steps(problem, build_steps(user_inputs))
 
 	return problem
 
 
 def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInputs) -> Any:
-	"""Constructs the hyperelastic and active constitutive material model.
-
-	The total strain energy is composed of three parts:
-
-	1. An isochoric passive response (Neo-Hookean).
-	2. A volumetric penalty (Quadratic) to enforce near-incompressibility based
-	   on the prescribed Poisson ratio.
-	3. An active stress response simulating isotropic cellular contraction.
+	r"""Build the law: Neo-Hooke + volumetric penalty + isotropic cell prestress (ramp, hold).
 
 	Args:
-		problem : dolfin_mech.problems.Problem
-			The initialized mechanical problem containing kinematics and step data.
-		user_inputs : UserInputs
-			Dataclass containing material parameters (Young's modulus, Poisson ratio,
-			active stress magnitude, etc.).
+	    problem: Problem (kinematics, steps).
+	    user_inputs: Inputs.
 
 	Returns:
-		Constitutive
-			The combined constitutive material model object.
-
+	    The composite law.
 	"""
-	young = user_inputs.young
-	poisson = user_inputs.poisson
-	mu = young / (2.0 * (1.0 + poisson))
-
-	params_iso = NeoHookeParams.from_shear_modulus(mu=mu)
+	young, poisson = user_inputs.young, user_inputs.poisson
+	params_iso = NeoHookeParams.from_young_poisson(young=young, poisson=poisson)
 	params_vol = VolumetricPenaltyParameters.from_young_poisson(young=young, poisson=poisson)
 
 	mat_iso = NeoHookeMaterial(problem.kinematics, params_iso, name="collagen_iso")
@@ -414,10 +292,7 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 	# phi_c is constant — no transport equation needed
 	active_params = ActiveParams(
 		phi_c=dolfin.Constant(user_inputs.phi_c),  # type: ignore
-		power_configs=[
-			ActivePowerConfig.ramp(k_step=0, ini=0.0, fin=user_inputs.P_active),
-			ActivePowerConfig.constant(k_step=1, value=user_inputs.P_active),
-		],
+		power_configs=configs_from_steps(build_steps(user_inputs)),
 		simulation_steps=problem.steps,
 		lmbda=user_inputs.cil_coeff,
 	)
@@ -429,52 +304,24 @@ def define_material(problem: dolfin_mech.problems.Problem, user_inputs: UserInpu
 def set_boundary_conditions(
 	problem: dolfin_mech.problems.Problem, boundaries_mf: dolfin.MeshFunction, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	"""Applies pointwise constraints to eliminate rigid body motion.
+	r"""Apply the 3-2-1 point constraints.
 
-	Implements a 3-2-1 kinematic constraint method on three specific corner points
-	of the block. This setup allows the rectangular domain to contract freely
-	in all directions due to active stresses without artificially restricting
-	the displacement at boundary faces.
-
-	* Point A (0, 0, 0): Fixed in X, Y, Z.
-	* Point B (lx, 0, 0): Fixed in Y, Z.
-	* Point C (0, ly, 0): Fixed in Z.
+	* A :math:`(0, 0, 0)`: :math:`\mathbf u = \mathbf 0`.
+	* B :math:`(L_x, 0, 0)`: :math:`u_y = u_z = 0`.
+	* C :math:`(0, L_y, 0)`: :math:`u_z = 0`.
 
 	Args:
-		problem : dolfin_mech.problems.Problem
-			The mechanical problem where constraints will be added.
-		boundaries_mf : dolfin.MeshFunction
-			Mesh function for boundaries.
-		user_inputs : UserInputs
-			Dataclass containing the domain dimensions to locate the boundary points.
+	    problem: Problem.
+	    boundaries_mf: Facet markers.
+	    user_inputs: Inputs (point positions).
 
 	Returns:
-		dolfin_mech.problems.Problem
-			The updated problem object with boundary conditions applied.
-
+	    The problem.
 	"""
-	# Define the three points based on your geometry
-	lx, ly, _ = user_inputs.lx, user_inputs.ly, user_inputs.lz
-	tol = 1e-7
-
-	# 1. Point A: Origin (0, 0, 0)
-	class PointA(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], 0.0, tol) and dolfin.near(x[1], 0.0, tol) and dolfin.near(x[2], 0.0, tol)
-
-	# 2. Point B: Point on X-axis (lx, 0, 0)
-	class PointB(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], lx, tol) and dolfin.near(x[1], 0.0, tol) and dolfin.near(x[2], 0.0, tol)
-
-	# 3. Point C: Point on Y-axis (0, ly, 0)
-	class PointC(dolfin.SubDomain):  # type: ignore
-		def inside(self, x, on_boundary):  # type: ignore
-			return dolfin.near(x[0], 0.0, tol) and dolfin.near(x[1], ly, tol) and dolfin.near(x[2], 0.0, tol)
-
-	pt_a = PointA()
-	pt_b = PointB()
-	pt_c = PointC()
+	lx, ly = user_inputs.lx, user_inputs.ly
+	pt_a = PinpointSubDomain(coords=[0.0, 0.0, 0.0], tol=_PIN_TOL)
+	pt_b = PinpointSubDomain(coords=[lx, 0.0, 0.0], tol=_PIN_TOL)
+	pt_c = PinpointSubDomain(coords=[0.0, ly, 0.0], tol=_PIN_TOL)
 
 	for step in range(len(problem.steps)):
 		# 3 DOFs at Point A: Fix X, Y, Z
@@ -492,7 +339,7 @@ def set_boundary_conditions(
 		)
 		problem.add_constraint(
 			V=problem.displacement_subsol.fs.sub(2),  # Z
-			sub_domain=pt_c,
+			sub_domain=pt_b,
 			val=0.0,
 			k_step=step,
 			method="pointwise",
@@ -513,25 +360,15 @@ def set_boundary_conditions(
 def set_weak_form(
 	problem: dolfin_mech.problems.Problem, material: Any, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Assembles the variational weak form of the equilibrium equation.
-
-	Defines the virtual work equation for the hyperelastic material using the
-	first Piola-Kirchhoff stress tensor :math:`\mathbf{P}`. The operator is
-	added to all simulation steps to assemble the nonlinear residual and tangent
-	matrices for the Newton solver.
+	r"""Register :math:`R_u` at every step.
 
 	Args:
-		problem : dolfin_mech.problems.Problem
-			The mechanical problem containing the test and trial functions.
-		material : Constitutive
-			The combined constitutive material model.
-		user_inputs : UserInputs
-			Dataclass containing simulation configurations.
+	    problem: Problem.
+	    material: Passive + active law.
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem
-			The updated problem object with the mechanical operator added.
-
+	    The problem.
 	"""
 	from fenicsoft.operators.hyper_elasticity.pk1 import HyperElasticity
 
@@ -551,25 +388,15 @@ def set_weak_form(
 def set_qois_fois(
 	problem: dolfin_mech.problems.Problem, material: Any, user_inputs: UserInputs
 ) -> dolfin_mech.problems.Problem:
-	r"""Configures Fields of Interest (FOIs) for postprocessing.
-
-	Calculates the Cauchy stress tensor :math:`\boldsymbol{\sigma}`, extracts
-	its deviatoric component :math:`\mathbf{s}`, and computes the Von Mises
-	stress. The resulting scalar field is projected onto a degree 0
-	Discontinuous Galerkin (DG0) function space for visualization.
+	r"""Register :math:`\sigma_{VM}` (DG0).
 
 	Args:
-		problem : dolfin_mech.problems.Problem
-			The mechanical problem object to attach the FOI to.
-		material : Constitutive
-			The material model used to extract the Cauchy stress tensor.
-		user_inputs : UserInputs
-			Dataclass containing simulation configurations.
+	    problem: Problem.
+	    material: Law giving the Cauchy stress.
+	    user_inputs: Inputs.
 
 	Returns:
-		dolfin_mech.problems.Problem
-			The updated problem object containing the projection expression.
-
+	    The problem.
 	"""
 	problem.set_foi_finite_elements_DG(degree=user_inputs.foi_degree)
 	problem.set_foi_function_spaces()

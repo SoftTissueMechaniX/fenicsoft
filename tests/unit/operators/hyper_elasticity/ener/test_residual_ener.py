@@ -1,4 +1,4 @@
-"""Unit tests for the HyperElasticity operator."""
+r"""Unit tests for the energy-based :class:`~fenicsoft.operators.hyper_elasticity.ener.HyperElasticity` (mocked)."""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -14,7 +14,7 @@ from fenicsoft.operators.hyper_elasticity.ener import HyperElasticity
 
 @pytest.fixture
 def mock_dependencies() -> dict[str, MagicMock]:
-	"""Provides standard mocked dependencies for the HyperElasticity operator."""
+	r"""Mocked displacement, test function, material (with ``ener``), measure, and ``k_step = 2``."""
 	material = MagicMock()
 	material.ener = MagicMock()
 
@@ -37,11 +37,7 @@ def test_hyperelasticity_construction(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly of the hyperelasticity operator.
-
-	Verifies that the Fréchet derivative of the strain energy is computed
-	with respect to the displacement in the direction of the test function.
-	"""
+	r"""The residual is ``derivative(material.ener, u, delta_u)``."""
 	mock_derivative_result = MagicMock()
 	mock_dolfin_derivative.return_value = mock_derivative_result
 
@@ -75,7 +71,7 @@ def test_set_value_at_t_step_active_material(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
 ) -> None:
-	"""Tests the update logic for a single active material (has set_k_step)."""
+	r"""``set_value_at_t_step(0.75)`` calls ``material.set_k_step(2)`` and ``material.update_time(0.75)``."""
 	mock_mat = mock_dependencies["material"]
 	mock_mat.set_k_step = MagicMock()
 	mock_mat.update_time = MagicMock()
@@ -94,7 +90,7 @@ def test_set_dt_with_attribute(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
 ) -> None:
-	"""Tests set_dt when the material possesses the set_dt method."""
+	r"""``set_dt`` forwards ``dt`` to ``material.set_dt``."""
 	mock_mat = mock_dependencies["material"]
 
 	# Explicitly mock the set_dt method
@@ -108,22 +104,40 @@ def test_set_dt_with_attribute(
 
 
 @patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
-def test_set_dt_without_attribute(
+def test_hyperelasticity_default_scale_factor_is_backward_compatible(
 	mock_dolfin_derivative: MagicMock,
 	mock_dependencies: dict[str, Any],
 ) -> None:
-	"""Tests set_dt safely skips execution when the material lacks the set_dt method."""
+	r"""``scale_factor`` defaults to 1."""
+	mock_dolfin_derivative.return_value = MagicMock()
 
-	# We use a standard object (not a MagicMock) to guarantee it does not expose a
-	# `set_dt` attribute by default, unlike a MagicMock which would auto-create one.
-	class BasicMaterial:
-		def __init__(self) -> None:
-			self.ener = MagicMock()
+	op = HyperElasticity(
+		disp=mock_dependencies["disp"],
+		disp_test=mock_dependencies["disp_test"],
+		material=mock_dependencies["material"],
+		measure=mock_dependencies["measure"],
+		k_step=mock_dependencies["k_step"],
+	)
 
-	mock_dependencies["material"] = BasicMaterial()
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
-	op = HyperElasticity(**mock_dependencies)
 
-	# No assertion needed: if the `hasattr` guard in `set_dt` were missing or broken,
-	# this call would itself raise AttributeError and fail the test.
-	op.set_dt(0.05)
+@patch("fenicsoft.operators.hyper_elasticity.ener.residual.dolfin.derivative")
+def test_hyperelasticity_scale_factor_is_stored(
+	mock_dolfin_derivative: MagicMock,
+	mock_dependencies: dict[str, Any],
+) -> None:
+	r"""A custom ``scale_factor`` is stored as given."""
+	mock_dolfin_derivative.return_value = MagicMock()
+	k = 5.0e-3
+
+	op = HyperElasticity(
+		disp=mock_dependencies["disp"],
+		disp_test=mock_dependencies["disp_test"],
+		material=mock_dependencies["material"],
+		measure=mock_dependencies["measure"],
+		k_step=mock_dependencies["k_step"],
+		scale_factor=k,
+	)
+
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)

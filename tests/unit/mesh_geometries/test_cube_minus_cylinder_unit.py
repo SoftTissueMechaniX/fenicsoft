@@ -1,10 +1,6 @@
-"""Unit tests for the CubeMinusCylinder geometry definition.
+r"""Unit tests for :mod:`fenicsoft.mesh_geometries.cube_minus_cylinder`.
 
-This module validates the geometric calculations for the cylindrical cut
-and ensure identifiers are correctly mapped.
-
-Validates the Gmsh OpenCASCADE pipeline involving intersection, cutting,
-and fragmentation for complex internal boundary tagging.
+Identifiers and the gmsh OCC cut/fragment pipeline that tags the internal cylinder wall.
 """
 
 from pathlib import Path
@@ -23,7 +19,7 @@ from fenicsoft.mesh_geometries.mesh_geometries import MeshOptions
 
 @pytest.fixture
 def sample_geom() -> CubeMinusCylinderGeometry:
-	"""Create a sample geometry: 10x10x10 cube with a central hole."""
+	r"""10x10x10 cube with a y-axis hole (radius 1, sleeve radius 2) centred at x = z = 5."""
 	return CubeMinusCylinderGeometry(
 		length=10.0,
 		width=10.0,
@@ -36,7 +32,7 @@ def sample_geom() -> CubeMinusCylinderGeometry:
 
 
 def test_cylinder_bounding_box_logic(sample_geom: CubeMinusCylinderGeometry) -> None:
-	"""Verify the internal cylinder wall bounding box calculation."""
+	r"""The CYL_WALL bounding box lies between the hole radius and the sleeve radius."""
 	ids = {tagger.marker: tagger.identifier for tagger in sample_geom.identifiers}
 
 	cyl_ref = ids[CubeMinusCylinderMarker.CYL_WALL]
@@ -47,7 +43,7 @@ def test_cylinder_bounding_box_logic(sample_geom: CubeMinusCylinderGeometry) -> 
 
 
 def test_markers_completeness(sample_geom: CubeMinusCylinderGeometry) -> None:
-	"""Ensure all 8 markers are present in the identifiers."""
+	r"""The identifiers carry 8 markers, including CYL_WALL and DOMAIN."""
 	markers = [tagger.marker for tagger in sample_geom.identifiers]
 	assert len(markers) == 8
 	assert CubeMinusCylinderMarker.CYL_WALL in markers
@@ -55,16 +51,12 @@ def test_markers_completeness(sample_geom: CubeMinusCylinderGeometry) -> None:
 
 
 def test_cube_minus_cylinder_ref_lengths(sample_geom: CubeMinusCylinderGeometry) -> None:
-	"""Verify that reference lengths match the cube dimensions."""
+	r"""``ref_lengths`` are the cube dimensions."""
 	assert sample_geom.ref_lengths == (10.0, 10.0, 10.0)
 
 
 def test_boolean_pipeline_and_tagging(tmp_path: Path) -> None:
-	"""Verify that the Boolean operations produce the expected physical groups.
-
-	This ensures that spatial tagging successfully finds the internal
-	cylindrical surface created by the OCC cut.
-	"""
+	r"""The cut gives 2 volumes and the CYL_WALL, LEFT and TOP surface groups."""
 	geom = CubeMinusCylinderGeometry(
 		length=2.0,
 		width=2.0,
@@ -95,7 +87,7 @@ def test_boolean_pipeline_and_tagging(tmp_path: Path) -> None:
 
 
 def test_conformal_fragmentation(tmp_path: Path) -> None:
-	"""Verify that the fragment operation preserves total volume correctly."""
+	r"""Fragmentation preserves the volume :math:`8 - \pi r^2 L` (:math:`r = 0.5`, :math:`L = 2`)."""
 	geom = CubeMinusCylinderGeometry(2, 2, 2, (1, 0, 1), (0, 2, 0), 0.5, 0.8)
 	opts = MeshOptions(0.5, 0.5)
 	generator = CubeMinusCylinderMeshGenerator(geom, opts, tmp_path)
@@ -111,3 +103,29 @@ def test_conformal_fragmentation(tmp_path: Path) -> None:
 
 		expected_vol = 8.0 - (numpy.pi * 0.5)
 		assert total_vol == pytest.approx(expected_vol, rel=1e-3)
+
+
+def test_cylinders_extended_at_both_ends(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""Hole and sleeve cylinders span :math:`[p_0 - f v,\ p_0 + (1 + f) v]` (both box faces overshot)."""
+	geom = CubeMinusCylinderGeometry(2, 2, 2, (1, 0, 1), (0, 2, 0), 0.5, 0.8)
+	generator = CubeMinusCylinderMeshGenerator(geom, MeshOptions(0.5, 0.5), tmp_path)
+	f = generator.fraction_offset
+
+	calls = []
+	original_add_cylinder = gmsh.model.occ.addCylinder
+
+	def recording_add_cylinder(x, y, z, dx, dy, dz, r, *args, **kwargs):  # type: ignore
+		calls.append((numpy.array([x, y, z]), numpy.array([dx, dy, dz]), r))
+		return original_add_cylinder(x, y, z, dx, dy, dz, r, *args, **kwargs)
+
+	monkeypatch.setattr(gmsh.model.occ, "addCylinder", recording_add_cylinder)
+
+	with generator:
+		generator.initialize()
+
+	p0 = numpy.array(geom.cyl_center, dtype=float)
+	v = numpy.array(geom.cyl_vector, dtype=float)
+	assert sorted(r for _, _, r in calls) == [0.5, 0.8]
+	for start, vector, _ in calls:
+		numpy.testing.assert_allclose(start, p0 - f * v, rtol=1e-12, atol=1e-12)
+		numpy.testing.assert_allclose(start + vector, p0 + (1.0 + f) * v, rtol=1e-12, atol=1e-12)

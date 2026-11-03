@@ -1,10 +1,8 @@
-"""Unit tests for the logging configuration module.
-
-This module verifies that log levels are correctly assigned based on MPI rank
-and that external library verbosity is properly suppressed.
-"""
+r"""Unit tests for :func:`~fenicsoft.io.logging.configure_logging` (level per MPI rank, library verbosity)."""
 
 import logging
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -15,7 +13,7 @@ from fenicsoft.io.logging import configure_logging
 
 @pytest.fixture(autouse=True)
 def reset_logging():
-	"""Reset the logging configuration before and after each test."""
+	r"""Remove root handlers and reset the root level before each test."""
 	root = logging.getLogger()
 	for handler in root.handlers[:]:
 		root.removeHandler(handler)
@@ -24,7 +22,7 @@ def reset_logging():
 
 
 def test_configure_logging_rank_zero() -> None:
-	"""Verify that Rank 0 is set to INFO level and prints version information."""
+	r"""Rank 0 runs at INFO and returns the ``fenicsoft.io.logging`` logger."""
 	with patch("dolfin.__version__", "TEST_VERSION"):
 		logger = configure_logging(rank=0)
 
@@ -33,14 +31,14 @@ def test_configure_logging_rank_zero() -> None:
 
 
 def test_configure_logging_rank_non_zero() -> None:
-	"""Verify that non-zero ranks are set to ERROR level to prevent clutter."""
+	r"""Non-zero ranks run at ERROR."""
 	configure_logging(rank=1)
 
 	assert logging.getLogger().getEffectiveLevel() == logging.ERROR
 
 
 def test_library_suppression() -> None:
-	"""Verify that noisy libraries are set to WARNING level regardless of rank."""
+	r"""``ffc``, ``ufl`` and ``dolfin`` loggers are set to WARNING."""
 	configure_logging(rank=0)
 
 	for component in ["ffc", "ufl", "dolfin"]:
@@ -48,23 +46,19 @@ def test_library_suppression() -> None:
 
 
 def test_logger_instance_return() -> None:
-	"""Ensure the function returns a valid Logger instance."""
+	r"""configure_logging returns a :class:`logging.Logger`."""
 	logger = configure_logging(rank=0)
 	assert isinstance(logger, logging.Logger)
 
 
 def test_logger_identity() -> None:
-	"""Ensure it's returning the specific module logger, not the root."""
+	r"""The returned logger is the module logger, not the root."""
 	logger = configure_logging(rank=0)
 	assert logger.name == "fenicsoft.io.logging"
 
 
 def test_logging_output_on_rank_zero(caplog: LogCaptureFixture) -> None:
-	"""Verify that INFO messages are captured on Rank 0.
-
-	Args:
-	    caplog: Pytest fixture to capture log records.
-	"""
+	r"""INFO messages are emitted on rank 0."""
 	logger = configure_logging(rank=0)
 
 	with caplog.at_level(logging.INFO):
@@ -74,11 +68,7 @@ def test_logging_output_on_rank_zero(caplog: LogCaptureFixture) -> None:
 
 
 def test_logging_suppression_on_rank_one(caplog: LogCaptureFixture) -> None:
-	"""Verify that INFO messages are suppressed on non-zero ranks.
-
-	Args:
-	    caplog: Pytest fixture to capture log records.
-	"""
+	r"""INFO messages are suppressed on rank 1."""
 	logger = configure_logging(rank=1)
 
 	logger.info("Rank 1 silent message")
@@ -87,13 +77,33 @@ def test_logging_suppression_on_rank_one(caplog: LogCaptureFixture) -> None:
 
 
 def test_critical_errors_still_shown_on_all_ranks(caplog: LogCaptureFixture) -> None:
-	"""Verify that ERROR messages are still captured even on non-zero ranks.
-
-	Args:
-	    caplog: Pytest fixture to capture log records.
-	"""
+	r"""ERROR messages are emitted on non-zero ranks."""
 	logger = configure_logging(rank=5)  # Simulated high rank
 
 	logger.error("A critical solver failure")
 
 	assert "A critical solver failure" in caplog.text
+
+
+def test_importing_fenicsoft_leaves_logging_unconfigured() -> None:
+	r"""Importing the package (``io.mesh``, ``mesh_geometries``) neither configures the root logger nor library loggers.
+
+	Run in a fresh interpreter: the root level stays at the Python default (``WARNING``, no import-time
+	``basicConfig``) and the FFC, UFL and dolfin logger levels are those left by ``import dolfin`` alone (FFC sets
+	its own ``"FFC"`` logger to ``DEBUG``, filtering through its handler, which is not fenicsoft's doing).
+	"""
+	code = (
+		"import logging\n"
+		"import dolfin\n"
+		"names = ('ffc', 'FFC', 'ufl', 'UFL', 'dolfin')\n"
+		"baseline = {name: logging.getLogger(name).level for name in names}\n"
+		"import fenicsoft\n"
+		"import fenicsoft.io.mesh\n"
+		"import fenicsoft.mesh_geometries.mesh_geometries\n"
+		"assert logging.getLogger().level == logging.WARNING, logging.getLogger().level\n"
+		"for name in names:\n"
+		"    assert logging.getLogger(name).level == baseline[name], (name, baseline[name])\n"
+	)
+	result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+
+	assert result.returncode == 0, result.stderr

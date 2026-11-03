@@ -9,7 +9,15 @@ SRC_DIR = src/
 PYTEST_CACHE = /tmp/pytest_$(USER)
 DOCTREE_CACHE = /tmp/sphinx_cache
 
-.PHONY: install test cov clean docs help linter format
+# Fast runs (test-fast / cov-fast): skip the slow Terzaghi consolidation integration tests
+SLOW_TESTS = --ignore=tests/integration/analytical_consolidation_1D
+
+# make demos-asimov: smoke run of every demo in the fenicsoft image (override on the command line)
+DEMOS_IMAGE ?= fenicsoft:latest
+DEMOS_NP ?= 16
+DEMOS_MEM ?= 128g
+
+.PHONY: install test test-fast cov cov-fast clean docs help linter format demos demos-all demos-asimov
 
 help:
 	@echo "Usage: make [target]"
@@ -19,8 +27,13 @@ help:
 	@echo "  linter     Execute ruff check"
 	@echo "  format     Execute ruff format"
 	@echo "  test      Run tests using pytest"
+	@echo "  test-fast Run tests without tests/integration/analytical_consolidation_1D (slow)"
 	@echo "  cov       Run tests and generate coverage reports (terminal + HTML)"
+	@echo "  cov-fast  Same as cov without analytical_consolidation_1D (no coverage threshold)"
 	@echo "  docs      Build documentation using Sphinx"
+	@echo "  demos     Smoke run of the demos, one increment per step (DEMOS_ARGS=\"--only REGEX --np N\")"
+	@echo "  demos-all Same, heavy applications included"
+	@echo "  demos-asimov  demos-all in the $(DEMOS_IMAGE) image, $(DEMOS_NP) ranks, $(DEMOS_MEM) (run on asimov)"
 	@echo "  clean     Remove temporary files and build artifacts and all outputs."
 install:
 	pip install -e '.[dev,docs]'
@@ -38,14 +51,36 @@ format:
 test:
 	pytest -v --tb=short -o "cache_dir=$(PYTEST_CACHE)"
 
+test-fast:
+	pytest -v --tb=short $(SLOW_TESTS) -o "cache_dir=$(PYTEST_CACHE)"
+
 cov:
 	pytest -v --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch --cov-fail-under=90 -o "cache_dir=$(PYTEST_CACHE)"
+
+cov-fast:
+	pytest -v $(SLOW_TESTS) --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch -o "cache_dir=$(PYTEST_CACHE)"
 
 docs:
 	@mkdir -p $(DOC_OUT)
 	@mkdir -p $(DOCTREE_CACHE)
 	export PATH="/home/$(USER)/.local/bin:$(PATH)" && \
 	sphinx-build -W -v -P -E -a -d $(DOCTREE_CACHE) -b html $(DOC_SRC) $(DOC_OUT)
+
+demos:
+	bash demos/run_demos.sh $(DEMOS_ARGS)
+
+demos-all:
+	bash demos/run_demos.sh --all $(DEMOS_ARGS)
+
+# The clone is mounted on /app, its sources first on PYTHONPATH (no image rebuild), git trusts /app, JIT cache kept.
+demos-asimov:
+	@docker image inspect $(DEMOS_IMAGE) > /dev/null 2>&1 || { echo "Image $(DEMOS_IMAGE) missing: build docker/fenicsoft/Dockerfile."; exit 1; }
+	docker run --rm $$([ -t 1 ] && echo -t) -u $$(id -u):$$(id -g) \
+		--cpus=$(DEMOS_NP) --memory=$(DEMOS_MEM) --shm-size=32g \
+		--mount type=bind,src=$(CURDIR),dst=/app \
+		--mount type=volume,src=fenicsoft-dijitso-cache-$(USER),dst=/home/fenicsoft_user/.cache/dolfin \
+		-e PYTHONPATH=/app/src -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app \
+		-w /app $(DEMOS_IMAGE) bash demos/run_demos.sh --all --np $(DEMOS_NP) $(DEMOS_ARGS)
 
 clean:
 	@echo "Cleaning up..."

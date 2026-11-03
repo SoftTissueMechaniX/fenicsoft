@@ -1,9 +1,11 @@
-"""Unit tests for the material base classes and composites."""
+r"""Unit tests for the material base classes (:class:`ConstitutiveLaw`, composites, parameters)."""
 
 from functools import cached_property
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 from fenicsoft.materials import (
@@ -19,61 +21,61 @@ from fenicsoft.materials import (
 
 
 class MockKinematics:
-	"""A lightweight stub representing dolfin_mech.kinematics.Kinematics."""
+	r"""Stub kinematics."""
 
 	pass
 
 
 class DummyParameters(MaterialParameters):
-	"""A concrete parameter class for testing."""
+	r"""Concrete MaterialParameters."""
 
 	pass
 
 
 class DummyLaw(ConstitutiveLaw[DummyParameters]):
-	"""A concrete constitutive law that implements the required properties for testing addition."""
+	r"""Concrete law whose ener, pk2, pk1, cauchy all equal ``val``."""
 
 	def __init__(self, kinematics: MockKinematics, parameters: DummyParameters, name: str, val: int = 1):
-		"""Initializes the dummy law with a specific integer value to test summation."""
+		r"""Store ``val``."""
 		super().__init__(kinematics, parameters, name)  # type: ignore
 		self.val = val
 
 	@cached_property
 	def ener(self) -> Any:
-		"""Energy."""
+		r"""``val``."""
 		return self.val
 
 	@cached_property
 	def pk2(self) -> Any:
-		"""pk2."""
+		r"""``val``."""
 		return self.val
 
 	@cached_property
 	def pk1(self) -> Any:
-		"""pk1."""
+		r"""``val``."""
 		return self.val
 
 	@cached_property
 	def cauchy(self) -> Any:
-		"""Cauchy."""
+		r"""``val``."""
 		return self.val
 
 
 class IncompleteLaw(ConstitutiveLaw[DummyParameters]):
-	"""A constitutive law that fails to implement the required tensors."""
+	r"""Law overriding none of the tensors."""
 
 	pass
 
 
 @pytest.fixture
 def kinematics() -> MockKinematics:
-	"""Fixture to provide a shared kinematics object."""
+	r"""Shared stub kinematics."""
 	return MockKinematics()
 
 
 @pytest.fixture
 def params() -> DummyParameters:
-	"""Fixture to provide dummy material parameters."""
+	r"""DummyParameters instance."""
 	return DummyParameters()
 
 
@@ -83,7 +85,7 @@ def params() -> DummyParameters:
 
 
 def test_composite_parameters() -> None:
-	"""Tests that CompositeParameters correctly stores a dictionary of components."""
+	r"""CompositeParameters stores its components by name."""
 	comp_dict = {
 		"layer_1": DummyParameters(),
 		"layer_2": DummyParameters(),
@@ -100,7 +102,7 @@ def test_composite_parameters() -> None:
 
 
 def test_constitutive_law_initialization(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests the basic initialization and property access of a constitutive law."""
+	r"""A law stores name, kinematics and parameters."""
 	law = DummyLaw(kinematics, params, name="test_mat")
 
 	assert law.name == "test_mat"
@@ -109,14 +111,14 @@ def test_constitutive_law_initialization(kinematics: MockKinematics, params: Dum
 
 
 def test_constitutive_law_default_name(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that a default name is generated if none is provided."""
+	r"""An empty name is replaced by one containing the class name."""
 	law = DummyLaw(kinematics, params, name="")
 	assert law.name != ""
 	assert "DummyLaw" in law.name
 
 
 def test_constitutive_law_not_implemented_errors(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that base properties raise NotImplementedError if not overridden."""
+	r"""Unoverridden ener, pk2, pk1, cauchy raise NotImplementedError."""
 	# type: ignore used here because we are intentionally bypassing the ABC checks for testing
 	law = IncompleteLaw(kinematics, params)  # type: ignore
 
@@ -130,8 +132,52 @@ def test_constitutive_law_not_implemented_errors(kinematics: MockKinematics, par
 		_ = law.cauchy
 
 
+class _Matrix:
+	r"""UFL stand-in for a 2-tensor: ``*`` is the matrix product, ``/`` divides by a scalar, ``.T`` transposes."""
+
+	def __init__(self, values: Any) -> None:
+		r"""Store the entries as a ``numpy`` array."""
+		self.values = np.asarray(values, dtype=float)
+
+	def __mul__(self, other: "_Matrix") -> "_Matrix":
+		r""":math:`\mathbf A \mathbf B`."""
+		return _Matrix(self.values @ other.values)
+
+	def __truediv__(self, scalar: float) -> "_Matrix":
+		r""":math:`\mathbf A / s`."""
+		return _Matrix(self.values / scalar)
+
+	@property
+	def T(self) -> "_Matrix":  # noqa: N802 (UFL name)
+		r""":math:`\mathbf A^T`."""
+		return _Matrix(self.values.T)
+
+
+class Pk2OnlyLaw(ConstitutiveLaw[DummyParameters]):
+	r"""Law defining ``pk2`` only: ``pk1`` and ``cauchy`` come from the base class."""
+
+	@cached_property
+	def pk2(self) -> Any:
+		r""":math:`\mathbf{S}` stored in the parameters."""
+		return self._parameters.pk2  # type: ignore[attr-defined]
+
+
+def test_constitutive_law_default_pk1_and_cauchy() -> None:
+	r"""Defaults :math:`\mathbf P = \mathbf F \mathbf S` and :math:`\boldsymbol\sigma = \mathbf P \mathbf F^T / J`.
+
+	:class:`_Matrix` stands in for UFL: ``*`` is the matrix product and ``.T`` the transpose.
+	"""
+	f = np.array([[1.0, 0.5, 0.0], [0.0, 2.0, 0.0], [0.0, 0.0, 3.0]])
+	s = np.array([[1.0, 2.0, 0.0], [2.0, 4.0, 1.0], [0.0, 1.0, 5.0]])
+	kin = SimpleNamespace(F=_Matrix(f), J=float(np.linalg.det(f)))
+	law = Pk2OnlyLaw(kin, SimpleNamespace(pk2=_Matrix(s)), name="pk2_only")  # type: ignore[arg-type]
+
+	np.testing.assert_allclose(law.pk1.values, f @ s, rtol=1e-14, atol=1e-14)
+	np.testing.assert_allclose(law.cauchy.values, f @ s @ f.T / 6.0, rtol=1e-14, atol=1e-14)
+
+
 def test_constitutive_law_update_time(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that base update_time does nothing and raises no errors."""
+	r"""The base update_time is a no-op."""
 	law = DummyLaw(kinematics, params, name="test")
 	try:
 		law.update_time(0.1)
@@ -145,7 +191,7 @@ def test_constitutive_law_update_time(kinematics: MockKinematics, params: DummyP
 
 
 def test_addition_type_error(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that adding a non-ConstitutiveLaw returns NotImplemented."""
+	r"""Law + non-law raises TypeError."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 
 	# In Python, if __add__ returns NotImplemented, a TypeError is eventually raised
@@ -154,7 +200,7 @@ def test_addition_type_error(kinematics: MockKinematics, params: DummyParameters
 
 
 def test_addition_kinematics_mismatch(params: DummyParameters) -> None:
-	"""Tests that adding materials with different kinematics raises a ValueError."""
+	r"""Adding laws with different kinematics raises ValueError."""
 	kin_1 = MockKinematics()
 	kin_2 = MockKinematics()
 
@@ -166,15 +212,38 @@ def test_addition_kinematics_mismatch(params: DummyParameters) -> None:
 
 
 def test_composite_initialization_error(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that a CompositeConstitutiveLaw requires at least two materials."""
+	r"""A composite of one law raises ValueError."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 
 	with pytest.raises(ValueError, match="requires at least two materials"):
 		_ = CompositeConstitutiveLaw(law1)
 
 
+def test_composite_rejects_duplicated_names(kinematics: MockKinematics, params: DummyParameters) -> None:
+	r"""Two components with the same name (or a law summed with itself) raise ValueError."""
+	law1 = DummyLaw(kinematics, params, name="same")
+	law2 = DummyLaw(kinematics, params, name="same")
+	law3 = DummyLaw(kinematics, params, name="other")
+
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = law1 + law2
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = law3 + law3
+	with pytest.raises(ValueError, match="distinct names"):
+		_ = CompositeConstitutiveLaw(law1, law3, law2)
+
+
+def test_composite_direct_construction_kinematics_mismatch(params: DummyParameters) -> None:
+	r"""A composite built directly (not by ``+``) from laws with different kinematics raises ValueError."""
+	law1 = DummyLaw(MockKinematics(), params, name="law1")
+	law2 = DummyLaw(MockKinematics(), params, name="law2")
+
+	with pytest.raises(ValueError, match="Materials must share the same Kinematics object"):
+		_ = CompositeConstitutiveLaw(law1, law2)
+
+
 def test_addition_creates_composite(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that adding two valid laws creates a valid CompositeConstitutiveLaw."""
+	r"""law1 + law2 is a composite of both, with parameters grouped by name."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 	law2 = DummyLaw(kinematics, params, name="law2")
 
@@ -192,7 +261,7 @@ def test_addition_creates_composite(kinematics: MockKinematics, params: DummyPar
 
 
 def test_addition_flattens_composites(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that summing three materials results in a flat composite list, not a nested tree."""
+	r"""law1 + law2 + law3 is a flat composite of 3 laws."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 	law2 = DummyLaw(kinematics, params, name="law2")
 	law3 = DummyLaw(kinematics, params, name="law3")
@@ -204,7 +273,7 @@ def test_addition_flattens_composites(kinematics: MockKinematics, params: DummyP
 
 
 def test_composite_update_time(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that a composite propagates the update_time call to its children."""
+	r"""Composite update_time is forwarded to every component."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 	law2 = DummyLaw(kinematics, params, name="law2")
 
@@ -219,7 +288,7 @@ def test_composite_update_time(kinematics: MockKinematics, params: DummyParamete
 
 
 def test_composite_stress_summation(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that stresses and energies are summed correctly using operator.add."""
+	r"""Composite ener, pk2, pk1, cauchy are the component sums (2 + 3 = 5)."""
 	# DummyLaw defaults val=1, now set to 2 and 3
 	law1 = DummyLaw(kinematics, params, name="law1", val=2)
 	law2 = DummyLaw(kinematics, params, name="law2", val=3)
@@ -234,7 +303,7 @@ def test_composite_stress_summation(kinematics: MockKinematics, params: DummyPar
 
 
 def test_constitutive_law_set_k_step(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that base set_k_step does nothing and raises no errors."""
+	r"""The base set_k_step is a no-op."""
 	law = DummyLaw(kinematics, params, name="test")
 	try:
 		law.set_k_step(5)
@@ -243,7 +312,7 @@ def test_constitutive_law_set_k_step(kinematics: MockKinematics, params: DummyPa
 
 
 def test_constitutive_law_set_dt(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that set_dt correctly stores the time increment on the instance."""
+	r"""set_dt stores ``current_dt``."""
 	law = DummyLaw(kinematics, params, name="test")
 	law.set_dt(0.01)
 
@@ -252,7 +321,7 @@ def test_constitutive_law_set_dt(kinematics: MockKinematics, params: DummyParame
 
 
 def test_composite_set_k_step(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that a composite propagates the set_k_step call to its children."""
+	r"""Composite set_k_step is forwarded to every component."""
 	law1 = DummyLaw(kinematics, params, name="law1")
 	law2 = DummyLaw(kinematics, params, name="law2")
 
@@ -266,27 +335,15 @@ def test_composite_set_k_step(kinematics: MockKinematics, params: DummyParameter
 	law2.set_k_step.assert_called_once_with(10)
 
 
-def test_composite_set_dt_propagation_and_safety(kinematics: MockKinematics, params: DummyParameters) -> None:
-	"""Tests that set_dt propagates only to children that possess the set_dt attribute."""
+def test_composite_set_dt_propagation(kinematics: MockKinematics, params: DummyParameters) -> None:
+	r"""Composite set_dt stores ``current_dt`` and is forwarded to every component."""
 	law1 = DummyLaw(kinematics, params, name="law1")
+	law2 = DummyLaw(kinematics, params, name="law2")
 	law1.set_dt = MagicMock()  # type: ignore
 
-	# Create a mock material that explicitly lacks the 'set_dt' attribute
-	# to test the 'hasattr(mat, "set_dt")' conditional branch in your source code.
-	law2 = MagicMock(spec=ConstitutiveLaw)
-	del law2.set_dt
-	law2._kinematics = kinematics
-	law2.name = "law2"
-	law2.parameters = params
-	law2.components = (law2,)  # Required for the __add__ flattening logic
-
-	# Summing a real DummyLaw with the mocked one
 	composite = law1 + law2
+	composite.set_dt(0.05)
 
-	try:
-		composite.set_dt(0.05)
-	except AttributeError:
-		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
-
-	# law1 should be called; law2 should be safely skipped
 	law1.set_dt.assert_called_once_with(0.05)
+	assert law2.current_dt == 0.05
+	assert composite.current_dt == 0.05

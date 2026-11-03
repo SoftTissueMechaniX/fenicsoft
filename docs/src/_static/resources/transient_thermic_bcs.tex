@@ -1,0 +1,29 @@
+% Transient heat diffusion, rectangle: initial state and boundary conditions.
+% Build: pdflatex transient_thermic_bcs.tex && pdftocairo -svg transient_thermic_bcs.pdf transient_thermic_bcs.svg
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{arrows.meta,patterns,calc}
+\tikzset{
+	dim/.style={{Latex[length=2mm]}-{Latex[length=2mm]},thin},
+	cold/.style={line width=2.5pt,blue!70!black},
+	adiabatic/.style={thick,dash pattern=on 4pt off 2pt},
+}
+\begin{document}
+\begin{tikzpicture}[font=\small]
+	\def\L{8} \def\H{1.6}
+	\fill[orange!12] (0,0) rectangle (\L,\H);
+	\node[align=center] at (\L/2,\H/2) {$(k, \rho C_p)$\\ $T(t = 0) = T_0$};
+	\draw[adiabatic] (0,0) -- (\L,0) -- (\L,\H) -- (0,\H);
+	% LEFT x = 0: cold wall
+	\draw[cold] (0,0) -- (0,\H);
+	\node[left,align=right,blue!70!black] at (-0.15,\H/2) {$T = 0$};
+	% adiabatic faces
+	\node[right] at (\L+0.15,\H/2) {$\nabla T \cdot \mathbf n = 0$};
+	\node[below] at (\L/2,-0.1) {FRONT $(y = 0)$: $\nabla T \cdot \mathbf n = 0$};
+	\node[above] at (\L/2,\H+0.1) {BACK $(y = W)$: $\nabla T \cdot \mathbf n = 0$};
+	% dimensions
+	\draw[dim] (0,-0.95) -- node[fill=white,inner sep=1pt] {$L$} (\L,-0.95);
+	\draw[thin,gray] (0,-0.1) -- (0,-1.1) (\L,-0.1) -- (\L,-1.1);
+	\node[below] at (0,-1.1) {$x = 0$ (LEFT)};
+	\node[below] at (\L,-1.1) {$x = L$ (RIGHT)};
+\end{tikzpicture}
+\end{document}

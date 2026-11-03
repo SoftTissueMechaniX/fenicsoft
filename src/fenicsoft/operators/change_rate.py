@@ -1,11 +1,6 @@
 # coding=utf8
 
-"""Time-derivative operator for FEniCS-based mechanics simulations.
-
-This module provides the ChangeRate class, which implements a discrete
-time-derivative term for scalar fields in a weak formulation.
-
-"""
+r"""Backward Euler rate term :math:`(f - f^n)/\Delta t` of a scalar field, tested by a scalar test function."""
 
 ################################################################################
 ###                                                                          ###
@@ -15,8 +10,7 @@ time-derivative term for scalar fields in a weak formulation.
 ###                                                                          ###
 ################################################################################
 
-# from .Operator import Operator
-from typing import Any, Optional
+from typing import Any
 
 import dolfin
 from dolfin_mech import core, operators
@@ -25,35 +19,26 @@ from dolfin_mech import core, operators
 
 
 class ChangeRate(operators.Operator):
-	r"""Implement a time-derivative term for a scalar field.
-
-	This operator is typically used to enforce incompressibility or mass balance
-	constraints by contributing the rate of change of a scalar function tested
-	against a scalar test function to the residual.
-
-	**Weak Formulation:**
-
-	The residual form contribution is defined as:
+	r"""Rate term of a scalar row (e.g. :math:`f = J` in the mass balance tested by :math:`\delta p`).
 
 	.. math::
-	    R(f, q) = \int_{\Omega} q \frac{f - f_{n}}{\Delta t} \, dX
+		R \mathrel{+}= s \int_{\Omega_0} \frac{f - f^n}{\Delta t}\, \delta p \, \mathrm{d}V
+
+	Register it per step (``problem.add_operator(op, k_step=k)``): ``dolfin_mech`` calls :meth:`set_dt` on step
+	operators only. Registered globally, it keeps :math:`\Delta t = 0` and the rate term divides by zero.
 
 	Args:
-	    function (Union[dolfin.Function, dolfin.Expression]): The current
-	        scalar function (e.g., Jacobian :math:`J`).
-	    function_old (Union[dolfin.Function, dolfin.Expression]): The scalar
-	        function at the previous time step (e.g., :math:`f_n`).
-	    test (dolfin.TestFunction): The scalar test function (e.g., pressure
-	        test function :math:`q`).
-	    dx (Optional[dolfin.Measure]): The integration measure.
-	        Must be provided.
+	    function: Current value :math:`f`.
+	    function_old: :math:`f^n`.
+	    test: Scalar test function :math:`\delta p`.
+	    dx: Integration measure.
+	    scale_factor: Row scale :math:`s`.
 
 	Attributes:
-	    measure (dolfin.Measure): The integration measure used for the form.
-	    tv_dt (TimeVaryingConstant): Wrapper for the time step constant.
-	    res_form (dolfin.Form): The UFL form representing the residual
-	        contribution.
-
+	    measure: Integration measure.
+	    tv_dt: :math:`\Delta t`, updated by :meth:`set_dt` (0 until then).
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -61,27 +46,24 @@ class ChangeRate(operators.Operator):
 		function: Any,
 		function_old: Any,
 		test: Any,  # type: ignore
-		dx: Optional[dolfin.Measure] = None,
+		dx: dolfin.Measure,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initialize the operator with current and previous state functions."""
-		assert dx is not None, "You must provide a global measure dx."
-
+		r"""Build the residual form (:math:`\Delta t = 0` until :meth:`set_dt`)."""
 		self.measure = dx  # typically dx(id) or full domain
+		self.scale_factor = scale_factor
 
 		self.tv_dt = core.TimeVaryingConstant(0.0)
 		dt = self.tv_dt.val
 
 		# Volume change term (Compressibility/Mass balance)
 		# (J - J_old) / dt corresponds to the rate of volume change of the skeleton
-		self.res_form = ((function - function_old) / dt) * test * self.measure
+		self.res_form = scale_factor * ((function - function_old) / dt) * test * self.measure
 
 	def set_dt(self, dt: float) -> None:
-		"""Update the time step value in the weak form without recompilation.
+		r"""Update :math:`\Delta t` in the form without recompilation.
 
 		Args:
-		    dt (float): The new time step size.
-
+		    dt: New time step.
 		"""
-		# We assign the float value 'dt' to the dolfin.Constant 'self.dt'
-		self.tv_dt.set_value(dt)
-		# dolfin.info(f"Operator dt value is {float(self.dt)}")
+		self.tv_dt.set_value(dt)  # updates the constant self.tv_dt.val used in res_form

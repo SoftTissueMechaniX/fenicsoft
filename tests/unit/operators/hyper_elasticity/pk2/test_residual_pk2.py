@@ -1,4 +1,7 @@
-"""Unit tests for the HyperElasticity operator using PK2 formulation."""
+r"""Unit tests for the PK2 ``HyperElasticity`` operator.
+
+:class:`~fenicsoft.operators.hyper_elasticity.pk2.HyperElasticity` (requires ``dolfin``, ``dolfin_mech``).
+"""
 
 from typing import Any
 from unittest.mock import MagicMock, patch
@@ -16,12 +19,7 @@ from fenicsoft.operators.hyper_elasticity.pk2 import HyperElasticity
 
 @pytest.fixture
 def mock_dependencies() -> dict[str, MagicMock]:
-	"""Provides a dictionary of mocked FEniCS objects and material properties.
-
-	This fixture creates a hierarchical mock for the material, including its
-	kinematics and PK2 stress tensor, to satisfy the HyperElasticity
-	constructor without requiring a live dolfin environment.
-	"""
+	r"""Mocked material (kinematics, ``pk2``, step/time setters), fields, measure, ``k_step = 2``."""
 	material = MagicMock()
 	kin = MagicMock()
 	kin.C = MagicMock()
@@ -53,7 +51,7 @@ def test_hyperelasticity_pk2_construction(
 	mock_inner: MagicMock,
 	mock_dependencies: dict[str, Any],
 ) -> None:
-	"""Tests the structural UFL assembly with mocks."""
+	r"""The residual calls ``derivative`` and ``inner`` once each."""
 	mock_dc_test = MagicMock()
 	mock_derivative.return_value = mock_dc_test
 	mock_inner.return_value = MagicMock()
@@ -72,7 +70,7 @@ def test_hyperelasticity_pk2_construction(
 
 @patch.object(HyperElasticity, "__init__", return_value=None)
 def test_set_value_at_t_step(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Tests that the operator correctly delegates time and step updates to the material."""
+	r"""``set_value_at_t_step(0.75)`` calls ``material.set_k_step(2)`` and ``material.update_time(0.75)``."""
 	op = HyperElasticity(**mock_dependencies)
 	op.material = mock_dependencies["material"]
 	op.k_step = mock_dependencies["k_step"]
@@ -89,38 +87,25 @@ def test_set_value_at_t_step(mock_init: MagicMock, mock_dependencies: dict[str, 
 
 
 class MockMaterialPK2:
-	"""A dummy material class to test FEniCS assembly without instantiating a full complex constitutive law."""
+	r"""Material with constant PK2 stress :math:`10\,\mathbf{I}`."""
 
 	def __init__(self, kinematics: Kinematics) -> None:
-		"""Initialise mock dummy."""
+		r"""Stores the kinematics and sets ``pk2 = 10 I``."""
 		self.kinematics = kinematics
 		# Mock PK2 stress as a constant 10.0 * Identity matrix
 		self.pk2 = dolfin.Constant(((10.0, 0.0, 0.0), (0.0, 10.0, 0.0), (0.0, 0.0, 10.0)))
 
 	def set_k_step(self, k_step: int) -> None:
-		"""Mock set_k_step to satisfy ConstitutiveLaw interface."""
+		r"""No-op."""
 		pass
 
 	def update_time(self, t_step: float) -> None:
-		"""Mock update_time to satisfy ConstitutiveLaw interface."""
+		r"""No-op."""
 		pass
 
 
 def test_hyperelasticity_pk2_assembly_value() -> None:
-	"""Verify that the PK2 residual evaluates to the exact analytical value.
-
-	Controlled inputs on a unit cube (Volume = 1.0):
-	- Displacement u = 0, so F = I, C = I.
-	- Material S (PK2) = 10.0 * I.
-	- Test action delta_u = [x, y, z]^T => 0.5 * dC = I.
-
-	Residual Integrand = S : (0.5 * dC)
-	                    = (10.0 * I) : I
-	                    = 10.0 * tr(I)
-	                    = 30.0
-
-	Total integral over the unit cube = 30.0.
-	"""
+	r"""Unit cube, u = 0, :math:`\mathbf{S} = 10\mathbf{I}`, :math:`\delta\mathbf{u} = (x, y, z)`: residual 30."""
 	mesh = dolfin.UnitCubeMesh(1, 1, 1)
 	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 
@@ -145,12 +130,12 @@ def test_hyperelasticity_pk2_assembly_value() -> None:
 	# action() resolves the weak form into a computable scalar
 	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
 
-	assert scalar_residual == pytest.approx(30.0)
+	assert scalar_residual == pytest.approx(30.0, rel=1e-12, abs=0.0)
 
 
 @patch.object(HyperElasticity, "__init__", return_value=None)
 def test_set_dt_with_attribute(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Tests set_dt when the material possesses the set_dt method."""
+	r"""``set_dt`` forwards ``dt`` to ``material.set_dt``."""
 	op = HyperElasticity(**mock_dependencies)
 	op.material = mock_dependencies["material"]
 
@@ -163,18 +148,46 @@ def test_set_dt_with_attribute(mock_init: MagicMock, mock_dependencies: dict[str
 	op.material.set_dt.assert_called_once_with(0.05)
 
 
-@patch.object(HyperElasticity, "__init__", return_value=None)
-def test_set_dt_without_attribute(mock_init: MagicMock, mock_dependencies: dict[str, Any]) -> None:
-	"""Tests set_dt safely skips execution when the material lacks the set_dt method."""
-	op = HyperElasticity(**mock_dependencies)
+def test_hyperelasticity_pk2_default_scale_factor_is_backward_compatible() -> None:
+	r"""``scale_factor`` defaults to 1: unscaled residual 30."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
 
-	# Use a standard object to guarantee it does not have the mock methods attached
-	class BasicMaterial:
-		pass
+	u = dolfin.Function(v_vec)
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
 
-	op.material = BasicMaterial()
+	kin = Kinematics(u)
+	dummy_material = MockMaterialPK2(kin)
 
-	try:
-		op.set_dt(0.05)
-	except AttributeError:
-		pytest.fail("set_dt raised AttributeError; the hasattr check failed to protect missing attributes.")
+	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx)  # type: ignore
+	assert op.scale_factor == pytest.approx(1.0, rel=1e-12, abs=0.0)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(30.0, rel=1e-12, abs=0.0)
+
+
+def test_hyperelasticity_pk2_scale_factor_scales_the_assembled_residual() -> None:
+	r"""``scale_factor = k`` gives :math:`30 k`."""
+	mesh = dolfin.UnitCubeMesh(1, 1, 1)
+	v_vec = dolfin.VectorFunctionSpace(mesh, "CG", 1)
+
+	u = dolfin.Function(v_vec)
+	test_u = dolfin.TestFunction(v_vec)
+	dx = dolfin.Measure("dx", domain=mesh)
+
+	kin = Kinematics(u)
+	dummy_material = MockMaterialPK2(kin)
+	k = 1.9e-2
+
+	op = HyperElasticity(disp=u, disp_test=test_u, material=dummy_material, measure=dx, scale_factor=k)  # type: ignore
+	assert op.scale_factor == pytest.approx(k, rel=1e-12, abs=0.0)
+
+	delta_expr = dolfin.Expression(("x[0]", "x[1]", "x[2]"), degree=1)
+	delta_action = dolfin.interpolate(delta_expr, v_vec)
+	scalar_residual = dolfin.assemble(dolfin.action(op.res_form, delta_action))
+
+	assert scalar_residual == pytest.approx(k * 30.0, rel=1e-12, abs=0.0)

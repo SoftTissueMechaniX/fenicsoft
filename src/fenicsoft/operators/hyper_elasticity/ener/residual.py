@@ -1,4 +1,4 @@
-"""Hyper-elastic momentum conservation using the energy."""
+r"""Hyper-elastic term of :math:`R_u` as the first variation of the strain energy :math:`\Psi`."""
 
 from typing import Any
 
@@ -11,31 +11,25 @@ from ....materials import ConstitutiveLaw, MaterialParameters
 
 
 class HyperElasticity(Operator):
-	r"""Operator representing the internal virtual work for hyperelastic materials.
+	r"""Internal virtual work of the momentum row, energy form.
 
-	This class assembles the residual variational form for a hyperelastic body.
-
-	The supported formulation is:
-
-	- **Total Potential Energy (ener):**
-		The residual is the first variation (Fréchet derivative) of the
-		strain energy density :math:`\Psi` with respect to the displacement
-		:math:`\mathbf{u}`.
-
-		.. math::
-			\delta \Pi_{int} = \int_{\Omega_0} \frac{\partial \Psi}{\partial
-			\mathbf{u}} \cdot \delta \mathbf{u} \, d\Omega_0
-
-	Attributes:
-		measure (dolfin.Measure): Integration measure (typically ``problem.dV`` or ``dx``).
-		res_form (dolfin.Form): The resulting residual variational form.
+	.. math::
+		R_u \mathrel{+}= s \int_{\Omega_0} D_{\mathbf{u}}\Psi[\delta\mathbf{u}] \, \mathrm{d}V
 
 	Args:
-		disp: The displacement trial function (or current solution).
-		disp_test: The test function (virtual displacement).
-		material: MaterialConstitutiveLaw object (e.g., "NeoHookean").
-		measure: Dolfin measure for domain integration.
-		k_step: int = 0, optional, the step id to pass the material.
+	    disp: Displacement :math:`\mathbf{u}`.
+	    disp_test: Test function :math:`\delta\mathbf{u}`.
+	    material: :class:`~fenicsoft.materials.ConstitutiveLaw` providing ``ener``.
+	    measure: Integration measure.
+	    k_step: Step index passed to the material by :meth:`set_value_at_t_step`.
+	    scale_factor: Row scale :math:`s`.
+
+	Attributes:
+	    measure: Integration measure.
+	    material: The constitutive law.
+	    k_step: Step index.
+	    scale_factor: :math:`s`.
+	    res_form: Residual form.
 	"""
 
 	def __init__(
@@ -45,19 +39,28 @@ class HyperElasticity(Operator):
 		material: ConstitutiveLaw[MaterialParameters],
 		measure: dolfin.Measure,
 		k_step: int = 0,
+		scale_factor: float = 1.0,
 	) -> None:
-		"""Initializes the HyperElasticityOperator."""
+		r"""Build the residual form."""
 		self.measure = measure
 		self.material = material
 		self.k_step = k_step
-		self.res_form = dolfin.derivative(material.ener, disp, disp_test) * self.measure
+		self.scale_factor = scale_factor
+		self.res_form = scale_factor * dolfin.derivative(material.ener, disp, disp_test) * self.measure
 
 	def set_value_at_t_step(self, t_step: float) -> None:
-		"""Pass the time update command to the material(s)."""
+		r"""Pass ``k_step`` and the normalized step time to the material.
+
+		Args:
+		    t_step: Normalized time within the current step, :math:`t_{step} \in [0, 1]`.
+		"""
 		self.material.set_k_step(self.k_step)
 		self.material.update_time(t_step)
 
 	def set_dt(self, dt: float) -> None:
-		"""Catch the dynamic dt from dolfin_mech and pass it to the material."""
-		if hasattr(self.material, "set_dt"):
-			self.material.set_dt(dt)
+		r"""Pass :math:`\Delta t` to the material (every :class:`~fenicsoft.materials.ConstitutiveLaw` has ``set_dt``).
+
+		Args:
+		    dt: Time step.
+		"""
+		self.material.set_dt(dt)
