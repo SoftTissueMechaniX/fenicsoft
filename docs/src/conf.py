@@ -1,4 +1,5 @@
 # conf.py — Sphinx configuration for hydrogels code base.
+import os
 from importlib.metadata import version as get_version
 from pathlib import Path
 import sys 
@@ -134,6 +135,10 @@ intersphinx_mapping = {
 	"python": ("https://docs.python.org/3", None),
 	"numpy": ("https://numpy.org/doc/stable", None),
 }
+# The GitLab CI runners have no internet access: skip the external links there,
+# otherwise fetching the inventories fails with a warning (an error with -W)
+if os.environ.get("GITLAB_CI"):
+	intersphinx_mapping = {}
 
 # -----------------------------------------------------------------------------
 # Custom Scripts

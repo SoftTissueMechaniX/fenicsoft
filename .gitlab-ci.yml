@@ -1,117 +1,173 @@
-#Cancel pipeline when there is new commit
+# CI pipeline for fenicsoft, run on the Koda Labo runners (tag "kodalabo").
+#
+# The runners have no internet access and only start job containers from the images allowed in the Koda registry
+# proxy (bin.koda.cnrs.fr/docker-ci/). Python packages come from the project's Artifactory PyPI repository, and the
+# CI image from its Docker repository, both created from .kodalabo/artifactory.yml (the project also needs the
+# "kodalabo-tools" topic, in Settings > General).
+#
+# The tests and the documentation need FEniCS 2019 and the restructured dolfin_mech: they run in the CI image, the
+# "env" stage of docker/fenicsoft/Dockerfile (the fenicsoft image without fenicsoft), into which each job installs
+# the checkout. That image is not an allowed job image: the jobs run in podman/stable (allowed) and start it with
+# `podman run`. It cannot be built on the runners either (ghcr.io, the Ubuntu mirrors and GitHub are out of reach):
+# build and push it with `make ci-image` from a machine with internet access (asimov), after each change of the
+# Dockerfile. To try a Dockerfile change before merging it, push it under another tag
+# (`make ci-image CI_IMAGE_TAG=<tag>`) and run the pipeline with CI_IMAGE_TAG=<tag> (Build > Pipelines > Run).
+
+variables:
+  # Artifactory user is <project name>-<project id>; the repositories are
+  # <user>-virtual-<type> (they group <user>-local-<type> and the remotes)
+  ARTIFACTORY_USER: "${CI_PROJECT_NAME}-${CI_PROJECT_ID}"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  # Python version of the jobs that do not need FEniCS (format, build); the package requires 3.10+
+  PYTHON_VERSION: "3.10"
+  # Image in which the test and docs jobs run (pushed by `make ci-image`)
+  CI_IMAGE: "bin.koda.cnrs.fr/${ARTIFACTORY_USER}-virtual-docker/fenicsoft-ci"
+  CI_IMAGE_TAG:
+    value: "latest"
+    description: "Tag of the CI image used by the test and docs jobs (pushed by `make ci-image CI_IMAGE_TAG=...`)"
+
 workflow:
-    auto_cancel:
-        on_new_commit: interruptible
-
-default:
-    image: bin.koda.cnrs.fr/docker-ci/python:3.10
-    interruptible: true
-
-#Define initial stages
-# - Preparation: Build docker image with FeniCS and dolfin_mech installed.
-# - Documentation: Build documentation
+  # Cancel the running pipeline of a branch when a new commit is pushed
+  auto_cancel:
+    on_new_commit: interruptible
+  # Run pipelines only for merge requests, for commits on main and manually (Build > Pipelines > Run)
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_PIPELINE_SOURCE == "web"
 
 stages:
-    - preparation
-    - documentation
-    - release
+  - build
+  - test
+  - docs
+  - deploy
+
+default:
+  tags:
+    - kodalabo
+  image: bin.koda.cnrs.fr/docker-ci/python:${PYTHON_VERSION}
+  interruptible: true
+  cache:
+    key: pip
+    paths:
+      - .cache/pip
+  before_script:
+    # Every pip call (including build isolation) goes through Artifactory, logged
+    # in with the token Koda adds to Settings > CI/CD > Variables
+    - export PIP_INDEX_URL="https://${ARTIFACTORY_USER}:${JFROG_PLATFORM_ACCESS_TOKEN}@bin.koda.cnrs.fr/artifactory/api/pypi/${ARTIFACTORY_USER}-virtual-pypi/simple"
+
+# Jobs whose commands run in the CI image: `in_image "<commands>"` runs them there with bash -e, as root, in the
+# checkout (mounted at the same path), with the pip settings of the job
+.fenicsoft:
+  image: bin.koda.cnrs.fr/docker-ci/podman/stable:v5
+  variables:
+    # podman inside the job container, which already is a user namespace
+    _CONTAINERS_USERNS_CONFIGURED: "1"
+    # FEniCS JIT cache, in the checkout so that the test job can keep it between pipelines
+    DIJITSO_CACHE_DIR: "$CI_PROJECT_DIR/.cache/dolfin"
+  before_script:
+    - !reference [default, before_script]
+    - echo "$JFROG_PLATFORM_ACCESS_TOKEN" | podman login --username "$ARTIFACTORY_USER" --password-stdin bin.koda.cnrs.fr
+    - podman pull --quiet "$CI_IMAGE:$CI_IMAGE_TAG"
+    # The checkout belongs to another user: GIT_CONFIG_* lets git (setuptools_scm) read it.
+    # OMPI_ALLOW_*: mpirun refuses to run as root otherwise (mpirun fixture of tests/conftest.py)
+    - |
+      in_image() {
+        podman run --rm --network host \
+          --volume "$CI_PROJECT_DIR:$CI_PROJECT_DIR" --workdir "$CI_PROJECT_DIR" \
+          --env GITLAB_CI --env PIP_INDEX_URL --env PIP_CACHE_DIR --env PIP_DISABLE_PIP_VERSION_CHECK \
+          --env DIJITSO_CACHE_DIR \
+          --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0="$CI_PROJECT_DIR" \
+          --env OMPI_ALLOW_RUN_AS_ROOT=1 --env OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
+          "$CI_IMAGE:$CI_IMAGE_TAG" bash -ec "$1"
+      }
 
 #-----------------------------------------------------------------------
-# Docker image with FeniCS and dolfin_mech installed -- on change and schedule
-docker:dolfin_mech:
-    stage: preparation
-    tags:
-        - kodalabo
-    interruptible: false
+# Lint and format, with the ruff version of .pre-commit-config.yaml
+format:
+  stage: build
+  needs: []
+  script:
+    - python -m pip install "ruff==0.17.2"
+    - ruff check
+    - ruff format --check --diff
 
-    image: bin.koda.cnrs.fr/docker-ci/python:3.10
-
-    #The job name has a canonical form from which we can parse
-    before_script:
-        - |
-           export CONDA_VERSION=py313_25.11.1-1
-           export CONDA_DIR=/opt/conda
-
-    script:
-        #Install conda
-        - |
-           wget https://repo.anaconda.com/miniconda/Miniconda3-${CONDA_VERSION}-Linux-x86_64.sh -O /tmp/miniconda.sh
-           chmod +x /tmp/miniconda.sh
-           /tmp/miniconda.sh -b -p ${CONDA_DIR}
-           rm /tmp/miniconda.sh
-           conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/main \
-           conda tos accept --override-channels --channel https://repo.anaconda.com/pkgs/r \
-           conda update -n base -c defaults conda -y
-           conda clean -afy
-        #Install dolfin_mech dependencies
-        - |
-           conda create -y -c conda-forge -n dolfin_mech fenics=2019.1.0 matplotlib=3.5 meshio=5.3 mpi4py=3.1.3 numpy=1.23 pandas=1.3 pip python=3.10 vtk=9.2
-           conda activate dolfin_mech
-        - |
-           pip install dolfin_mech 
-           pip install .[dev,docs]
-
-    rules:
-        #Only re-generate docker image when there were changes to the gitlab-ci.yml or docker file or on schedule.
-        - if: $CI_PIPELINE_SOURCE == "schedule"
-        - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
-          when: never
-        - if: $CI_PIPELINE_SOURCE == "push" || $CI_PIPELINE_SOURCE == "merge_request_event"
-          changes:
-            - .gitlab-ci.yml
-            - docker/dolfin_mech/Dockerfile
+# The package builds (source distribution and wheel)
+build:
+  stage: build
+  needs: []
+  script:
+    - python -m pip install build
+    - python -m build
+  artifacts:
+    paths:
+      - dist/
+    expire_in: 1 week
 
 #-----------------------------------------------------------------------
-# Build documentation
-documentation:
-    stage: documentation
-    tags:
-        - kodalabo
-
-    needs:
-        - job: docker:dolfin_mech
-          artifacts: false
-          optional: true
-
-    interruptible: true
-
-    script:
-        - sphinx-build -b html docs/src build/documentation/
-
-    artifacts:
-        expire_in: 1 week
-        paths:
-            - build/Documentation
-
-    rules:
-        - if: $CI_COMMIT_BRANCH == "master"
-        - if: $CI_PIPELINE_SOURCE == "schedule"
-          when: never
-        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+# Unit tests pass (tests/unit only: the integration tests will get their own job). Coverage is reported, with no
+# threshold: the 90% of `make cov` is reached with the integration tests
+test:unit:
+  extends: .fenicsoft
+  stage: test
+  needs: []
+  cache:
+    - key: pip
+      paths:
+        - .cache/pip
+    # Forms compiled by FEniCS, kept as long as the CI image tag
+    - key: dijitso-$CI_IMAGE_TAG
+      paths:
+        - .cache/dolfin
+  script:
+    - >
+      in_image '
+      python3 -m pip install -e ".[dev]";
+      python3 -m pytest tests/unit
+      --tb=short
+      --cov=src
+      --cov-branch
+      --cov-report=term-missing
+      --cov-report=xml:coverage.xml
+      --junitxml=report.xml
+      '
+  # Coverage percentage shown in merge requests and on the pipeline page
+  coverage: '/^TOTAL.*\s(\d+(?:\.\d+)?)%$/'
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: coverage.xml
 
 #-----------------------------------------------------------------------
-# Create GitLab pages
+# Documentation builds without any warning (-W turns warnings into errors)
+docs:
+  extends: .fenicsoft
+  stage: docs
+  needs: []
+  script:
+    - >
+      in_image '
+      python3 -m pip install -e ".[docs]";
+      python3 -m sphinx -b html -W --keep-going docs/src build/documentation/html
+      '
+  artifacts:
+    paths:
+      - build/documentation/html
+    expire_in: 1 week
+
+# Publish the documentation with GitLab Pages, from main only
 pages:
-    stage: release
-    tags:
-        - kodalabo
-
-    needs:
-        - job: documentation
-          artifacts: true
-
-    interruptible: true
-
-    script:
-        - mv build/documentation/html public/
-
-    artifacts:
-        expire_in: 1 week
-        paths:
-            - public
-
-    rules:
-        - if: $CI_PIPELINE_SOURCE == "schedule"
-          when: never
-        - if: $CI_COMMIT_BRANCH == "master"
-
+  stage: deploy
+  needs: [docs]
+  cache: []
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+  script:
+    - mv build/documentation/html public
+  artifacts:
+    paths:
+      - public
