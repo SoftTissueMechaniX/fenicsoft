@@ -94,7 +94,8 @@ def _facet_bucket_key(midpoint: dolfin.Point, tol: float) -> Tuple[int, int, int
 	    tol: Grid spacing (mesh length unit).
 
 	Returns:
-	    Integer triplet, equal for midpoints closer than about ``tol``.
+	    Integer triplet; identical midpoints (exact copies, as in ``SubMesh``) give the same key. Two distinct
+	    points closer than ``tol`` may still fall on both sides of a rounding boundary and get different keys.
 	"""
 	return (
 		int(round(midpoint.x() / tol)),

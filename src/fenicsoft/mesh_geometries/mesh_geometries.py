@@ -114,7 +114,7 @@ class MeshOptions:
 			try:
 				gmsh.option.setNumber(key, value)
 			except Exception as e:
-				raise ValueError(f"Failed to set Gmsh option '{key}': {e}")
+				raise ValueError(f"Failed to set Gmsh option '{key}': {e}") from e
 
 
 @dataclass(slots=True, frozen=True)
