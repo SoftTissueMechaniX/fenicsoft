@@ -203,8 +203,11 @@ def from_random_planar_field(
 	(modeling choice: the paper's seeding procedure was not checked). Use :func:`from_dispersed_direction` instead when
 	there is a mean direction.
 
-	The default ``"CG"`` angle field is spatially correlated over about one element (``"DG"`` would give uncorrelated
-	cells); project afterwards to the space the material needs (e.g. DG0).
+	With ``"DG"``, one angle per cell. With the default ``"CG"``, :math:`\theta` is drawn at the nodes and interpolated
+	inside each element: as the draw has a cut at :math:`0 / 2\pi`, :math:`\mathbf{f}_0` may sweep a large angle
+	within one element (not a smooth correlation). Project afterwards to the space the material needs (e.g. DG0).
+
+	Always 3 components: for a 3D mesh only.
 
 	Args:
 	    mesh: Mesh.
@@ -214,7 +217,7 @@ def from_random_planar_field(
 	    seed: ``numpy`` seed.
 
 	Returns:
-	    UFL unit vector with zero ``normal_axis`` component.
+	    UFL 3-component unit vector with zero ``normal_axis`` component.
 
 	Raises:
 	    ValueError: If ``normal_axis`` is not 0, 1 or 2.
@@ -255,6 +258,7 @@ def from_dispersed_direction(
 
 	:math:`\mathbf{t}_1` uses :math:`\mathbf{e}_y` instead of :math:`\mathbf{e}_x` when :math:`|f_{0,x}| > 0.95`
 	(avoids a zero cross product). ``v`` uses ``seed + 1`` so that ``u`` and ``v`` are uncorrelated.
+	3D only (cross products, :math:`\mathbf{e}_x, \mathbf{e}_y` with 3 components).
 
 	Args:
 	    mean_direction: Mean direction (tuple or UFL vector).
@@ -330,6 +334,10 @@ def remodel_fibers_strain(
 	flipped to :math:`\mathbf{v}_{target} \cdot \mathbf{f}_0 \ge 0` (no :math:`180^\circ` jumps). Update (module
 	docstring) only where :math:`\lambda_{max} - \lambda_{min} \ge` ``trigger_threshold`` and the updated norm exceeds
 	``norm_eps``. :math:`\lambda_{max}` is floored at :math:`10^{-8}` under the square root.
+
+	The local DOF arrays are read as blocks per cell (``reshape(-1, 3)`` and ``reshape(-1, 3, 3)``): this assumes
+	interleaved DOFs (dolfin's default) and the same cell order in the DG0 vector space of ``f0`` and in
+	``space_tensor`` (both DG0 on the same mesh).
 
 	Args:
 	    f0_function: DG0 vector ``Function`` of the fibers, updated in place.
@@ -528,7 +536,7 @@ def remodel_fibers_stress(
 		\dot{\mathbf{f}}_0 = \frac{1}{\tau} (\mathbf{v}_{target} - \mathbf{f}_0)
 
 	Same algorithm as :func:`remodel_fibers_strain` with the DG0 projection of ``driving_tensor`` instead of
-	:math:`\mathbf{C}` and no stretch scaling of :math:`\tau`.
+	:math:`\mathbf{C}` and no stretch scaling of :math:`\tau` (same DOF-layout assumption).
 
 	Args:
 	    f0_function: DG0 vector ``Function`` of the fibers, updated in place.

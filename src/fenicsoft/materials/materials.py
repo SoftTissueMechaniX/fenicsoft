@@ -170,7 +170,9 @@ class ConstitutiveLaw(ABC, Generic[T_Params]):
 	@cached_property
 	def cauchy(self) -> UflExpr:
 		r"""Cauchy stress :math:`\boldsymbol{\sigma} = \mathbf{P}\mathbf{F}^T / J` (``pk1`` given or derived)."""
-		pk1 = self.pk1  # first: raises NotImplementedError before the kinematics is read
+		if not any(self._overrides(name) for name in ("pk1", "pk2", "ener")):
+			raise self._not_implemented("cauchy")
+		pk1 = self.pk1
 		return pk1 * self._kinematics.F.T / self._kinematics.J
 
 
@@ -192,7 +194,7 @@ class CompositeConstitutiveLaw(ConstitutiveLaw[CompositeParameters]):
 	def __init__(self, *components: Any):
 		r"""Group the components and their parameters (:class:`CompositeParameters`) under the name ``composite``."""
 		if len(components) < 2:
-			raise ValueError("A CompositeMaterial requires at least two materials to sum.")
+			raise ValueError("A CompositeConstitutiveLaw requires at least two materials to sum.")
 
 		shared_kinematics = components[0]._kinematics
 		if any(m._kinematics is not shared_kinematics for m in components):

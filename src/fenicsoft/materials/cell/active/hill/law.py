@@ -27,7 +27,6 @@ from typing import Any, Sequence
 
 import dolfin
 
-from .....integration import Step
 from ....materials import ConstitutiveLaw, MaterialParameters
 from ..activation import ActivationSchedule, ActivePowerConfig
 from . import functions as hill
@@ -89,7 +88,7 @@ class Parameters(MaterialParameters):
 	        :class:`~fenicsoft.materials.cell.active.activation.ActivePowerConfig` per activated step only (other
 	        steps keep the last value), e.g. from
 	        :func:`~fenicsoft.materials.cell.active.activation.configs_from_steps`.
-	    simulation_steps: ``problem.steps``.
+	    simulation_steps: ``problem.steps``, the ``dolfin_mech`` steps (``t_ini``, ``t_fin``).
 	    f_max: Maximal isometric tension :math:`f_{max}` (Pa).
 	    eps_a: :math:`\varepsilon_a` (current iterate of the DG0 subsol).
 	    eps_a_old: :math:`\varepsilon_a^n` (previous converged value, ``func_old``).
@@ -111,7 +110,7 @@ class Parameters(MaterialParameters):
 	phi_c: Any
 	f0: Any
 	activation_configs: Sequence[ActivePowerConfig]
-	simulation_steps: Sequence[Step]
+	simulation_steps: Sequence[Any]
 	f_max: float | dolfin.Constant
 	eps_a: Any
 	eps_a_old: Any
