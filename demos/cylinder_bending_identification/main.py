@@ -52,6 +52,12 @@ Usage::
 
 	python3 main.py [--np 4] [--max-evaluations 80] [--algorithm LN_NELDERMEAD] [--fail-poisson-above 0.45]
 	python3 main.py --algorithm GN_CRS2_LM --population 20 --seed 1 --max-evaluations 300
+
+On asimov (Docker, image ``fenicsoft``; one output folder ``outputs/<RUN_NAME>`` per run, logs inside)::
+
+	NP=16 RUN_NAME=nm nohup ./batch_cylinder_bending_identification.sh > batch_nm.log 2>&1 &
+	NP=8 RUN_NAME=crs2 nohup ./batch_cylinder_bending_identification.sh --algorithm GN_CRS2_LM --population 20 \
+		--max-evaluations 300 > batch_crs2.log 2>&1 &
 """
 
 import argparse

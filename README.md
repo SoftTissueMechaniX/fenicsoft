@@ -94,7 +94,7 @@ Elementary demos (`demos/`):
 | `transient_thermic` | Transient heat diffusion in a rectangle |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
 | `beam_flexion` | Neo-Hookean beam clamped at one end, bent by a rigid rotation of the other end imposed with `constraints.add_expression_constraint` (one step) |
-| `cylinder_bending_identification` | Identification of $(E, \nu)$ of a neo-Hookean cantilever cylinder (end force from a CSV) against the analytical tip deflection and anticlastic $u_y$: NLopt in a serial driver (`main.py`), each solve on `--np` MPI ranks (`simulation.py`), log of every evaluation, failed solves penalised; tests in its `test/` folder |
+| `cylinder_bending_identification` | Identification of $(E, \nu)$ of a neo-Hookean cantilever cylinder (end force from a CSV) against the analytical tip deflection and anticlastic $u_y$: NLopt in a serial driver (`main.py`), each solve on `--np` MPI ranks (`simulation.py`), log of every evaluation, failed solves penalised; Docker batch for asimov (`batch_cylinder_bending_identification.sh`); tests in its `test/` folder |
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |
