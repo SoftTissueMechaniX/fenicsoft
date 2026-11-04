@@ -84,7 +84,7 @@ import numpy as np  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, LogNorm  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
 
-from fenicsoft.io import xdmf_units  # noqa: E402
+from fenicsoft.io import read_qois, xdmf_units  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RESULTS = {
@@ -210,25 +210,6 @@ class ResultsSeries:
 		edges = vertices[:, 1:, :] - vertices[:, :1, :]
 		volumes = np.abs(np.linalg.det(edges)) / 6.0
 		return volumes / volumes.sum()
-
-
-def read_qois(dat_path: Path) -> Optional[Dict[str, NDArray[np.float64]]]:
-	"""QOI columns of the ``.dat`` file (header line starting with ``#``).
-
-	Args:
-	    dat_path: QOI file.
-
-	Returns:
-	    Column name -> values, or None if the file is missing or empty.
-	"""
-	if not dat_path.exists():
-		return None
-	with dat_path.open() as file:
-		names = file.readline().lstrip("#").split()
-	data = np.loadtxt(dat_path, comments="#", ndmin=2)
-	if data.shape[0] == 0:
-		return None
-	return {name: data[:, k] for k, name in enumerate(names[: data.shape[1]])}
 
 
 # --------------------------------------------------------------------------------------------------
@@ -755,7 +736,8 @@ def main(argv: Optional[Sequence[str]] = None) -> Dict[str, Path]:
 
 	results = args.results or RESULTS[args.stage]
 	series = ResultsSeries(results)
-	qois = read_qois(results.with_suffix(".dat"))
+	dat_path = results.with_suffix(".dat")
+	qois = read_qois(dat_path) if dat_path.exists() else None
 	in_progress = not series.is_redimensionalized()
 	if in_progress and qois is not None and {"t", "time_si"} <= set(qois):
 		series.times = list(np.interp(series.times, qois["t"], qois["time_si"]))  # run in progress: t_hat -> s

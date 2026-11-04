@@ -1,11 +1,12 @@
-r"""Unit tests for :func:`~fenicsoft.io.csv.export_to_csv` and :func:`~fenicsoft.io.csv.transpose_csv`."""
+r"""Unit tests for the CSV export, numeric-column reading and transpose of :mod:`fenicsoft.io.csv`."""
 
 import csv
 from pathlib import Path
 
+import numpy
 import pytest
 
-from fenicsoft.io.csv import export_to_csv, transpose_csv
+from fenicsoft.io.csv import export_to_csv, read_csv_columns, transpose_csv
 
 
 @pytest.fixture
@@ -108,3 +109,33 @@ def test_csv_io_error_handling(tmp_path: Path) -> None:
 	r"""export_to_csv on a path in a missing folder raises."""
 	with pytest.raises(OSError):
 		export_to_csv([[1]], str(tmp_path / "missing_folder" / "file.csv"))
+
+
+def test_read_csv_columns_all_and_selected(sample_csv: Path) -> None:
+	r"""Every header column as floats; a selection keeps its order."""
+	columns = read_csv_columns(sample_csv)
+	assert list(columns) == ["Time", "Value_A", "Value_B"]
+	numpy.testing.assert_allclose(columns["Value_B"], [100.0, 200.0], rtol=0.0, atol=0.0)
+	assert list(read_csv_columns(sample_csv, ["Value_B", "Time"])) == ["Value_B", "Time"]
+
+
+def test_read_csv_columns_skips_comments(tmp_path: Path) -> None:
+	r"""``#`` lines before the header and between rows are skipped; a written file reads back exactly."""
+	path = tmp_path / "exp.csv"
+	export_to_csv([[0.0, 1.0 / 3.0], [0.5, 2.0]], str(path), header=["t", "f"])
+	lines = path.read_text().splitlines()
+	path.write_text("\n".join(["# test 3", lines[0], "  # unloading", *lines[1:]]) + "\n")
+	columns = read_csv_columns(path, ["t", "f"])
+	numpy.testing.assert_allclose(columns["f"], [1.0 / 3.0, 2.0], rtol=0.0, atol=0.0)
+
+
+def test_read_csv_columns_errors(tmp_path: Path, sample_csv: Path) -> None:
+	r"""Missing column, empty file or non-numeric value raise ``ValueError``."""
+	with pytest.raises(ValueError, match="missing columns"):
+		read_csv_columns(sample_csv, ["Time", "Pressure"])
+	(tmp_path / "empty.csv").write_text("# only a comment\n")
+	with pytest.raises(ValueError, match="No header"):
+		read_csv_columns(tmp_path / "empty.csv")
+	(tmp_path / "text.csv").write_text("t\nabc\n")
+	with pytest.raises(ValueError):
+		read_csv_columns(tmp_path / "text.csv")
