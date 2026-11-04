@@ -84,7 +84,7 @@ class Runner(Protocol):
 		Returns:
 		    Outcome.
 		"""
-		...
+		...  # pragma: no cover (protocol: no body)
 
 
 @functools.lru_cache(maxsize=None)
@@ -297,16 +297,15 @@ def _kill_group(process: subprocess.Popen[bytes]) -> None:
 	Args:
 	    process: Process started with ``start_new_session=True``.
 	"""
-	for sig, wait in ((signal.SIGTERM, KILL_GRACE_PERIOD), (signal.SIGKILL, None)):
+	try:
+		os.killpg(process.pid, signal.SIGTERM)
 		try:
-			os.killpg(process.pid, sig)
-		except ProcessLookupError:
-			return
-		try:
-			process.wait(timeout=wait)
-			return
-		except subprocess.TimeoutExpired:
-			continue
+			process.wait(timeout=KILL_GRACE_PERIOD)
+		except subprocess.TimeoutExpired:  # SIGTERM ignored
+			os.killpg(process.pid, signal.SIGKILL)
+			process.wait()
+	except ProcessLookupError:  # already ended
+		pass
 
 
 def run_directory(root: Path, index: int) -> Path:

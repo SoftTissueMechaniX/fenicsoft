@@ -276,3 +276,58 @@ def test_population_and_seed_are_applied(tmp_path: Path) -> None:
 	assert crs2_history(tmp_path / "b", population=6, seed=7) == reference
 	assert crs2_history(tmp_path / "c", population=12, seed=7) != reference
 	assert crs2_history(tmp_path / "d", population=6, seed=8) != reference
+
+
+class RaisingRunner(FakeRunner):
+	r"""Fake runner raising ``error`` at its 2nd simulation (an NLopt exception or an infrastructure error)."""
+
+	def __init__(self, error: BaseException) -> None:
+		r"""Store the error.
+
+		Args:
+		    error: Exception raised at the 2nd call.
+		"""
+		self.error = error
+		self.calls = 0
+
+	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Run, or raise ``error`` at the 2nd call.
+
+		Args:
+		    parameters: :math:`\{a, b\}`.
+		    run_dir: Output folder.
+
+		Returns:
+		    Outcome.
+		"""
+		self.calls += 1
+		if self.calls == 2:
+			raise self.error
+		return super().run(parameters, run_dir)
+
+
+@pytest.mark.parametrize(("error_name", "code"), [("RoundoffLimited", -4), ("RuntimeError", -1)])
+def test_run_nlopt_stopped_by_nlopt_errors(tmp_path: Path, error_name: str, code: int) -> None:
+	r"""``nlopt.RoundoffLimited`` (code -4) and ``nlopt.failure`` (``RuntimeError``, -1) end the run, best kept."""
+	nlopt = pytest.importorskip("nlopt")
+	error = nlopt.RoundoffLimited("roundoff") if error_name == "RoundoffLimited" else RuntimeError("failure")
+	identification = Identification(
+		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 3.0, 0.0, 4.0)],
+		runner=RaisingRunner(error),
+		cost=read_cost,
+		output_dir=tmp_path,
+	)
+	result = run_nlopt(identification, NloptSettings())
+	assert result.nlopt_code == code
+	assert result.n_evaluations == 1
+	assert result.best is not None and not result.success
+
+
+def test_gradient_request_is_refused(identification: Identification) -> None:
+	r"""A gradient-based algorithm forced past :class:`NloptSettings` checks: the objective refuses the gradient."""
+	pytest.importorskip("nlopt")
+	settings = NloptSettings(max_evaluations=5)
+	object.__setattr__(settings, "algorithm", "LD_MMA")  # bypass the frozen, validated field
+	with pytest.raises(ValueError, match="gradient was requested"):
+		run_nlopt(identification, settings)
+	assert identification.log.records == []

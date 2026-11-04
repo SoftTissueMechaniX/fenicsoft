@@ -8,6 +8,7 @@ on the last rank (``raise``), sleeps past the time-out (``sleep``), or reports a
 import json
 import os
 import shutil
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -19,6 +20,8 @@ from fenicsoft.optimisation.runner import (
 	PARAMETERS_FILE,
 	STATUS_FILE,
 	MpiRunner,
+	_kill_group,  # pyright: ignore[reportPrivateUsage]
+	_tail,  # pyright: ignore[reportPrivateUsage]
 	clean_mpi_environment,
 	format_duration,
 	format_parameters,
@@ -229,3 +232,19 @@ def test_timeout_survives_sigterm(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 def test_format_duration(seconds: float, text: str) -> None:
 	r"""Seconds below a minute, then minutes and seconds, then hours."""
 	assert format_duration(seconds) == text
+
+
+def test_kill_group_of_an_ended_process(tmp_path: Path) -> None:
+	r"""Killing an already ended process group does nothing (no ``ProcessLookupError``)."""
+	process = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
+	process.wait()
+	_kill_group(process)
+	assert process.returncode == 0
+
+
+def test_tail(tmp_path: Path) -> None:
+	r"""Last non-empty lines joined by ``|``; a missing file gives ``""``."""
+	path = tmp_path / "log.txt"
+	path.write_text("a\n\nb\nc\n")
+	assert _tail(path, n_lines=2) == "b | c"
+	assert _tail(tmp_path / "missing.txt") == ""

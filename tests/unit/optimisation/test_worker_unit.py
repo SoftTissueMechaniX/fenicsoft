@@ -1,17 +1,19 @@
 r"""Unit tests of :mod:`fenicsoft.optimisation.worker` (in-process, one rank).
 
-The abort path (exception) and :func:`~fenicsoft.optimisation.exit_now` end the process: they are tested through
-subprocesses in ``test_runner_unit.py``.
+The abort path (exception) and :func:`~fenicsoft.optimisation.exit_now` end the process: here ``MPI.COMM_WORLD``,
+``MPI.Finalize`` and ``os._exit`` are replaced by recorders; the real ones are run through subprocesses in
+``test_runner_unit.py``.
 """
 
 import json
+import os
 from pathlib import Path
 from typing import Dict
 
 import pytest
 
-from fenicsoft.optimisation.runner import STATUS_FILE, read_status
-from fenicsoft.optimisation.worker import parse_worker_arguments, run_worker, write_status
+from fenicsoft.optimisation.runner import FAILURE_FILE, STATUS_FILE, read_status
+from fenicsoft.optimisation.worker import exit_now, parse_worker_arguments, run_worker, write_status
 
 
 @pytest.fixture
@@ -52,3 +54,70 @@ def test_run_worker(argv: list[str], tmp_path: Path, converged: bool, code: int)
 	assert calls == [({"young": 2.0, "poisson": 0.3}, tmp_path / "out")]
 	status = read_status(tmp_path / "out")
 	assert status is not None and status["success"] is converged
+
+
+class FakeComm:
+	r"""Stand-in for ``MPI.COMM_WORLD`` (rank 0 of 1): records ``Abort`` and ``Barrier`` instead of ending."""
+
+	rank = 0
+	size = 1
+
+	def __init__(self) -> None:
+		r"""No call yet."""
+		self.calls: list[str] = []
+
+	def allreduce(self, value: int, op: object) -> int:
+		r"""Reduction over one rank: ``value``.
+
+		Args:
+		    value: Local value.
+		    op: Reduction (unused).
+
+		Returns:
+		    ``value``.
+		"""
+		return value
+
+	def Abort(self, code: int) -> None:  # noqa: N802 (mpi4py name)
+		r"""Record ``Abort(code)`` (the real one ends every rank).
+
+		Args:
+		    code: Exit code.
+		"""
+		self.calls.append(f"Abort({code})")
+
+	def Barrier(self) -> None:  # noqa: N802 (mpi4py name)
+		r"""Record the barrier."""
+		self.calls.append("Barrier")
+
+
+def test_run_worker_exception_aborts(argv: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""Exception in ``simulate``: traceback in ``failure_rank0.txt`` and on stderr, ``Abort(1)``, no status."""
+	from mpi4py import MPI
+
+	comm = FakeComm()
+	monkeypatch.setattr(MPI, "COMM_WORLD", comm)
+
+	def simulate(parameters: Dict[str, float], output_dir: Path) -> bool:
+		raise RuntimeError("boom")
+
+	run_worker(simulate, argv)
+	assert comm.calls == ["Abort(1)"]
+	assert "RuntimeError: boom" in (tmp_path / "out" / FAILURE_FILE.format(rank=0)).read_text()
+	assert read_status(tmp_path / "out") is None
+
+
+def test_exit_now(monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""Barrier, ``MPI.Finalize`` then ``os._exit(code)``, in this order."""
+	from mpi4py import MPI
+
+	comm = FakeComm()
+	monkeypatch.setattr(MPI, "COMM_WORLD", comm)
+	monkeypatch.setattr(MPI, "Finalize", lambda: comm.calls.append("Finalize"))
+
+	def fake_exit(code: int) -> None:
+		comm.calls.append(f"_exit({code})")
+
+	monkeypatch.setattr(os, "_exit", fake_exit)
+	exit_now(3)
+	assert comm.calls == ["Barrier", "Finalize", "_exit(3)"]

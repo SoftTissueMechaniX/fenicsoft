@@ -4,9 +4,20 @@ import json
 from pathlib import Path
 from typing import Mapping
 
-from fenicsoft.optimisation.identification import Identification, NloptSettings
+import pytest
+
+from fenicsoft.optimisation.identification import Identification, IdentificationResult, NloptSettings
 from fenicsoft.optimisation.parameters import BoundedParameter
-from fenicsoft.optimisation.report import format_run_settings, run_settings, write_run_settings
+from fenicsoft.optimisation.report import (
+	ParameterUnit,
+	_version,  # pyright: ignore[reportPrivateUsage]
+	format_identification_summary,
+	format_run_settings,
+	identification_summary,
+	run_settings,
+	write_json,
+	write_run_settings,
+)
 from fenicsoft.optimisation.runner import MpiRunner, Runner, RunResult
 
 
@@ -86,3 +97,67 @@ def test_format_empty() -> None:
 	r"""No section: empty text; an empty dictionary value: ``{}``."""
 	assert format_run_settings({}) == ""
 	assert format_run_settings({"s": {"k": {}}}) == "[s]\n  k: {}"
+
+
+def test_version_of_a_missing_package() -> None:
+	r"""An uninstalled distribution is reported, not raised."""
+	assert _version("no-such-distribution-fenicsoft") == "not installed"
+
+
+def identification_result(young: float = 1.03, poisson: float = 0.297) -> IdentificationResult:
+	r"""Result of 49 evaluations (1 failed) in 652.4 s at :math:`(E, \nu)` (MPa, -).
+
+	Args:
+	    young: Identified :math:`E` (MPa).
+	    poisson: Identified :math:`\nu`.
+
+	Returns:
+	    The result.
+	"""
+	return IdentificationResult(
+		parameters={"young": young, "poisson": poisson},
+		objective=4.5e-4,
+		n_evaluations=49,
+		n_failures=1,
+		nlopt_code=4,
+		message="xtol reached",
+		best=None,
+		wall_time=652.4,
+	)
+
+
+def test_summary_in_si(tmp_path: Path) -> None:
+	r""":math:`E` MPa -> Pa, signed relative errors :math:`(p - p^\star)/p^\star`, ranks and wall time; JSON."""
+	units = {"young": ParameterUnit("E", "Pa", 1.0e6), "poisson": ParameterUnit("nu")}
+	summary = identification_summary(
+		identification_result(), "LN_NELDERMEAD", 4, units, targets={"young": 1.0, "poisson": 0.3}
+	)
+	young = summary["parameters"]["young"]
+	assert young["unit"] == "Pa"
+	assert young["identified"] == pytest.approx(1.03e6, rel=1e-12)
+	assert young["target"] == pytest.approx(1.0e6, rel=1e-12)
+	assert young["relative_error"] == pytest.approx(0.03, rel=1e-10)
+	assert summary["parameters"]["poisson"]["relative_error"] == pytest.approx(-0.01, rel=1e-10)
+	assert summary["n_ranks"] == 4 and summary["wall_time_s"] == 652.4
+	path = write_json(tmp_path / "sub" / "identification.json", summary)
+	assert json.loads(path.read_text()) == summary
+
+	text = format_identification_summary(summary).splitlines()
+	assert text[0] == (
+		"Identification LN_NELDERMEAD: xtol reached, 49 evaluations (1 failed) on 4 MPI ranks in 10 min 52 s"
+	)
+	assert text[1].startswith("  E  = 1.0300e+06 Pa  ")
+	assert text[1].endswith("(target 1.0000e+06 Pa, error +3.00 %)")
+	assert text[2].endswith("error -1.00 %)")
+	assert text[3] == "  J  = 4.500e-04"
+
+
+def test_summary_without_units_or_targets() -> None:
+	r"""Defaults: name as symbol, ``-``, factor 1, no target; a zero target has no relative error."""
+	summary = identification_summary(identification_result(poisson=0.0), "GN_CRS2_LM", 1, targets={"poisson": 0.0})
+	young = summary["parameters"]["young"]
+	assert young == {"symbol": "young", "unit": "-", "identified": 1.03}
+	assert summary["parameters"]["poisson"]["relative_error"] is None
+	text = format_identification_summary(summary).splitlines()
+	assert text[1] == "  young   = 1.0300e+00 -   "
+	assert text[2].endswith("error n/a)")
