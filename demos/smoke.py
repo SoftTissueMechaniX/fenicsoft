@@ -12,9 +12,9 @@ hours. The script runs unchanged (``runpy``); only :class:`dolfin_mech.core.Time
 * every ``integrate`` that returns False marks the run failed, even if the demo ignores it (exit code 1);
 * ``--max-integrations N`` stops the script after its N-th time integration (:class:`SmokeDone`, exit code 0), for
   demos that integrate in a loop (parameter identification);
-* the process ends right after the script (:func:`exit_now`): no interpreter teardown, whose collective PETSc/dolfin
-  destructors can deadlock under MPI once the demo is over; an exception aborts every rank (exit code 1) instead of
-  leaving the other ranks waiting.
+* the process ends right after the script (:func:`fenicsoft.optimisation.exit_now`): no interpreter teardown,
+  whose collective PETSc/dolfin destructors can deadlock under MPI once the demo is over; an exception aborts every
+  rank (exit code 1) instead of leaving the other ranks waiting.
 
 Usage::
 
@@ -25,7 +25,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import os
 import runpy
 import sys
 import traceback
@@ -34,6 +33,8 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 import dolfin_mech
 from mpi4py import MPI
+
+from fenicsoft.optimisation.worker import exit_now
 
 
 class SmokeDone(BaseException):
@@ -93,7 +94,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 	Returns:
 	    0 if every time integration succeeded, 1 otherwise.
 	"""
-	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+	parser = argparse.ArgumentParser(description=(__doc__ or "Smoke run of a demo script.").splitlines()[0])
 	parser.add_argument("--max-integrations", type=int, default=None, help="Stop after N time integrations.")
 	parser.add_argument("script", type=Path, help="Demo script, run as __main__.")
 	parser.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments of the script.")
@@ -119,22 +120,6 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 	if MPI.COMM_WORLD.rank == 0:
 		print(f"[smoke] {script.name}: " + ", ".join(messages), flush=True)
 	return 1 if counters["failed"] else 0
-
-
-def exit_now(code: int) -> None:
-	"""End the process with ``code`` once every rank is here, without the interpreter teardown.
-
-	Barrier, ``MPI_Finalize``, then ``os._exit``: the remaining dolfin/PETSc objects are not destroyed one by one
-	(their collective destructors, called in a rank-dependent order, can hang after the demo has finished).
-
-	Args:
-	    code: Exit code.
-	"""
-	sys.stdout.flush()
-	sys.stderr.flush()
-	MPI.COMM_WORLD.Barrier()
-	MPI.Finalize()
-	os._exit(code)
 
 
 if __name__ == "__main__":

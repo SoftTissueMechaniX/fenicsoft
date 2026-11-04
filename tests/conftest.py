@@ -4,7 +4,6 @@ r"""Shared test helpers: unit-cube averages, homogeneous kinematics, mocks, one-
 convention tests does not need it.
 """
 
-import os
 import shutil
 import subprocess
 import sys
@@ -14,6 +13,8 @@ from types import SimpleNamespace
 from typing import Any, Callable, Sequence
 
 import pytest
+
+from fenicsoft.optimisation.runner import clean_mpi_environment, mpirun_flags
 
 K_E, K_P, F_MAX, PHI_C = 200e3, 5e3, 20e3, 0.05  # nominal Hill chain of make_setup: k_e, k_p, f_max (Pa), Phi_c
 
@@ -343,9 +344,10 @@ def run_python_under_mpirun(
 ) -> subprocess.CompletedProcess:
 	r"""Run ``python script args`` under ``mpirun -n n_ranks`` (current interpreter).
 
-	Open MPI gets ``--oversubscribe`` (and ``--allow-run-as-root`` as root); MPICH's hydra rejects them. The MPI
-	singleton variables of the parent (which already initialised MPI through ``dolfin``) are dropped from the
-	child environment. ``timeout`` turns a collective-call hang into a ``subprocess.TimeoutExpired`` failure.
+	Flags of :func:`fenicsoft.optimisation.mpirun_flags` (Open MPI: ``--oversubscribe``, ``--allow-run-as-root`` as
+	root); the MPI singleton variables of the parent (which already initialised MPI through ``dolfin``) are dropped
+	from the child environment (:func:`fenicsoft.optimisation.clean_mpi_environment`). ``timeout`` turns a
+	collective-call hang into a ``subprocess.TimeoutExpired`` failure.
 
 	Args:
 	    script: Python script.
@@ -356,13 +358,10 @@ def run_python_under_mpirun(
 	Returns:
 	    The completed process (``stdout``/``stderr`` as text).
 	"""
-	version = subprocess.run(["mpirun", "--version"], capture_output=True, text=True, errors="replace", check=False)
-	flags: list[str] = []
-	if "Open MPI" in version.stdout:
-		flags = ["--oversubscribe"] + (["--allow-run-as-root"] if os.geteuid() == 0 else [])
-	cmd = ["mpirun", *flags, "-n", str(n_ranks), sys.executable, str(script), *args]
-	env = {k: v for k, v in os.environ.items() if not k.startswith(("OMPI_", "PMIX_", "PMI_"))}
-	return subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env, timeout=timeout, check=False)
+	cmd = ["mpirun", *mpirun_flags("mpirun"), "-n", str(n_ranks), sys.executable, str(script), *args]
+	return subprocess.run(
+		cmd, capture_output=True, text=True, errors="replace", env=clean_mpi_environment(), timeout=timeout, check=False
+	)
 
 
 @pytest.fixture

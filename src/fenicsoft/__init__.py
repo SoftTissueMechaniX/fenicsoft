@@ -19,7 +19,19 @@ except importlib.metadata.PackageNotFoundError:
 	__version__ = "0.0.0"
 
 # Expose sub-packages
-from . import constraints, debug, integration, io, materials, mesh, mesh_geometries, operators, scaling, ufl_functions
+from . import (
+	constraints,
+	debug,
+	integration,
+	io,
+	materials,
+	mesh,
+	mesh_geometries,
+	operators,
+	optimisation,
+	scaling,
+	ufl_functions,
+)
 
 # Define what gets imported when someone uses `from fenicsoft import *`
 __all__ = [
@@ -31,6 +43,7 @@ __all__ = [
 	"mesh",
 	"mesh_geometries",
 	"operators",
+	"optimisation",
 	"scaling",
 	"ufl_functions",
 ]

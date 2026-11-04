@@ -1,6 +1,5 @@
 """Unit tests of the ``DecimatedTimeIntegrator`` selected fields and rank-0 logs."""
 
-import os
 import re
 import shutil
 import subprocess
@@ -15,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from integrator_case import run  # noqa: E402
 
 from fenicsoft.io import read_time_stamps  # noqa: E402
+from fenicsoft.optimisation.runner import clean_mpi_environment, mpirun_flags  # noqa: E402
 
 CASE = Path(__file__).resolve().parent / "integrator_case.py"
 
@@ -36,22 +36,13 @@ def _numbers_masked(path: Path) -> list[str]:
 	return [re.sub(r"[-+]?\d[\d.e+-]*", "N", line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
-def _open_mpi_flags() -> list[str]:
-	"""Open MPI only (MPICH's hydra rejects them): allow 2 ranks on 1 core, and root in a sandbox."""
-	version = subprocess.run(["mpirun", "--version"], capture_output=True, text=True, errors="replace").stdout
-	if "Open MPI" not in version:
-		return []
-	return ["--oversubscribe"] + (["--allow-run-as-root"] if os.geteuid() == 0 else [])
-
-
 @pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
 def test_mpi_logs_match_serial(tmp_path: Path) -> None:
 	"""Under ``mpirun -n 2`` the ``.out``, ``.sta`` and ``.dat`` are those of the serial run."""
 	assert run(str(tmp_path / "serial"))[0]
-	cmd = ["mpirun", *_open_mpi_flags(), "-n", "2", sys.executable, str(CASE), str(tmp_path / "mpi"), "1"]
+	cmd = ["mpirun", *mpirun_flags("mpirun"), "-n", "2", sys.executable, str(CASE), str(tmp_path / "mpi"), "1"]
 	# The parent already initialised MPI (dolfin): drop its singleton variables for the child job.
-	env = {k: v for k, v in os.environ.items() if not k.startswith(("OMPI_", "PMIX_", "PMI_"))}
-	result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=env)
+	result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", env=clean_mpi_environment())
 	assert result.returncode == 0, result.stderr[-2000:]
 	assert _numbers_masked(tmp_path / "mpi.out") == _numbers_masked(tmp_path / "serial.out")
 	assert (tmp_path / "mpi.sta").read_text(encoding="utf-8") == (tmp_path / "serial.sta").read_text(encoding="utf-8")
