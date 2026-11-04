@@ -16,9 +16,7 @@ from analytical import (
 	write_reference_csv,
 )
 from inputs import UserInputs
-from main import format_summary, make_cost, make_reference, write_summary
-
-from fenicsoft.optimisation import IdentificationResult
+from main import make_cost, make_reference
 
 
 def test_tip_deflection_bending_plus_shear() -> None:
@@ -110,29 +108,3 @@ def test_cost_interpolates_the_reference(tmp_path: Path) -> None:
 	assert cost(tmp_path / "exact") == pytest.approx(0.0, abs=1e-12)
 	expected = 0.1 * math.sqrt(numpy.mean(times[1:] ** 2))
 	assert cost(tmp_path / "stiff") == pytest.approx(expected, rel=1e-10)
-
-
-def test_summary_in_si(tmp_path: Path) -> None:
-	r""":math:`E` in Pa, signed relative errors, wall time: in ``identification.json`` and the console text."""
-	inputs = UserInputs()
-	result = IdentificationResult(
-		parameters={"young": 1.03, "poisson": 0.297},
-		objective=4.5e-4,
-		n_evaluations=49,
-		n_failures=1,
-		nlopt_code=4,
-		message="xtol reached",
-		best=None,
-		wall_time=652.4,
-	)
-	summary = write_summary(inputs, result, "LN_NELDERMEAD", 4, tmp_path / "identification.json")
-	young = summary["parameters"]["young"]
-	assert young["unit"] == "Pa"
-	assert young["identified"] == pytest.approx(1.03e6, rel=1e-12)
-	assert young["relative_error"] == pytest.approx(0.03, rel=1e-10)
-	assert summary["parameters"]["poisson"]["relative_error"] == pytest.approx(-0.01, rel=1e-10)
-	assert (tmp_path / "identification.json").is_file()
-	text = format_summary(summary)
-	assert "49 evaluations (1 failed) on 4 MPI ranks in 10 min 52 s" in text
-	assert "E  = 1.0300e+06 Pa" in text
-	assert "error -1.00 %" in text

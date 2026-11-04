@@ -1,19 +1,20 @@
 r"""Inputs shared by the driver (``main.py``) and the simulation worker (``simulation.py``).
 
 Units of the simulation: mm, N, MPa (N/mm²), s. The summary of the identification is written in SI
-(:data:`SI_FACTORS`).
+(:data:`UNITS`).
 """
 
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Tuple
 
-#: Factor bringing each identified parameter from the simulation units to SI: :math:`E` MPa -> Pa, :math:`\nu` (-).
-SI_FACTORS: Dict[str, float] = {"young": 1.0e6, "poisson": 1.0}
-#: SI unit of each identified parameter.
-SI_UNITS: Dict[str, str] = {"young": "Pa", "poisson": "-"}
-#: Symbol of each identified parameter (console summary).
-SYMBOLS: Dict[str, str] = {"young": "E", "poisson": "nu"}
+from fenicsoft.optimisation import ParameterUnit
+
+#: Display of the identified parameters in the summary: :math:`E` MPa -> Pa, :math:`\nu` dimensionless.
+UNITS: Dict[str, ParameterUnit] = {
+	"young": ParameterUnit(symbol="E", unit="Pa", si_factor=1.0e6),
+	"poisson": ParameterUnit(symbol="nu"),
+}
 
 
 @dataclass(frozen=True)

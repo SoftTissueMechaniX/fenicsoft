@@ -1,4 +1,11 @@
-r"""Readable record of what an identification was launched with: ``run_settings.json`` and a console block.
+r"""Readable records of an identification: what it was launched with, and what it found.
+
+* :func:`run_settings` / :func:`format_run_settings`: every setting of a run (``run_settings.json``);
+* :func:`identification_summary` / :func:`format_identification_summary`: identified values in SI, targets and
+  relative errors, NLopt outcome, MPI ranks and wall time (``identification.json``);
+* :func:`write_json`: either of them to a file.
+
+**Settings** (written before the first simulation):
 
 One file per run, written before the first simulation, so that several runs (e.g. on a cluster) can be told apart
 at a glance:
@@ -24,6 +31,17 @@ Sections: ``environment`` (date, host, user, Python, ``fenicsoft`` and ``nlopt``
 ``runner`` (ranks, time-out, full command), ``optimiser`` (every :class:`~.identification.NloptSettings` field),
 ``penalty`` (failure handling), ``parameters`` (initial guess and bounds), then the caller's own sections (command
 line, model inputs...).
+
+**Summary**:
+
+.. code-block:: text
+
+	Identification LN_NELDERMEAD: xtol reached, 49 evaluations (0 failed) on 2 MPI ranks in 10 min 52 s
+	  E  = 1.0291e+06 Pa    (target 1.0000e+06 Pa, error +2.91 %)
+	  nu = 2.9607e-01 -     (target 3.0000e-01 -, error -1.31 %)
+	  J  = 4.540e-04
+
+Values are brought to SI by :class:`ParameterUnit` (e.g. MPa -> Pa); the error is :math:`e_p = (p - p^\star)/p^\star`.
 """
 
 import dataclasses
@@ -34,12 +52,13 @@ import os
 import platform
 import socket
 import sys
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
 
-from .identification import Identification, NloptSettings
-from .runner import MpiRunner
+from .identification import Identification, IdentificationResult, NloptSettings
+from .runner import MpiRunner, format_duration
 
 #: Settings by section, then by name.
 Sections = Dict[str, Dict[str, Any]]
@@ -161,8 +180,24 @@ def _inline(value: Any) -> str:
 	return str(value)
 
 
+def write_json(path: Path, data: Mapping[str, Any]) -> Path:
+	r"""Write ``data`` as indented JSON (folder created): ``run_settings.json``, ``identification.json``...
+
+	Args:
+	    path: JSON file.
+	    data: JSON-friendly content (:func:`run_settings`, :func:`identification_summary`).
+
+	Returns:
+	    ``path``.
+	"""
+	path = Path(path)
+	path.parent.mkdir(parents=True, exist_ok=True)
+	path.write_text(json.dumps(data, indent=2))
+	return path
+
+
 def write_run_settings(path: Path, sections: Sections) -> Path:
-	r"""Write the sections as JSON (folder created).
+	r"""Write the settings as JSON (:func:`write_json`).
 
 	Args:
 	    path: JSON file (e.g. ``<output_dir>/run_settings.json``).
@@ -171,7 +206,91 @@ def write_run_settings(path: Path, sections: Sections) -> Path:
 	Returns:
 	    ``path``.
 	"""
-	path = Path(path)
-	path.parent.mkdir(parents=True, exist_ok=True)
-	path.write_text(json.dumps(sections, indent=2))
-	return path
+	return write_json(path, sections)
+
+
+@dataclass(frozen=True)
+class ParameterUnit:
+	r"""Display of one identified parameter.
+
+	Attributes:
+	    symbol: Short name in the console summary (e.g. ``"E"``).
+	    unit: SI unit (``"-"``: dimensionless).
+	    si_factor: Factor from the simulation unit to SI (e.g. :math:`10^6` for MPa -> Pa).
+	"""
+
+	symbol: str
+	unit: str = "-"
+	si_factor: float = 1.0
+
+
+def identification_summary(
+	result: IdentificationResult,
+	algorithm: str,
+	n_ranks: int,
+	units: Optional[Mapping[str, ParameterUnit]] = None,
+	targets: Optional[Mapping[str, float]] = None,
+) -> Dict[str, Any]:
+	r"""Outcome of an identification, in SI: value (and target, :math:`e_p`) of each parameter, NLopt outcome.
+
+	Args:
+	    result: Identification result.
+	    algorithm: NLopt algorithm name.
+	    n_ranks: MPI ranks of each simulation.
+	    units: Display of each parameter; missing: its name, ``"-"``, factor 1.
+	    targets: Known values in the simulation units (synthetic data); missing: no target nor error.
+
+	Returns:
+	    JSON-friendly summary (``parameters``, ``objective``, ``algorithm``, ``nlopt``, ``n_evaluations``,
+	    ``n_failures``, ``n_ranks``, ``wall_time_s``).
+	"""
+	parameters: Dict[str, Dict[str, Any]] = {}
+	for name, value in result.parameters.items():
+		display = (units or {}).get(name, ParameterUnit(symbol=name))
+		entry: Dict[str, Any] = {
+			"symbol": display.symbol,
+			"unit": display.unit,
+			"identified": display.si_factor * value,
+		}
+		target = (targets or {}).get(name)
+		if target is not None:
+			entry["target"] = display.si_factor * target
+			entry["relative_error"] = (value - target) / target if target != 0.0 else None
+		parameters[name] = entry
+	return {
+		"parameters": parameters,
+		"objective": result.objective,
+		"algorithm": algorithm,
+		"nlopt": result.message,
+		"n_evaluations": result.n_evaluations,
+		"n_failures": result.n_failures,
+		"n_ranks": n_ranks,
+		"wall_time_s": result.wall_time,
+	}
+
+
+def format_identification_summary(summary: Mapping[str, Any]) -> str:
+	r"""Console text of :func:`identification_summary` (module docstring).
+
+	Args:
+	    summary: Output of :func:`identification_summary`.
+
+	Returns:
+	    Multi-line text.
+	"""
+	parameters: Dict[str, Dict[str, Any]] = summary["parameters"]
+	width = max([len("J"), *(len(entry["symbol"]) for entry in parameters.values())])
+	lines = [
+		f"Identification {summary['algorithm']}: {summary['nlopt']}, {summary['n_evaluations']} evaluations "
+		f"({summary['n_failures']} failed) on {summary['n_ranks']} MPI ranks in "
+		f"{format_duration(summary['wall_time_s'])}"
+	]
+	for entry in parameters.values():
+		line = f"  {entry['symbol']:<{width}} = {entry['identified']:.4e} {entry['unit']:<4}"
+		if "target" in entry:
+			error = entry["relative_error"]
+			error_text = "n/a" if error is None else f"{100.0 * error:+.2f} %"
+			line += f"  (target {entry['target']:.4e} {entry['unit']}, error {error_text})"
+		lines.append(line)
+	lines.append(f"  {'J':<{width}} = {summary['objective']:.3e}")
+	return "\n".join(lines)

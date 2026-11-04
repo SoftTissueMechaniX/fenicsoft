@@ -15,7 +15,8 @@ r"""Parameter identification: serial NLopt driver, simulations on MPI ranks in s
 * :mod:`.worker`: :func:`run_worker` / :func:`exit_now`, the simulation-script side.
 * :mod:`.error`: interpolation of the reference curve and (scaled) RMSE.
 * :mod:`.evaluation_log`: CSV history of the evaluations.
-* :mod:`.report`: ``run_settings.json`` and console block of every setting a run was launched with.
+* :mod:`.report`: settings of a run (``run_settings.json``) and SI summary of its outcome (``identification.json``),
+  as JSON and console text.
 * :mod:`.identification`: :class:`Identification` (objective, failures) and :func:`run_nlopt` (any derivative-free
   NLopt algorithm, ``LN_*`` / ``GN_*``).
 
@@ -27,7 +28,15 @@ from .error import combined_rmse, curve_rmse, interpolate_reference, rmse
 from .evaluation_log import EvaluationLog, EvaluationRecord, EvaluationStatus, read_evaluation_log
 from .identification import NEEDS_LOCAL_ALGORITHM, Identification, IdentificationResult, NloptSettings, run_nlopt
 from .parameters import BoundedParameter, FloatArray, from_unit_vector, initial_values, to_unit_vector
-from .report import format_run_settings, run_settings, write_run_settings
+from .report import (
+	ParameterUnit,
+	format_identification_summary,
+	format_run_settings,
+	identification_summary,
+	run_settings,
+	write_json,
+	write_run_settings,
+)
 from .runner import (
 	MpiRunner,
 	Runner,
@@ -52,6 +61,7 @@ __all__ = [
 	"IdentificationResult",
 	"MpiRunner",
 	"NloptSettings",
+	"ParameterUnit",
 	"RunResult",
 	"Runner",
 	"WorkerArguments",
@@ -60,9 +70,11 @@ __all__ = [
 	"curve_rmse",
 	"exit_now",
 	"format_duration",
+	"format_identification_summary",
 	"format_parameters",
 	"format_run_settings",
 	"from_unit_vector",
+	"identification_summary",
 	"initial_values",
 	"interpolate_reference",
 	"mpirun_flags",
@@ -75,6 +87,7 @@ __all__ = [
 	"run_settings",
 	"run_worker",
 	"to_unit_vector",
+	"write_json",
 	"write_run_settings",
 	"write_status",
 ]

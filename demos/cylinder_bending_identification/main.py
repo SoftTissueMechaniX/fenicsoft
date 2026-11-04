@@ -56,16 +56,15 @@ Usage::
 
 import argparse
 import dataclasses
-import json
 import logging
 import math
 import os
 from pathlib import Path
-from typing import Any, Callable, Dict, Optional, Sequence, Tuple
+from typing import Callable, Dict, Optional, Sequence, Tuple
 
 import numpy
 from analytical import FloatArray, read_reference_csv, reference_curves, write_reference_csv
-from inputs import SI_FACTORS, SI_UNITS, SYMBOLS, UserInputs
+from inputs import UNITS, UserInputs
 
 import fenicsoft
 from fenicsoft.io import read_qois
@@ -78,12 +77,14 @@ from fenicsoft.optimisation import (
 	NloptSettings,
 	combined_rmse,
 	curve_rmse,
-	format_duration,
+	format_identification_summary,
 	format_run_settings,
+	identification_summary,
 	initial_values,
 	read_evaluation_log,
 	run_nlopt,
 	run_settings,
+	write_json,
 	write_run_settings,
 )
 
@@ -183,78 +184,6 @@ def make_cost(inputs: UserInputs, reference: Dict[str, FloatArray]) -> Callable[
 		return combined_rmse(errors)
 
 	return cost
-
-
-def write_summary(
-	inputs: UserInputs, result: IdentificationResult, algorithm: str, n_ranks: int, path: Path
-) -> Dict[str, Any]:
-	r"""``identification.json``, in SI: target, identified value and signed relative error of each parameter.
-
-	.. math::
-		e_p = \frac{p - p^\star}{p^\star}
-
-	Args:
-	    inputs: Inputs (target).
-	    result: Identification result.
-	    algorithm: NLopt algorithm name.
-	    n_ranks: MPI ranks of each simulation.
-	    path: JSON file.
-
-	Returns:
-	    The summary.
-	"""
-	target = {"young": inputs.young_target, "poisson": inputs.poisson_target}
-	summary: Dict[str, Any] = {
-		"parameters": {
-			name: {
-				"unit": SI_UNITS[name],
-				"target": SI_FACTORS[name] * value,
-				"identified": SI_FACTORS[name] * result.parameters[name],
-				"relative_error": (result.parameters[name] - value) / value,
-			}
-			for name, value in target.items()
-		},
-		"objective": result.objective,
-		"algorithm": algorithm,
-		"nlopt": result.message,
-		"n_evaluations": result.n_evaluations,
-		"n_failures": result.n_failures,
-		"n_ranks": n_ranks,
-		"wall_time_s": result.wall_time,
-	}
-	path.write_text(json.dumps(summary, indent=2))
-	return summary
-
-
-def format_summary(summary: Dict[str, Any]) -> str:
-	r"""Console text of :func:`write_summary`, e.g.
-
-	.. code-block:: text
-
-		Identification LN_NELDERMEAD: xtol reached, 49 evaluations (0 failed) on 2 MPI ranks in 10 min 52 s
-		  E  = 1.0291e+06 Pa   (target 1.0000e+06 Pa, error +2.91 %)
-		  nu = 2.9607e-01 -    (target 3.0000e-01 -, error -1.31 %)
-		  J  = 4.540e-04
-
-	Args:
-	    summary: Output of :func:`write_summary`.
-
-	Returns:
-	    Multi-line text.
-	"""
-	lines = [
-		f"Identification {summary['algorithm']}: {summary['nlopt']}, {summary['n_evaluations']} evaluations "
-		f"({summary['n_failures']} failed) on {summary['n_ranks']} MPI ranks in "
-		f"{format_duration(summary['wall_time_s'])}"
-	]
-	for name, entry in summary["parameters"].items():
-		value = f"{entry['identified']:.4e} {entry['unit']}"
-		lines.append(
-			f"  {SYMBOLS[name]:<2} = {value:<16} (target {entry['target']:.4e} {entry['unit']}, "
-			f"error {100.0 * entry['relative_error']:+.2f} %)"
-		)
-	lines.append(f"  {'J':<2} = {summary['objective']:.3e}")
-	return "\n".join(lines)
 
 
 def plot_results(
@@ -438,8 +367,10 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 		logger.info(f"Re-run at the optimum ({prefix / 'best'}): {outcome.message}")
 		best_run = prefix / "best" if outcome.success else best_run
 
-	summary = write_summary(inputs, result, settings.algorithm, args.np, prefix / "identification.json")
-	logger.info(format_summary(summary))
+	targets = {"young": inputs.young_target, "poisson": inputs.poisson_target}
+	summary = identification_summary(result, settings.algorithm, args.np, UNITS, targets)
+	write_json(prefix / "identification.json", summary)
+	logger.info(format_identification_summary(summary))
 	initial = initial_run(identification, runner, prefix / "initial")
 	plot_results(inputs, identification.log.path, reference, best_run, initial, prefix / "images")
 	return result
