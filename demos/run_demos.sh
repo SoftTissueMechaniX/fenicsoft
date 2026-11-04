@@ -34,6 +34,7 @@ ENTRIES=(
 	"thermic/initialising_step | transient_thermic/initialising_step | main.py | "
 	"cube_hgo | cube_hgo | main.py | "
 	"beam_flexion | beam_flexion | main.py | "
+	"cylinder_bending_identification | cylinder_bending_identification | main.py --np 2 --max-evaluations 3 --no-final-run | "
 	"smc/cell_continuity | smooth_muscle_cells/cell_continuity_equation | playground_cell_continuity.py | "
 	"smc/rectangle_iso_contracted | smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted | main.py | "
 	"smc/rectangle_iso_fixed_sides | smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted | main_fixed_sides.py | "

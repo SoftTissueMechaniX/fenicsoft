@@ -52,10 +52,11 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (PK1/PK2, optional $\Phi_c$: bi- or triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`, `ContractileEvolution` $R_a$ of the Hill chain); `ResidualRows`: per residual row, quadrature degree $q_r$ (`measure`) and `scale_factor` $s_r v/\mathcal N_r$ |
 | `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
 | `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor), `add_step` / `add_steps` (register on the `dolfin_mech` problem, `min_simu_seconds` included), `DecimatedTimeIntegrator` (throttled XDMF output, plateau exit, selected XDMF fields, logs on rank 0 only) |
-| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
+| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `read_csv_columns` (CSV columns by name), `read_qois` (`dolfin_mech` QOI `.dat`), `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
 | `scaling` | Characteristic scales of a dimensionless solve | `CharacteristicScales` ($L_0, \mu_0, \rho_0$, $t_0 = L_0^2\eta/(k\kappa)$; $\hat x = x/X_0$ on floats and UFL), `nondimensionalize_step`, `nondimensionalize_write_period` (integrator inputs in $\hat t = t/t_0$) |
 | `debug` | Mesh verification | quality and tagging checks |
+| `optimisation` | Parameter identification: serial NLopt driver, each evaluation an `mpirun` subprocess | `BoundedParameter` (unit-box scaling), `MpiRunner` (time-out, logs, `status.json`), `run_worker` / `exit_now` (simulation side), `curve_rmse` (reference interpolated at the simulated times), `EvaluationLog` (`evaluations.csv`, failures included), `Identification` (failure penalty), `run_nlopt` |
 | `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |
 
 Docstrings (Sphinx, Google style) give for each object its objective and its equation: start from the API documentation.
@@ -93,6 +94,7 @@ Elementary demos (`demos/`):
 | `transient_thermic` | Transient heat diffusion in a rectangle |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
 | `beam_flexion` | Neo-Hookean beam clamped at one end, bent by a rigid rotation of the other end imposed with `constraints.add_expression_constraint` (one step) |
+| `cylinder_bending_identification` | Identification of $(E, \nu)$ of a neo-Hookean cantilever cylinder (end force from a CSV) against the analytical tip deflection and anticlastic $u_y$: NLopt in a serial driver (`main.py`), each solve on `--np` MPI ranks (`simulation.py`), log of every evaluation, failed solves penalised; tests in its `test/` folder |
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |
