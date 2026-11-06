@@ -2,16 +2,17 @@
 #
 # The runners have no internet access and only start job containers from the images allowed in the Koda registry
 # proxy (bin.koda.cnrs.fr/docker-ci/). Python packages come from the project's Artifactory PyPI repository, and the
-# CI image from its Docker repository, both created from .kodalabo/artifactory.yml (the project also needs the
+# CI image from its generic repository, both created from .kodalabo/artifactory.yml (the project also needs the
 # "kodalabo-tools" topic, in Settings > General).
 #
-# The tests and the documentation need FEniCS 2019 and the restructured dolfin_mech: they run in the CI image, the
-# "env" stage of docker/fenicsoft/Dockerfile (the fenicsoft image without fenicsoft), into which each job installs
-# the checkout. That image is not an allowed job image: the jobs run in podman/stable (allowed) and start it with
-# `podman run`. It cannot be built on the runners either (ghcr.io, the Ubuntu mirrors and GitHub are out of reach):
-# build and push it with `make ci-image` from a machine with internet access (asimov), after each change of the
-# Dockerfile. To try a Dockerfile change before merging it, push it under another tag
-# (`make ci-image CI_IMAGE_TAG=<tag>`) and run the pipeline with CI_IMAGE_TAG=<tag> (Build > Pipelines > Run).
+# The tests need FEniCS 2019 and the restructured dolfin_mech, from the CI image: the "env" stage of
+# docker/fenicsoft/Dockerfile (the fenicsoft image without fenicsoft), into which each job installs the checkout.
+# The job containers are unprivileged and cannot start it (podman fails): instead, the test jobs download its file
+# system (an archive), unpack it and run the tests in a chroot of it. It cannot be built on the runners either
+# (ghcr.io, the Ubuntu mirrors and GitHub are out of reach): build and upload it with `make ci-image` from any
+# machine with Docker and internet access (a laptop is fine), after each change of the Dockerfile. To try a
+# Dockerfile change before merging it, upload it under another tag (`make ci-image CI_IMAGE_TAG=<tag>`) and run the
+# pipeline with CI_IMAGE_TAG=<tag> (Build > Pipelines > Run).
 
 variables:
   # Artifactory user is <project name>-<project id>; the repositories are
@@ -21,11 +22,11 @@ variables:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
   # Python version of the jobs that do not need FEniCS (format, build); the package requires 3.10+
   PYTHON_VERSION: "3.10"
-  # Image in which the test and docs jobs run (pushed by `make ci-image`)
-  CI_IMAGE: "bin.koda.cnrs.fr/${ARTIFACTORY_USER}-virtual-docker/fenicsoft-ci"
+  # File system archives of the CI image, <tag>.tar.gz (uploaded by `make ci-image`)
+  CI_IMAGE_URL: "https://bin.koda.cnrs.fr/artifactory/${ARTIFACTORY_USER}-local-generic/fenicsoft-ci"
   CI_IMAGE_TAG:
     value: "latest"
-    description: "Tag of the CI image used by the test and docs jobs (pushed by `make ci-image CI_IMAGE_TAG=...`)"
+    description: "Tag of the CI image used by the test jobs (uploaded by `make ci-image CI_IMAGE_TAG=...`)"
 
 workflow:
   # Cancel the running pipeline of a branch when a new commit is pushed
@@ -57,44 +58,66 @@ default:
     # in with the token Koda adds to Settings > CI/CD > Variables
     - export PIP_INDEX_URL="https://${ARTIFACTORY_USER}:${JFROG_PLATFORM_ACCESS_TOKEN}@bin.koda.cnrs.fr/artifactory/api/pypi/${ARTIFACTORY_USER}-virtual-pypi/simple"
 
-# Jobs whose commands run in the CI image: `in_image "<commands>"` runs them there with bash -e, as root, in the
-# checkout (mounted at the same path), with the pip settings of the job
+# Jobs whose commands run in the CI image: the before_script unpacks it in $ROOTFS and copies the checkout there, at
+# the same path. `in_image "<commands>"` runs the commands there (bash -e, as root, in the checkout, with the
+# environment of the image and the pip settings of the job); `from_image <paths>` copies paths of the checkout copy
+# (reports, caches) back to the checkout. The chroot has no /proc and no devices (creating them needs privileges):
+# /dev/null and co are plain files.
 .fenicsoft:
-  image: bin.koda.cnrs.fr/docker-ci/podman/stable:v5
   variables:
-    # podman inside the job container, which already is a user namespace
-    _CONTAINERS_USERNS_CONFIGURED: "1"
+    ROOTFS: /tmp/rootfs
     # FEniCS JIT cache, in the checkout so that the test job can keep it between pipelines
     DIJITSO_CACHE_DIR: "$CI_PROJECT_DIR/.cache/dolfin"
   before_script:
     - !reference [default, before_script]
-    - echo "$JFROG_PLATFORM_ACCESS_TOKEN" | podman login --username "$ARTIFACTORY_USER" --password-stdin bin.koda.cnrs.fr
-    - podman pull --quiet "$CI_IMAGE:$CI_IMAGE_TAG"
-    # The checkout belongs to another user: GIT_CONFIG_* lets git (setuptools_scm) read it.
+    - echo "Downloading and unpacking $CI_IMAGE_URL/$CI_IMAGE_TAG.tar.gz"
+    - mkdir -p "$ROOTFS"
+    - >
+      curl -fsS -u "${ARTIFACTORY_USER}:${JFROG_PLATFORM_ACCESS_TOKEN}" "$CI_IMAGE_URL/$CI_IMAGE_TAG.tar.gz"
+      | tar -xz -C "$ROOTFS" --anchored --exclude='dev/*' --exclude='proc/*' --exclude='sys/*'
+    - mkdir -p "$ROOTFS/dev/shm" "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/tmp"
+    - chmod 1777 "$ROOTFS/dev/shm" "$ROOTFS/tmp"
+    - for dev in null zero full random urandom tty; do touch "$ROOTFS/dev/$dev"; chmod 666 "$ROOTFS/dev/$dev"; done
+    # Name resolution of the job container (Artifactory)
+    - rm -f "$ROOTFS/etc/resolv.conf" "$ROOTFS/etc/hosts"
+    - cp /etc/resolv.conf /etc/hosts "$ROOTFS/etc/"
+    # Copy owned by root, the user in the chroot (pip disables its cache in a folder of another user)
+    - mkdir -p "$ROOTFS$CI_PROJECT_DIR"
+    - cp -r --preserve=mode,timestamps,links "$CI_PROJECT_DIR/." "$ROOTFS$CI_PROJECT_DIR/"
+    # Script run in the chroot: ENV of the image (/etc/ci-image.env, written by `make ci-image`), then the settings of
+    # the job. GIT_CONFIG_*: in case git (setuptools_scm) finds the checkout owned by another user.
     # OMPI_ALLOW_*: mpirun refuses to run as root otherwise (mpirun fixture of tests/conftest.py)
     - |
       in_image() {
-        podman run --rm --network host \
-          --volume "$CI_PROJECT_DIR:$CI_PROJECT_DIR" --workdir "$CI_PROJECT_DIR" \
-          --env GITLAB_CI --env PIP_INDEX_URL --env PIP_CACHE_DIR --env PIP_DISABLE_PIP_VERSION_CHECK \
-          --env DIJITSO_CACHE_DIR \
-          --env GIT_CONFIG_COUNT=1 --env GIT_CONFIG_KEY_0=safe.directory --env GIT_CONFIG_VALUE_0="$CI_PROJECT_DIR" \
-          --env OMPI_ALLOW_RUN_AS_ROOT=1 --env OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1 \
-          "$CI_IMAGE:$CI_IMAGE_TAG" bash -ec "$1"
+        {
+          cat "$ROOTFS/etc/ci-image.env"
+          export -p | grep -E '^declare -x (CI_PROJECT_DIR|GITLAB_CI|PIP_[A-Z_]+|DIJITSO_CACHE_DIR)='
+          echo "export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0=\"\$CI_PROJECT_DIR\""
+          echo "export OMPI_ALLOW_RUN_AS_ROOT=1 OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1"
+          echo "cd \"\$CI_PROJECT_DIR\""
+          echo "$1"
+        } > "$ROOTFS/tmp/job.sh"
+        chroot "$ROOTFS" /usr/bin/env -i /bin/bash -e /tmp/job.sh
+      }
+      from_image() {
+        for path in "$@"; do
+          if [ -e "$ROOTFS$CI_PROJECT_DIR/$path" ]; then
+            rm -rf "$CI_PROJECT_DIR/$path"
+            cp -a "$ROOTFS$CI_PROJECT_DIR/$path" "$CI_PROJECT_DIR/$path"
+          fi
+        done
       }
 
 #-----------------------------------------------------------------------
-# TEMPORARY: diagnose the Koda setup (Artifactory repositories, podman), remove once the pipeline works.
+# TEMPORARY: diagnose the Koda setup (Artifactory repositories, chroot), remove once the pipeline works.
 # Never fails and never prints the token itself: its length and claims, the Artifactory repositories of the project,
-# the HTTP status of the PyPI index and of the CI image tags under each repository name, then whether podman can log
-# in to Artifactory and run a container inside the job.
+# the HTTP status of the PyPI index and of the CI image archive, the privileges and free disk of the job container
+# (same image as the test jobs), whether it can chroot, and which of the sources of docker/fenicsoft/Dockerfile
+# are reachable.
 debug:
   stage: build
   needs: []
-  image: bin.koda.cnrs.fr/docker-ci/podman/stable:v5
   cache: []
-  variables:
-    _CONTAINERS_USERNS_CONFIGURED: "1"
   before_script: []
   script:
     - |
@@ -105,6 +128,8 @@ debug:
       user = os.environ["ARTIFACTORY_USER"]
       base = "https://bin.koda.cnrs.fr/artifactory"
       print("user:", user)
+      # A protected variable is only given to the pipelines of protected branches and tags
+      print("ref:", os.environ.get("CI_COMMIT_REF_NAME"), "protected:", os.environ.get("CI_COMMIT_REF_PROTECTED"))
       print("token length:", len(token))
       if token.count(".") == 2:
           payload = token.split(".")[1]
@@ -143,15 +168,25 @@ debug:
           for name, headers in [("anonymous", {}), ("basic user:token", basic)]:
               print(f"{repo} with {name}:", status(f"{base}/api/pypi/{repo}/simple/build/", headers)[0])
 
-      print("\n--- CI image tags (fenicsoft-ci)")
-      for repo in (f"{user}-virtual-docker", f"{user}-docker-virtual", f"{user}-local-docker", f"{user}-docker-local"):
-          code, body = status(f"{base}/api/docker/{repo}/v2/fenicsoft-ci/tags/list", basic)
-          print(f"{repo}:", code, body.decode(errors="replace")[:200])
+      print("\n--- CI image archive (uploaded by make ci-image)")
+      tag = os.environ["CI_IMAGE_TAG"]
+      for repo in (f"{user}-local-generic", f"{user}-virtual-generic", f"{user}-generic-local"):
+          print(f"{repo}:", status(f"{base}/api/storage/{repo}/fenicsoft-ci/{tag}.tar.gz", basic)[0])
       EOF
-    - echo "--- podman"
-    - podman info --format "podman {{.Version.Version}}, rootless {{.Host.Security.Rootless}}, storage {{.Store.GraphDriverName}}" || true
-    - echo "$JFROG_PLATFORM_ACCESS_TOKEN" | podman login --username "$ARTIFACTORY_USER" --password-stdin bin.koda.cnrs.fr && echo "podman login OK" || echo "podman login FAILED"
-    - podman run --rm bin.koda.cnrs.fr/docker-ci/busybox:latest echo "podman run OK" || echo "podman run FAILED (see the error above)"
+    - echo "--- job container"
+    - id
+    - grep -E "^Cap(Eff|Bnd)" /proc/self/status
+    - grep -E "^(Seccomp|NoNewPrivs)" /proc/self/status
+    # The test jobs run in a chroot of the unpacked CI image (about 7 GB): CAP_SYS_CHROOT and disk space needed
+    - chroot / /bin/true && echo "chroot OK" || echo "chroot FAILED"
+    - df -h /tmp "$CI_PROJECT_DIR"
+    - |
+      # Building the CI image on the runners would need the sources of docker/fenicsoft/Dockerfile
+      # (HTTP status, 000 = unreachable)
+      echo "--- internet access"
+      for url in https://ghcr.io/v2/ http://archive.ubuntu.com/ubuntu/ https://api.github.com/ https://github.com/ https://pypi.org/simple/; do
+        echo "$url: $(curl -sS -o /dev/null --max-time 15 -w '%{http_code}' "$url" 2>&1)"
+      done
 
 #-----------------------------------------------------------------------
 # Lint and format, with the ruff version of .pre-commit-config.yaml
@@ -191,9 +226,10 @@ test:unit:
       paths:
         - .cache/dolfin
   script:
+    - in_image 'python3 -m pip install -e ".[dev]"'
+    # Reports and caches copied back even when tests fail
     - >
       in_image '
-      python3 -m pip install -e ".[dev]";
       python3 -m pytest tests/unit
       --tb=short
       --cov=src
@@ -201,7 +237,9 @@ test:unit:
       --cov-report=term-missing
       --cov-report=xml:coverage.xml
       --junitxml=report.xml
-      '
+      ' || status=$?
+    - from_image coverage.xml report.xml .cache
+    - exit "${status:-0}"
   # Coverage percentage shown in merge requests and on the pipeline page
   coverage: '/^TOTAL.*\s(\d+(?:\.\d+)?)%$/'
   artifacts:
@@ -214,16 +252,17 @@ test:unit:
 
 #-----------------------------------------------------------------------
 # Documentation builds without any warning (-W turns warnings into errors)
+# No FEniCS needed (AutoAPI reads the sources without importing them): only the "docs" dependency group, and
+# fenicsoft without its dependencies (conf.py reads its version)
 docs:
-  extends: .fenicsoft
   stage: docs
   needs: []
   script:
-    - >
-      in_image '
-      python3 -m pip install -e ".[docs]";
-      python3 -m sphinx -b html -W --keep-going docs/src build/documentation/html
-      '
+    # --group needs pip 25.1+
+    - python -m pip install --upgrade "pip>=25.1"
+    - python -m pip install --group docs
+    - python -m pip install --no-deps -e .
+    - python -m sphinx -b html -W --keep-going docs/src build/documentation/html
   artifacts:
     paths:
       - build/documentation/html

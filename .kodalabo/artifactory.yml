@@ -3,4 +3,4 @@ enabled: true
 
 repositories:
   - type: pypi
-  - type: docker
+  - type: generic
