@@ -73,6 +73,9 @@ default:
     - echo "Downloading and unpacking $CI_IMAGE_URL/$CI_IMAGE_TAG.tar.gz"
     - mkdir -p "$ROOTFS"
     - >
+      curl -fsSI -o /dev/null -u "${ARTIFACTORY_USER}:${JFROG_PLATFORM_ACCESS_TOKEN}" "$CI_IMAGE_URL/$CI_IMAGE_TAG.tar.gz"
+      || { echo "No CI image archive for tag $CI_IMAGE_TAG: upload it with make ci-image (see the top of this file)"; exit 1; }
+    - >
       curl -fsS -u "${ARTIFACTORY_USER}:${JFROG_PLATFORM_ACCESS_TOKEN}" "$CI_IMAGE_URL/$CI_IMAGE_TAG.tar.gz"
       | tar -xz -C "$ROOTFS" --anchored --exclude='dev/*' --exclude='proc/*' --exclude='sys/*'
     - mkdir -p "$ROOTFS/dev/shm" "$ROOTFS/proc" "$ROOTFS/sys" "$ROOTFS/tmp"
