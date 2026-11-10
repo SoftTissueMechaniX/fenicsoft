@@ -18,7 +18,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence, Union
+from typing import Sequence
 
 import dolfin
 
@@ -48,8 +48,8 @@ class UserInputs(stage_a.UserInputs):
 	r"""Stage B configuration, SI units: stage A inputs with one hold step and the stage B outputs.
 
 	Attributes:
-	    steps: Hold (s), :math:`\alpha = 1`; first time step ``init_dt`` = 1 s :math:`\approx t_0` (sudden release).
-	    xdmf_write_period: One period for the single step.
+	    steps: Hold (s), :math:`\alpha = 1`; first time step ``init_dt`` = 1 s :math:`\approx t_0` (sudden release);
+	        one XDMF frame every 840 s (``write_period``).
 	    project_prefix: Output folder (its ``mesh`` folder holds the cut).
 	    stem_name: Output file stem.
 	    stem_mesh_name: Core mesh file stem.
@@ -63,11 +63,11 @@ class UserInputs(stage_a.UserInputs):
 				min_dt=0.25,
 				max_dt=3000.0,
 				min_simu_seconds=3 * 3600,
+				write_period=integration.TimeInterval(840.0),
 				activation=ActivePowerConfig.constant(value=1.0),
 			),
 		)
 	)
-	xdmf_write_period: Union[int, integration.TimeInterval, Sequence[Any]] = integration.TimeInterval(840.0)
 	project_prefix: Path = Path("./outputs_pillars_uniaxial_release")
 	stem_name: str = "pillars_uniaxial_release"
 	stem_mesh_name: str = "pillars_core_mesh"

@@ -24,10 +24,10 @@ exponents.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Tuple
+from typing import TYPE_CHECKING, Tuple
 
 from fenicsoft import integration
-from fenicsoft.scaling import nondimensionalize_step, nondimensionalize_write_period
+from fenicsoft.scaling import nondimensionalize_step
 
 if TYPE_CHECKING:
 	from demos.smooth_muscle_cells.porous_hydrogel.hill_box.hill_box_uniaxial import UserInputs
@@ -52,8 +52,7 @@ class Coefficients:
 	        :math:`\hat h_\phi\hat\rho_s = h_\phi\rho_s t_0/L_0^2`).
 	    rho_s: :math:`\hat\rho_s`.
 	    prol_coeff: :math:`\hat r`.
-	    steps: Steps in :math:`\hat t`.
-	    xdmf_write_period: Write period, ``TimeInterval`` in :math:`\hat t`.
+	    steps: Steps in :math:`\hat t` (``TimeInterval`` write periods included).
 	"""
 
 	mu: float
@@ -70,7 +69,6 @@ class Coefficients:
 	rho_s: float
 	prol_coeff: float
 	steps: Tuple[integration.Step, ...]
-	xdmf_write_period: Any
 
 	@classmethod
 	def from_inputs(cls, user_inputs: UserInputs) -> Coefficients:
@@ -98,5 +96,4 @@ class Coefficients:
 			rho_s=s.nondimensionalize_density(ui.rho_s),
 			prol_coeff=s.nondimensionalize_rate(ui.prol_coeff),
 			steps=tuple(nondimensionalize_step(step, s) for step in ui.steps),
-			xdmf_write_period=nondimensionalize_write_period(ui.xdmf_write_period, s),
 		)

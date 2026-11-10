@@ -1,6 +1,6 @@
 # Base image from FEniCS Legacy Project
 ARG FENICS_VERSION=2024-05-30
-FROM ghcr.io/scientificcomputing/fenics-gmsh:${FENICS_VERSION}
+FROM ghcr.io/scientificcomputing/fenics-gmsh:${FENICS_VERSION} AS env
 
 ARG FENICS_VERSION=2024-05-30
 ARG REPO_URL
@@ -51,20 +51,6 @@ RUN apt-get update && apt-get install -y sudo \
     && echo fenicsoft_user ALL=\(root\) NOPASSWD:ALL > /etc/sudoers.d/fenicsoft_user \
     && chmod 0440 /etc/sudoers.d/fenicsoft_user
 
-RUN mkdir -p /tmp/fenicsoft_install
-
-COPY pyproject.toml README.md LICENSE /tmp/fenicsoft_install/
-COPY src/ /tmp/fenicsoft_install/src/
-COPY docs/ /tmp/fenicsoft_install/docs/
-COPY asimov/ /tmp/fenicsoft_install/asimov/
-COPY .git/ /tmp/fenicsoft_install/.git/
-
-RUN pip3 install /tmp/fenicsoft_install[dev,docs] && \
-    rm -rf /tmp/fenicsoft_install
-
-# Set the working directory to the user's home
-WORKDIR /home/fenicsoft_user
-
 # --- Ownership & Path Configuration ---
 # Redirect all tool caches to the user's home directory
 ENV HOME=/home/fenicsoft_user
@@ -75,6 +61,24 @@ ENV PATH="/home/fenicsoft_user/.local/bin:${PATH}" \
 # Final permission sweep to ensure the user owns their entire domain
 RUN mkdir -p $MPLCONFIGDIR $DIJITSO_CACHE_DIR && \
     chown -R fenicsoft_user:fenicsoft /home/fenicsoft_user
+
+# The "env" stage stops here, as root: the CI image (`--target env`), into which the jobs install fenicsoft
+# from the checkout
+FROM env AS fenicsoft
+
+RUN mkdir -p /tmp/fenicsoft_install
+
+COPY pyproject.toml README.md LICENSE /tmp/fenicsoft_install/
+COPY src/ /tmp/fenicsoft_install/src/
+COPY docs/ /tmp/fenicsoft_install/docs/
+COPY asimov/ /tmp/fenicsoft_install/asimov/
+COPY .git/ /tmp/fenicsoft_install/.git/
+
+RUN pip3 install --no-cache-dir /tmp/fenicsoft_install[dev,docs] && \
+    rm -rf /tmp/fenicsoft_install
+
+# Set the working directory to the user's home
+WORKDIR /home/fenicsoft_user
 
 # Switch to non-root user for all future operations
 USER fenicsoft_user

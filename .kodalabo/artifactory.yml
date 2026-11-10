@@ -1,0 +1,6 @@
+version: 1
+enabled: true
+
+repositories:
+  - type: pypi
+  - type: generic

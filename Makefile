@@ -17,7 +17,14 @@ DEMOS_IMAGE ?= fenicsoft:latest
 DEMOS_NP ?= 16
 DEMOS_MEM ?= 128g
 
-.PHONY: install test test-fast cov cov-fast clean docs help linter format demos demos-all demos-asimov
+# make ci-image: CI image ("env" stage of the fenicsoft Dockerfile), exported as a file system archive and uploaded
+# to the project's Artifactory generic repository, where the GitLab CI test jobs download it (see .gitlab-ci.yml).
+# ARTIFACTORY_USER is <project name>-<project id>.
+ARTIFACTORY_USER ?= fenicsoft-4568
+CI_IMAGE_URL ?= https://bin.koda.cnrs.fr/artifactory/$(ARTIFACTORY_USER)-local-generic/fenicsoft-ci
+CI_IMAGE_TAG ?= latest
+
+.PHONY: install test test-fast cov cov-fast clean docs help linter format demos demos-all demos-asimov ci-image
 
 help:
 	@echo "Usage: make [target]"
@@ -34,6 +41,7 @@ help:
 	@echo "  demos     Smoke run of the demos, one increment per step (DEMOS_ARGS=\"--only REGEX --np N\")"
 	@echo "  demos-all Same, heavy applications included"
 	@echo "  demos-asimov  demos-all in the $(DEMOS_IMAGE) image, $(DEMOS_NP) ranks, $(DEMOS_MEM) (run on asimov)"
+	@echo "  ci-image  Build the CI image and upload its file system to Artifactory (ARTIFACTORY_TOKEN=<token>)"
 	@echo "  clean     Remove temporary files and build artifacts and all outputs."
 install:
 	pip install -e '.[dev,docs]'
@@ -81,6 +89,25 @@ demos-asimov:
 		--mount type=volume,src=fenicsoft-dijitso-cache-$(USER),dst=/home/fenicsoft_user/.cache/dolfin \
 		-e PYTHONPATH=/app/src -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app \
 		-w /app $(DEMOS_IMAGE) bash demos/run_demos.sh --all --np $(DEMOS_NP) $(DEMOS_ARGS)
+
+# Needs internet access (ghcr.io, Ubuntu mirrors, PyPI, GitHub) and an Artifactory token (identity token generated in
+# the bin.koda.cnrs.fr web interface) in ARTIFACTORY_TOKEN. The runners cannot start the image: the CI unpacks its
+# file system and runs the tests in a chroot. The ENV of the image is lost by the export: it goes to /etc/ci-image.env.
+# Set CI_IMAGE_UPLOAD=0 to only build build/fenicsoft-ci.tar.gz.
+CI_IMAGE_UPLOAD ?= 1
+ci-image:
+	@[ "$(CI_IMAGE_UPLOAD)" = 0 ] || [ -n "$$ARTIFACTORY_TOKEN" ] || { echo "Set ARTIFACTORY_TOKEN=<token>."; exit 1; }
+	docker build --target env -t fenicsoft-ci:$(CI_IMAGE_TAG) -f docker/fenicsoft/Dockerfile .
+	docker rm -f fenicsoft-ci-export > /dev/null 2>&1 || true
+	docker create --name fenicsoft-ci-export fenicsoft-ci:$(CI_IMAGE_TAG)
+	mkdir -p build
+	docker inspect --format '{{range .Config.Env}}export {{printf "%q" .}}{{"\n"}}{{end}}' \
+		fenicsoft-ci:$(CI_IMAGE_TAG) > build/ci-image.env
+	docker cp build/ci-image.env fenicsoft-ci-export:/etc/ci-image.env
+	docker export fenicsoft-ci-export | gzip > build/fenicsoft-ci.tar.gz
+	docker rm fenicsoft-ci-export
+	[ "$(CI_IMAGE_UPLOAD)" = 0 ] || curl -fS --progress-bar -H "Authorization: Bearer $$ARTIFACTORY_TOKEN" \
+		-T build/fenicsoft-ci.tar.gz "$(CI_IMAGE_URL)/$(CI_IMAGE_TAG).tar.gz"
 
 clean:
 	@echo "Cleaning up..."
