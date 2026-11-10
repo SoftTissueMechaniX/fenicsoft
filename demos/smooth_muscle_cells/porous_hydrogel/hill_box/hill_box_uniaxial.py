@@ -179,7 +179,7 @@ class UserInputs:
 	    prol_coeff: :math:`r` (1/s).
 	    displacement_degree: Degree :math:`k` of :math:`\mathbf u` (:math:`p, \Phi_c, \tilde\phi_s` use :math:`k-1`).
 	    steps: Ramp then hold (s), each with its :math:`\alpha(t)` (``activation``) and its XDMF output
-	        decimation (``write_period``: every substep of the ramp, then every 840 s of the hold).
+	        decimation (``write_period``: every substep of the ramp, then every 300 s of the hold).
 	    sol_tol: Newton tolerance, the same for every (dimensionless) unknown.
 	    solver_parameters: ``NonlinearSolver`` parameters (``sol_tol`` added at run time).
 	    integrator_parameters: ``TimeIntegrator`` adaptive-``dt`` parameters.
