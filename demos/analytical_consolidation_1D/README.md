@@ -14,6 +14,7 @@ load $p_0 = 1$ Pa. In their `main.py`, every line that differs from the SI demo 
 | `initialising_step/` | SI | initialising step + consolidation |
 | `nondim_parameters/` | coefficients divided by their scales, weak form unchanged, time $\hat t = t/t_0$ | one step |
 | `nondim_operator/` | coefficients and time in SI, each term multiplied by a `scale_factor` | initialising step ($10^{-6}$ s, drained face $p_0 \to 0$) + consolidation |
+| `terzaghi_identification/` | `nondim_parameters` model inside an NLopt identification of $(E, k)$ | one step per measurement interval |
 
 Shared files: `terzaghi_analytics.py` (exact solution: `TerzaghiExpression` for the SI demos, `TerzaghiCase` for the
 nondimensionalised ones) and `post_process.py` (plots and errors of both).
@@ -66,3 +67,28 @@ Defaults, $T \ge 0.05$, both demos: pressure $3.9\cdot10^{-3}\,p_0$, settlement 
    `scale_factor` (`ResidualRows`).
 5. Redimensionalise what you export (`redimensionalize_*` in the QOI expressions, `fenicsoft.io.xdmf_units` for the XDMF).
 6. Check against an SI run, or against an exact solution as here.
+
+## Identification of $(E, k)$ (`terzaghi_identification/`)
+
+Same model as `nondim_parameters/` (its functions are imported), inside the NLopt pipeline of
+`fenicsoft.optimisation` (as `demos/cylinder_bending_identification/`). Data: Terzaghi's settlement $u(t)$ and
+pressure at the impermeable face $p_b(t)$ at $E^\star = 5$ kPa, $k^\star = 1.8\cdot10^{-13}$ m²/(Pa·s).
+
+```bash
+cd demos/analytical_consolidation_1D/terzaghi_identification
+python3 main.py                  # LN_BOBYQA, ~30 evaluations of a few s each
+python3 main.py --linear-scale   # same, k mapped linearly: less accurate (xtol of 1e-14 on k)
+pytest test                      # helpers (no solve)
+```
+
+Everything the user writes or reads is SI. Two internal scalings bring $E \sim 10^4$ and $k \sim 10^{-13}$ to
+$\mathcal O(1)$:
+
+| Where | What | How |
+| --- | --- | --- |
+| optimiser | $\hat p \in [0, 1]$ | `BoundedParameter(name, initial, lower, upper)`; `log_scale=True` for bounds spanning decades ($k$) |
+| solver | $\hat E = E/M$, $\hat k = 1$, $\hat t = t/t_0$ | scales of each evaluated $(E, k)$: $\mu_0 = M$, $t_0 = L^2/(kM)$ (`simulation.py`) |
+
+The worker writes its measurements in SI (`results/measurements.csv`, time $t = t_0\hat t$), so the driver and the
+misfit never see the dimensionless variables.
+
