@@ -72,7 +72,7 @@ def test_sections_of_an_mpi_run(tmp_path: Path) -> None:
 	assert sections["optimiser"]["algorithm"] == "GN_CRS2_LM"
 	assert sections["optimiser"]["population"] == 20
 	assert set(sections["optimiser"]) >= {"max_evaluations", "xtol_abs", "seed", "local_algorithm"}
-	assert sections["parameters"]["young"] == {"initial": 2.0, "lower": 0.2, "upper": 5.0}
+	assert sections["parameters"]["young"] == {"initial": 2.0, "lower": 0.2, "upper": 5.0, "log_scale": False}
 	assert sections["command_line"]["output"] == str(tmp_path)  # paths as text
 	assert sections["environment"]["host"]
 
@@ -85,7 +85,7 @@ def test_console_block_and_json(tmp_path: Path) -> None:
 	lines = text.splitlines()
 	assert "[optimiser]" in lines and "[x]" in lines
 	young = next(line for line in lines if line.lstrip().startswith("young"))
-	assert young.endswith(": initial 2.0, lower 0.2, upper 5.0")
+	assert young.endswith(": initial 2.0, lower 0.2, upper 5.0, log_scale False")
 	assert next(line for line in lines if line.lstrip().startswith("t ")).endswith(": [1, 2]")
 	colons = {line.index(":") for line in lines if not line.startswith("[")}
 	assert len(colons) == 1  # aligned

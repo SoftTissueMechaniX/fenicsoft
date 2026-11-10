@@ -141,7 +141,8 @@ def run_settings(
 			"failure_value": identification.failure_value,
 		},
 		"parameters": {
-			p.name: {"initial": p.initial, "lower": p.lower, "upper": p.upper} for p in identification.parameters
+			p.name: {"initial": p.initial, "lower": p.lower, "upper": p.upper, "log_scale": p.log_scale}
+			for p in identification.parameters
 		},
 	}
 	for name, section in (extra or {}).items():

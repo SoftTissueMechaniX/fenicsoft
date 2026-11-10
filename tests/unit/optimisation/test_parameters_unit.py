@@ -1,4 +1,6 @@
-r"""Unit tests of :mod:`fenicsoft.optimisation.parameters`: bounds, unit-box map :math:`\hat p = (p - a)/(b - a)`."""
+r"""Unit tests of :mod:`fenicsoft.optimisation.parameters`: bounds, unit-box maps (linear and log)."""
+
+import math
 
 import numpy
 import pytest
@@ -66,3 +68,42 @@ def test_check_unique_names(parameters: list[BoundedParameter]) -> None:
 		check_unique_names([])
 	with pytest.raises(ValueError):
 		check_unique_names([parameters[0], parameters[0]])
+
+
+def test_log_scale_map() -> None:
+	r"""Log map: :math:`\hat p = \ln(p/a)/\ln(b/a)`, exact bounds, one third of the box per decade, round trip."""
+	k = BoundedParameter("permeability", 1.0e-13, 1.0e-15, 1.0e-12, log_scale=True)
+	assert k.from_unit(0.0) == 1.0e-15
+	assert k.from_unit(1.0) == 1.0e-12
+	assert k.to_unit(1.0e-14) == pytest.approx(1.0 / 3.0, rel=1e-12)
+	assert k.to_unit(1.0e-13) == pytest.approx(2.0 / 3.0, rel=1e-12)
+	assert k.from_unit(0.5) == pytest.approx(math.sqrt(1.0e-15 * 1.0e-12), rel=1e-12)
+	assert k.from_unit(k.to_unit(3.7e-14)) == pytest.approx(3.7e-14, rel=1e-12)
+	assert k.from_unit(-1.0) == 1.0e-15
+	assert k.from_unit(2.0) == 1.0e-12
+
+
+def test_log_scale_steps_are_ratios() -> None:
+	r"""Equal steps of :math:`\hat p` multiply :math:`p` by the same ratio :math:`(b/a)^{\Delta\hat p}`."""
+	k = BoundedParameter("k", 1.0, 1.0, 1.0e4, log_scale=True)
+	ratios = [k.from_unit(u + 0.1) / k.from_unit(u) for u in (0.0, 0.3, 0.6)]
+	numpy.testing.assert_allclose(ratios, 10.0**0.4, rtol=1e-12, atol=0.0)
+
+
+@pytest.mark.parametrize("lower", [0.0, -1.0])
+def test_log_scale_needs_positive_lower_bound(lower: float) -> None:
+	r""":math:`a \le 0` with ``log_scale`` raises (no logarithm)."""
+	with pytest.raises(ValueError, match="log_scale"):
+		BoundedParameter("k", 1.0, lower, 2.0, log_scale=True)
+
+
+def test_mixed_vectors() -> None:
+	r"""Linear and log parameters together: each uses its own map in the vector maps."""
+	parameters = [
+		BoundedParameter("young", 5.0e3, 1.0e3, 2.0e4),
+		BoundedParameter("conductivity", 1.0e-13, 1.0e-15, 1.0e-11, log_scale=True),
+	]
+	unit = to_unit_vector(parameters, {"young": 1.0e4, "conductivity": 1.0e-13})
+	numpy.testing.assert_allclose(unit, [9.0 / 19.0, 0.5], rtol=1e-12, atol=1e-14)
+	values = from_unit_vector(parameters, unit)
+	assert values == pytest.approx({"young": 1.0e4, "conductivity": 1.0e-13}, rel=1e-12)
