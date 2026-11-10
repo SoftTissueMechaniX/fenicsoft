@@ -12,8 +12,8 @@ saturated by an incompressible fluid of hydraulic conductivity :math:`k` (m²/(P
 ``../nondim_parameters/main.py``, reused as they are (``simulation.py``).
 
 **Measurements.** Settlement :math:`u(t) = u_x(0, W/2, t)` and pressure at the impermeable face
-:math:`p_b(t) = p(L, W/2, t)` at :math:`t_j = t_n (j/n)^2` (``inputs.py``). The "experimental" CSV is Terzaghi's
-solution at :math:`(E^\star, k^\star) = (5\ \mathrm{kPa}, 1.8\cdot10^{-13}\ \mathrm{m^2/(Pa.s)})`
+:math:`p_b(t) = p(L, W/2, t)` at :math:`t_j = t_n (j/n)^2` (``terzaghi_inputs.py``). The "experimental" CSV is
+Terzaghi's solution at :math:`(E^\star, k^\star) = (5\ \mathrm{kPa}, 1.8\cdot10^{-13}\ \mathrm{m^2/(Pa.s)})`
 (``reference.py``): :math:`u_\infty = p_0 L/M` fixes :math:`E` (:math:`\nu` known), the consolidation time
 :math:`t_0 = L^2/(kM)` fixes :math:`k`.
 
@@ -66,8 +66,8 @@ from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy
-from inputs import MEASURED, UNITS, FloatArray, UserInputs, nondim
 from reference import MEASUREMENTS_FILE, make_cost, read_curves, reference_curves, write_curves
+from terzaghi_inputs import MEASURED, UNITS, FloatArray, UserInputs, nondim
 
 from fenicsoft import io
 from fenicsoft.optimisation import (

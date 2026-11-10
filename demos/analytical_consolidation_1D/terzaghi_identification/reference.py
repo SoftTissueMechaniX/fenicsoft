@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Callable, Dict
 
 import numpy
-from inputs import MEASURED, FloatArray, UserInputs
+from terzaghi_inputs import MEASURED, FloatArray, UserInputs
 
 from fenicsoft import materials
 from fenicsoft.io import export_to_csv, read_csv_columns

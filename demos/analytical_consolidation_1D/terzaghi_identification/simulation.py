@@ -43,8 +43,8 @@ from typing import Dict, Sequence
 
 import dolfin
 import dolfin_mech
-from inputs import UserInputs, nondim
 from reference import MEASUREMENTS_FILE, read_curves, write_curves
+from terzaghi_inputs import UserInputs, nondim
 
 from fenicsoft import io, materials
 from fenicsoft.io import read_qois, xdmf_units
@@ -89,7 +89,7 @@ def build_problem(model: nondim.UserInputs, mesh_base: Path) -> dolfin_mech.prob
 	r"""Problem of the module docstring, in hats, with the two measured QOIs in SI.
 
 	Args:
-	    model: ``nondim_parameters`` inputs at the evaluated :math:`(E, k)` (:meth:`inputs.UserInputs.model`).
+	    model: ``nondim_parameters`` inputs at the evaluated :math:`(E, k)` (:meth:`terzaghi_inputs.UserInputs.model`).
 	    mesh_base: Base path of the XDMF mesh files (in m).
 
 	Returns:

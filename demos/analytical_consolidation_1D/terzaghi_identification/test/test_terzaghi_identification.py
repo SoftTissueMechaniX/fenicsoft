@@ -6,9 +6,9 @@ from typing import Dict
 
 import numpy
 import pytest
-from inputs import MEASURED, FloatArray, UserInputs
 from main import identified_parameters
 from reference import MEASUREMENTS_FILE, make_cost, read_curves, reference_curves, terzaghi_case, write_curves
+from terzaghi_inputs import MEASURED, FloatArray, UserInputs
 
 
 def test_times_and_steps() -> None:

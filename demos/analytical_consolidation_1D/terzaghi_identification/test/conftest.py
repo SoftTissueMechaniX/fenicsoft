@@ -1,4 +1,4 @@
-"""Put the demo folder on ``sys.path``: the tests import ``inputs``, ``reference`` and ``main`` as the scripts do.
+"""Put the demo folder on ``sys.path``: the tests import ``terzaghi_inputs``, ``reference``, ``main`` as the scripts do.
 
 Not collected by ``make test`` (``testpaths = ["tests"]``); run
 ``pytest demos/analytical_consolidation_1D/terzaghi_identification/test``.
