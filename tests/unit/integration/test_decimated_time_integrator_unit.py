@@ -42,7 +42,7 @@ class _FakeXdmfFile:
 
 
 class _FakeStep:
-	r"""Fake ``dolfin_mech.core.step.Step`` (plus ``min_simu_seconds`` of ``fenicsoft.integration.Step``)."""
+	r"""Fake ``dolfin_mech.core.step.Step`` (plus ``min_simu_seconds``, ``write_period`` of ``integration.Step``)."""
 
 	def __init__(
 		self,
@@ -54,8 +54,9 @@ class _FakeStep:
 		operators: Optional[list[Any]] = None,
 		constraints: Optional[list[Any]] = None,
 		min_simu_seconds: Optional[float] = None,
+		write_period: Any = 1,
 	) -> None:
-		r"""Store the step timing bounds, operators and constraints.
+		r"""Store the step timing bounds, operators, constraints and write period.
 
 		Args:
 		    t_fin: Final simulated time of the step.
@@ -66,6 +67,7 @@ class _FakeStep:
 		    operators: Time-dependent operators (default empty).
 		    constraints: Step constraints (default empty).
 		    min_simu_seconds: Plateau-exit setting; None disables it.
+		    write_period: XDMF write period (not validated, to test the integrator checks).
 		"""
 		self.t_fin = t_fin
 		self.t_ini = t_ini
@@ -75,6 +77,7 @@ class _FakeStep:
 		self.operators = operators if operators is not None else []
 		self.constraints = constraints if constraints is not None else []
 		self.min_simu_seconds = min_simu_seconds
+		self.write_period = write_period
 
 
 class _FakeVector(list[Any]):
@@ -276,8 +279,8 @@ def test_time_interval_accepts_strictly_positive_seconds() -> None:
 def test_periodic_xdmf_file_forwards_first_and_every_period_write() -> None:
 	r"""Period = 3 over t = 1..10 writes 1, 4, 7, 10."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=3)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in range(1, 11):  # 10 calls: t=1..10, mimicking 10 converged substeps.
 		proxy.write(float(t))
@@ -288,8 +291,8 @@ def test_periodic_xdmf_file_forwards_first_and_every_period_write() -> None:
 def test_periodic_xdmf_file_period_one_writes_every_call() -> None:
 	r"""Period = 1 writes every call."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=1)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in range(1, 4):
 		proxy.write(float(t))
@@ -300,8 +303,8 @@ def test_periodic_xdmf_file_period_one_writes_every_call() -> None:
 def test_periodic_xdmf_file_close_delegates_to_wrapped_file() -> None:
 	r"""close() closes the wrapped file."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=5)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.close()
 
@@ -311,8 +314,8 @@ def test_periodic_xdmf_file_close_delegates_to_wrapped_file() -> None:
 def test_periodic_xdmf_file_always_writes_the_last_substep_of_a_step_even_if_the_period_would_skip_it() -> None:
 	r"""The last substep of a step (t = t_fin) is written even off-period: 1, 4, 7, 8."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=8.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=3, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=8.0, write_period=3)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in range(1, 9):  # 8 calls: t=1..8, t=8.0 == t_fin.
 		proxy.write(float(t))
@@ -321,12 +324,12 @@ def test_periodic_xdmf_file_always_writes_the_last_substep_of_a_step_even_if_the
 
 
 def test_periodic_xdmf_file_uses_current_steps_own_period_and_forces_each_steps_own_last_substep() -> None:
-	r"""Per-step periods [1, 5] apply per step and each step's last substep is written."""
+	r"""Step periods 1 then 5 apply per step and each step's last substep is written."""
 	fake_file = _FakeXdmfFile()
-	step_a = _FakeStep(t_fin=5.0)
-	step_b = _FakeStep(t_fin=17.0)
+	step_a = _FakeStep(t_fin=5.0, write_period=1)
+	step_b = _FakeStep(t_fin=17.0, write_period=5)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, 5], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in range(1, 6):  # step A: 5 substeps, period=1 -> every call kept.
 		proxy.write(float(t))
@@ -343,10 +346,10 @@ def test_periodic_xdmf_file_uses_current_steps_own_period_and_forces_each_steps_
 def test_periodic_xdmf_file_resets_call_count_at_step_boundary() -> None:
 	r"""The call counter restarts at a step change, so the new step's first substep is written."""
 	fake_file = _FakeXdmfFile()
-	step_a = _FakeStep(t_fin=3.0)
-	step_b = _FakeStep(t_fin=6.0)
+	step_a = _FakeStep(t_fin=3.0, write_period=5)
+	step_b = _FakeStep(t_fin=6.0, write_period=5)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=[5, 5], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in range(1, 4):  # 3 calls in step A at period=5: call index 1 (t=1) kept by period,
 		proxy.write(float(t))  # call index 3 (t=3) forced as step A's own last substep.
@@ -357,22 +360,44 @@ def test_periodic_xdmf_file_resets_call_count_at_step_boundary() -> None:
 	assert fake_file.written_times == [1.0, 3.0, 4.0, 6.0]
 
 
-def test_periodic_xdmf_file_rejects_mismatched_per_step_length() -> None:
-	r"""A per-step period list shorter than ``problem.steps`` raises IndexError."""
+def test_periodic_xdmf_file_step_without_write_period_keeps_every_substep() -> None:
+	r"""A ``dolfin_mech`` step without ``write_period`` (``problem.add_step``) keeps every substep (period 1)."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+	step_a = _FakeStep(t_fin=2.0, write_period=5)
+	step_b = SimpleNamespace(t_ini=2.0, t_fin=100.0)
+	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
-	with pytest.raises(IndexError):
-		proxy = _DecimatedXDMFFile(fake_file, write_period=[3], time_integrator=fake_integrator)
-		fake_integrator.step = fake_integrator.problem.steps[1]
-		proxy.write(2.0)
+	proxy.write(1.0)
+	proxy.write(2.0)
+	fake_integrator.step = step_b
+	for t in (3.0, 4.0, 5.0):
+		proxy.write(t)
+
+	assert fake_file.written_times == [1.0, 2.0, 3.0, 4.0, 5.0]
+
+
+def test_periodic_xdmf_file_period_follows_its_step_when_steps_are_reordered() -> None:
+	r"""Swapping two steps swaps their periods: each period stays on its own step (no position matching)."""
+	written: list[Any] = []
+	for order in ((0, 1), (1, 0)):
+		fake_file = _FakeXdmfFile()
+		steps = [_FakeStep(t_fin=1000.0, write_period=1), _FakeStep(t_fin=1000.0, write_period=3)]
+		fake_integrator = _FakeTimeIntegrator([steps[k] for k in order])
+		fake_integrator.step = steps[1]  # the period-3 step, wherever it sits in problem.steps.
+		proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
+		for t in range(1, 8):
+			proxy.write(float(t))
+		written.append(fake_file.written_times)
+
+	assert written[0] == written[1] == [1.0, 4.0, 7.0]
 
 
 def test_periodic_xdmf_file_time_interval_decimates_by_elapsed_simulated_time_under_uneven_dt() -> None:
 	r"""TimeInterval(100) writes when >= 100 s elapsed since the last write, under uneven dt, plus t_fin."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=500.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=TimeInterval(100.0), time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=500.0, write_period=TimeInterval(100.0))])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
 		proxy.write(t)
@@ -384,12 +409,12 @@ def test_periodic_xdmf_file_time_interval_decimates_by_elapsed_simulated_time_un
 
 
 def test_periodic_xdmf_file_mixes_int_and_time_interval_periods_across_steps() -> None:
-	r"""Per-step periods [1, TimeInterval(50)] mix, each step starting from fresh state."""
+	r"""Step periods 1 then TimeInterval(50) mix, each step starting from fresh state."""
 	fake_file = _FakeXdmfFile()
-	step_a = _FakeStep(t_fin=3.0)
-	step_b = _FakeStep(t_fin=200.0)
+	step_a = _FakeStep(t_fin=3.0, write_period=1)
+	step_b = _FakeStep(t_fin=200.0, write_period=TimeInterval(50.0))
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, TimeInterval(50.0)], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	for t in (1.0, 2.0, 3.0):  # step A: period=1, every call kept.
 		proxy.write(t)
@@ -407,8 +432,8 @@ def test_periodic_xdmf_file_mixes_int_and_time_interval_periods_across_steps() -
 def test_periodic_xdmf_file_force_writes_through_even_when_the_period_would_skip_it() -> None:
 	r"""``force=True`` writes an off-period substep."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=5)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(1.0)  # call index 1: kept anyway (always-keep-first-call rule).
 	proxy.write(2.0, force=True)  # call index 2: period alone would skip this -- forced through.
@@ -420,8 +445,8 @@ def test_periodic_xdmf_file_force_writes_through_even_when_the_period_would_skip
 def test_periodic_xdmf_file_force_defaults_to_false_preserving_prior_signature() -> None:
 	r"""Without ``force``, off-period substeps are skipped."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=5)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(1.0)
 	proxy.write(2.0)
@@ -432,8 +457,8 @@ def test_periodic_xdmf_file_force_defaults_to_false_preserving_prior_signature()
 def test_periodic_xdmf_file_force_at_an_already_written_t_is_a_harmless_no_op() -> None:
 	r"""``force=True`` at an already written t does not duplicate the frame."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=1, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=1)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(5.0)  # ordinary write (period=1 keeps every call).
 	proxy.write(5.0, force=True)  # same t again, forced -- must not duplicate.
@@ -444,8 +469,8 @@ def test_periodic_xdmf_file_force_at_an_already_written_t_is_a_harmless_no_op() 
 def test_periodic_xdmf_file_force_at_a_new_t_after_an_already_written_one_still_writes() -> None:
 	r"""Forced writes are deduplicated only for an exact repeat of t."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=5, time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1000.0, write_period=5)])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(1.0)  # call index 1: always kept.
 	proxy.write(2.0, force=True)  # a genuinely new t, forced -- must go through.
@@ -457,9 +482,9 @@ def test_periodic_xdmf_file_force_at_a_new_t_after_an_already_written_one_still_
 def test_periodic_xdmf_file_force_at_previous_step_end_after_step_change_is_a_no_op() -> None:
 	r"""Failure on the first substep of a step: forcing :math:`t_{ini}` (= previous :math:`t_{fin}`) writes nothing."""
 	fake_file = _FakeXdmfFile()
-	step_a, step_b = _FakeStep(t_fin=2.0), _FakeStep(t_fin=5.0)
+	step_a, step_b = _FakeStep(t_fin=2.0, write_period=1), _FakeStep(t_fin=5.0, write_period=3)
 	fake_integrator = _FakeTimeIntegrator([step_a, step_b])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=[1, 3], time_integrator=fake_integrator)
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(1.0)
 	proxy.write(2.0)  # step A end.
@@ -472,8 +497,8 @@ def test_periodic_xdmf_file_force_at_previous_step_end_after_step_change_is_a_no
 def test_periodic_xdmf_file_force_at_initial_time_is_a_no_op() -> None:
 	r"""The wrapped file already holds :math:`t = 0`: forcing it again writes nothing."""
 	fake_file = _FakeXdmfFile()
-	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1.0)])
-	proxy = _DecimatedXDMFFile(fake_file, write_period=TimeInterval(0.5), time_integrator=fake_integrator)
+	fake_integrator = _FakeTimeIntegrator([_FakeStep(t_fin=1.0, write_period=TimeInterval(0.5))])
+	proxy = _DecimatedXDMFFile(fake_file, time_integrator=fake_integrator)
 
 	proxy.write(0.0, force=True)
 
@@ -544,7 +569,7 @@ def _patch_full_time_integrator_init(
 
 
 def test_decimated_time_integrator_default_write_period_does_not_wrap(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""The default write_period = 1 leaves the writer unwrapped."""
+	r"""The default step write_period = 1 leaves the writer unwrapped."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
 	problem = _FakeProblem([_FakeStep(t_fin=2.0)])
@@ -555,13 +580,13 @@ def test_decimated_time_integrator_default_write_period_does_not_wrap(monkeypatc
 
 
 def test_decimated_time_integrator_scalar_period_above_one_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""write_period = 3 wraps the writer and writes 1, 4, 7."""
+	r"""Step write_period = 3 wraps the writer and writes 1, 4, 7."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	step = _FakeStep(t_fin=1000.0)
+	step = _FakeStep(t_fin=1000.0, write_period=3)
 	problem = _FakeProblem([step])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=3)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 	integrator.step = step
 	for t in range(1, 8):
 		integrator.xdmf_file_sol.write(float(t))
@@ -570,13 +595,13 @@ def test_decimated_time_integrator_scalar_period_above_one_throttles_writes(monk
 
 
 def test_decimated_time_integrator_scalar_time_interval_throttles_writes(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""A TimeInterval write_period wraps the writer and decimates by elapsed time."""
+	r"""A TimeInterval step write_period wraps the writer and decimates by elapsed time."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	step = _FakeStep(t_fin=500.0)
+	step = _FakeStep(t_fin=500.0, write_period=TimeInterval(100.0))
 	problem = _FakeProblem([step])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=TimeInterval(100.0))
+	integrator = DecimatedTimeIntegrator(problem=problem)
 	integrator.step = step
 	for t in (30.0, 90.0, 200.0, 350.0, 380.0, 460.0, 500.0):
 		integrator.xdmf_file_sol.write(t)
@@ -587,14 +612,14 @@ def test_decimated_time_integrator_scalar_time_interval_throttles_writes(monkeyp
 def test_decimated_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	r"""write_period = [1, 5] keeps the whole ramp and the hold at 6, 11 plus its last substep 13."""
+	r"""Step write_period 1 (ramp) then 5 (hold) keeps the whole ramp and the hold at 6, 11 plus its last 13."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	step_ramp = _FakeStep(t_fin=5.0)
-	step_hold = _FakeStep(t_fin=13.0)
+	step_ramp = _FakeStep(t_fin=5.0, write_period=1)
+	step_hold = _FakeStep(t_fin=13.0, write_period=5)
 	problem = _FakeProblem([step_ramp, step_hold])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, 5])
+	integrator = DecimatedTimeIntegrator(problem=problem)
 	integrator.step = step_ramp
 	for t in range(1, 6):  # ramp: 5 substeps, period=1 -> every call kept.
 		integrator.xdmf_file_sol.write(float(t))
@@ -610,14 +635,14 @@ def test_decimated_time_integrator_per_step_sequence_applies_ramp_then_plateau(
 def test_decimated_time_integrator_per_step_sequence_mixes_int_and_time_interval(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	r"""write_period = [1, TimeInterval(50)] keeps the ramp by count and the hold by elapsed time."""
+	r"""Step write_period 1 then TimeInterval(50) keeps the ramp by count and the hold by elapsed time."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	step_ramp = _FakeStep(t_fin=3.0)
-	step_hold = _FakeStep(t_fin=200.0)
+	step_ramp = _FakeStep(t_fin=3.0, write_period=1)
+	step_hold = _FakeStep(t_fin=200.0, write_period=TimeInterval(50.0))
 	problem = _FakeProblem([step_ramp, step_hold])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, TimeInterval(50.0)])
+	integrator = DecimatedTimeIntegrator(problem=problem)
 	integrator.step = step_ramp
 	for t in (1.0, 2.0, 3.0):
 		integrator.xdmf_file_sol.write(t)
@@ -631,66 +656,66 @@ def test_decimated_time_integrator_per_step_sequence_mixes_int_and_time_interval
 def test_decimated_time_integrator_per_step_sequence_all_ones_does_not_wrap(
 	monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-	r"""write_period = [1, 1] leaves the writer unwrapped."""
+	r"""Step write_periods 1 and 1 leave the writer unwrapped."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0, write_period=1), _FakeStep(t_fin=2.0, write_period=1)])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=[1, 1])
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.xdmf_file_sol is fake_file
 
 
-def test_decimated_time_integrator_rejects_mismatched_per_step_length(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""A write_period list not of length ``len(problem.steps)`` raises ValueError."""
+def test_decimated_time_integrator_rejects_write_period_argument(monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""``write_period`` passed to the integrator raises TypeError: it is set on each step."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
 
-	with pytest.raises(ValueError, match="one entry per"):
-		DecimatedTimeIntegrator(problem=problem, write_period=[1, 2, 3])
+	with pytest.raises(TypeError, match="set it on each step"):
+		DecimatedTimeIntegrator(problem=problem, write_period=3)
 
 
 def test_decimated_time_integrator_rejects_non_positive_per_step_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""A non-positive int in write_period raises ValueError."""
+	r"""A step with a non-positive int write_period (set by hand on a ``dolfin_mech`` step) raises ValueError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0, write_period=1), _FakeStep(t_fin=2.0, write_period=0)])
 
 	with pytest.raises(ValueError, match="positive integer"):
-		DecimatedTimeIntegrator(problem=problem, write_period=[1, 0])
+		DecimatedTimeIntegrator(problem=problem)
 
 
 @pytest.mark.parametrize("write_sol", [True, False])
 def test_decimated_time_integrator_rejects_non_positive_scalar_period(
 	monkeypatch: pytest.MonkeyPatch, write_sol: bool
 ) -> None:
-	r"""A scalar ``write_period`` = 0 raises ValueError, with or without XDMF output."""
+	r"""A step ``write_period`` = 0 raises ValueError, with or without XDMF output."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file, write_sol=write_sol)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0, write_period=0)])
 
 	with pytest.raises(ValueError, match="positive integer"):
-		DecimatedTimeIntegrator(problem=problem, write_period=0)
+		DecimatedTimeIntegrator(problem=problem)
 
 
 def test_decimated_time_integrator_rejects_invalid_per_step_entry_type(monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""A write_period entry neither int nor TimeInterval raises TypeError."""
+	r"""A step write_period neither int nor TimeInterval raises TypeError."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0), _FakeStep(t_fin=2.0, write_period="every 100 seconds")])
 
 	with pytest.raises(TypeError, match="int or a TimeInterval"):
-		DecimatedTimeIntegrator(problem=problem, write_period=[1, "every 100 seconds"])  # type: ignore
+		DecimatedTimeIntegrator(problem=problem)
 
 
 def test_decimated_time_integrator_skips_wrapping_when_write_sol_is_falsy(monkeypatch: pytest.MonkeyPatch) -> None:
 	r"""With ``write_sol`` False the writer is not wrapped."""
 	fake_file = _FakeXdmfFile()
 	_patch_base_time_integrator_init(monkeypatch, fake_file, write_sol=False)
-	problem = _FakeProblem([_FakeStep(t_fin=1.0)])
+	problem = _FakeProblem([_FakeStep(t_fin=1.0, write_period=50)])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=50)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.xdmf_file_sol is fake_file
 
@@ -793,10 +818,10 @@ def test_integrate_zero_subsol_step_runs_inelastic_behaviors_and_wraps_the_write
 	solver = _FakeSolver(outcomes=[(True, 2)])
 	_patch_full_time_integrator_init(monkeypatch, fake_file, solver)
 	inelastic_behavior = _FakeInelasticBehavior()
-	step = _FakeStep(t_fin=1.0, dt_ini=1.0)
+	step = _FakeStep(t_fin=1.0, dt_ini=1.0, write_period=2)
 	problem = _FakeProblem([step], inelastic_behaviors_internal=[inelastic_behavior])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2, stagnation_plateau_relative_error=3.0)
+	integrator = DecimatedTimeIntegrator(problem=problem, stagnation_plateau_relative_error=3.0)
 
 	assert integrator.integrate() is True
 	assert inelastic_behavior.updated_at == [1.0]
@@ -852,10 +877,10 @@ def test_integrate_permanent_solver_failure_ends_the_step_unsuccessfully(monkeyp
 	fake_file = _FakeXdmfFile()
 	solver = _FakeSolver(outcomes=[(False, 5)])
 	_patch_full_time_integrator_init(monkeypatch, fake_file, solver)
-	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9)
+	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9, write_period=2)
 	problem = _FakeProblem([step])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is False
 	assert any("failed to move forward" in message for message in integrator.printer.messages)
@@ -951,10 +976,10 @@ def test_integrate_multi_subsol_failure_branch_calls_dolfin_assign(monkeypatch: 
 	fake_file = _FakeXdmfFile()
 	solver = _FakeSolver(outcomes=[(False, 5)])
 	_patch_full_time_integrator_init(monkeypatch, fake_file, solver)
-	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9)
+	step = _FakeStep(t_fin=5.0, dt_ini=1.0, dt_min=0.9, write_period=2)
 	problem = _FakeProblem([step], subsols=[object(), object()])
 
-	integrator = DecimatedTimeIntegrator(problem=problem, write_period=2)
+	integrator = DecimatedTimeIntegrator(problem=problem)
 
 	assert integrator.integrate() is False
 	assert len(assign_calls) == 2

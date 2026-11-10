@@ -2,14 +2,17 @@ r"""``dolfin_mech.core.TimeIntegrator`` with throttled XDMF output and an option
 
 The base ``integrate`` writes one XDMF frame per converged substep (thousands on a long adaptive
 hold). Here, the XDMF writer (``xdmf_file_sol``) is wrapped in :class:`_DecimatedXDMFFile`, which keeps only a
-subset, according to a write period given per step of ``problem.steps`` (or one for all, kinds may be mixed):
+subset, according to the write period of each step (``write_period`` of :class:`~fenicsoft.integration.Step`,
+copied on the ``dolfin_mech`` step by :func:`~fenicsoft.integration.add_step`; kinds may differ between steps; a
+step without it, e.g. added by ``problem.add_step``, keeps every substep):
 
 * ``int`` :math:`p`: keep substep :math:`k` iff :math:`(k - 1) \bmod p = 0`. For a ~constant ``dt``.
 * :class:`TimeInterval` :math:`\Delta`: keep :math:`t` iff :math:`t - t_{last} \ge \Delta`. For an adaptive ``dt``
   (a fixed substep count would give a varying simulated-time resolution).
 
 Times (:math:`t`, ``dt``, :class:`TimeInterval`, ``min_simu_seconds``) are in solve units: s, or :math:`t_0` for
-a scaled solve :math:`\hat t = t/t_0`. The period state resets at each step. Always kept, whatever the period:
+a scaled solve :math:`\hat t = t/t_0` (:func:`~fenicsoft.scaling.nondimensionalize_step` scales a
+:class:`TimeInterval` ``write_period``). The period state resets at each step. Always kept, whatever the period:
 
 * the first converged substep of a step (``int``: :math:`k = 1`; :class:`TimeInterval`: first frame of the step),
 * the last substep of a step (:math:`t = t_{fin}`),
@@ -51,7 +54,6 @@ Note:
 """
 
 import os
-from dataclasses import dataclass
 from typing import Any, List, Optional, Sequence, Union
 
 import dolfin
@@ -61,33 +63,24 @@ from dolfin_mech.core import compute_error, write_VTU_file
 from dolfin_mech.core.xdmffile import XDMFFile
 from mpi4py import MPI
 
+from .step import TimeInterval, WritePeriod, check_write_period
+
 _STEP_END_ABS_TOL = 1e-9
 
 _DEFAULT_PLATEAU_RELATIVE_ERROR = 1e-9
 r"""Default plateau threshold :math:`\varepsilon` (also the zero tolerance of ``compute_error``)."""
 
 
-@dataclass(frozen=True)
-class TimeInterval:
-	r"""Write period in simulated time: keep :math:`t` iff :math:`t - t_{last} \ge` ``seconds``.
+def _step_write_period(step: Any) -> WritePeriod:
+	r"""Write period of a ``dolfin_mech`` step: its ``write_period`` (set by :func:`~fenicsoft.integration.add_step`).
 
-	Attributes:
-	    seconds: Minimum simulated time between two kept frames (> 0, solve units).
+	Args:
+	    step: ``dolfin_mech`` step.
+
+	Returns:
+	    ``step.write_period``, or 1 (every substep) if absent.
 	"""
-
-	seconds: float
-
-	def __post_init__(self) -> None:
-		r"""Validate ``seconds`` is strictly positive.
-
-		Raises:
-		    ValueError: If ``seconds`` is not strictly positive.
-		"""
-		if self.seconds <= 0:
-			raise ValueError(f"TimeInterval.seconds must be strictly positive, got {self.seconds}.")
-
-
-_StepPeriod = Union[int, TimeInterval]
+	return getattr(step, "write_period", 1)
 
 
 def should_write_at_call(call_index: int, period: int) -> bool:
@@ -180,7 +173,7 @@ def step_has_ramp(step: Any) -> bool:
 
 
 class _DecimatedXDMFFile:
-	r"""Proxy of an XDMF writer that drops frames according to a per-step write period.
+	r"""Proxy of an XDMF writer that drops frames according to the write period of the current step.
 
 	A call is forwarded iff ``force``, or :math:`t = t_{fin}` of the current step (within ``1e-9``), or the period
 	allows it (module docstring), and never twice for the same :math:`t`. The period state (call count, first frame
@@ -188,22 +181,15 @@ class _DecimatedXDMFFile:
 	:math:`t` does not (initially 0: the wrapped file already holds :math:`t = 0`).
 	"""
 
-	def __init__(
-		self, xdmf_file: Any, write_period: Union[_StepPeriod, Sequence[_StepPeriod]], time_integrator: Any
-	) -> None:
+	def __init__(self, xdmf_file: Any, time_integrator: Any) -> None:
 		r"""Wrap an opened XDMF writer.
 
 		Args:
 		    xdmf_file: Wrapped writer (already holds :math:`t = 0`).
-		    write_period: One period, or one per step of ``problem.steps``.
-		    time_integrator: Owner, read for ``step`` and ``problem.steps``.
+		    time_integrator: Owner, read for ``step`` (and its ``write_period``) and ``problem.steps``.
 		"""
 		self._xdmf_file = xdmf_file
 		self._time_integrator = time_integrator
-		n_steps = len(time_integrator.problem.steps)
-		self._periods_by_step: List[_StepPeriod] = (
-			[write_period] * n_steps if isinstance(write_period, (int, TimeInterval)) else list(write_period)
-		)
 		self._call_count = 0
 		self._step_written = False
 		self._last_written_t = 0.0  # the wrapped file already holds t = 0
@@ -236,7 +222,7 @@ class _DecimatedXDMFFile:
 
 		current_step = self._time_integrator.step
 		is_last_substep_of_step = abs(t - current_step.t_fin) <= _STEP_END_ABS_TOL
-		period = self._periods_by_step[step_index]
+		period = _step_write_period(current_step)
 
 		if isinstance(period, TimeInterval):
 			should_write = not self._step_written or (t - self._last_written_t) >= period.seconds
@@ -256,12 +242,12 @@ class _DecimatedXDMFFile:
 class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 	r"""``dolfin_mech.core.TimeIntegrator`` with throttled XDMF output and an optional plateau exit.
 
-	See the module docstring. ``write_period=1`` writes every substep, as the base class (no proxy built).
+	See the module docstring. The XDMF write period is read on each step (``write_period`` of
+	:class:`~fenicsoft.integration.Step`): register the steps before building the integrator. If every step keeps
+	every substep (period 1), no proxy is built (as the base class).
 
 	Args:
 	    *args: Forwarded to ``dolfin_mech.core.TimeIntegrator.__init__``.
-	    write_period: ``int`` (substeps) or :class:`TimeInterval` (simulated time); one value, or one per step
-	        of ``problem.steps``. Defaults to 1.
 	    stagnation_plateau_relative_error: Plateau threshold :math:`\varepsilon` (:func:`is_subsol_stagnant`);
 	        one value, or one per subsol of ``problem.subsols``. Independent of ``sol_tol``. Defaults to ``1e-9``.
 	    functions_to_write: Fields of each XDMF frame; ``None`` keeps the base list (subsols, ``*_old``, FOIs).
@@ -270,20 +256,25 @@ class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 	    **kwargs: Forwarded to ``dolfin_mech.core.TimeIntegrator.__init__``.
 
 	Raises:
-	    TypeError: If a per-step / per-subsol entry has the wrong type.
-	    ValueError: If a sequence has the wrong length, or a period / threshold is not positive.
+	    TypeError: If a step ``write_period`` or a per-subsol entry has the wrong type, or ``write_period`` is
+	        passed (it is set per step).
+	    ValueError: If the per-subsol sequence has the wrong length, or a period / threshold is not positive.
 	"""
 
 	def __init__(
 		self,
 		*args: Any,
-		write_period: Union[_StepPeriod, Sequence[_StepPeriod]] = 1,
 		stagnation_plateau_relative_error: Union[float, Sequence[float]] = _DEFAULT_PLATEAU_RELATIVE_ERROR,
 		functions_to_write: Optional[Sequence[Any]] = None,
 		root_only_logs: bool = True,
 		**kwargs: Any,
 	) -> None:
 		"""Build the base integrator, select its logs and XDMF fields, then wrap the XDMF writer if throttled."""
+		if "write_period" in kwargs:
+			raise TypeError(
+				"DecimatedTimeIntegrator no longer takes write_period: set it on each step "
+				"(fenicsoft.integration.Step(..., write_period=...))."
+			)
 		super().__init__(*args, **kwargs)
 
 		self.xdmf_file_sol: Any
@@ -322,27 +313,11 @@ class DecimatedTimeIntegrator(dolfin_mech.core.TimeIntegrator):
 			stagnation_plateau_relative_error = relative_errors
 		self.stagnation_plateau_relative_error = stagnation_plateau_relative_error
 
-		if isinstance(write_period, (int, TimeInterval)):
-			if isinstance(write_period, int) and write_period < 1:
-				raise ValueError(f"write_period must be a positive integer, got {write_period}.")
-			periods: List[Any] = [write_period]
-		else:
-			periods = list(write_period)
-			n_steps = len(self.problem.steps)
-			if len(periods) != n_steps:
-				raise ValueError(
-					f"write_period, given as a per-step sequence, must have exactly one entry per "
-					f"registered load step (len(problem.steps)={n_steps}); got {len(periods)} entries."
-				)
-			if not all(isinstance(period, (int, TimeInterval)) for period in periods):
-				raise TypeError(f"Every per-step write_period entry must be an int or a TimeInterval; got {periods}.")
-			if any(isinstance(period, int) and period < 1 for period in periods):
-				raise ValueError(
-					f"Every per-step integer write_period entry must be a positive integer; got {periods}."
-				)
+		periods = [_step_write_period(step) for step in self.problem.steps]
+		for period in periods:
+			check_write_period(period)
 		if self.write_sol and any(isinstance(period, TimeInterval) or period > 1 for period in periods):
-			single = isinstance(write_period, (int, TimeInterval))
-			self.xdmf_file_sol = _DecimatedXDMFFile(self.xdmf_file_sol, write_period if single else periods, self)
+			self.xdmf_file_sol = _DecimatedXDMFFile(self.xdmf_file_sol, self)
 
 	def _silence_logs(self) -> None:
 		"""Redirect this rank's ``.out``, ``.sta`` and ``.dat`` writers to ``os.devnull`` (UTF-8, as the logs)."""
