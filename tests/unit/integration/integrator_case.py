@@ -69,7 +69,6 @@ def run(
 		print_sta=stem,
 		write_qois=stem + "-qois",
 		write_sol=stem,
-		write_period=1,
 		functions_to_write=written,
 		root_only_logs=root_only_logs,
 		stagnation_plateau_relative_error=1e-3,

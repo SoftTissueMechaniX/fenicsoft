@@ -67,7 +67,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Sequence, Tuple, Union, get_args
+from typing import Any, Callable, Dict, List, Literal, Sequence, Tuple, get_args
 
 import dolfin
 import dolfin_mech
@@ -89,7 +89,7 @@ from fenicsoft.mesh_geometries.mesh_geometries import GmshKeys, MeshOptions
 from fenicsoft.operators import ResidualRows
 from fenicsoft.operators.cell import ContractileEvolution
 from fenicsoft.operators.cell.rotation.orientation_change import OrientationChange
-from fenicsoft.scaling import CharacteristicScales, nondimensionalize_step, nondimensionalize_write_period
+from fenicsoft.scaling import CharacteristicScales, nondimensionalize_step
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -160,12 +160,11 @@ class UserInputs:
 	    hapt_coeff: :math:`h_\phi` (m^5/(kg.s)).
 	    prol_coeff: :math:`r` (1/s).
 	    displacement_degree: Degree :math:`k` of :math:`\mathbf u` (:math:`p, \Phi_c, \tilde\phi_s` use :math:`k-1`).
-	    steps: Time steps (s) with their :math:`\alpha(t)` (``activation``), one short ramp by default.
+	    steps: Time steps (s) with their :math:`\alpha(t)` (``activation``) and XDMF output decimation
+	        (``write_period``, default every substep), one short ramp by default.
 	    sol_tol: Newton tolerance, the same for every (dimensionless) unknown.
 	    solver_parameters: ``NonlinearSolver`` parameters (``sol_tol`` added at run time).
 	    integrator_parameters: ``TimeIntegrator`` adaptive-``dt`` parameters.
-	    xdmf_write_period: Output decimation (``DecimatedTimeIntegrator``): ``int`` (substeps) or ``TimeInterval``
-	        (s), one value or one per step.
 	    xdmf_si_only: XDMF holds the SI FOIs and the unknowns already dimensionless
 	        (:math:`\theta, \varphi, \Phi_c, \tilde\phi_s, \varepsilon_a`);
 	        no :math:`\hat{\mathbf u}, \hat p` nor ``*_old``.
@@ -258,7 +257,6 @@ class UserInputs:
 			"decel_coeff": 1.25,
 		}
 	)
-	xdmf_write_period: Union[int, integration.TimeInterval, Sequence[Union[int, integration.TimeInterval]]] = 1
 	stagnation_plateau_relative_error: float = 5e-7
 	xdmf_si_only: bool = True
 
@@ -373,7 +371,6 @@ class Coefficients:
 	rho_s: float
 	prol_coeff: float
 	steps: Tuple[Step, ...]
-	xdmf_write_period: Any
 
 	@classmethod
 	def from_inputs(cls, user_inputs: UserInputs, scales: CharacteristicScales) -> "Coefficients":
@@ -404,7 +401,6 @@ class Coefficients:
 			rho_s=s.nondimensionalize_density(ui.rho_s),
 			prol_coeff=s.nondimensionalize_rate(ui.prol_coeff),
 			steps=tuple(nondimensionalize_step(step, s) for step in ui.steps),
-			xdmf_write_period=nondimensionalize_write_period(ui.xdmf_write_period, s),
 		)
 
 
@@ -1121,7 +1117,6 @@ def solve_problem(
 		print_sta=str(simulation_paths.outputs_base_name),  # type: ignore
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
-		write_period=coefficients.xdmf_write_period,
 		stagnation_plateau_relative_error=user_inputs.stagnation_plateau_relative_error,
 		functions_to_write=written,
 	)

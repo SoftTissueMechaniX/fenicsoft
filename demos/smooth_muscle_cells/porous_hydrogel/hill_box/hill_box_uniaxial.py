@@ -85,7 +85,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import timedelta
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Literal, Sequence, Tuple, Union, get_args
+from typing import Any, Callable, Dict, List, Literal, Sequence, Tuple, get_args
 
 import dolfin
 import dolfin_mech
@@ -178,12 +178,11 @@ class UserInputs:
 	    hapt_coeff: :math:`h_\phi` (m^5/(kg.s)).
 	    prol_coeff: :math:`r` (1/s).
 	    displacement_degree: Degree :math:`k` of :math:`\mathbf u` (:math:`p, \Phi_c, \tilde\phi_s` use :math:`k-1`).
-	    steps: Ramp then hold (s), each with its :math:`\alpha(t)` (``activation``).
+	    steps: Ramp then hold (s), each with its :math:`\alpha(t)` (``activation``) and its XDMF output
+	        decimation (``write_period``: every substep of the ramp, then every 840 s of the hold).
 	    sol_tol: Newton tolerance, the same for every (dimensionless) unknown.
 	    solver_parameters: ``NonlinearSolver`` parameters (``sol_tol`` added at run time).
 	    integrator_parameters: ``TimeIntegrator`` adaptive-``dt`` parameters.
-	    xdmf_write_period: Output decimation (``DecimatedTimeIntegrator``): ``int`` (substeps) or ``TimeInterval``
-	        (s), one value or one per step (default: every substep of the ramp, then every 840 s).
 	    xdmf_si_only: XDMF holds the SI FOIs and the unknowns already dimensionless
 	        (:math:`\theta, \varphi, \Phi_c, \tilde\phi_s, \varepsilon_a`);
 	        no :math:`\hat{\mathbf u}, \hat p` nor ``*_old``.
@@ -268,10 +267,15 @@ class UserInputs:
 				init_dt=60.0,
 				min_dt=0.25,
 				max_dt=60.0,
+				write_period=1,
 				activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0),
 			),  # alpha: 0 -> 1, 10 min
 			ActivatedStep(
-				duration=600.0, init_dt=100.0, min_dt=5.0, activation=ActivePowerConfig.constant(value=1.0)
+				duration=600.0,
+				init_dt=100.0,
+				min_dt=5.0,
+				write_period=integration.TimeInterval(300.0),  # e.g. TimeInterval(30.0) for a finer output
+				activation=ActivePowerConfig.constant(value=1.0),
 			),  # hold
 		)
 	)
@@ -286,11 +290,6 @@ class UserInputs:
 			"accel_coeff": 1.25,
 			"decel_coeff": 1.25,
 		}
-	)
-	xdmf_write_period: Union[int, integration.TimeInterval, Sequence[Union[int, integration.TimeInterval]]] = (
-		1,
-		# integration.TimeInterval(30.0),
-		integration.TimeInterval(840.0),
 	)
 	stagnation_plateau_relative_error: float = 1e-5
 	xdmf_si_only: bool = True
@@ -826,7 +825,6 @@ def solve_problem(
 		print_sta=str(simulation_paths.outputs_base_name),  # type: ignore
 		write_qois=str(simulation_paths.results_base_name),  # type: ignore
 		write_sol=str(simulation_paths.results_base_name),  # type: ignore
-		write_period=coefficients.xdmf_write_period,
 		stagnation_plateau_relative_error=user_inputs.stagnation_plateau_relative_error,
 		functions_to_write=written,
 	)
