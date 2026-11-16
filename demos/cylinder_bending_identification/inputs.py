@@ -1,4 +1,4 @@
-r"""Inputs shared by the driver (``main.py``) and the simulation worker (``simulation.py``).
+r"""Inputs shared by the driver (``main.py``) and the worker (``cylinder_worker.py``).
 
 Units of the simulation: mm, N, MPa (N/mm²), s. The summary of the identification is written in SI
 (:data:`UNITS`).

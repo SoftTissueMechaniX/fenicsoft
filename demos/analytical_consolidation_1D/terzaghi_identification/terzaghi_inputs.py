@@ -1,4 +1,4 @@
-r"""Inputs shared by the driver (``main.py``), the worker (``simulation.py``) and the reference (``reference.py``).
+r"""Inputs shared by the driver (``main.py``), the worker (``terzaghi_worker.py``) and the reference (``reference.py``).
 
 Everything is in SI: the user gives and reads :math:`E` (Pa) and :math:`k` (m²/(Pa.s)); the nondimensionalisation
 is internal to the worker (``nondim_parameters`` recipe, scales of each evaluated :math:`(E, k)`).
@@ -24,7 +24,7 @@ import demos.analytical_consolidation_1D.nondim_parameters.main as nondim  # noq
 
 #: Array of floats.
 FloatArray = NDArray[numpy.float64]
-#: Measured quantities: columns of the reference CSV and of the worker's ``measurements.csv``.
+#: Measured quantities: columns of the reference CSV and outputs of the worker.
 MEASURED = ("settlement", "pressure_bottom")
 #: Display of the identified parameters in the summary (already SI: factor 1).
 UNITS: Dict[str, ParameterUnit] = {

@@ -25,14 +25,14 @@ Misfit (each curve scaled by its peak, simulated curve read at the measurement t
 
 import sys
 from pathlib import Path
-from typing import Callable, Dict
+from typing import Callable, Dict, Mapping
 
 import numpy
 from terzaghi_inputs import MEASURED, FloatArray, UserInputs
 
 from fenicsoft import materials
 from fenicsoft.io import export_to_csv, read_csv_columns
-from fenicsoft.optimisation import combined_rmse, rmse
+from fenicsoft.optimisation import Outputs, combined_rmse, rmse
 
 project_root = str(Path(__file__).resolve().parents[3])
 if project_root not in sys.path:
@@ -40,10 +40,8 @@ if project_root not in sys.path:
 
 from demos.analytical_consolidation_1D.terzaghi_analytics import TerzaghiCase  # noqa: E402
 
-#: Columns of the reference CSV and of the worker's ``measurements.csv``, in order.
+#: Columns of the reference CSV, in order (= keys of the worker outputs).
 CSV_COLUMNS = ("time", *MEASURED)
-#: Measurements of a run, written by the worker (SI).
-MEASUREMENTS_FILE = "measurements.csv"
 
 
 def terzaghi_case(inputs: UserInputs, young: float, conductivity: float) -> TerzaghiCase:
@@ -109,7 +107,7 @@ def write_curves(path: Path, curves: Dict[str, FloatArray]) -> Path:
 
 
 def read_curves(path: Path) -> Dict[str, FloatArray]:
-	r"""Curves of a CSV (reference or ``measurements.csv``): :data:`CSV_COLUMNS`, times from 0, increasing.
+	r"""Curves of a reference CSV: :data:`CSV_COLUMNS`, times from 0, increasing.
 
 	Args:
 	    path: CSV file (``#`` lines skipped).
@@ -127,8 +125,8 @@ def read_curves(path: Path) -> Dict[str, FloatArray]:
 	return curves
 
 
-def make_cost(reference: Dict[str, FloatArray]) -> Callable[[Path], float]:
-	r"""Objective :math:`J` (module docstring) of a run folder, from its ``results/measurements.csv``.
+def make_cost(reference: Mapping[str, FloatArray]) -> Callable[[Outputs], float]:
+	r"""Objective :math:`J` (module docstring) of the outputs of a simulation (curves by name, SI).
 
 	The simulated curve is linearly interpolated at :math:`t_j` (exact: the simulation steps end at :math:`t_j`);
 	:math:`t_0 = 0` (imposed state) is left out.
@@ -137,12 +135,11 @@ def make_cost(reference: Dict[str, FloatArray]) -> Callable[[Path], float]:
 	    reference: Reference curves (:func:`read_curves`).
 
 	Returns:
-	    ``cost(run_dir) -> J``.
+	    ``cost(outputs) -> J``.
 	"""
 	times = reference["time"][1:]
 
-	def cost(run_dir: Path) -> float:
-		simulated = read_curves(run_dir / "results" / MEASUREMENTS_FILE)
+	def cost(simulated: Outputs) -> float:
 		errors = []
 		for name in MEASURED:
 			q_ref = reference[name][1:]

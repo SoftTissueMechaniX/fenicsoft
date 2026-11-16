@@ -1,9 +1,8 @@
-r"""Worker of the identification: one neo-Hookean cantilever bending solve at :math:`(E, \nu)`, on MPI ranks.
+r"""Worker of the identification: one neo-Hookean cantilever bending solve at :math:`(E, \nu)`.
 
-Launched by the driver (``main.py``) through :class:`fenicsoft.optimisation.MpiRunner`::
-
-	mpirun -n N python3 simulation.py --parameters <run>/parameters.json --output-dir <run> \
-		--mesh <mesh base> --reference <reference.csv> [--write-solution] [--fail-poisson-above NU]
+:class:`CylinderBendingWorker` is a :class:`fenicsoft.optimisation.Worker`: the driver (``main.py``) builds it once
+(mesh, loading history) and its runner calls :meth:`CylinderBendingWorker.simulate` at each :math:`(E, \nu)` NLopt
+tries, here on MPI ranks (``mpirun -n N python3 -m fenicsoft.optimisation <run_dir>``).
 
 Problem, unknown :math:`\mathbf u` (P2), on the cylinder :math:`\Omega_0` of radius :math:`R`, length :math:`L`:
 
@@ -21,64 +20,30 @@ Problem, unknown :math:`\mathbf u` (P2), on the cylinder :math:`\Omega_0` of rad
 piecewise linear: one step per CSV interval :math:`[t_j, t_{j+1}]`, :math:`F: F_j \to F_{j+1}`, each in
 ``increments_per_segment`` increments, so the simulated loading is the measured one.
 
-Outputs in ``<output-dir>``: ``results/<stem>.dat`` (QOIs :math:`t`, :math:`\delta = u_x(0, 0, L)`,
-:math:`u_y(a, a, L/2)`), ``<stem>.sta`` / ``.out`` (solver logs), ``status.json``; with ``--write-solution`` also
-``results/<stem>.xdmf``. ``--fail-poisson-above`` returns a failure for :math:`\nu` above the value (no solve): a
-test of the failure handling of the driver.
+**Outputs.** Returned (``outputs.json`` of the run folder): ``time`` :math:`t_i`, ``tip_deflection``
+:math:`\delta = u_x(0, 0, L)`, ``lateral_displacement`` :math:`u_y(a, a, L/2)`. Files of the run folder:
+``results/<stem>.dat`` (raw QOIs), ``<stem>.sta`` / ``.out`` (solver logs); with ``write_solution`` also
+``results/<stem>.xdmf``. ``fail_poisson_above`` reports a failure for :math:`\nu` above the value (no solve): a test
+of the failure handling of the driver.
 """
 
-import argparse
-import functools
 import logging
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Optional, Sequence
+from typing import Dict, Optional, Tuple
 
 import dolfin
 import dolfin_mech
-from analytical import FloatArray, read_reference_csv
+import numpy
+from analytical import MEASURED, FloatArray
 from inputs import UserInputs
 
 import fenicsoft
+from fenicsoft.io import read_qois
 from fenicsoft.mesh_geometries import CylinderMarker
-from fenicsoft.optimisation import exit_now, parse_worker_arguments, run_worker
+from fenicsoft.optimisation import SimulationError, Worker
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class WorkerOptions:
-	r"""Options of the worker, after the ``--parameters`` / ``--output-dir`` of the runner.
-
-	Attributes:
-	    mesh: Base path of the XDMF mesh files (``<base>_domain.xdmf``...).
-	    reference: Reference CSV (loading history :math:`(t_j, F_j)`).
-	    write_solution: Write the displacement XDMF.
-	    fail_poisson_above: Report a failure, without solving, if :math:`\nu` is above; None: never.
-	"""
-
-	mesh: Path
-	reference: Path
-	write_solution: bool = False
-	fail_poisson_above: Optional[float] = None
-
-
-def parse_options(extra: Sequence[str]) -> WorkerOptions:
-	r"""Parse the worker options.
-
-	Args:
-	    extra: Arguments left by :func:`fenicsoft.optimisation.parse_worker_arguments`.
-
-	Returns:
-	    Options.
-	"""
-	parser = argparse.ArgumentParser(description="Cylinder bending worker.")
-	parser.add_argument("--mesh", type=Path, required=True)
-	parser.add_argument("--reference", type=Path, required=True)
-	parser.add_argument("--write-solution", action="store_true")
-	parser.add_argument("--fail-poisson-above", type=float, default=None)
-	args = parser.parse_args(extra)
-	return WorkerOptions(args.mesh, args.reference, args.write_solution, args.fail_poisson_above)
 
 
 def build_problem(
@@ -97,7 +62,7 @@ def build_problem(
 	    young: :math:`E`.
 	    poisson: :math:`\nu`.
 	    mesh_base: Base path of the XDMF mesh files.
-	    times: :math:`t_j` of the reference (:func:`analytical.read_reference_csv`: :math:`t_0 = 0`, increasing).
+	    times: :math:`t_j` of the reference (:math:`t_0 = 0`, increasing).
 	    forces: :math:`F_j`.
 	    write_solution: Add the output fields :math:`\mathbf F`, :math:`J`.
 
@@ -182,45 +147,62 @@ def build_problem(
 	return problem
 
 
-def simulate(parameters: Dict[str, float], output_dir: Path, options: WorkerOptions) -> bool:
-	r"""Solve at :math:`(E, \nu)` = ``parameters["young"], parameters["poisson"]``, QOIs in ``output_dir``.
+@dataclass(frozen=True)
+class CylinderBendingWorker(Worker):
+	r"""Cantilever bending at :math:`(E, \nu)` (module docstring).
 
-	Args:
-	    parameters: ``{"young": E, "poisson": nu}``.
-	    output_dir: Output folder.
-	    options: Worker options.
-
-	Returns:
-	    True if every step converged.
+	Attributes:
+	    mesh: Base path of the XDMF mesh files (``<base>_domain.xdmf``...).
+	    times: Loading times :math:`t_j` of the reference (:math:`t_0 = 0`, increasing).
+	    forces: End forces :math:`F_j` (piecewise linear in time).
+	    write_solution: Also write the displacement XDMF.
+	    fail_poisson_above: Report a failure, without solving, if :math:`\nu` is above; None: never.
 	"""
-	inputs = UserInputs()
-	young, poisson = parameters["young"], parameters["poisson"]
-	if options.fail_poisson_above is not None and poisson > options.fail_poisson_above:
-		logger.warning(f"nu = {poisson} > {options.fail_poisson_above}: failure injected (--fail-poisson-above).")
-		return False
 
-	reference = read_reference_csv(options.reference)
-	problem = build_problem(
-		inputs, young, poisson, options.mesh, reference["time"], reference["force"], options.write_solution
-	)
-	(output_dir / "results").mkdir(parents=True, exist_ok=True)
-	results_base = output_dir / "results" / inputs.stem_name
-	integrator = dolfin_mech.core.TimeIntegrator(
-		problem=problem,
-		solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=inputs.solver_parameters),
-		parameters=inputs.integrator_parameters,
-		print_out=str(output_dir / inputs.stem_name),  # type:ignore
-		print_sta=str(output_dir / inputs.stem_name),  # type:ignore
-		write_qois=str(results_base),  # type:ignore
-		write_sol=str(results_base) if options.write_solution else False,  # type:ignore
-	)
-	try:
-		return integrator.integrate()
-	finally:
-		integrator.close()
+	mesh: Path
+	times: Tuple[float, ...]
+	forces: Tuple[float, ...]
+	write_solution: bool = False
+	fail_poisson_above: Optional[float] = None
 
+	def simulate(self, parameters: Dict[str, float], output_dir: Path) -> Dict[str, FloatArray]:
+		r"""Solve at :math:`(E, \nu)` = ``parameters["young"], parameters["poisson"]``.
 
-if __name__ == "__main__":
-	fenicsoft.io.configure_logging(dolfin.MPI.rank(dolfin.MPI.comm_world))
-	worker_options = parse_options(parse_worker_arguments().extra)
-	exit_now(run_worker(functools.partial(simulate, options=worker_options)))
+		Args:
+		    parameters: ``{"young": E, "poisson": nu}``.
+		    output_dir: Run folder.
+
+		Returns:
+		    ``time`` and the :data:`MEASURED` curves (rank 0; empty on the other ranks).
+
+		Raises:
+		    SimulationError: A step did not converge, or :math:`\nu >` ``fail_poisson_above``.
+		"""
+		inputs = UserInputs()
+		young, poisson = parameters["young"], parameters["poisson"]
+		if self.fail_poisson_above is not None and poisson > self.fail_poisson_above:
+			raise SimulationError(f"nu = {poisson} > {self.fail_poisson_above}: failure injected")
+
+		times, forces = numpy.asarray(self.times), numpy.asarray(self.forces)
+		problem = build_problem(inputs, young, poisson, self.mesh, times, forces, self.write_solution)
+		(output_dir / "results").mkdir(parents=True, exist_ok=True)
+		results_base = output_dir / "results" / inputs.stem_name
+		integrator = dolfin_mech.core.TimeIntegrator(
+			problem=problem,
+			solver=dolfin_mech.core.NonlinearSolver(problem=problem, parameters=inputs.solver_parameters),
+			parameters=inputs.integrator_parameters,
+			print_out=str(output_dir / inputs.stem_name),  # type:ignore
+			print_sta=str(output_dir / inputs.stem_name),  # type:ignore
+			write_qois=str(results_base),  # type:ignore
+			write_sol=str(results_base) if self.write_solution else False,  # type:ignore
+		)
+		try:
+			converged = integrator.integrate()
+		finally:
+			integrator.close()
+		if not converged:
+			raise SimulationError("time integration did not converge")
+		if dolfin.MPI.rank(dolfin.MPI.comm_world) != 0:
+			return {}
+		qois = read_qois(f"{results_base}.dat")  # dolfin_mech writes the QOIs to a file only
+		return {"time": qois["t"], **{name: qois[name] for name in MEASURED}}

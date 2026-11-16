@@ -20,19 +20,28 @@ curvature :math:`\kappa(z) = F (L - z)/(E I)`: axial strain :math:`\varepsilon_{
 :math:`(\delta, u_y)` identifies :math:`(E, \nu)`, :math:`\delta` alone only :math:`E`.
 
 Valid away from the clamp (whose lateral restraint is ignored) and for :math:`\delta \ll L`.
+
+Misfit of a simulation (:func:`make_cost`), each curve scaled by its peak, the reference linearly interpolated at the
+simulated times :math:`t_i > 0`:
+
+.. math::
+	J = \sqrt{\tfrac12\big(\widehat{\mathrm{RMSE}}_\delta^2 + \widehat{\mathrm{RMSE}}_{u_y}^2\big)}.
 """
 
 import math
 from pathlib import Path
-from typing import Dict, Sequence
+from typing import Callable, Dict, Mapping, Sequence
 
 import numpy
 from numpy.typing import ArrayLike, NDArray
 
 from fenicsoft.io import export_to_csv, read_csv_columns
+from fenicsoft.optimisation import Outputs, combined_rmse, curve_rmse
 
 #: Array of floats.
 FloatArray = NDArray[numpy.float64]
+#: Measured quantities: outputs of the worker = columns of the reference CSV.
+MEASURED = ("tip_deflection", "lateral_displacement")
 #: Columns of the reference CSV, in order.
 CSV_COLUMNS = ("time", "force", "tip_deflection", "lateral_displacement")
 
@@ -192,3 +201,22 @@ def read_reference_csv(path: Path) -> Dict[str, FloatArray]:
 	if times.size < 2 or times[0] != 0.0 or numpy.any(numpy.diff(times) <= 0.0):
 		raise ValueError(f"{path}: the times must start at 0 and increase strictly (at least 2 rows).")
 	return curves
+
+
+def make_cost(reference: Mapping[str, FloatArray]) -> Callable[[Outputs], float]:
+	r"""Objective :math:`J` (module docstring) of the outputs of a simulation.
+
+	Args:
+	    reference: Reference curves (:func:`read_reference_csv`).
+
+	Returns:
+	    ``cost(outputs) -> J``.
+	"""
+
+	def cost(simulated: Outputs) -> float:
+		loaded = simulated["time"] > 0.0  # t = 0: unloaded state, zero misfit by construction
+		times = simulated["time"][loaded]
+		errors = [curve_rmse(times, simulated[name][loaded], reference["time"], reference[name]) for name in MEASURED]
+		return combined_rmse(errors)
+
+	return cost

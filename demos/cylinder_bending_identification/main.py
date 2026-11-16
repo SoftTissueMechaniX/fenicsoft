@@ -8,7 +8,7 @@ r"""Identify :math:`(E, \nu)` of a neo-Hookean cylinder from a bending test: ser
 **Problem.** Cylinder :math:`\Omega_0` of radius :math:`R`, length :math:`L` (axis :math:`z`), clamped on BOTTOM
 (:math:`z = 0`), bent by an end force :math:`F(t)\,\mathbf e_x` on TOP (:math:`z = L`, uniform dead traction), WALL
 traction-free. Unknown: the displacement :math:`\mathbf u` (P2). Compressible neo-Hookean law, weak form
-(``simulation.py``):
+(``cylinder_worker.py``):
 
 .. math::
 	\Psi = C_1(\bar I_1 - 3) + \frac{\kappa}{2}(J - 1)^2, \quad C_1 = \frac{E}{4(1+\nu)}, \quad
@@ -30,12 +30,15 @@ traction-free. Unknown: the displacement :math:`\mathbf u` (P2). Compressible ne
 
 the reference being linearly interpolated at the simulated times :math:`t_i`
 (:mod:`fenicsoft.optimisation.error`), is minimised by NLopt over the bounds of :math:`(E, \nu)`
-(:func:`fenicsoft.optimisation.run_nlopt`). This script is the serial driver; every evaluation runs
-``mpirun -n <np> python3 simulation.py`` (:class:`fenicsoft.optimisation.MpiRunner`). A failed simulation is logged
-and penalised, and the optimisation goes on.
+(:func:`fenicsoft.optimisation.run_nlopt`). This script is the serial driver: the *worker*
+:class:`cylinder_worker.CylinderBendingWorker` (mesh, loading; ``simulate(E, nu) -> curves``) is executed by the
+*runner* :class:`fenicsoft.optimisation.MpiRunner` (``mpirun -n <np> python3 -m fenicsoft.optimisation <run_dir>``),
+and the *cost* :func:`analytical.make_cost` turns its outputs (arrays) into :math:`J`. A failed simulation is logged and
+penalised, and the optimisation goes on.
 
 **Outputs** (``outputs/``): ``reference.csv`` (synthetic data), ``mesh/``, ``evaluations.csv`` (every evaluation:
-parameters, :math:`J`, status, time), ``evaluations/eval_<k>/`` (logs and QOIs of each run), ``best/`` (re-run at the
+parameters, :math:`J`, status, time), ``evaluations/eval_<k>/`` (``worker.json``, ``parameters.json``,
+``outputs.json``, ``status.json``, logs and QOIs of each run), ``best/`` (re-run at the
 optimum, with the displacement XDMF), ``identification.json`` (in SI: target, identified values, relative errors,
 MPI ranks, total wall time; also printed), ``run_settings.json`` (every setting of the run: environment, command,
 optimiser, bounds, command line, inputs; also printed at start), ``initial/`` (run at the initial guess, if not
@@ -63,17 +66,16 @@ On asimov (Docker, image ``fenicsoft``; one output folder ``outputs/<RUN_NAME>``
 import argparse
 import dataclasses
 import logging
-import math
 import os
 from pathlib import Path
-from typing import Callable, Dict, Optional, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
 import numpy
-from analytical import FloatArray, read_reference_csv, reference_curves, write_reference_csv
+from analytical import MEASURED, FloatArray, make_cost, read_reference_csv, reference_curves, write_reference_csv
+from cylinder_worker import CylinderBendingWorker
 from inputs import UNITS, UserInputs
 
 import fenicsoft
-from fenicsoft.io import read_qois
 from fenicsoft.mesh_geometries import CylinderGeometry, CylinderMeshGenerator, GmshKeys, MeshOptions
 from fenicsoft.optimisation import (
 	BoundedParameter,
@@ -81,13 +83,13 @@ from fenicsoft.optimisation import (
 	IdentificationResult,
 	MpiRunner,
 	NloptSettings,
-	combined_rmse,
-	curve_rmse,
+	Outputs,
 	format_identification_summary,
 	format_run_settings,
 	identification_summary,
 	initial_values,
 	read_evaluation_log,
+	read_outputs,
 	run_nlopt,
 	run_settings,
 	write_json,
@@ -95,10 +97,6 @@ from fenicsoft.optimisation import (
 )
 
 logger = logging.getLogger(__name__)
-
-DEMO_DIR = Path(__file__).resolve().parent
-#: Measured quantities: QOI names of ``simulation.py`` = columns of the reference CSV.
-MEASURED = ("tip_deflection", "lateral_displacement")
 
 
 def parse_arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
@@ -170,34 +168,12 @@ def make_reference(inputs: UserInputs, path: Path, noise: float) -> Path:
 	return write_reference_csv(path, curves)
 
 
-def make_cost(inputs: UserInputs, reference: Dict[str, FloatArray]) -> Callable[[Path], float]:
-	r"""Objective :math:`J` (module docstring) of a run folder.
-
-	Args:
-	    inputs: Inputs (QOI file name).
-	    reference: Reference curves (:func:`analytical.read_reference_csv`).
-
-	Returns:
-	    ``cost(run_dir) -> J``.
-	"""
-
-	def cost(run_dir: Path) -> float:
-		qois = read_qois(run_dir / "results" / f"{inputs.stem_name}.dat")
-		loaded = qois["t"] > 0.0  # t = 0: unloaded state, zero misfit by construction
-		errors = [
-			curve_rmse(qois["t"][loaded], qois[name][loaded], reference["time"], reference[name]) for name in MEASURED
-		]
-		return combined_rmse(errors)
-
-	return cost
-
-
 def plot_results(
 	inputs: UserInputs,
 	log_path: Path,
 	reference: Dict[str, FloatArray],
-	best_run: Optional[Path],
-	initial: Optional[Path],
+	optimum: Optional[Outputs],
+	initial: Optional[Outputs],
 	folder: Path,
 ) -> None:
 	r"""Plot the parameter history and the curves (skipped if ``matplotlib`` is missing).
@@ -210,8 +186,8 @@ def plot_results(
 	    inputs: Inputs (target).
 	    log_path: ``evaluations.csv``.
 	    reference: Reference curves.
-	    best_run: Run folder of the optimum (None: no curve plot).
-	    initial: Run folder of the initial guess (None: no ``initial_vs_optimum.png``).
+	    optimum: Outputs at the optimum (None: no curve plot).
+	    initial: Outputs at the initial guess (None: no ``initial_vs_optimum.png``).
 	    folder: Image folder.
 	"""
 	try:
@@ -248,24 +224,21 @@ def plot_results(
 	fig.savefig(str(folder / "parameters_history.png"), dpi=150)
 	plt.close(fig)
 
-	if best_run is None:
+	if optimum is None:
 		return
-	curves = {"FE at optimum": (best_run, "-")}
-	plot_curves(inputs, reference, curves, folder / "fit.png")
+	curves = {"FE at optimum": (optimum, "-")}
+	plot_curves(reference, curves, folder / "fit.png")
 	if initial is not None:
 		curves = {"FE at initial guess": (initial, "--"), **curves}
-		plot_curves(inputs, reference, curves, folder / "initial_vs_optimum.png")
+		plot_curves(reference, curves, folder / "initial_vs_optimum.png")
 
 
-def plot_curves(
-	inputs: UserInputs, reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Path, str]], path: Path
-) -> None:
+def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Outputs, str]], path: Path) -> None:
 	r"""Measured curves (:math:`\delta(F)`, :math:`u_y(F)`): reference points and the simulations of ``runs``.
 
 	Args:
-	    inputs: Inputs (QOI file name).
 	    reference: Reference curves.
-	    runs: Label -> (run folder, line style).
+	    runs: Label -> (simulated curves, line style).
 	    path: PNG file.
 	"""
 	import matplotlib.pyplot as plt
@@ -273,40 +246,15 @@ def plot_curves(
 	fig, axes = plt.subplots(1, 2, figsize=(9, 3.5))
 	for ax, name in zip(axes, MEASURED):
 		ax.plot(reference["force"], reference[name], "ko", label="reference (CSV)")
-		for label, (run_dir, style) in runs.items():
-			qois = read_qois(run_dir / "results" / f"{inputs.stem_name}.dat")
-			force = numpy.interp(qois["t"], reference["time"], reference["force"])
-			ax.plot(force, qois[name], style, label=label)
+		for label, (simulated, style) in runs.items():
+			force = numpy.interp(simulated["time"], reference["time"], reference["force"])
+			ax.plot(force, simulated[name], style, label=label)
 		ax.set_xlabel("force $F$ (N)")
 		ax.set_ylabel(f"{name} (mm)")
 		ax.legend(fontsize=8)
 	fig.tight_layout()
 	fig.savefig(str(path), dpi=150)
 	plt.close(fig)
-
-
-def initial_run(identification: Identification, runner: MpiRunner, run_dir: Path) -> Optional[Path]:
-	r"""Run folder of the initial guess :math:`\mathbf p_0`: its logged evaluation, else a new run in ``run_dir``.
-
-	Local algorithms evaluate :math:`\mathbf p_0` first; global ones may not (hence the new run).
-
-	Args:
-	    identification: Identification (log, parameters).
-	    runner: Simulation launcher.
-	    run_dir: Folder of the new run, if needed.
-
-	Returns:
-	    The folder, or None if the simulation at :math:`\mathbf p_0` failed.
-	"""
-	p0 = initial_values(identification.parameters)
-	for record in identification.log.records:
-		if record.succeeded and all(
-			math.isclose(record.parameters[name], value, rel_tol=1e-9, abs_tol=1e-12) for name, value in p0.items()
-		):
-			return Path(record.run_dir)
-	outcome = runner.run(p0, run_dir)
-	logger.info(f"Run at the initial guess ({run_dir}): {outcome.message}")
-	return run_dir if outcome.success else None
 
 
 def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
@@ -328,23 +276,20 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	reference_path = args.reference or make_reference(inputs, prefix / "reference.csv", args.noise)
 	reference = read_reference_csv(reference_path)
 
-	worker_args = ["--mesh", str(mesh_base), "--reference", str(Path(reference_path).resolve())]
-	if args.fail_poisson_above is not None:
-		worker_args += ["--fail-poisson-above", str(args.fail_poisson_above)]
-	runner = MpiRunner(
-		script=DEMO_DIR / "simulation.py",
-		n_ranks=args.np,
-		script_args=tuple(worker_args),
-		timeout=args.timeout,
-		environment={"OMP_NUM_THREADS": "1"},  # one thread per rank
+	worker = CylinderBendingWorker(
+		mesh=mesh_base,
+		times=tuple(float(t) for t in reference["time"]),
+		forces=tuple(float(f) for f in reference["force"]),
+		fail_poisson_above=args.fail_poisson_above,
 	)
 	identification = Identification(
 		parameters=[
 			BoundedParameter("young", inputs.young_initial, *inputs.young_bounds),
 			BoundedParameter("poisson", inputs.poisson_initial, *inputs.poisson_bounds),
 		],
-		runner=runner,
-		cost=make_cost(inputs, reference),
+		worker=worker,
+		runner=MpiRunner(n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"}),
+		cost=make_cost(reference),
 		output_dir=prefix,
 	)
 	settings = NloptSettings(
@@ -366,19 +311,19 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	logger.info(f"Run settings ({prefix / 'run_settings.json'}):\n{format_run_settings(sections)}")
 	result = run_nlopt(identification, settings)
 
-	best_run = Path(result.best.run_dir) if result.best is not None else None
-	if best_run is not None and not args.no_final_run:
-		final = dataclasses.replace(runner, script_args=(*runner.script_args, "--write-solution"))
-		outcome = final.run(result.parameters, prefix / "best")
-		logger.info(f"Re-run at the optimum ({prefix / 'best'}): {outcome.message}")
-		best_run = prefix / "best" if outcome.success else best_run
+	optimum = read_outputs(Path(result.best.run_dir)) if result.best is not None else None
+	if optimum is not None and not args.no_final_run:  # same worker, with the displacement XDMF
+		final = identification.simulate(
+			result.parameters, prefix / "best", dataclasses.replace(worker, write_solution=True)
+		)
+		optimum = final.outputs or optimum
 
 	targets = {"young": inputs.young_target, "poisson": inputs.poisson_target}
 	summary = identification_summary(result, settings.algorithm, args.np, UNITS, targets)
 	write_json(prefix / "identification.json", summary)
 	logger.info(format_identification_summary(summary))
-	initial = initial_run(identification, runner, prefix / "initial")
-	plot_results(inputs, identification.log.path, reference, best_run, initial, prefix / "images")
+	initial = identification.outputs_at(initial_values(identification.parameters), prefix / "initial")
+	plot_results(inputs, identification.log.path, reference, optimum, initial, prefix / "images")
 	return result
 
 

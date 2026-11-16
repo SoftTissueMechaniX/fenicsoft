@@ -77,6 +77,7 @@ pressure at the impermeable face $p_b(t)$ at $E^\star = 5$ kPa, $k^\star = 1.8\c
 ```bash
 cd demos/analytical_consolidation_1D/terzaghi_identification
 python3 main.py                  # LN_BOBYQA, ~30 evaluations of a few s each
+python3 main.py --serial         # same, solves in this process (SerialRunner)
 python3 main.py --linear-scale   # same, k mapped linearly: less accurate (xtol of 1e-14 on k)
 pytest test                      # helpers (no solve)
 ```
@@ -87,8 +88,8 @@ $\mathcal O(1)$:
 | Where | What | How |
 | --- | --- | --- |
 | optimiser | $\hat p \in [0, 1]$ | `BoundedParameter(name, initial, lower, upper)`; `log_scale=True` for bounds spanning decades ($k$) |
-| solver | $\hat E = E/M$, $\hat k = 1$, $\hat t = t/t_0$ | scales of each evaluated $(E, k)$: $\mu_0 = M$, $t_0 = L^2/(kM)$ (`simulation.py`) |
+| solver | $\hat E = E/M$, $\hat k = 1$, $\hat t = t/t_0$ | scales of each evaluated $(E, k)$: $\mu_0 = M$, $t_0 = L^2/(kM)$ (`terzaghi_worker.py`) |
 
-The worker writes its measurements in SI (`results/measurements.csv`, time $t = t_0\hat t$), so the driver and the
-misfit never see the dimensionless variables.
+The worker (`TerzaghiWorker`) returns its measurements in SI (time $t = t_0\hat t$; `outputs.json` of each run
+folder), so the driver and the misfit never see the dimensionless variables.
 

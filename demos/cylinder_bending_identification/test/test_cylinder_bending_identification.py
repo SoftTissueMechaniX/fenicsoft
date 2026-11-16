@@ -2,12 +2,14 @@ r"""Tests of the demo helpers: analytical solution, reference CSV and objective 
 
 import math
 from pathlib import Path
+from typing import Dict
 
 import numpy
 import pytest
 from analytical import (
 	FloatArray,
 	lateral_displacement,
+	make_cost,
 	read_reference_csv,
 	reference_curves,
 	second_moment_of_area,
@@ -15,8 +17,9 @@ from analytical import (
 	tip_deflection,
 	write_reference_csv,
 )
+from cylinder_worker import CylinderBendingWorker
 from inputs import UserInputs
-from main import make_cost, make_reference
+from main import make_reference
 
 
 def test_tip_deflection_bending_plus_shear() -> None:
@@ -71,26 +74,23 @@ def test_reference_noise_and_errors(tmp_path: Path) -> None:
 		read_reference_csv(write_reference_csv(tmp_path / "late.csv", late))
 
 
-def write_fake_run(run_dir: Path, inputs: UserInputs, times: FloatArray, scale: float) -> None:
-	r"""QOI ``.dat`` of a fake run: the analytical curves times ``scale``, at ``times``.
+def fake_outputs(inputs: UserInputs, times: FloatArray, scale: float) -> Dict[str, FloatArray]:
+	r"""Outputs of a fake run: the analytical curves times ``scale``, at ``times``.
 
 	Args:
-	    run_dir: Run folder.
 	    inputs: Inputs.
 	    times: Simulated times.
 	    scale: Factor on both QOIs.
+
+	Returns:
+	    Curves by name, as the worker returns them.
 	"""
 	force = inputs.force_max * times
 	delta = scale * tip_deflection(force, inputs.young_target, inputs.poisson_target, inputs.radius, inputs.length)
 	u_y = scale * lateral_displacement(
 		force, inputs.young_target, inputs.poisson_target, inputs.radius, inputs.length, inputs.lateral_point
 	)
-	(run_dir / "results").mkdir(parents=True)
-	numpy.savetxt(
-		run_dir / "results" / f"{inputs.stem_name}.dat",
-		numpy.column_stack([times, delta, u_y]),
-		header="t tip_deflection lateral_displacement",
-	)
+	return {"time": times, "tip_deflection": delta, "lateral_displacement": u_y}
 
 
 def test_cost_interpolates_the_reference(tmp_path: Path) -> None:
@@ -102,9 +102,15 @@ def test_cost_interpolates_the_reference(tmp_path: Path) -> None:
 	inputs = UserInputs()
 	reference = read_reference_csv(make_reference(inputs, tmp_path / "ref.csv", noise=0.0))
 	times = numpy.linspace(0.0, 1.0, 11, dtype=numpy.float64)  # 0.1 steps, CSV every 0.2
-	write_fake_run(tmp_path / "exact", inputs, times, 1.0)
-	write_fake_run(tmp_path / "stiff", inputs, times, 1.1)
-	cost = make_cost(inputs, reference)
-	assert cost(tmp_path / "exact") == pytest.approx(0.0, abs=1e-12)
+	cost = make_cost(reference)
+	assert cost(fake_outputs(inputs, times, 1.0)) == pytest.approx(0.0, abs=1e-12)
 	expected = 0.1 * math.sqrt(numpy.mean(times[1:] ** 2))
-	assert cost(tmp_path / "stiff") == pytest.approx(expected, rel=1e-10)
+	assert cost(fake_outputs(inputs, times, 1.1)) == pytest.approx(expected, rel=1e-10)
+
+
+def test_worker_spec_round_trip(tmp_path: Path) -> None:
+	r"""The worker survives ``worker.json`` (what the MPI subprocess rebuilds), optional failure threshold included."""
+	worker = CylinderBendingWorker(mesh=tmp_path / "m", times=(0.0, 1.0), forces=(0.0, 2e-4), fail_poisson_above=0.25)
+	spec = worker.spec()
+	assert spec["class"] == "cylinder_worker:CylinderBendingWorker"
+	assert CylinderBendingWorker.from_spec(spec["settings"]) == worker

@@ -1,5 +1,6 @@
 r"""Tests of the demo helpers: measurement times, steps, scales, reference curves and objective :math:`J` (no solve)."""
 
+import dataclasses
 import math
 from pathlib import Path
 from typing import Dict
@@ -7,8 +8,9 @@ from typing import Dict
 import numpy
 import pytest
 from main import identified_parameters
-from reference import MEASUREMENTS_FILE, make_cost, read_curves, reference_curves, terzaghi_case, write_curves
+from reference import make_cost, read_curves, reference_curves, terzaghi_case, write_curves
 from terzaghi_inputs import MEASURED, FloatArray, UserInputs
+from terzaghi_worker import TerzaghiWorker
 
 
 def test_times_and_steps() -> None:
@@ -77,28 +79,25 @@ def test_csv_round_trip_and_errors(tmp_path: Path) -> None:
 		read_curves(write_curves(tmp_path / "late.csv", late))
 
 
-def write_fake_run(run_dir: Path, curves: Dict[str, FloatArray], scale: float) -> Path:
-	r"""``results/measurements.csv`` of a fake run: ``curves`` times ``scale`` at 4 times more instants.
+def fake_outputs(curves: Dict[str, FloatArray], scale: float) -> Dict[str, FloatArray]:
+	r"""Outputs of a fake run: ``curves`` times ``scale`` at 4 times more instants.
 
 	Args:
-	    run_dir: Run folder.
 	    curves: Reference curves (linearly refined: the fake run passes through every reference point).
 	    scale: Factor on both measured quantities.
 
 	Returns:
-	    ``run_dir``.
+	    Simulated curves by name, as a worker returns them.
 	"""
 	times = numpy.interp(
 		numpy.linspace(0.0, curves["time"].size - 1, 4 * curves["time"].size - 3),
 		numpy.arange(curves["time"].size),
 		curves["time"],
 	)
-	fake = {"time": times, **{name: scale * numpy.interp(times, curves["time"], curves[name]) for name in MEASURED}}
-	write_curves(run_dir / "results" / MEASUREMENTS_FILE, fake)
-	return run_dir
+	return {"time": times, **{name: scale * numpy.interp(times, curves["time"], curves[name]) for name in MEASURED}}
 
 
-def test_cost_at_the_measurement_times(tmp_path: Path) -> None:
+def test_cost_at_the_measurement_times() -> None:
 	r""":math:`J = 0` on the reference; scaled by 1.1, :math:`\widehat{\mathrm{RMSE}}_q = 0.1\,\mathrm{RMS}(q)/\max q`.
 
 	The simulated curve (refined in time) is read at :math:`t_j` only, :math:`t_0 = 0` left out.
@@ -106,9 +105,17 @@ def test_cost_at_the_measurement_times(tmp_path: Path) -> None:
 	inputs = UserInputs()
 	curves = reference_curves(inputs, inputs.young_target, inputs.conductivity_target)
 	cost = make_cost(curves)
-	assert cost(write_fake_run(tmp_path / "exact", curves, 1.0)) == pytest.approx(0.0, abs=1e-14)
+	assert cost(fake_outputs(curves, 1.0)) == pytest.approx(0.0, abs=1e-14)
 	expected = [
 		0.1 * math.sqrt(numpy.mean(curves[name][1:] ** 2)) / numpy.max(numpy.abs(curves[name][1:])) for name in MEASURED
 	]
-	scaled = cost(write_fake_run(tmp_path / "scaled", curves, 1.1))
-	assert scaled == pytest.approx(math.sqrt(numpy.mean(numpy.square(expected))), rel=1e-10)
+	assert cost(fake_outputs(curves, 1.1)) == pytest.approx(math.sqrt(numpy.mean(numpy.square(expected))), rel=1e-10)
+
+
+def test_worker_spec_round_trip(tmp_path: Path) -> None:
+	r"""The worker survives ``worker.json`` (what the MPI subprocess rebuilds); ``write_solution`` is a field."""
+	worker = TerzaghiWorker(mesh=tmp_path / "mesh", times=tuple(UserInputs().times.tolist()))
+	spec = worker.spec()
+	assert spec["class"] == "terzaghi_worker:TerzaghiWorker"
+	assert TerzaghiWorker.from_spec(spec["settings"]) == worker
+	assert dataclasses.replace(worker, write_solution=True).spec()["settings"]["write_solution"] is True

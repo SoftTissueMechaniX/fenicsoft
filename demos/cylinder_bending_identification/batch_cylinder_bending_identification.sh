@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Identification of (E, nu) of the bending cylinder in Docker (asimov): one container runs the serial NLopt driver
-# (main.py), which launches every simulation as `mpirun -n NP python3 simulation.py` inside the same container.
+# (main.py), which launches every simulation as `mpirun -n NP python3 -m fenicsoft.optimisation <run_dir>` (worker:
+# cylinder_worker.py) inside the same container.
 #
 # Image: fenicsoft (docker/fenicsoft/Dockerfile): fenicsoft, restructured dolfin_mech and nlopt installed.
 # Only this folder is mounted (on /app): the demo imports its own modules (analytical, inputs) from its folder, so it

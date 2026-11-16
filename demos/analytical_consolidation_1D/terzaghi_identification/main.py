@@ -9,7 +9,7 @@ r"""Identify :math:`(E, k)` of a poro-elastic column from a Terzaghi consolidati
 saturated by an incompressible fluid of hydraulic conductivity :math:`k` (m²/(Pa.s)), loaded at :math:`t = 0` by
 :math:`p_0` on its drained face :math:`x = 0`; :math:`u_x = 0` on :math:`x = L` (impermeable), rollers on
 :math:`y \in \{0, W\}`. Unknowns :math:`(\mathbf u, p)` (P2/P1). Weak form, BCs and initial state: those of
-``../nondim_parameters/main.py``, reused as they are (``simulation.py``).
+``../nondim_parameters/main.py``, reused as they are (``terzaghi_worker.py``).
 
 **Measurements.** Settlement :math:`u(t) = u_x(0, W/2, t)` and pressure at the impermeable face
 :math:`p_b(t) = p(L, W/2, t)` at :math:`t_j = t_n (j/n)^2` (``terzaghi_inputs.py``). The "experimental" CSV is
@@ -32,7 +32,12 @@ two scalings, both internal, make them :math:`\mathcal O(1)`:
   ratio. ``--linear-scale`` switches it off for comparison;
 * *solver*: each evaluation solves in hats with the scales of the evaluated :math:`(E, k)`
   (:math:`\mu_0 = M`, :math:`t_0 = L^2/(kM)`), so the Jacobian stays well conditioned for any :math:`k`
-  (``simulation.py``). ``parameters.json``, ``evaluations.csv`` and ``identification.json`` stay in SI.
+  (``terzaghi_worker.py``). ``parameters.json``, ``evaluations.csv`` and ``identification.json`` stay in SI.
+
+**Pipeline** (:mod:`fenicsoft.optimisation`): the *worker* :class:`terzaghi_worker.TerzaghiWorker` (mesh, times;
+``simulate(E, k) -> {time, settlement, pressure_bottom}``) is executed by the *runner* (``MpiRunner`` on ``--np``
+ranks, or ``SerialRunner`` in this process with ``--serial``), and the *cost* :func:`reference.make_cost` turns its
+outputs (arrays) into :math:`J`.
 
 **Fast by design.** Coarse mesh (:math:`L/10`, 2 elements across), one step per measurement interval with 8 constant
 increments (80 backward-Euler increments, no adaptivity): one evaluation takes a few seconds on 1 rank. At the target,
@@ -47,27 +52,28 @@ its first evaluation is at :math:`k = 10^{-12}`, not at the guess :math:`10^{-14
 trust region, 0.1 of the range, inside the bounds).
 
 **Outputs** (``outputs/``): ``reference.csv`` (synthetic data), ``mesh/``, ``evaluations.csv`` (every evaluation:
-parameters in SI, :math:`J`, status, time), ``evaluations/eval_<k>/`` (logs and ``results/measurements.csv`` of each
-run, SI), ``best/`` (re-run at the optimum, with the XDMF fields: geometry in m, time in s), ``identification.json``
-(SI: target, identified values, relative errors; also printed), ``run_settings.json`` (every setting, also printed at
-start), ``initial/`` (run at the initial guess, if not already evaluated) and ``images/`` (``parameters_history.png``,
-``fit.png``, ``initial_vs_optimum.png``).
+parameters in SI, :math:`J`, status, time), ``evaluations/eval_<k>/`` (``worker.json``, ``parameters.json``,
+``outputs.json`` (SI curves), ``status.json``, solver logs), ``best/`` (re-run at the optimum, with the XDMF
+fields: geometry in m, time in s), ``identification.json`` (SI: target, identified values, relative errors; also
+printed), ``run_settings.json`` (every setting, also printed at start), ``initial/`` (run at the initial guess, if
+not already evaluated) and ``images/`` (``parameters_history.png``, ``fit.png``, ``initial_vs_optimum.png``).
 
 Usage::
 
-	python3 main.py [--np 1] [--max-evaluations 60] [--algorithm LN_NELDERMEAD] [--noise 0.01] [--linear-scale]
+	python3 main.py [--np 1 | --serial] [--max-evaluations 60] [--algorithm LN_NELDERMEAD] [--noise 0.01]
+	                [--linear-scale]
 """
 
 import argparse
 import dataclasses
 import logging
-import math
 from pathlib import Path
 from typing import Dict, Optional, Sequence, Tuple
 
 import numpy
-from reference import MEASUREMENTS_FILE, make_cost, read_curves, reference_curves, write_curves
+from reference import make_cost, read_curves, reference_curves, write_curves
 from terzaghi_inputs import MEASURED, UNITS, FloatArray, UserInputs, nondim
+from terzaghi_worker import TerzaghiWorker
 
 from fenicsoft import io
 from fenicsoft.optimisation import (
@@ -76,11 +82,15 @@ from fenicsoft.optimisation import (
 	IdentificationResult,
 	MpiRunner,
 	NloptSettings,
+	Outputs,
+	Runner,
+	SerialRunner,
 	format_identification_summary,
 	format_run_settings,
 	identification_summary,
 	initial_values,
 	read_evaluation_log,
+	read_outputs,
 	run_nlopt,
 	run_settings,
 	write_json,
@@ -89,7 +99,6 @@ from fenicsoft.optimisation import (
 
 logger = logging.getLogger(__name__)
 
-DEMO_DIR = Path(__file__).resolve().parent
 #: Legend of the runs drawn in the curve plots.
 RUN_LABELS = {"initial": "FE at initial guess", "optimum": "FE at optimum"}
 
@@ -105,6 +114,7 @@ def parse_arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 	"""
 	parser = argparse.ArgumentParser(description="Identify (E, k) from a Terzaghi test (NLopt + MPI solves).")
 	parser.add_argument("--np", type=int, default=1, help="MPI ranks of each solve (tiny mesh: 1).")
+	parser.add_argument("--serial", action="store_true", help="Solve in this process (SerialRunner, no time-out).")
 	parser.add_argument("--max-evaluations", type=int, default=60, help="Maximal number of solves.")
 	parser.add_argument("--algorithm", default="LN_BOBYQA", help="Derivative-free NLopt algorithm.")
 	parser.add_argument("--population", type=int, default=None, help="Population (GN_CRS2_LM, GN_ISRES...).")
@@ -138,7 +148,7 @@ def plot_results(
 	inputs: UserInputs,
 	log_path: Path,
 	reference: Dict[str, FloatArray],
-	runs: Dict[str, Tuple[Path, str]],
+	runs: Dict[str, Tuple[Outputs, str]],
 	folder: Path,
 ) -> None:
 	r"""Plot the parameter history and the curves (skipped if ``matplotlib`` is missing).
@@ -151,7 +161,7 @@ def plot_results(
 	    inputs: Inputs (targets).
 	    log_path: ``evaluations.csv``.
 	    reference: Reference curves.
-	    runs: ``"initial"`` / ``"optimum"`` -> (run folder, line style); missing: curve not drawn.
+	    runs: ``"initial"`` / ``"optimum"`` -> (outputs, line style); missing: curve not drawn.
 	    folder: Image folder.
 	"""
 	try:
@@ -192,12 +202,12 @@ def plot_results(
 			plot_curves(reference, {RUN_LABELS[key]: runs[key] for key in keys}, folder / name)
 
 
-def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Path, str]], path: Path) -> None:
+def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Outputs, str]], path: Path) -> None:
 	r"""Measured curves :math:`u(t)`, :math:`p_b(t)`: reference points and the simulations of ``runs``.
 
 	Args:
 	    reference: Reference curves.
-	    runs: Label -> (run folder, line style).
+	    runs: Label -> (simulated curves, line style).
 	    path: PNG file.
 	"""
 	import matplotlib.pyplot as plt
@@ -206,8 +216,7 @@ def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Path, st
 	fig, axes = plt.subplots(1, 2, figsize=(9, 3.5))
 	for ax, name in zip(axes, MEASURED):
 		ax.plot(reference["time"], reference[name], "ko", label="reference (CSV)")
-		for label, (run_dir, style) in runs.items():
-			simulated = read_curves(run_dir / "results" / MEASUREMENTS_FILE)
+		for label, (simulated, style) in runs.items():
 			ax.plot(simulated["time"], simulated[name], style, label=label)
 		ax.set_xlabel("time $t$ (s)")
 		ax.set_ylabel(labels[name])
@@ -217,26 +226,18 @@ def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Path, st
 	plt.close(fig)
 
 
-def initial_run(identification: Identification, runner: MpiRunner, run_dir: Path) -> Optional[Path]:
-	r"""Run folder of the initial guess :math:`\mathbf p_0`: its logged evaluation, else a new run in ``run_dir``.
+def make_runner(args: argparse.Namespace) -> Runner:
+	r"""Runner of the command line: in this process (``--serial``), else ``MpiRunner`` on ``--np`` ranks.
 
 	Args:
-	    identification: Identification (log, parameters).
-	    runner: Simulation launcher.
-	    run_dir: Folder of the new run, if needed.
+	    args: Command-line options.
 
 	Returns:
-	    The folder, or None if the simulation at :math:`\mathbf p_0` failed.
+	    The runner.
 	"""
-	p0 = initial_values(identification.parameters)
-	for record in identification.log.records:
-		if record.succeeded and all(
-			math.isclose(record.parameters[name], value, rel_tol=1e-9, abs_tol=0.0) for name, value in p0.items()
-		):
-			return Path(record.run_dir)
-	outcome = runner.run(p0, run_dir)
-	logger.info(f"Run at the initial guess ({run_dir}): {outcome.message}")
-	return run_dir if outcome.success else None
+	if args.serial:
+		return SerialRunner()
+	return MpiRunner(n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"})
 
 
 def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
@@ -263,17 +264,11 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 		reference_path = args.reference.resolve()
 	reference = read_curves(reference_path)
 
-	worker_args = ("--mesh", str(mesh_base), "--reference", str(reference_path))
-	runner = MpiRunner(
-		script=DEMO_DIR / "simulation.py",
-		n_ranks=args.np,
-		script_args=worker_args,
-		timeout=args.timeout,
-		environment={"OMP_NUM_THREADS": "1"},
-	)
+	worker = TerzaghiWorker(mesh=mesh_base, times=tuple(float(t) for t in reference["time"]))
 	identification = Identification(
 		parameters=identified_parameters(inputs, log_scale=not args.linear_scale),
-		runner=runner,
+		worker=worker,
+		runner=make_runner(args),
 		cost=make_cost(reference),
 		output_dir=prefix,
 	)
@@ -296,21 +291,22 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	logger.info(f"Run settings ({prefix / 'run_settings.json'}):\n{format_run_settings(sections)}")
 	result = run_nlopt(identification, settings)
 
-	runs: Dict[str, Tuple[Path, str]] = {}
+	runs: Dict[str, Tuple[Outputs, str]] = {}
 	if result.best is not None:
-		runs["optimum"] = (Path(result.best.run_dir), "-")
-		if not args.no_final_run:
-			final = dataclasses.replace(runner, script_args=(*worker_args, "--write-solution"))
-			outcome = final.run(result.parameters, prefix / "best")
-			logger.info(f"Re-run at the optimum ({prefix / 'best'}): {outcome.message}")
-			if outcome.success:
-				runs["optimum"] = (prefix / "best", "-")
+		optimum = read_outputs(Path(result.best.run_dir))
+		if not args.no_final_run:  # same worker, with the XDMF fields
+			final = identification.simulate(
+				result.parameters, prefix / "best", dataclasses.replace(worker, write_solution=True)
+			)
+			optimum = final.outputs or optimum
+		if optimum is not None:
+			runs["optimum"] = (optimum, "-")
 
 	targets = {"young": inputs.young_target, "conductivity": inputs.conductivity_target}
-	summary = identification_summary(result, settings.algorithm, args.np, UNITS, targets)
+	summary = identification_summary(result, settings.algorithm, 1 if args.serial else args.np, UNITS, targets)
 	write_json(prefix / "identification.json", summary)
 	logger.info(format_identification_summary(summary))
-	initial = initial_run(identification, runner, prefix / "initial")
+	initial = identification.outputs_at(initial_values(identification.parameters), prefix / "initial")
 	if initial is not None:
 		runs["initial"] = (initial, "--")
 	plot_results(inputs, identification.log.path, reference, runs, prefix / "images")
