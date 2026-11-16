@@ -1,8 +1,8 @@
-r"""Unit tests of :mod:`fenicsoft.optimisation.runner` with a fake worker (:func:`~fenicsoft.optimisation.run_worker`).
+r"""Unit tests of :mod:`fenicsoft.optimisation.runner`: :class:`SerialRunner` and :class:`MpiRunner`.
 
-The fake worker writes ``rank<r>.txt`` and, by ``--mode``: converges (``ok``), does not converge (``fail``), raises
-on the last rank (``raise``), sleeps past the time-out (``sleep``), or reports a success then exits with code 3
-(``bad_exit``).
+The :class:`MpiRunner` tests run real subprocesses (``python3 -m fenicsoft.optimisation <run_dir>``) on the fake
+workers of ``optimisation_fake_workers.py``. Outcomes a real worker cannot produce (no status, success then a bad
+exit code, success without outputs, SIGTERM ignored) come from a fake interpreter (``python=`` a small script).
 """
 
 import json
@@ -14,165 +14,195 @@ import textwrap
 from pathlib import Path
 from typing import Any
 
+import numpy
 import pytest
+from optimisation_fake_workers import FakeWorker
 
-from fenicsoft.optimisation.runner import (
+from fenicsoft.optimisation.__main__ import main
+from fenicsoft.optimisation.run_folder import (
+	FAILURE_FILE,
 	PARAMETERS_FILE,
 	STATUS_FILE,
+	WORKER_FILE,
+	prepare_run,
+	read_status,
+)
+from fenicsoft.optimisation.runner import (
 	MpiRunner,
+	SerialRunner,
 	_kill_group,  # pyright: ignore[reportPrivateUsage]
-	_tail,  # pyright: ignore[reportPrivateUsage]
 	clean_mpi_environment,
 	format_duration,
 	format_parameters,
 	mpirun_flags,
-	read_status,
-	run_directory,
-)
-
-FAKE_WORKER = textwrap.dedent(
-	"""
-	import sys
-	import time
-
-	from mpi4py import MPI
-
-	from fenicsoft.optimisation.worker import exit_now, parse_worker_arguments, run_worker
-
-	MODE = parse_worker_arguments().extra[-1]
-
-
-	def simulate(parameters, output_dir):
-	    comm = MPI.COMM_WORLD
-	    (output_dir / f"rank{comm.rank}.txt").write_text(repr(parameters["x"]))
-	    if MODE == "raise" and comm.rank == comm.size - 1:
-	        raise RuntimeError("boom")
-	    if MODE == "sleep":
-	        time.sleep(120)
-	    return MODE != "fail"
-
-
-	code = run_worker(simulate)
-	if MODE == "bad_exit":
-	    sys.stdout.flush()
-	    MPI.COMM_WORLD.Barrier()
-	    MPI.Finalize()
-	    import os
-	    os._exit(3)
-	exit_now(code)
-	"""
 )
 
 
-@pytest.fixture
-def worker(tmp_path: Path) -> Path:
-	r"""Fake worker script."""
-	script = tmp_path / "worker.py"
-	script.write_text(FAKE_WORKER)
-	return script
-
-
-def runner(worker: Path, mode: str, **kwargs: Any) -> MpiRunner:
-	r"""Runner of the fake worker in ``mode``.
+def fake_python(tmp_path: Path, body: str) -> str:
+	r"""Executable standing in for the interpreter: ``body`` runs with ``run_dir = Path(sys.argv[-1])``.
 
 	Args:
-	    worker: Script.
-	    mode: Fake-worker mode.
-	    **kwargs: Other :class:`MpiRunner` fields.
+	    tmp_path: Folder of the script.
+	    body: Python code.
 
 	Returns:
-	    The runner.
+	    Path of the script.
 	"""
-	return MpiRunner(script=worker, script_args=("--mode", mode), **kwargs)
+	script = tmp_path / "fake_python"
+	header = f"#!{sys.executable}\nimport json, os, signal, sys, time\nfrom pathlib import Path\n"
+	script.write_text(header + "run_dir = Path(sys.argv[-1])\n" + textwrap.dedent(body))
+	script.chmod(0o755)
+	return str(script)
 
 
-def test_success_serial(worker: Path, tmp_path: Path) -> None:
-	r"""Converged run: exit code 0, ``status.json`` success, parameters given to the worker, logs written."""
-	result = runner(worker, "ok").run({"x": 0.25}, tmp_path / "run")
+# --- SerialRunner -----------------------------------------------------------------------------------------------
+
+
+def test_serial_success(tmp_path: Path) -> None:
+	r"""In-process run: outputs as arrays, the same run-folder files as a subprocess run."""
+	result = SerialRunner().run(FakeWorker(), {"x": 0.5}, tmp_path / "run")
+	assert result.success and result.returncode == 0 and result.message == "converged"
+	assert result.outputs is not None
+	numpy.testing.assert_array_equal(result.outputs["x"], [0.5])
+	for name in (WORKER_FILE, PARAMETERS_FILE, STATUS_FILE, "outputs.json", "rank0.txt"):
+		assert (result.run_dir / name).is_file()
+
+
+@pytest.mark.parametrize(("mode", "message"), [("fail", "did not converge"), ("raise", "RuntimeError: boom")])
+def test_serial_failures(tmp_path: Path, mode: str, message: str) -> None:
+	r""":class:`SimulationError` or any exception: failed result (never raised), traceback kept for a bug."""
+	result = SerialRunner().run(FakeWorker(mode), {"x": 1.0}, tmp_path)
+	assert not result.success and result.returncode == 1 and result.outputs is None
+	assert result.message == message
+	assert (tmp_path / FAILURE_FILE.format(rank=0)).is_file() is (mode == "raise")
+	status = read_status(tmp_path)
+	assert status is not None and status["success"] is False
+
+
+def test_serial_describe() -> None:
+	r"""Settings of the serial runner."""
+	assert SerialRunner().describe() == {"type": "SerialRunner", "n_ranks": 1}
+
+
+# --- MpiRunner: real worker subprocess --------------------------------------------------------------------------
+
+
+def test_mpi_success(tmp_path: Path) -> None:
+	r"""Converged run: exit code 0, outputs read back as arrays, logs written."""
+	result = MpiRunner(timeout=120.0).run(FakeWorker(), {"x": 0.25}, tmp_path / "run")
 	assert result.success, result.message
 	assert result.returncode == 0 and not result.timed_out
-	assert json.loads((result.run_dir / PARAMETERS_FILE).read_text()) == {"x": 0.25}
+	assert result.outputs is not None and result.outputs["x"].tolist() == [0.25]
 	assert (result.run_dir / "rank0.txt").read_text() == "0.25"
-	assert read_status(result.run_dir) == {"success": True, "message": "converged"}
 	assert (result.run_dir / "stdout.log").is_file() and (result.run_dir / "stderr.log").is_file()
 
 
-def test_not_converged(worker: Path, tmp_path: Path) -> None:
-	r"""``simulate`` returning False: failure, exit code 1, message of the worker."""
-	result = runner(worker, "fail").run({"x": 1.0}, tmp_path / "run")
-	assert not result.success
-	assert result.returncode == 1
-	assert result.message == "simulation did not converge"
-
-
-def test_exception_is_reported(worker: Path, tmp_path: Path) -> None:
-	r"""Exception in ``simulate``: no status, failure with the last line of the traceback."""
-	result = runner(worker, "raise").run({"x": 1.0}, tmp_path / "run")
-	assert not result.success
+@pytest.mark.parametrize(
+	("mode", "message"), [("fail", "did not converge"), ("bad_outputs", "invalid outputs"), ("raise", "boom")]
+)
+def test_mpi_failures(tmp_path: Path, mode: str, message: str) -> None:
+	r"""Clean failure (exit code 1), invalid outputs, exception (abort, traceback reported): no outputs."""
+	result = MpiRunner(timeout=120.0).run(FakeWorker(mode), {"x": 1.0}, tmp_path)
+	assert not result.success and result.outputs is None
 	assert result.returncode != 0
-	assert "RuntimeError: boom" in result.message
+	assert message in result.message
 
 
-def test_timeout_kills_the_run(worker: Path, tmp_path: Path) -> None:
+def test_mpi_timeout_kills_the_run(tmp_path: Path) -> None:
 	r"""Run longer than the time limit: killed, ``timed_out``, no exit code."""
-	result = runner(worker, "sleep", timeout=5.0).run({"x": 1.0}, tmp_path / "run")
+	result = MpiRunner(timeout=10.0).run(FakeWorker("sleep"), {"x": 1.0}, tmp_path)
 	assert not result.success
 	assert result.timed_out and result.returncode is None
 	assert result.wall_time < 60.0
 	assert "time-out" in result.message
 
 
-def test_success_with_bad_exit_code(worker: Path, tmp_path: Path) -> None:
-	r"""``status.json`` success but exit code 3: failure."""
-	result = runner(worker, "bad_exit").run({"x": 1.0}, tmp_path / "run")
+@pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
+@pytest.mark.parametrize("mode", ["ok", "raise"])
+def test_mpi_two_ranks(tmp_path: Path, mode: str) -> None:
+	r"""``mpirun -n 2``: both ranks run; an exception on rank 1 aborts the run and is reported."""
+	result = MpiRunner(n_ranks=2, timeout=120.0).run(FakeWorker(mode), {"x": 2.0}, tmp_path)
+	if mode == "ok":
+		assert result.success, result.message
+		assert (tmp_path / "rank0.txt").is_file() and (tmp_path / "rank1.txt").is_file()
+	else:
+		assert not result.success
+		assert "RuntimeError: boom" in result.message
+		assert (tmp_path / FAILURE_FILE.format(rank=1)).is_file()
+
+
+# --- MpiRunner: outcomes from a fake interpreter ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+	("body", "message"),
+	[
+		("print('no status')\n", "exit code 0, no status: "),
+		("sys.stderr.write('ImportError: x\\n')\nsys.exit(2)\n", "exit code 2, no status: ImportError: x"),
+		(
+			"(run_dir / 'status.json').write_text(json.dumps({'success': True, 'message': 'ok'}))\nsys.exit(3)\n",
+			"exit code 3 after a reported success",
+		),
+		(
+			"(run_dir / 'status.json').write_text(json.dumps({'success': True, 'message': 'ok'}))\n",
+			"success reported but no valid outputs.json",
+		),
+	],
+)
+def test_mpi_inconsistent_outcomes(tmp_path: Path, body: str, message: str) -> None:
+	r"""No status, success then a bad exit code, or success without outputs: failure."""
+	result = MpiRunner(python=fake_python(tmp_path, body)).run(FakeWorker(), {"x": 1.0}, tmp_path / "run")
 	assert not result.success
-	assert result.message == "exit code 3 after a reported success"
+	assert result.message == message
 
 
-def test_script_without_status(tmp_path: Path) -> None:
-	r"""Exit code 0 without ``status.json`` (not a worker): failure."""
-	script = tmp_path / "plain.py"
-	script.write_text("print('no status')\n")
-	result = MpiRunner(script=script).run({"x": 1.0}, tmp_path / "run")
-	assert not result.success
-	assert result.returncode == 0
-	assert "no status" in result.message
-
-
-def test_stale_status_removed(worker: Path, tmp_path: Path) -> None:
-	r"""A ``status.json`` of a previous run in the folder is not read as the new outcome."""
+def test_mpi_stale_files_removed(tmp_path: Path) -> None:
+	r"""The status and outputs of a previous run in the folder are not read as the new outcome."""
 	run_dir = tmp_path / "run"
 	run_dir.mkdir()
 	(run_dir / STATUS_FILE).write_text(json.dumps({"success": True, "message": "old"}))
-	script = tmp_path / "plain.py"
-	script.write_text("pass\n")
-	assert not MpiRunner(script=script).run({"x": 1.0}, run_dir).success
+	(run_dir / "outputs.json").write_text(json.dumps({"x": [1.0]}))
+	assert not MpiRunner(python=fake_python(tmp_path, "pass\n")).run(FakeWorker(), {"x": 1.0}, run_dir).success
 
 
-def test_launch_failure(worker: Path, tmp_path: Path) -> None:
+def test_mpi_timeout_survives_sigterm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""A run that ignores SIGTERM is killed (SIGKILL) after the grace period."""
+	monkeypatch.setattr("fenicsoft.optimisation.runner.KILL_GRACE_PERIOD", 1.0)
+	python = fake_python(tmp_path, "signal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(120)\n")
+	result = MpiRunner(python=python, timeout=2.0).run(FakeWorker(), {"x": 1.0}, tmp_path / "run")
+	assert result.timed_out and not result.success
+	assert result.wall_time < 60.0
+
+
+def test_mpi_launch_failure(tmp_path: Path) -> None:
 	r"""Missing interpreter: failure, no exception."""
-	result = MpiRunner(script=worker, python=str(tmp_path / "no_python")).run({"x": 1.0}, tmp_path / "run")
+	result = MpiRunner(python=str(tmp_path / "no_python")).run(FakeWorker(), {"x": 1.0}, tmp_path / "run")
 	assert not result.success
 	assert result.message.startswith("launch failed")
 
 
-def test_command(worker: Path, tmp_path: Path) -> None:
-	r"""1 rank: plain python; :math:`n` ranks: ``mpirun ... -n n`` first, script arguments last."""
-	serial = MpiRunner(script=worker, script_args=("--a", "1")).command(tmp_path)
-	assert serial[:2] == [sys.executable, str(worker.resolve())]
-	assert serial[2:] == ["--parameters", str(tmp_path / PARAMETERS_FILE), "--output-dir", str(tmp_path), "--a", "1"]
-	parallel = MpiRunner(script=worker, n_ranks=3, mpirun="true", mpirun_args=("--bind-to", "core")).command(tmp_path)
+# --- MpiRunner: settings ----------------------------------------------------------------------------------------
+
+
+def test_mpi_command_and_describe(tmp_path: Path) -> None:
+	r"""1 rank: plain python; :math:`n` ranks: ``mpirun ... -n n`` first; the module entry point and the folder last."""
+	assert MpiRunner().command(tmp_path) == [sys.executable, "-m", "fenicsoft.optimisation", str(tmp_path)]
+	parallel = MpiRunner(n_ranks=3, mpirun="true", mpirun_args=("--bind-to", "core")).command(tmp_path)
 	assert parallel[:5] == ["true", "--bind-to", "core", "-n", "3"]
+	described = MpiRunner(timeout=60.0, environment={"OMP_NUM_THREADS": "1"}).describe()
+	assert described["type"] == "MpiRunner" and described["n_ranks"] == 1 and described["timeout_s"] == 60.0
+	assert described["environment"] == {"OMP_NUM_THREADS": "1"}
+	assert described["command"].endswith("-m fenicsoft.optimisation <run_dir>")
 
 
-def test_invalid_runner(worker: Path) -> None:
+def test_invalid_mpi_runner() -> None:
 	r"""``n_ranks < 1``, ``timeout <= 0`` or a missing ``mpirun`` raise at construction."""
 	with pytest.raises(ValueError):
-		MpiRunner(script=worker, n_ranks=0)
+		MpiRunner(n_ranks=0)
 	with pytest.raises(ValueError):
-		MpiRunner(script=worker, timeout=0.0)
+		MpiRunner(timeout=0.0)
 	with pytest.raises(FileNotFoundError):
-		MpiRunner(script=worker, n_ranks=2, mpirun="no_such_mpirun")
+		MpiRunner(n_ranks=2, mpirun="no_such_mpirun")
 
 
 def test_mpirun_flags(tmp_path: Path) -> None:
@@ -192,38 +222,9 @@ def test_clean_mpi_environment() -> None:
 	assert clean_mpi_environment(environment) == {"PATH": "/bin"}
 
 
-def test_helpers(tmp_path: Path) -> None:
-	r"""Run folder name, parameter text, unreadable status."""
-	assert run_directory(tmp_path, 7) == tmp_path / "eval_0007"
+def test_format_parameters() -> None:
+	r"""Parameters as ``name=value`` with 6 significant digits, in the given order."""
 	assert format_parameters({"b": 2.0, "a": 1.0 / 3.0}, ["a", "b"]) == "a=0.333333, b=2"
-	(tmp_path / STATUS_FILE).write_text("not json")
-	assert read_status(tmp_path) is None
-	(tmp_path / STATUS_FILE).write_text("[1, 2]")
-	assert read_status(tmp_path) is None
-
-
-@pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
-@pytest.mark.parametrize("mode", ["ok", "raise"])
-def test_two_ranks(worker: Path, tmp_path: Path, mode: str) -> None:
-	r"""``mpirun -n 2``: both ranks run; an exception on rank 1 aborts the run and is reported."""
-	result = runner(worker, mode, n_ranks=2, timeout=120.0).run({"x": 2.0}, tmp_path / "run")
-	if mode == "ok":
-		assert result.success, result.message
-		assert (result.run_dir / "rank0.txt").is_file() and (result.run_dir / "rank1.txt").is_file()
-	else:
-		assert not result.success
-		assert "RuntimeError: boom" in result.message
-		assert (result.run_dir / "failure_rank1.txt").is_file()
-
-
-def test_timeout_survives_sigterm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-	r"""A run that ignores SIGTERM is killed (SIGKILL) after the grace period."""
-	monkeypatch.setattr("fenicsoft.optimisation.runner.KILL_GRACE_PERIOD", 1.0)
-	script = tmp_path / "stubborn.py"
-	script.write_text("import signal, time\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\ntime.sleep(120)\n")
-	result = MpiRunner(script=script, timeout=2.0).run({"x": 1.0}, tmp_path / "run")
-	assert result.timed_out and not result.success
-	assert result.wall_time < 60.0
 
 
 @pytest.mark.parametrize(
@@ -234,7 +235,7 @@ def test_format_duration(seconds: float, text: str) -> None:
 	assert format_duration(seconds) == text
 
 
-def test_kill_group_of_an_ended_process(tmp_path: Path) -> None:
+def test_kill_group_of_an_ended_process() -> None:
 	r"""Killing an already ended process group does nothing (no ``ProcessLookupError``)."""
 	process = subprocess.Popen([sys.executable, "-c", "pass"], start_new_session=True)
 	process.wait()
@@ -242,9 +243,54 @@ def test_kill_group_of_an_ended_process(tmp_path: Path) -> None:
 	assert process.returncode == 0
 
 
-def test_tail(tmp_path: Path) -> None:
-	r"""Last non-empty lines joined by ``|``; a missing file gives ``""``."""
-	path = tmp_path / "log.txt"
-	path.write_text("a\n\nb\nc\n")
-	assert _tail(path, n_lines=2) == "b | c"
-	assert _tail(tmp_path / "missing.txt") == ""
+# --- entry point, in-process ------------------------------------------------------------------------------------
+
+
+class AbortingComm:
+	r"""Stand-in for ``MPI.COMM_WORLD`` (rank 0 of 1) that records ``Abort`` instead of ending."""
+
+	rank = 0
+	size = 1
+
+	def __init__(self) -> None:
+		r"""No call yet."""
+		self.calls: list[str] = []
+
+	def allgather(self, sendobj: Any) -> list[Any]:
+		r"""One rank.
+
+		Args:
+		    sendobj: Value.
+
+		Returns:
+		    ``[sendobj]``.
+		"""
+		return [sendobj]
+
+	def Abort(self, code: int) -> None:  # noqa: N802 (mpi4py name)
+		r"""Record ``Abort(code)``.
+
+		Args:
+		    code: Exit code.
+		"""
+		self.calls.append(f"Abort({code})")
+
+
+@pytest.mark.parametrize(("mode", "code"), [("ok", 0), ("fail", 1)])
+def test_main_exit_code(tmp_path: Path, mode: str, code: int) -> None:
+	r"""``python -m fenicsoft.optimisation <run_dir>`` called in-process: exit code of the outcome."""
+	prepare_run(tmp_path, FakeWorker(mode), {"x": 1.0})
+	assert main([str(tmp_path)]) == code
+
+
+def test_main_exception_aborts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+	r"""Exception: traceback in ``failure_rank0.txt``, ``Abort(1)``, no status."""
+	from mpi4py import MPI
+
+	comm = AbortingComm()
+	monkeypatch.setattr(MPI, "COMM_WORLD", comm)
+	prepare_run(tmp_path, FakeWorker("raise"), {"x": 1.0})
+	main([str(tmp_path)])
+	assert comm.calls == ["Abort(1)"]
+	assert "RuntimeError: boom" in (tmp_path / FAILURE_FILE.format(rank=0)).read_text()
+	assert read_status(tmp_path) is None

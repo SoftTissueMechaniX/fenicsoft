@@ -16,9 +16,13 @@ at a glance:
 	  date           : 2026-11-04T11:52:03
 	  host           : asimov
 	  ...
+	[worker]
+	  class          : cylinder_worker:CylinderBendingWorker
+	  settings       : {'mesh': '.../mesh/cylinder_mesh', 'times': [0.0, 0.2, ...], ...}
 	[runner]
+	  type           : MpiRunner
 	  n_ranks        : 4
-	  command        : mpirun -n 4 python3 .../simulation.py --parameters <run_dir>/parameters.json ...
+	  command        : mpirun -n 4 python3 -m fenicsoft.optimisation <run_dir>
 	                   (<run_dir>: evaluations/eval_<k>)
 	[optimiser]
 	  algorithm      : LN_NELDERMEAD
@@ -28,7 +32,8 @@ at a glance:
 	  young          : initial 2, bounds [0.2, 5]
 
 Sections: ``environment`` (date, host, user, Python, ``fenicsoft`` and ``nlopt`` versions, working directory),
-``runner`` (ranks, time-out, full command), ``optimiser`` (every :class:`~.identification.NloptSettings` field),
+``worker`` (class and settings, as in each ``worker.json``), ``runner`` (:meth:`~.runner.Runner.describe`: type,
+ranks, time-out, full command), ``optimiser`` (every :class:`~.identification.NloptSettings` field),
 ``penalty`` (failure handling), ``parameters`` (initial guess and bounds), then the caller's own sections (command
 line, model inputs...).
 
@@ -58,7 +63,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Sequence, cast
 
 from .identification import Identification, IdentificationResult, NloptSettings
-from .runner import MpiRunner, format_duration
+from .runner import format_duration
 
 #: Settings by section, then by name.
 Sections = Dict[str, Dict[str, Any]]
@@ -105,7 +110,7 @@ def run_settings(
 	r"""Settings of an identification, by section (module docstring).
 
 	Args:
-	    identification: Objective (parameters, runner, penalty).
+	    identification: Objective (parameters, worker, runner, penalty).
 	    settings: NLopt settings.
 	    extra: Caller's sections (e.g. ``{"command_line": vars(args), "inputs": dataclasses.asdict(inputs)}``),
 	        appended after the standard ones.
@@ -113,16 +118,6 @@ def run_settings(
 	Returns:
 	    Sections of JSON-friendly values.
 	"""
-	runner = identification.runner
-	if isinstance(runner, MpiRunner):
-		runner_section: Dict[str, Any] = {
-			"n_ranks": runner.n_ranks,
-			"timeout_s": runner.timeout,
-			"environment": dict(runner.environment or {}),
-			"command": " ".join(runner.command(Path("<run_dir>"))),
-		}
-	else:
-		runner_section = {"runner": repr(runner)}
 	sections: Sections = {
 		"environment": {
 			"date": datetime.now().isoformat(timespec="seconds"),
@@ -134,7 +129,8 @@ def run_settings(
 			"working_directory": os.getcwd(),
 			"output_directory": str(identification.output_dir),
 		},
-		"runner": runner_section,
+		"worker": {key: value for key, value in identification.worker.spec().items() if key != "sys_path"},
+		"runner": identification.runner.describe(),
 		"optimiser": dataclasses.asdict(settings),
 		"penalty": {
 			"failure_factor": identification.failure_factor,

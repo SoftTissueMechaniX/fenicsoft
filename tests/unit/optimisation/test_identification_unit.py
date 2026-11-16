@@ -1,8 +1,8 @@
 r"""Unit tests of :mod:`fenicsoft.optimisation.identification` with an in-process fake runner.
 
-The fake "simulation" of :math:`(a, b)` writes :math:`J = (a - 1)^2 + (b - 2)^2` in the run folder; it fails for
-:math:`a > 2.5` (non-converged), times out for :math:`b > 3.5`, so the failure handling is exercised while NLopt
-converges to :math:`(1, 2)`.
+The worker (:class:`QuadraticWorker`, run in-process by :class:`FakeRunner`) returns :math:`J = (a - 1)^2 + (b - 2)^2`;
+it fails for :math:`a > 2.5` (non-converged), times out for :math:`b > 3.5`, so the failure handling is exercised
+while NLopt converges to :math:`(1, 2)`.
 """
 
 import math
@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, Mapping
 
 import pytest
+from optimisation_fake_workers import ArrayWorker, QuadraticWorker
 
 from fenicsoft.optimisation.evaluation_log import EvaluationStatus, read_evaluation_log
 from fenicsoft.optimisation.identification import (
@@ -20,43 +21,49 @@ from fenicsoft.optimisation.identification import (
 	run_nlopt,
 )
 from fenicsoft.optimisation.parameters import BoundedParameter
-from fenicsoft.optimisation.runner import RunResult
+from fenicsoft.optimisation.run_folder import Outputs
+from fenicsoft.optimisation.runner import RunResult, SerialRunner
+from fenicsoft.optimisation.worker import Worker
 
 
 @dataclass
 class FakeRunner:
-	r"""Stand-in for :class:`~fenicsoft.optimisation.MpiRunner` (same ``run`` signature)."""
+	r""":class:`~fenicsoft.optimisation.SerialRunner`, but a time-out for :math:`b > 3.5`."""
 
-	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
-		r"""Write :math:`J` in ``run_dir/J.txt``, or fail/time out in the failure regions.
+	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Time out in the region :math:`b > 3.5`, else run in-process.
 
 		Args:
+		    worker: Simulation.
 		    parameters: :math:`\{a, b\}`.
 		    run_dir: Output folder.
 
 		Returns:
 		    Outcome.
 		"""
-		run_dir.mkdir(parents=True, exist_ok=True)
-		a, b = parameters["a"], parameters["b"]
-		if b > 3.5:
+		if parameters["b"] > 3.5:
 			return RunResult(False, None, 0.0, "time-out after 1 s", run_dir, timed_out=True)
-		if a > 2.5:
-			return RunResult(False, 1, 0.0, "simulation did not converge", run_dir)
-		(run_dir / "J.txt").write_text(repr((a - 1.0) ** 2 + (b - 2.0) ** 2))
-		return RunResult(True, 0, 0.0, "converged", run_dir)
+		return SerialRunner().run(worker, parameters, run_dir)
+
+	def describe(self) -> Dict[str, Any]:
+		r"""Settings.
+
+		Returns:
+		    Type.
+		"""
+		return {"type": "FakeRunner"}
 
 
-def read_cost(run_dir: Path) -> float:
-	r""":math:`J` written by :class:`FakeRunner`.
+def read_cost(outputs: Outputs) -> float:
+	r""":math:`J` returned by :class:`QuadraticWorker`.
 
 	Args:
-	    run_dir: Output folder.
+	    outputs: Outputs of the worker.
 
 	Returns:
 	    :math:`J`.
 	"""
-	return float((run_dir / "J.txt").read_text())
+	return float(outputs["J"][0])
 
 
 @pytest.fixture
@@ -64,6 +71,7 @@ def identification(tmp_path: Path) -> Identification:
 	r""":math:`a \in [0, 3]` (initial 2), :math:`b \in [0, 4]` (initial 3)."""
 	return Identification(
 		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 3.0, 0.0, 4.0)],
+		worker=QuadraticWorker(),
 		runner=FakeRunner(),
 		cost=read_cost,
 		output_dir=tmp_path,
@@ -85,12 +93,12 @@ def test_success_failure_timeout_penalties(identification: Identification) -> No
 
 def test_cost_errors_are_failures(identification: Identification) -> None:
 	r"""An exception or a non-finite value of ``cost`` is a failed evaluation (penalty), not a crash."""
-	identification.cost = lambda run_dir: (_ for _ in ()).throw(OSError("no .dat"))
+	identification.cost = lambda outputs: (_ for _ in ()).throw(KeyError("settlement"))
 	assert identification.evaluate({"a": 1.0, "b": 2.0}) == 1.0e3
-	identification.cost = lambda run_dir: math.inf
+	identification.cost = lambda outputs: math.inf
 	assert identification.evaluate({"a": 1.0, "b": 2.0}) == 1.0e3
 	messages = [r.message for r in identification.log.records]
-	assert messages == ["cost failed: OSError: no .dat", "non-finite objective inf"]
+	assert messages == ["cost failed: KeyError: 'settlement'", "non-finite objective inf"]
 
 
 def test_evaluate_unit(identification: Identification) -> None:
@@ -103,11 +111,27 @@ def test_invalid_identification(tmp_path: Path) -> None:
 	r"""Repeated names, :math:`f < 1` or a non-finite ``failure_value`` raise."""
 	p = BoundedParameter("a", 1.0, 0.0, 2.0)
 	with pytest.raises(ValueError):
-		Identification(parameters=[p, p], runner=FakeRunner(), cost=read_cost, output_dir=tmp_path)
+		Identification(
+			parameters=[p, p], worker=QuadraticWorker(), runner=FakeRunner(), cost=read_cost, output_dir=tmp_path
+		)
 	with pytest.raises(ValueError):
-		Identification(parameters=[p], runner=FakeRunner(), cost=read_cost, output_dir=tmp_path, failure_factor=0.5)
+		Identification(
+			parameters=[p],
+			worker=QuadraticWorker(),
+			runner=FakeRunner(),
+			cost=read_cost,
+			output_dir=tmp_path,
+			failure_factor=0.5,
+		)
 	with pytest.raises(ValueError):
-		Identification(parameters=[p], runner=FakeRunner(), cost=read_cost, output_dir=tmp_path, failure_value=math.nan)
+		Identification(
+			parameters=[p],
+			worker=QuadraticWorker(),
+			runner=FakeRunner(),
+			cost=read_cost,
+			output_dir=tmp_path,
+			failure_value=math.nan,
+		)
 
 
 @pytest.mark.parametrize(
@@ -148,6 +172,7 @@ def test_run_nlopt_no_success(tmp_path: Path) -> None:
 	pytest.importorskip("nlopt")
 	identification = Identification(
 		parameters=[BoundedParameter("a", 2.8, 2.6, 3.0), BoundedParameter("b", 1.0, 0.0, 2.0)],
+		worker=QuadraticWorker(),
 		runner=FakeRunner(),
 		cost=read_cost,
 		output_dir=tmp_path,
@@ -177,10 +202,11 @@ def test_run_nlopt_forced_stop(tmp_path: Path) -> None:
 
 		calls = 0
 
-		def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
 			r"""Run, or raise ``nlopt.ForcedStop`` at the 4th call.
 
 			Args:
+			    worker: Simulation.
 			    parameters: :math:`\{a, b\}`.
 			    run_dir: Output folder.
 
@@ -190,10 +216,11 @@ def test_run_nlopt_forced_stop(tmp_path: Path) -> None:
 			StoppingRunner.calls += 1
 			if StoppingRunner.calls == 4:
 				raise nlopt.ForcedStop("stop")
-			return super().run(parameters, run_dir)
+			return super().run(worker, parameters, run_dir)
 
 	identification = Identification(
 		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 3.0, 0.0, 4.0)],
+		worker=QuadraticWorker(),
 		runner=StoppingRunner(),
 		cost=read_cost,
 		output_dir=tmp_path,
@@ -258,6 +285,7 @@ def crs2_history(output_dir: Path, population: int, seed: int) -> list[Dict[str,
 	"""
 	identification = Identification(
 		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 3.0, 0.0, 4.0)],
+		worker=QuadraticWorker(),
 		runner=FakeRunner(),
 		cost=read_cost,
 		output_dir=output_dir,
@@ -290,10 +318,11 @@ class RaisingRunner(FakeRunner):
 		self.error = error
 		self.calls = 0
 
-	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
 		r"""Run, or raise ``error`` at the 2nd call.
 
 		Args:
+		    worker: Simulation.
 		    parameters: :math:`\{a, b\}`.
 		    run_dir: Output folder.
 
@@ -303,7 +332,7 @@ class RaisingRunner(FakeRunner):
 		self.calls += 1
 		if self.calls == 2:
 			raise self.error
-		return super().run(parameters, run_dir)
+		return super().run(worker, parameters, run_dir)
 
 
 @pytest.mark.parametrize(("error_name", "code"), [("RoundoffLimited", -4), ("RuntimeError", -1)])
@@ -313,6 +342,7 @@ def test_run_nlopt_stopped_by_nlopt_errors(tmp_path: Path, error_name: str, code
 	error = nlopt.RoundoffLimited("roundoff") if error_name == "RoundoffLimited" else RuntimeError("failure")
 	identification = Identification(
 		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 3.0, 0.0, 4.0)],
+		worker=QuadraticWorker(),
 		runner=RaisingRunner(error),
 		cost=read_cost,
 		output_dir=tmp_path,
@@ -331,3 +361,42 @@ def test_gradient_request_is_refused(identification: Identification) -> None:
 	with pytest.raises(ValueError, match="gradient was requested"):
 		run_nlopt(identification, settings)
 	assert identification.log.records == []
+
+
+def test_worker_checked_at_construction(tmp_path: Path) -> None:
+	r"""A worker that cannot be rebuilt from ``worker.json`` raises before any simulation."""
+	with pytest.raises(TypeError, match="not JSON-friendly"):
+		Identification(
+			parameters=[BoundedParameter("a", 1.0, 0.0, 2.0)],
+			worker=ArrayWorker(),
+			runner=FakeRunner(),
+			cost=read_cost,
+			output_dir=tmp_path,
+		)
+
+
+def test_simulate_outside_the_log(identification: Identification, tmp_path: Path) -> None:
+	r"""Extra runs (another worker allowed) are neither logged nor counted."""
+	result = identification.simulate({"a": 2.0, "b": 2.0}, tmp_path / "extra")
+	assert result.success and result.outputs is not None and read_cost(result.outputs) == pytest.approx(1.0, rel=1e-14)
+	shifted = identification.simulate({"a": 2.0, "b": 2.0}, tmp_path / "x", worker=QuadraticWorker(optimum=(2.0, 2.0)))
+	assert shifted.outputs is not None and read_cost(shifted.outputs) == 0.0
+	assert identification.log.records == []
+
+
+def test_outputs_at_reuses_a_logged_evaluation(identification: Identification, tmp_path: Path) -> None:
+	r"""Logged success: its ``outputs.json``, no new run; otherwise a new run (None if it fails)."""
+	identification.evaluate({"a": 2.0, "b": 3.0})
+	record = identification.find_logged({"a": 2.0 * (1 + 1e-12), "b": 3.0})
+	assert record is not None and record.index == 1
+	outputs = identification.outputs_at({"a": 2.0, "b": 3.0}, tmp_path / "unused")
+	assert outputs is not None and read_cost(outputs) == pytest.approx(2.0, rel=1e-14)
+	assert not (tmp_path / "unused").exists()
+	assert identification.find_logged({"a": 1.0, "b": 3.0}) is None
+	new = identification.outputs_at({"a": 1.0, "b": 3.0}, tmp_path / "new")
+	assert new is not None and read_cost(new) == pytest.approx(1.0, rel=1e-14)
+	assert identification.outputs_at({"a": 3.0, "b": 3.0}, tmp_path / "failed") is None
+	(Path(record.run_dir) / "outputs.json").unlink()  # logged run without its outputs: run again
+	again = identification.outputs_at({"a": 2.0, "b": 3.0}, tmp_path / "again")
+	assert again is not None and (tmp_path / "again" / "outputs.json").is_file()
+	assert len(identification.log.records) == 1

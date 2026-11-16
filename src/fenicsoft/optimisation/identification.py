@@ -4,14 +4,24 @@ r"""Parameter identification: bounded NLopt minimisation of a misfit, one MPI si
 	\mathbf p^\star = \arg\min_{\mathbf p \in \prod_i [a_i, b_i]} J(\mathbf p), \qquad
 	J(\mathbf p) = \mathrm{cost}\big(\text{outputs of the simulation at } \mathbf p\big)
 
-The driver (this module, serial) evaluates :math:`J` by
+The three user pieces and how they couple:
 
-1. running the simulation script on ``n_ranks`` MPI ranks (:class:`~fenicsoft.optimisation.runner.MpiRunner`) in
-   ``<output_dir>/evaluations/eval_<k>``;
-2. computing :math:`J` from that folder with the user's ``cost`` (e.g. a scaled RMSE,
+.. code-block:: text
+
+	Identification.evaluate(p)
+	  result = runner.run(worker, p, run_dir)      Runner executes the Worker (in-process or MPI subprocess)
+	  J      = cost(result.outputs)                 cost: {name: array} -> float (e.g. scaled RMSE)
+	  log.append(p, J, status)                      evaluations.csv
+
+1. the :class:`~fenicsoft.optimisation.worker.Worker` (``simulate(p) -> {name: array}``) is run by the
+   :class:`~fenicsoft.optimisation.runner.Runner` in ``<output_dir>/evaluations/eval_<k>``;
+2. :math:`J` is computed from its outputs (arrays, no file) by the user's ``cost`` (e.g. a scaled RMSE,
    :mod:`fenicsoft.optimisation.error`);
-3. logging the parameters, :math:`J` and the status in ``<output_dir>/evaluations.csv``
+3. the parameters, :math:`J` and the status are logged in ``<output_dir>/evaluations.csv``
    (:class:`~fenicsoft.optimisation.evaluation_log.EvaluationLog`).
+
+Simulations outside the optimisation (re-run at the optimum with more outputs, run at the initial guess) use the
+same worker and runner: :meth:`Identification.simulate` and :meth:`Identification.outputs_at`.
 
 A failed simulation (non-converged, crash, time-out, or ``cost`` error) is logged and returns the penalty
 :math:`J_{fail} = f \max_k J_k` (successful :math:`J_k` so far; :math:`J_{fail}` = ``failure_value`` before the first
@@ -57,24 +67,27 @@ from .parameters import (
 	initial_values,
 	to_unit_vector,
 )
-from .runner import Runner, format_duration, format_parameters, run_directory
+from .run_folder import Outputs, read_outputs, run_directory
+from .runner import Runner, RunResult, format_duration, format_parameters
+from .worker import Worker
 
 logger = logging.getLogger(__name__)
 
-#: ``cost(run_dir) -> J``: objective from the outputs of a converged simulation.
-CostFunction = Callable[[Path], float]
+#: ``cost(outputs) -> J``: objective from the measured quantities of a converged simulation.
+CostFunction = Callable[[Outputs], float]
 #: NLopt algorithms that drive a local sub-optimiser (:attr:`NloptSettings.local_algorithm`).
 NEEDS_LOCAL_ALGORITHM = ("GN_MLSL", "GN_MLSL_LDS", "LN_AUGLAG", "LN_AUGLAG_EQ")
 
 
 @dataclass
 class Identification:
-	r"""Objective :math:`J(\mathbf p)` evaluated by MPI simulations, with a log and failure handling.
+	r"""Objective :math:`J(\mathbf p) = \mathrm{cost}(\mathrm{worker}(\mathbf p))`, with a log and failure handling.
 
 	Attributes:
 	    parameters: Identified parameters (bounds, initial guesses).
-	    runner: Launcher of the simulation script (:class:`~fenicsoft.optimisation.runner.MpiRunner`).
-	    cost: ``cost(run_dir) -> J`` of a converged simulation.
+	    worker: Simulation (:class:`~fenicsoft.optimisation.worker.Worker`).
+	    runner: Executes the worker (:class:`~fenicsoft.optimisation.runner.SerialRunner`, ``MpiRunner``).
+	    cost: ``cost(outputs) -> J`` of a converged simulation.
 	    output_dir: Root folder (``evaluations/``, ``evaluations.csv``).
 	    failure_factor: :math:`f` of the penalty :math:`J_{fail} = f \max_k J_k`.
 	    failure_value: Penalty before the first success.
@@ -82,6 +95,7 @@ class Identification:
 	"""
 
 	parameters: Sequence[BoundedParameter]
+	worker: Worker
 	runner: Runner
 	cost: CostFunction
 	output_dir: Path
@@ -90,12 +104,14 @@ class Identification:
 	log: EvaluationLog = field(init=False)
 
 	def __post_init__(self) -> None:
-		r"""Check the parameters and the penalty, create the log.
+		r"""Check the parameters, the penalty and the worker spec, create the log.
 
 		Raises:
-		    ValueError: Repeated parameter names, :math:`f < 1` or ``failure_value`` not finite.
+		    ValueError: Repeated parameter names, :math:`f < 1`, ``failure_value`` not finite, or a worker that
+		        cannot be rebuilt from ``worker.json`` (:meth:`~fenicsoft.optimisation.worker.Worker.spec`).
 		"""
 		check_unique_names(self.parameters)
+		self.worker.spec()  # fail now, not at the first evaluation
 		if self.failure_factor < 1.0:
 			raise ValueError(f"failure_factor must be >= 1, got {self.failure_factor}.")
 		if not math.isfinite(self.failure_value):
@@ -132,13 +148,13 @@ class Identification:
 		logger.info(f"[eval {index:4d}] {format_parameters(values, self.names)}")
 
 		start = time.perf_counter()
-		result = self.runner.run(values, run_dir)
+		result = self.runner.run(self.worker, values, run_dir)
 		status = EvaluationStatus.TIMEOUT if result.timed_out else EvaluationStatus.FAILED
 		message = result.message
 		objective = math.nan
-		if result.success:
+		if result.success and result.outputs is not None:
 			try:
-				objective = float(self.cost(run_dir))
+				objective = float(self.cost(result.outputs))
 			except Exception as error:  # a broken output is a failed evaluation, not a stopped optimisation
 				message = f"cost failed: {type(error).__name__}: {error}"
 			else:
@@ -164,6 +180,55 @@ class Identification:
 		else:
 			logger.warning(f"[eval {index:4d}] {status.value}: {message} -> penalty J = {objective:.3e}")
 		return objective
+
+	def simulate(self, values: Mapping[str, float], run_dir: Path, worker: Optional[Worker] = None) -> RunResult:
+		r"""One simulation outside the optimisation (not logged, not counted), e.g. the re-run at the optimum.
+
+		Args:
+		    values: Physical parameters by name.
+		    run_dir: Run folder.
+		    worker: Worker to run instead of :attr:`worker`, e.g. ``dataclasses.replace(worker, write_solution=True)``.
+
+		Returns:
+		    Outcome, with the outputs on success.
+		"""
+		result = self.runner.run(worker or self.worker, values, run_dir)
+		logger.info(f"Run at {format_parameters(values, self.names)} ({run_dir}): {result.message}")
+		return result
+
+	def find_logged(self, values: Mapping[str, float], rel_tol: float = 1.0e-9) -> Optional[EvaluationRecord]:
+		r"""Successful logged evaluation at ``values`` (each parameter within ``rel_tol``).
+
+		Args:
+		    values: Physical parameters by name.
+		    rel_tol: Relative tolerance on each parameter.
+
+		Returns:
+		    The first such record, or None.
+		"""
+		for record in self.log.records:
+			if record.succeeded and all(
+				math.isclose(record.parameters[name], values[name], rel_tol=rel_tol, abs_tol=0.0) for name in self.names
+			):
+				return record
+		return None
+
+	def outputs_at(self, values: Mapping[str, float], run_dir: Path) -> Optional[Outputs]:
+		r"""Outputs at ``values``: those of a logged evaluation if any (no new solve), else of a new run in ``run_dir``.
+
+		Args:
+		    values: Physical parameters by name (e.g. the initial guess).
+		    run_dir: Folder of the new run, if needed.
+
+		Returns:
+		    Outputs, or None if the simulation failed.
+		"""
+		record = self.find_logged(values)
+		if record is not None:
+			outputs = read_outputs(Path(record.run_dir))
+			if outputs is not None:
+				return outputs
+		return self.simulate(values, run_dir).outputs
 
 	def evaluate_unit(self, unit_values: Union[Sequence[float], FloatArray]) -> float:
 		r""":meth:`evaluate` at the scaled variables :math:`\hat{\mathbf p}`.

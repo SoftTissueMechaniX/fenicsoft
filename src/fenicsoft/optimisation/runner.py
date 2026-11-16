@@ -1,45 +1,48 @@
-r"""Run one simulation in a subprocess, on :math:`n` MPI ranks, from a serial driver.
-
-The optimiser runs in a plain ``python3`` process (one rank); each evaluation launches
+r"""Runners: execute a :class:`~fenicsoft.optimisation.worker.Worker` at given parameters, in a run folder.
 
 .. code-block:: text
 
-	mpirun -n <n_ranks> python3 <script> --parameters <run_dir>/parameters.json --output-dir <run_dir> [args]
+	Identification.evaluate(p) --> runner.run(worker, p, run_dir) --> RunResult(success, outputs, ...)
+	                                  |
+	          SerialRunner            |   MpiRunner
+	          worker.simulate(p) in   |   mpirun -n N python3 -m fenicsoft.optimisation <run_dir>
+	          this process            |   (subprocess, own process group, time-out, logs)
 
-(plain ``python3 <script> ...`` when ``n_ranks == 1``) and waits for it. Contract with the script (see
-:func:`fenicsoft.optimisation.worker.run_worker`):
+Both write the same run folder (:mod:`.run_folder`: ``worker.json``, ``parameters.json``, ``outputs.json``,
+``status.json``) and return the same :class:`RunResult`, outputs as arrays. ``run`` never raises on a simulation
+failure (non-convergence, crash, time-out): the outcome is in the result, so the optimisation can go on.
 
-* inputs: ``parameters.json`` (``{name: value}``) and the output folder;
-* outputs: ``status.json`` (``{"success": bool, "message": str}``, rank 0) and the script's own result files;
-* exit code 0 on success.
-
-A simulation is a success only if it exits with code 0 **and** ``status.json`` says so; a crash, a non-converged
-solve or a time-out is reported in :class:`RunResult` (never raised), so the optimisation can go on.
-Logs: ``stdout.log`` / ``stderr.log`` in the run folder.
+* :class:`SerialRunner`: one process, no time-out; for cheap models, tests and debugging (breakpoints in
+  ``simulate``). Imports ``dolfin`` in the driver if the worker does.
+* :class:`MpiRunner`: ``n_ranks`` MPI ranks in a subprocess (plain ``python3`` when ``n_ranks == 1``); a crash or a
+  hang of the simulation cannot take the driver down. Success = exit code 0 **and** ``status.json`` success.
 """
 
 import functools
-import json
 import os
 import shutil
 import signal
 import subprocess
 import sys
 import time
+import traceback
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, List, Mapping, Optional, Protocol, Sequence, Tuple, cast
+from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
 
-#: Parameters written by the runner, read by the worker.
-PARAMETERS_FILE = "parameters.json"
-#: Outcome written by the worker (rank 0).
-STATUS_FILE = "status.json"
-#: Traceback written by a worker rank before it aborts (``{rank}`` is replaced).
-FAILURE_FILE = "failure_rank{rank}.txt"
-#: Standard output of the simulation.
-STDOUT_FILE = "stdout.log"
-#: Standard error of the simulation.
-STDERR_FILE = "stderr.log"
+from .run_folder import (
+	FAILURE_FILE,
+	STDERR_FILE,
+	STDOUT_FILE,
+	Outputs,
+	prepare_run,
+	read_outputs,
+	read_status,
+	tail,
+	write_status,
+)
+from .worker import Worker, run_worker
+
 #: Prefixes of the MPI variables of the driver, dropped from the child environment.
 MPI_ENVIRONMENT_PREFIXES = ("OMPI_", "PMIX_", "PMI_", "HYDRA_")
 #: Seconds left to the simulation between SIGTERM and SIGKILL on a time-out.
@@ -51,12 +54,13 @@ class RunResult:
 	r"""Outcome of one simulation.
 
 	Attributes:
-	    success: Exit code 0 and ``status.json`` success.
+	    success: Converged (and, for a subprocess, exit code 0).
 	    returncode: Exit code (None if killed after the time-out).
 	    wall_time: Wall-clock time (s).
 	    message: Worker message, or failure reason.
-	    run_dir: Output folder.
+	    run_dir: Run folder.
 	    timed_out: Killed after the time limit.
+	    outputs: Measured quantities (1D arrays by name) if success, else None.
 	"""
 
 	success: bool
@@ -65,26 +69,69 @@ class RunResult:
 	message: str
 	run_dir: Path
 	timed_out: bool = False
+	outputs: Optional[Outputs] = None
 
 
 class Runner(Protocol):
-	r"""Anything that runs one simulation: :class:`MpiRunner`, or a test double.
+	r"""Executes a worker: :class:`SerialRunner`, :class:`MpiRunner`, or a test double."""
 
-	``run(parameters, run_dir)`` must never raise on a simulation failure: the outcome is in the
-	:class:`RunResult`.
-	"""
-
-	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
-		r"""Run the simulation with ``parameters``, outputs in ``run_dir``.
+	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Run ``worker`` at ``parameters`` in ``run_dir``; never raises on a simulation failure.
 
 		Args:
+		    worker: Simulation.
 		    parameters: Physical parameters by name.
-		    run_dir: Output folder.
+		    run_dir: Run folder.
 
 		Returns:
-		    Outcome.
+		    Outcome, with the outputs on success.
 		"""
 		...  # pragma: no cover (protocol: no body)
+
+	def describe(self) -> Dict[str, Any]:
+		r"""Settings of the runner, for ``run_settings.json``.
+
+		Returns:
+		    JSON-friendly settings.
+		"""
+		...  # pragma: no cover (protocol: no body)
+
+
+@dataclass(frozen=True)
+class SerialRunner:
+	r"""Runs the worker in this process (one rank, no time-out, no log capture)."""
+
+	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Call ``worker.simulate``; any exception is a failed run (traceback in ``failure_rank0.txt``).
+
+		Args:
+		    worker: Simulation.
+		    parameters: Physical parameters by name.
+		    run_dir: Run folder.
+
+		Returns:
+		    Outcome, with the outputs on success.
+		"""
+		start = time.perf_counter()
+		run_dir = prepare_run(run_dir, worker, parameters)
+		try:
+			outcome = run_worker(worker, parameters, run_dir)
+		except Exception as error:  # a bug of the simulation is a failed evaluation, not a stopped optimisation
+			(run_dir / FAILURE_FILE.format(rank=0)).write_text(traceback.format_exc())
+			message = f"{type(error).__name__}: {error}"
+			write_status(run_dir, False, message)
+			return RunResult(False, 1, time.perf_counter() - start, message, run_dir)
+		code = 0 if outcome.success else 1
+		wall_time = time.perf_counter() - start
+		return RunResult(outcome.success, code, wall_time, outcome.message, run_dir, outputs=outcome.outputs)
+
+	def describe(self) -> Dict[str, Any]:
+		r"""Settings of the runner.
+
+		Returns:
+		    ``{"type": "SerialRunner", "n_ranks": 1}``.
+		"""
+		return {"type": "SerialRunner", "n_ranks": 1}
 
 
 @functools.lru_cache(maxsize=None)
@@ -125,60 +172,24 @@ def clean_mpi_environment(environment: Optional[Mapping[str, str]] = None) -> Di
 	return {key: value for key, value in environment.items() if not key.startswith(MPI_ENVIRONMENT_PREFIXES)}
 
 
-def _tail(path: Path, n_lines: int = 3) -> str:
-	"""Last non-empty lines of a text file.
-
-	Args:
-	    path: File (may not exist).
-	    n_lines: Number of lines.
-
-	Returns:
-	    Lines joined by ``" | "`` (empty if no file).
-	"""
-	if not path.is_file():
-		return ""
-	lines = [line.strip() for line in path.read_text(errors="replace").splitlines() if line.strip()]
-	return " | ".join(lines[-n_lines:])
-
-
-def read_status(run_dir: Path) -> Optional[Dict[str, object]]:
-	r"""``status.json`` of a run.
-
-	Args:
-	    run_dir: Output folder.
-
-	Returns:
-	    Its content, or None if missing or unreadable.
-	"""
-	try:
-		status: object = json.loads((run_dir / STATUS_FILE).read_text())
-	except (OSError, ValueError):
-		return None
-	return cast(Dict[str, object], status) if isinstance(status, dict) else None
-
-
 @dataclass(frozen=True)
 class MpiRunner:
-	r"""Launcher of a simulation script on ``n_ranks`` MPI ranks.
+	r"""Runs the worker on ``n_ranks`` MPI ranks: ``mpirun -n N python3 -m fenicsoft.optimisation <run_dir>``.
 
 	Attributes:
-	    script: Simulation script (worker).
 	    n_ranks: MPI ranks; 1: plain ``python`` (no ``mpirun``).
 	    python: Python interpreter of the simulation.
 	    mpirun: ``mpirun`` executable.
 	    mpirun_args: Extra ``mpirun`` arguments (e.g. ``("--bind-to", "core")``), after :func:`mpirun_flags`.
-	    script_args: Extra script arguments, after ``--output-dir``.
 	    timeout: Wall-clock limit of one simulation (s); None: no limit.
-	    cwd: Working directory of the simulation; default: the script folder.
+	    cwd: Working directory of the simulation; default: the run folder.
 	    environment: Extra environment variables of the simulation (e.g. ``{"OMP_NUM_THREADS": "1"}``).
 	"""
 
-	script: Path
 	n_ranks: int = 1
 	python: str = sys.executable
 	mpirun: str = "mpirun"
 	mpirun_args: Tuple[str, ...] = ()
-	script_args: Tuple[str, ...] = ()
 	timeout: Optional[float] = None
 	cwd: Optional[Path] = None
 	environment: Optional[Mapping[str, str]] = None
@@ -198,47 +209,48 @@ class MpiRunner:
 			raise FileNotFoundError(f"'{self.mpirun}' not found: needed for n_ranks = {self.n_ranks}.")
 
 	def command(self, run_dir: Path) -> List[str]:
-		r"""Command line of a run.
+		r"""Command line of a run (specific to this runner: a subprocess launcher).
 
 		Args:
-		    run_dir: Output folder.
+		    run_dir: Run folder.
 
 		Returns:
-		    ``[mpirun, flags, -n, N,] python, script, --parameters, ..., --output-dir, run_dir, script_args``.
+		    ``[mpirun, flags, -n, N,] python, -m, fenicsoft.optimisation, run_dir``.
 		"""
 		launcher: List[str] = []
 		if self.n_ranks > 1:
 			launcher = [self.mpirun, *mpirun_flags(self.mpirun), *self.mpirun_args, "-n", str(self.n_ranks)]
-		return [
-			*launcher,
-			self.python,
-			str(Path(self.script).resolve()),
-			"--parameters",
-			str(run_dir / PARAMETERS_FILE),
-			"--output-dir",
-			str(run_dir),
-			*self.script_args,
-		]
+		return [*launcher, self.python, "-m", "fenicsoft.optimisation", str(run_dir)]
 
-	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
-		r"""Run the script with ``parameters``; never raises on a simulation failure.
-
-		Writes ``parameters.json`` in ``run_dir`` (created; a stale ``status.json`` is removed), runs the command,
-		kills its whole process group after ``timeout``, then reads ``status.json``.
-
-		Args:
-		    parameters: Physical parameters by name.
-		    run_dir: Output folder.
+	def describe(self) -> Dict[str, Any]:
+		r"""Settings of the runner.
 
 		Returns:
-		    Outcome.
+		    Type, ranks, time-out, extra environment and full command.
 		"""
-		run_dir = Path(run_dir).resolve()
-		run_dir.mkdir(parents=True, exist_ok=True)
-		for stale in (run_dir / STATUS_FILE, *run_dir.glob(FAILURE_FILE.format(rank="*"))):
-			stale.unlink(missing_ok=True)
-		(run_dir / PARAMETERS_FILE).write_text(json.dumps({k: float(v) for k, v in parameters.items()}, indent=1))
+		return {
+			"type": "MpiRunner",
+			"n_ranks": self.n_ranks,
+			"timeout_s": self.timeout,
+			"environment": dict(self.environment or {}),
+			"command": " ".join(self.command(Path("<run_dir>"))),
+		}
 
+	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Run ``worker`` in a subprocess; never raises on a simulation failure.
+
+		Writes ``worker.json`` and ``parameters.json`` (files of a previous run removed), runs :meth:`command`,
+		kills its whole process group after ``timeout``, then reads ``status.json`` and ``outputs.json``.
+
+		Args:
+		    worker: Simulation (importable class, JSON-friendly settings: :meth:`Worker.spec`).
+		    parameters: Physical parameters by name.
+		    run_dir: Run folder.
+
+		Returns:
+		    Outcome, with the outputs on success.
+		"""
+		run_dir = prepare_run(run_dir, worker, parameters)
 		environment = clean_mpi_environment()
 		environment.update(self.environment or {})
 		start = time.perf_counter()
@@ -250,7 +262,7 @@ class MpiRunner:
 					stdout=stdout,
 					stderr=stderr,
 					stdin=subprocess.DEVNULL,
-					cwd=str(self.cwd or Path(self.script).resolve().parent),
+					cwd=str(self.cwd or run_dir),
 					env=environment,
 					start_new_session=True,  # own process group: a time-out kills mpirun and every rank
 				)
@@ -266,10 +278,10 @@ class MpiRunner:
 		return self._result(run_dir, returncode, wall_time, timed_out)
 
 	def _result(self, run_dir: Path, returncode: Optional[int], wall_time: float, timed_out: bool) -> RunResult:
-		r"""Outcome from the exit code, ``status.json`` and the logs.
+		r"""Outcome from the exit code, ``status.json``, ``outputs.json`` and the logs.
 
 		Args:
-		    run_dir: Output folder.
+		    run_dir: Run folder.
 		    returncode: Exit code (None if killed).
 		    wall_time: Wall-clock time (s).
 		    timed_out: Killed after the time limit.
@@ -280,15 +292,18 @@ class MpiRunner:
 		if timed_out:
 			return RunResult(False, None, wall_time, f"time-out after {self.timeout} s", run_dir, timed_out=True)
 		status = read_status(run_dir)
-		if status is not None:
-			success = bool(status.get("success", False)) and returncode == 0
-			message = str(status.get("message", ""))
-			if returncode != 0 and status.get("success", False):
-				message = f"exit code {returncode} after a reported success"
-			return RunResult(success, returncode, wall_time, message, run_dir)
-		failures = sorted(run_dir.glob(FAILURE_FILE.format(rank="*")))
-		reason = _tail(failures[0], n_lines=1) if failures else _tail(run_dir / STDERR_FILE)
-		return RunResult(False, returncode, wall_time, f"exit code {returncode}, no status: {reason}", run_dir)
+		if status is None:
+			failures = sorted(run_dir.glob(FAILURE_FILE.format(rank="*")))
+			reason = tail(failures[0], n_lines=1) if failures else tail(run_dir / STDERR_FILE)
+			return RunResult(False, returncode, wall_time, f"exit code {returncode}, no status: {reason}", run_dir)
+		reported = bool(status.get("success", False))
+		message = str(status.get("message", ""))
+		if reported and returncode != 0:
+			return RunResult(False, returncode, wall_time, f"exit code {returncode} after a reported success", run_dir)
+		outputs = read_outputs(run_dir) if reported else None
+		if reported and outputs is None:
+			return RunResult(False, returncode, wall_time, "success reported but no valid outputs.json", run_dir)
+		return RunResult(reported, returncode, wall_time, message, run_dir, outputs=outputs)
 
 
 def _kill_group(process: subprocess.Popen[bytes]) -> None:
@@ -306,19 +321,6 @@ def _kill_group(process: subprocess.Popen[bytes]) -> None:
 			process.wait()
 	except ProcessLookupError:  # already ended
 		pass
-
-
-def run_directory(root: Path, index: int) -> Path:
-	r"""Folder of evaluation ``index``: ``<root>/eval_<index:04d>``.
-
-	Args:
-	    root: Folder of all evaluations.
-	    index: Evaluation number.
-
-	Returns:
-	    Folder path (not created).
-	"""
-	return Path(root) / f"eval_{index:04d}"
 
 
 def format_parameters(parameters: Mapping[str, float], names: Optional[Sequence[str]] = None) -> str:
