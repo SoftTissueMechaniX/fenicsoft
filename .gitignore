@@ -29,6 +29,8 @@ MANIFEST
 # Virtual Environments
 .env
 .venv
+.venv*/
+*_venv/
 env/
 venv/
 ENV/
@@ -130,6 +132,7 @@ slurm-*.out
 !**/resources/**/*.svg
 !**/resources/**/*.pdf
 !**/resources/**/*.csv
+!**/resources/**/*.xlsx
 
 # --------------------------------------------------------------------
 # 7. IDE & System
@@ -152,3 +155,9 @@ htmlcov/
 # documentation build
 *api_toc.md
 docs/src/api/
+
+# demos/applications/mostert2026_constraints: sweep outputs (outputs_sweep/ matched in section 5),
+# cached HDF5 extracts and rendered figures of the article, LaTeX by-products of the TikZ schematics
+demos/applications/mostert2026_constraints/figures/cache/
+demos/applications/mostert2026_constraints/figures/out/
+*.aux
