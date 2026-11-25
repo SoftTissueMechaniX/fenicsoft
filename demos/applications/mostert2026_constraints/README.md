@@ -17,6 +17,48 @@ doi:10.1038/s42003-026-10121-2, Fig. S5A); the two discs bracket it.
 `figures/tikz/bcs_all.tex` gathers the three schematics; `figures/make_all.sh` compiles them to PDF (`pdflatex`) and
 exports the SVG copies shown in the documentation (`docs/src/_static/resources/mostert2026_constraints_*.svg`).
 
+## Environment
+
+The simulations need FEniCS 2019 (legacy `dolfin`), the restructured `dolfin_mech` and `fenicsoft`; the
+post-processing needs only a plain Python 3 (see [Run](#run)). The simulations run in the Docker image
+`fenicsoft:latest` ([Docker](https://docs.docker.com/get-started/)), which stacks:
+
+| Layer | Source |
+| --- | --- |
+| FEniCS 2019.2 (legacy) + Gmsh | base image `ghcr.io/scientificcomputing/fenics-gmsh:2024-05-30` ([scientificcomputing/packages](https://github.com/scientificcomputing/packages), [FEniCS project](https://fenicsproject.org/)) |
+| `dolfin_mech` (restructured) | `master` of [dolfin_mech_devel_lavigne](https://github.com/th0maslavigne/dolfin_mech_devel_lavigne) ([docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne)), built on [dolfin_mech](https://github.com/mgenet/dolfin_mech) |
+| `fenicsoft` | installed from the source tree of the clone the image is built from (`src/`, with its `[dev,docs]` extras) |
+| Python packages | `numpy<1.23` (FEniCS 2019), `pyvista`, `meshio`, `h5py`, `pandas`, … (see the Dockerfile) |
+
+**Dockerfiles.** They live in the fenicsoft repository, not in this folder: `docker/fenicsoft/Dockerfile` (this image),
+`docker/dolfin_mech/Dockerfile` and `docker/dolfin/Dockerfile` (development container), paths relative to the root of
+the fenicsoft clone (`../../../docker/fenicsoft/Dockerfile` from this folder when it sits in
+`fenicsoft/demos/applications/`). If this folder was copied elsewhere (for instance into the repository of the
+article), clone fenicsoft first: the image is always built from the root of a fenicsoft clone, which is the build
+context (the Dockerfile copies `pyproject.toml`, `README.md`, `LICENSE`, `src/`, `docs/`, `asimov/` and `.git/` for the
+version number).
+
+**Build** (from the root of the fenicsoft clone; `USER_ID`/`GROUP_ID` give the container user your ids, so that the
+case folders written through the bind mounts belong to you):
+
+```bash
+cd /path/to/fenicsoft
+docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) \
+    -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .
+# Apple silicon (ARM64): add --platform linux/amd64 (x86_64 emulation)
+```
+
+`launch_sweep.sh` checks that the image exists and records the versions actually imported (`fenicsoft`,
+`dolfin_mech`) in `$SWEEP_DIR/image.txt`. Another image providing fenicsoft and `dolfin_mech` (for instance one pulled
+from a registry) is used with `IMAGE_NAME=<image>`; `FENICSOFT_DIR=<clone>` mounts the `src/` of another fenicsoft clone
+first on `PYTHONPATH`, without rebuilding the image.
+
+**Versions of the article runs** (`image.txt` of the sweep, November 2026): fenicsoft
+`2026.11.16.0.dev726+gb085bc5ed.d20261117`, `dolfin_mech` `2026.8.25.0.dev415+gdb3d7ead2`, base image
+`fenics-gmsh:2024-05-30`. The Dockerfile installs the current `master` of `dolfin_mech` and the current fenicsoft
+source, so a later build may differ. The versions (fenicsoft release tag, `dolfin_mech` commit, image) will be
+frozen by a release at the acceptance of the article.
+
 ## Problem
 
 Unknowns (dimensionless solve, SI inputs and outputs): displacement $\mathbf u$ (CG2), pore pressure $p$ (CG1),
@@ -124,8 +166,8 @@ SWEEP_DIR=outputs_sweep python3 collect_sweep.py
 
 Options (environment, see the header of `launch_sweep.sh`): `SWEEP_DIR`, `FMAX_KPA_LIST`, `K_E`, `K_P`,
 `PEE_VARIANT`, `K_2P`, `LMBDA_OPT`, `WIDTH_FL`, `RELEASE_DURATION`, `MAX_JOBS_PILLARS`, `MAX_JOBS_CYLINDER`,
-`N_RANKS_PILLARS` (30), `N_RANKS_CYLINDER` (16), `FENICSOFT_DIR`, `FORCE=1`. Cost: pillars ≈ 8–14 h per case on
-30 cores, disc ≈ 5 h on 16 cores.
+`N_RANKS_PILLARS` (30), `N_RANKS_CYLINDER` (16), `FENICSOFT_DIR`, `FORCE=1`. Cost at 80 kPa: pillars 7.5 h
+(stage A) + 2.4 h (stage B) on 30 processes, free and held discs 3.6 and 4.6 h on 16 processes.
 
 One case by hand (from the case folder holding `case.json`, `<demo>` = this folder, wherever it is):
 

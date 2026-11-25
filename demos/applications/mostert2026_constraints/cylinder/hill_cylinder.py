@@ -341,7 +341,7 @@ class UserInputs:
 				max_dt=0.5,
 				write_period=1,
 				activation=ActivePowerConfig.ramp(ini=0.0, fin=1.0),
-			),  # ramp 0 -> 10 s, dt <= 0.1 s ~ t0 / 10: pressure build-up resolved, every substep written
+			),  # ramp 0 -> 10 s, dt 0.05-0.5 s (0.2 s ~ t0 / 5 in practice), every substep written
 			ActivatedStep(
 				duration=110.0,
 				init_dt=0.2,
