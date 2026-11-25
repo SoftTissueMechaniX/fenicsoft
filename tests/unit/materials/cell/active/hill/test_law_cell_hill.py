@@ -21,15 +21,19 @@ def test_pk2_uses_phi_c_not_phi_c_over_j(hill_setup: Any) -> None:
 	hill_setup.u.interpolate(dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1))
 	i4 = 1.1**2
 	expected = PHI_C * (K_E / 4.0) * (i4 - 1.0 / i4) / i4
-	assert math.isclose(hill_setup.mean(hill_setup.law.pk2[0, 0]), expected, rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.pk2[0, 0]) == pytest.approx(expected, rel=1e-10, abs=0.0)
 
 
 def test_contracted_ce_pulls(hill_setup: Any) -> None:
 	"""Lambda = 1, lambda_a = 0.9: I4e = 1/0.81, the SEE is stretched, T_e > 0, T_p < 0."""
 	hill_setup.eps_a.vector()[:] = math.log(0.9)
 	i4e = 1.0 / 0.81
-	assert math.isclose(hill_setup.mean(hill_setup.law.tension_see), K_E / 4.0 * (i4e - 1.0 / i4e), rel_tol=1e-10)
-	assert math.isclose(hill_setup.mean(hill_setup.law.tension_pee), K_P / 4.0 * (0.81 - 1.0 / 0.81), rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.tension_see) == pytest.approx(
+		K_E / 4.0 * (i4e - 1.0 / i4e), rel=1e-10, abs=0.0
+	)
+	assert hill_setup.mean(hill_setup.law.tension_pee) == pytest.approx(
+		K_P / 4.0 * (0.81 - 1.0 / 0.81), rel=1e-10, abs=0.0
+	)
 
 
 @pytest.mark.parametrize(("stretch_a", "expected"), [(0.9, 0.0), (1.1, K_P / 2.0 * 1.21 * 0.21)])
@@ -37,7 +41,7 @@ def test_tension_only_pee(make_hill_setup: Any, stretch_a: float, expected: floa
 	r"""Tension-only PEE: :math:`T_p = 0` for :math:`\lambda_a < 1`, :math:`\tfrac{k_p}{2}I(I-1)` above."""
 	setup = make_hill_setup(pee_variant="tension_only")
 	setup.eps_a.vector()[:] = math.log(stretch_a)
-	assert math.isclose(setup.mean(setup.law.tension_pee), expected, rel_tol=1e-10, abs_tol=1e-9)
+	assert setup.mean(setup.law.tension_pee) == pytest.approx(expected, rel=1e-10, abs=1e-9)
 
 
 def test_tension_only_pee_energy(make_hill_setup: Any) -> None:
@@ -47,13 +51,13 @@ def test_tension_only_pee_energy(make_hill_setup: Any) -> None:
 	i4e = 1.0 / 1.21
 	psi_e = K_E / 8.0 * (i4e + 1.0 / i4e - 2.0)
 	psi_p = K_P / 8.0 * 0.21**2
-	assert math.isclose(setup.mean(setup.law.ener), PHI_C * (psi_e + psi_p), rel_tol=1e-10)
+	assert setup.mean(setup.law.ener) == pytest.approx(PHI_C * (psi_e + psi_p), rel=1e-10, abs=0.0)
 
 
 def test_ce_stretch(hill_setup: Any) -> None:
 	"""lambda_a = exp(eps_a)."""
 	hill_setup.eps_a.vector()[:] = math.log(0.9)
-	assert math.isclose(hill_setup.mean(hill_setup.law.lmbda_a), 0.9, rel_tol=1e-12)
+	assert hill_setup.mean(hill_setup.law.lmbda_a) == pytest.approx(0.9, rel=1e-12, abs=0.0)
 
 
 def test_cauchy_along_current_fibre(hill_setup: Any) -> None:
@@ -61,7 +65,7 @@ def test_cauchy_along_current_fibre(hill_setup: Any) -> None:
 	hill_setup.u.interpolate(dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1))
 	i4 = 1.1**2
 	expected = PHI_C / 1.1 * (K_E / 4.0) * (i4 - 1.0 / i4)
-	assert math.isclose(hill_setup.mean(hill_setup.law.cauchy[0, 0]), expected, rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.cauchy[0, 0]) == pytest.approx(expected, rel=1e-10, abs=0.0)
 
 
 def test_pk2_is_energy_derivative(hill_setup: Any) -> None:
@@ -78,7 +82,7 @@ def test_pk2_is_energy_derivative(hill_setup: Any) -> None:
 
 	numerical = (energy(1.05 + step) - energy(1.05 - step)) / (2 * step)
 	energy(1.05)
-	assert math.isclose(numerical, hill_setup.mean(hill_setup.law.pk1[0, 0]), rel_tol=1e-5)
+	assert numerical == pytest.approx(hill_setup.mean(hill_setup.law.pk1[0, 0]), rel=1e-5, abs=0.0)
 
 
 @pytest.mark.parametrize(
