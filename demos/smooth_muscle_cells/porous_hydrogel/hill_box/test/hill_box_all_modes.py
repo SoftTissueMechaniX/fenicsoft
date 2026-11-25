@@ -82,7 +82,7 @@ from fenicsoft.materials import permeability as perm
 from fenicsoft.materials import saturated_mixture
 from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig, configs_from_steps
 from fenicsoft.materials.cell.active.hill import law as hill_law
-from fenicsoft.materials.cell.active.hill.functions import SeeVariant
+from fenicsoft.materials.cell.active.hill.functions import PeeVariant, SeeVariant
 from fenicsoft.materials.orientation import display, generic
 from fenicsoft.mesh_geometries.box import BoxGeometry, BoxMarker, BoxMeshGenerator
 from fenicsoft.mesh_geometries.mesh_geometries import GmshKeys, MeshOptions
@@ -107,6 +107,7 @@ _CHOICES: Dict[str, Any] = {
 	"permeability_law": PermeabilityLaw,
 	"volumetric_law": VolumetricLaw,
 	"see_variant": SeeVariant,
+	"pee_variant": PeeVariant,
 }
 """``UserInputs`` options restricted to a ``Literal``: checked at construction (``Literal`` is static only)."""
 
@@ -144,6 +145,9 @@ class UserInputs:
 	    eta_0: :math:`\eta_0` (Pa.s).
 	    see_variant: SEE law (``fenicsoft.materials.cell.active.hill.functions.SeeVariant``).
 	    k_2e: Exponent of the ``"exponential"`` SEE.
+	    pee_variant: PEE law (``fenicsoft.materials.cell.active.hill.functions.PeeVariant``);
+	        ``"tension_only"``: :math:`T_p = 0` for :math:`\lambda_a \le 1` (k_p resists CE extension only).
+	    k_2p: Exponent of the ``"exponential"`` PEE.
 	    orientation_random_seed: Seed of the isotropic :math:`(\theta, \varphi)` draw.
 	    remodel_tau: Remodelling time :math:`\tau` (s).
 	    permeability: :math:`k_0` (m^2).
@@ -212,6 +216,8 @@ class UserInputs:
 	eta_0: float = 0.0
 	see_variant: SeeVariant = "mooney"
 	k_2e: float = 0.0
+	pee_variant: PeeVariant = "mooney"
+	k_2p: float = 0.0
 
 	# --- Orientation ---
 	orientation_random_seed: int = 0
@@ -270,8 +276,10 @@ class UserInputs:
 
 		Raises:
 		    ValueError: :math:`\Phi_{s,0} + \Phi_{c,0} \ge 1`, uniqueness condition
-		        :math:`k_e + k_p > f_{max} \max_\lambda |f_{FL}'(\lambda)\,\lambda|` violated, or a value outside its
-		        ``Literal`` (``nondimensionalization``, ``permeability_law``, ``volumetric_law``, ``see_variant``).
+		        :math:`k_e + k_p(\lambda) > f_{max} |f_{FL}'(\lambda)\,\lambda|` violated on the descending
+		        limb (``hill.law.check_uniqueness``), or a value outside its
+		        ``Literal`` (``nondimensionalization``, ``permeability_law``, ``volumetric_law``, ``see_variant``,
+		        ``pee_variant``).
 		"""
 		for name, choices in _CHOICES.items():
 			value = getattr(self, name)
@@ -281,7 +289,9 @@ class UserInputs:
 		if solid_jacobian >= 1.0:
 			raise ValueError(f"J_min = phi_s0 + phi_c_init = {solid_jacobian} must be < 1.")
 		if self.use_force_length:
-			hill_law.check_uniqueness(self.k_e, self.k_p, self.f_max, self.lmbda_opt, self.width_fl)
+			hill_law.check_uniqueness(
+				self.k_e, self.k_p, self.f_max, self.lmbda_opt, self.width_fl, pee_variant=self.pee_variant
+			)
 
 	@property
 	def mesh_min_size(self) -> float:
@@ -745,6 +755,8 @@ def build_materials(
 		eta_0=coefficients.eta_0,
 		see_variant=user_inputs.see_variant,
 		k_2e=user_inputs.k_2e,
+		pee_variant=user_inputs.pee_variant,
+		k_2p=user_inputs.k_2p,
 	)
 	hill_material = hill_law.Constitutive(kin, hill_params, name="cell_hill_chain")
 	return isochoric + volumetric + hill_material, hill_material

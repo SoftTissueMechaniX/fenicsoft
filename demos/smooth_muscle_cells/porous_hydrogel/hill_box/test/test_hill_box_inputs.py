@@ -6,7 +6,7 @@ import pytest
 from demos.smooth_muscle_cells.porous_hydrogel.hill_box import hill_box_uniaxial as demo
 
 
-@pytest.mark.parametrize("name", ["permeability_law", "volumetric_law", "see_variant"])
+@pytest.mark.parametrize("name", ["permeability_law", "volumetric_law", "see_variant", "pee_variant"])
 def test_unknown_option_raises(name: str) -> None:
 	"""A value outside the ``Literal`` stops before any mesh or solve."""
 	with pytest.raises(ValueError, match=name):
