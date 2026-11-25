@@ -21,21 +21,43 @@ def test_pk2_uses_phi_c_not_phi_c_over_j(hill_setup: Any) -> None:
 	hill_setup.u.interpolate(dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1))
 	i4 = 1.1**2
 	expected = PHI_C * (K_E / 4.0) * (i4 - 1.0 / i4) / i4
-	assert math.isclose(hill_setup.mean(hill_setup.law.pk2[0, 0]), expected, rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.pk2[0, 0]) == pytest.approx(expected, rel=1e-10, abs=0.0)
 
 
 def test_contracted_ce_pulls(hill_setup: Any) -> None:
 	"""Lambda = 1, lambda_a = 0.9: I4e = 1/0.81, the SEE is stretched, T_e > 0, T_p < 0."""
 	hill_setup.eps_a.vector()[:] = math.log(0.9)
 	i4e = 1.0 / 0.81
-	assert math.isclose(hill_setup.mean(hill_setup.law.tension_see), K_E / 4.0 * (i4e - 1.0 / i4e), rel_tol=1e-10)
-	assert math.isclose(hill_setup.mean(hill_setup.law.tension_pee), K_P / 4.0 * (0.81 - 1.0 / 0.81), rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.tension_see) == pytest.approx(
+		K_E / 4.0 * (i4e - 1.0 / i4e), rel=1e-10, abs=0.0
+	)
+	assert hill_setup.mean(hill_setup.law.tension_pee) == pytest.approx(
+		K_P / 4.0 * (0.81 - 1.0 / 0.81), rel=1e-10, abs=0.0
+	)
+
+
+@pytest.mark.parametrize(("stretch_a", "expected"), [(0.9, 0.0), (1.1, K_P / 2.0 * 1.21 * 0.21)])
+def test_tension_only_pee(make_hill_setup: Any, stretch_a: float, expected: float) -> None:
+	r"""Tension-only PEE: :math:`T_p = 0` for :math:`\lambda_a < 1`, :math:`\tfrac{k_p}{2}I(I-1)` above."""
+	setup = make_hill_setup(pee_variant="tension_only")
+	setup.eps_a.vector()[:] = math.log(stretch_a)
+	assert setup.mean(setup.law.tension_pee) == pytest.approx(expected, rel=1e-10, abs=1e-9)
+
+
+def test_tension_only_pee_energy(make_hill_setup: Any) -> None:
+	r"""Lambda = 1, :math:`\lambda_a = 1.1`: :math:`\Phi_c(\Psi_e + \Psi_p)` with the tension-only PEE energy."""
+	setup = make_hill_setup(pee_variant="tension_only")
+	setup.eps_a.vector()[:] = math.log(1.1)
+	i4e = 1.0 / 1.21
+	psi_e = K_E / 8.0 * (i4e + 1.0 / i4e - 2.0)
+	psi_p = K_P / 8.0 * 0.21**2
+	assert setup.mean(setup.law.ener) == pytest.approx(PHI_C * (psi_e + psi_p), rel=1e-10, abs=0.0)
 
 
 def test_ce_stretch(hill_setup: Any) -> None:
 	"""lambda_a = exp(eps_a)."""
 	hill_setup.eps_a.vector()[:] = math.log(0.9)
-	assert math.isclose(hill_setup.mean(hill_setup.law.lmbda_a), 0.9, rel_tol=1e-12)
+	assert hill_setup.mean(hill_setup.law.lmbda_a) == pytest.approx(0.9, rel=1e-12, abs=0.0)
 
 
 def test_cauchy_along_current_fibre(hill_setup: Any) -> None:
@@ -43,7 +65,7 @@ def test_cauchy_along_current_fibre(hill_setup: Any) -> None:
 	hill_setup.u.interpolate(dolfin.Expression(("0.1*x[0]", "0.0", "0.0"), degree=1))
 	i4 = 1.1**2
 	expected = PHI_C / 1.1 * (K_E / 4.0) * (i4 - 1.0 / i4)
-	assert math.isclose(hill_setup.mean(hill_setup.law.cauchy[0, 0]), expected, rel_tol=1e-10)
+	assert hill_setup.mean(hill_setup.law.cauchy[0, 0]) == pytest.approx(expected, rel=1e-10, abs=0.0)
 
 
 def test_pk2_is_energy_derivative(hill_setup: Any) -> None:
@@ -60,15 +82,22 @@ def test_pk2_is_energy_derivative(hill_setup: Any) -> None:
 
 	numerical = (energy(1.05 + step) - energy(1.05 - step)) / (2 * step)
 	energy(1.05)
-	assert math.isclose(numerical, hill_setup.mean(hill_setup.law.pk1[0, 0]), rel_tol=1e-5)
+	assert numerical == pytest.approx(hill_setup.mean(hill_setup.law.pk1[0, 0]), rel=1e-5, abs=0.0)
 
 
-def test_bad_variant_rejected(make_hill_setup: Any) -> None:
-	"""Unknown SEE variant, or exponential with k_2e = 0, raise."""
+@pytest.mark.parametrize(
+	"override",
+	[
+		{"see_variant": "nope"},
+		{"see_variant": "exponential", "k_2e": 0.0},
+		{"pee_variant": "nope"},
+		{"pee_variant": "exponential", "k_2p": 0.0},
+	],
+)
+def test_bad_variant_rejected(make_hill_setup: Any, override: dict[str, Any]) -> None:
+	"""Unknown SEE/PEE variant, or exponential SEE/PEE with a zero exponent, raise."""
 	with pytest.raises(ValueError):
-		make_hill_setup(see_variant="nope")
-	with pytest.raises(ValueError):
-		make_hill_setup(see_variant="exponential", k_2e=0.0)
+		make_hill_setup(**override)
 
 
 @pytest.mark.parametrize("override", [{"hill_b": 0.0}, {"hill_a": -1.0}, {"f_ecc": 1.0}])
@@ -132,3 +161,42 @@ def test_uniqueness_wide_gaussian() -> None:
 def test_uniqueness_passive_cell() -> None:
 	"""f_max = 0 (no active tension): always unique, infinite margin."""
 	assert hill_law.check_uniqueness(K_E, K_P, 0.0, 1.05, 0.3) == math.inf
+
+
+def test_uniqueness_tension_only_pee_taut_on_descending_limb() -> None:
+	r""":math:`\lambda_{opt} \ge 1`: the descending limb has :math:`\lambda_a > 1`, the tension-only PEE is taut.
+
+	Same margin as the Mooney PEE.
+	"""
+	mooney = hill_law.check_uniqueness(K_E, K_P, 20e3, 1.05, 0.3)
+	tension_only = hill_law.check_uniqueness(K_E, K_P, 20e3, 1.05, 0.3, pee_variant="tension_only")
+	assert tension_only == pytest.approx(mooney, rel=1e-12)
+
+
+def test_uniqueness_slack_pee_below_one() -> None:
+	r""":math:`\lambda_{opt} = 0.8`: on :math:`\lambda_a \in (0.8, 1)` a tension-only PEE is slack.
+
+	:math:`k_e = 20` kPa alone is below the demand there, :math:`k_e + k_p` is not: Mooney passes,
+	``"tension_only"`` and ``"exponential"`` fail.
+	"""
+	k_e, k_p, f_max, lmbda_opt, width = 20e3, 200e3, 20e3, 0.8, 0.3
+	assert hill_law.check_uniqueness(k_e, k_p, f_max, lmbda_opt, width) > 1.0
+	for variant in ("tension_only", "exponential"):
+		with pytest.raises(ValueError, match="not unique"):
+			hill_law.check_uniqueness(k_e, k_p, f_max, lmbda_opt, width, pee_variant=variant)
+
+
+def test_uniqueness_ascending_limb_ignored() -> None:
+	r"""Only the descending limb (:math:`f_{FL}' < 0`) can destabilise.
+
+	With :math:`\lambda_{opt} = 1`, a slack PEE on :math:`\lambda_a < 1` does not matter
+	(:math:`k_e = k_p = 1` MPa, :math:`f_{max} = 160` kPa, :math:`W = 0.15`).
+	"""
+	margin = hill_law.check_uniqueness(1e6, 1e6, 160e3, 1.0, 0.15, pee_variant="tension_only")
+	assert margin == pytest.approx(hill_law.check_uniqueness(1e6, 1e6, 160e3, 1.0, 0.15), rel=1e-12)
+
+
+def test_uniqueness_unknown_pee_variant() -> None:
+	"""Unknown PEE variant raises."""
+	with pytest.raises(ValueError, match="PEE variant"):
+		hill_law.check_uniqueness(K_E, K_P, 20e3, 1.05, 0.3, pee_variant="nope")

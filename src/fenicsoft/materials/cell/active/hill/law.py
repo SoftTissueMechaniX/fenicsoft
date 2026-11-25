@@ -32,49 +32,70 @@ from ..activation import ActivationSchedule, ActivePowerConfig
 from . import functions as hill
 
 
-def check_uniqueness(k_e: float, k_p: float, f_max: float, lmbda_opt: float, width: float) -> float:
-	r"""Check :math:`k_e + k_p > f_{max} \max_\lambda |f_{FL}'(\lambda)\,\lambda|`.
+def check_uniqueness(
+	k_e: float, k_p: float, f_max: float, lmbda_opt: float, width: float, pee_variant: str = "mooney"
+) -> float:
+	r"""Check that the chain stiffness beats the descending limb of :math:`f_{FL}` (sufficient CE uniqueness).
 
 	Sufficient (not necessary) condition for a unique isometric CE equilibrium :math:`\lambda_a`
-	(:math:`D_a = 0`, :math:`\alpha \le 1`, no descending-limb instability), with
-	:math:`f_{FL}(\lambda) = \exp(-((\lambda - \lambda_{opt})/W)^2)`:
+	(:math:`D_a = 0`, :math:`\alpha \le 1`), with :math:`f_{FL}(\lambda) = \exp(-((\lambda - \lambda_{opt})/W)^2)`:
 
 	.. math::
-		\frac{\partial R_a}{\partial\varepsilon_a} \ge k_e + k_p - f_{max} \max_\lambda |f_{FL}'(\lambda)\,\lambda| > 0,
-		\qquad \frac{\mathrm dT_p}{\mathrm d\varepsilon_a} = k_p \cosh 2\varepsilon_a \ge k_p,
-		\qquad -\frac{\mathrm dT_e}{\mathrm d\varepsilon_a} \ge k_e
+		\frac{\partial R_a}{\partial\varepsilon_a}
+		= \alpha f_{max} f_{FL}'(\lambda_a)\lambda_a + \frac{\mathrm dT_p}{\mathrm d\varepsilon_a}
+		- \frac{\mathrm dT_e}{\mathrm d\varepsilon_a}
+		\ge k_e + k_p(\lambda_a) - f_{max}\,|f_{FL}'(\lambda_a)\,\lambda_a| > 0
+		\quad \text{for all } \lambda_a > \lambda_{opt}
 
-	The last bound holds for the ``"mooney"`` SEE at any :math:`I_{4e}`
-	(:math:`\frac{k_e}{2}(I_{4e} + I_{4e}^{-1})`), and for ``"tension_only"`` / ``"exponential"`` only while the
-	SEE is taut (:math:`I_{4e} \ge 1`); a slack non-Mooney SEE adds no stiffness. The max is sampled on
-	:math:`u = (\lambda - \lambda_{opt})/W \in [\max(-4, -\lambda_{opt}/W),\, 4]` (:math:`\lambda > 0`; the term is
+	Only the descending limb (:math:`\lambda_a > \lambda_{opt}`, :math:`f_{FL}' < 0`) can destabilise; the PEE
+	stiffness available there is
+
+	.. math::
+		k_p(\lambda_a) = \begin{cases}
+			k_p & \text{Mooney PEE, or } \lambda_a \ge 1 \\
+			0 & \text{tension-only or exponential PEE with } \lambda_a < 1 \text{ (slack)}
+		\end{cases}
+
+	since :math:`\mathrm dT_p/\mathrm d\varepsilon_a = \tfrac{k_p}{2}(\lambda_a^2 + \lambda_a^{-2}) \ge k_p` (Mooney)
+	and :math:`\ge k_p \lambda_a^2(2\lambda_a^2 - 1) \ge k_p` (taut non-Mooney). A slack PEE matters only when
+	:math:`\lambda_{opt} < 1`. The SEE bound :math:`-\mathrm dT_e/\mathrm d\varepsilon_a \ge k_e` holds for the
+	``"mooney"`` SEE at any :math:`I_{4e}`, for the other SEE laws only while the SEE is taut (:math:`I_{4e} \ge 1`).
+	The descending limb is sampled on :math:`u = (\lambda - \lambda_{opt})/W \in (0, 4]` (the term is
 	:math:`O(e^{-16})` beyond), for any :math:`W`. Any consistent stress unit (SI or :math:`\mu_0`).
 
 	Args:
 	    k_e: SEE stiffness.
 	    k_p: PEE stiffness.
 	    f_max: Maximal isometric tension.
-	    lmbda_opt: :math:`\lambda_{opt}`.
+	    lmbda_opt: :math:`\lambda_{opt}` (> 0).
 	    width: :math:`W`.
+	    pee_variant: PEE law, one of :data:`~fenicsoft.materials.cell.active.hill.functions.PEE_VARIANTS`.
 
 	Returns:
-	    Margin :math:`(k_e + k_p) / (f_{max} \max|f_{FL}'\lambda|)`, > 1 (``inf`` if the bound is 0,
-	    e.g. :math:`f_{max} = 0`).
+	    Margin :math:`\min_{\lambda > \lambda_{opt}} (k_e + k_p(\lambda)) / (f_{max} |f_{FL}'(\lambda)\lambda|)`, > 1
+	    (``inf`` if the bound is 0, e.g. :math:`f_{max} = 0`).
 
 	Raises:
-	    ValueError: Condition violated (descending-limb instability possible).
+	    ValueError: Unknown ``pee_variant``, or condition violated (descending-limb instability possible).
 	"""
-	n_samples = 20001
-	u_min = max(-4.0, -lmbda_opt / width)  # lambda = lmbda_opt + W u > 0
-	worst = 0.0
-	for i in range(n_samples):
-		u = u_min + (4.0 - u_min) * i / (n_samples - 1)
+	if pee_variant not in hill.PEE_VARIANTS:
+		raise ValueError(f"Unknown PEE variant '{pee_variant}', expected one of {hill.PEE_VARIANTS}.")
+	n_samples = 20000
+	margin = math.inf
+	for i in range(1, n_samples + 1):
+		u = 4.0 * i / n_samples
 		lam = lmbda_opt + width * u
-		worst = max(worst, abs(2.0 * u / width * math.exp(-(u**2)) * lam))  # |f_FL'(lam) lam|
-	bound = f_max * worst
-	if k_e + k_p <= bound:
-		raise ValueError(f"Hill chain not unique: k_e + k_p = {k_e + k_p:.3g} <= {bound:.3g}.")
-	return math.inf if bound == 0.0 else (k_e + k_p) / bound
+		demand = f_max * 2.0 * u / width * math.exp(-(u**2)) * lam  # f_max |f_FL'(lam) lam|
+		if demand <= 0.0:
+			continue
+		pee_taut = pee_variant == "mooney" or lam >= 1.0
+		stiffness = k_e + (k_p if pee_taut else 0.0)
+		if stiffness <= demand:
+			raise ValueError(
+				f"Hill chain not unique: k_e + k_p(lambda) = {stiffness:.3g} <= {demand:.3g} at lambda = {lam:.3g}."
+			)
+		margin = min(margin, stiffness / demand)
+	return margin
 
 
 @dataclass(slots=True, frozen=True, kw_only=True)
@@ -105,6 +126,9 @@ class Parameters(MaterialParameters):
 	    eta_0: Optional CE damper :math:`\eta_0` (Pa.s); 0 removes the branch.
 	    see_variant: SEE law, one of :data:`~fenicsoft.materials.cell.active.hill.functions.SeeVariant`.
 	    k_2e: Stiffening exponent of the ``"exponential"`` SEE (-), > 0 for that variant.
+	    pee_variant: PEE law, one of :data:`~fenicsoft.materials.cell.active.hill.functions.PeeVariant`
+	        (``"tension_only"``: :math:`k_p` resists CE extension only, :math:`T_p = 0` for :math:`\lambda_a \le 1`).
+	    k_2p: Stiffening exponent of the ``"exponential"`` PEE (-), > 0 for that variant.
 	"""
 
 	phi_c: Any
@@ -127,18 +151,25 @@ class Parameters(MaterialParameters):
 	eta_0: float | dolfin.Constant = 0.0
 	see_variant: hill.SeeVariant = "mooney"
 	k_2e: float | dolfin.Constant = 0.0
+	pee_variant: hill.PeeVariant = "mooney"
+	k_2p: float | dolfin.Constant = 0.0
 
 	def __post_init__(self) -> None:
-		r"""Check the SEE variant and the force--velocity constants.
+		r"""Check the SEE and PEE variants and the force--velocity constants.
 
 		Raises:
-		    ValueError: Unknown ``see_variant``, ``k_2e <= 0`` with ``"exponential"``, ``hill_b <= 0``,
+		    ValueError: Unknown ``see_variant`` / ``pee_variant``, ``k_2e <= 0`` (resp. ``k_2p <= 0``) with an
+		        ``"exponential"`` SEE (resp. PEE), ``hill_b <= 0``,
 		        ``1 + hill_a <= 0`` or ``f_ecc <= 1`` (then :math:`b_e \le 0` and :math:`h` is singular).
 		"""
 		if self.see_variant not in hill.SEE_VARIANTS:
 			raise ValueError(f"Unknown SEE variant '{self.see_variant}', expected one of {hill.SEE_VARIANTS}.")
 		if self.see_variant == "exponential" and float(self.k_2e) <= 0.0:
 			raise ValueError("The exponential SEE needs k_2e > 0.")
+		if self.pee_variant not in hill.PEE_VARIANTS:
+			raise ValueError(f"Unknown PEE variant '{self.pee_variant}', expected one of {hill.PEE_VARIANTS}.")
+		if self.pee_variant == "exponential" and float(self.k_2p) <= 0.0:
+			raise ValueError("The exponential PEE needs k_2p > 0.")
 		if float(self.hill_b) <= 0.0:
 			raise ValueError("The force-velocity law needs hill_b > 0.")
 		if 1.0 + float(self.hill_a) <= 0.0:
@@ -212,19 +243,21 @@ class Constitutive(ConstitutiveLaw[Parameters]):
 	def tension_see(self) -> Any:
 		""":math:`T_e` (Pa)."""
 		p = self._parameters
-		return hill.see_tension(self.inv4e, p.k_e, p.see_variant, p.k_2e)
+		return hill.tension_see(self.inv4e, p.k_e, p.see_variant, p.k_2e)
 
 	@cached_property
 	def tension_pee(self) -> Any:
 		""":math:`T_p` (Pa)."""
-		return hill.pee_tension(self._parameters.eps_a, self._parameters.k_p)
+		p = self._parameters
+		return hill.tension_pee(p.eps_a, p.k_p, p.pee_variant, p.k_2p)
 
 	@cached_property
 	def ener(self) -> Any:
 		r""":math:`\Phi_c (\Psi_e + \Psi_p)` per unit reference mixture volume."""
 		p = self._parameters
-		psi_e = hill.see_energy(self.inv4e, p.k_e, p.see_variant, p.k_2e)
-		return p.phi_c * (psi_e + hill.pee_energy(p.eps_a, p.k_p))
+		psi_e = hill.energy_see(self.inv4e, p.k_e, p.see_variant, p.k_2e)
+		psi_p = hill.energy_pee(p.eps_a, p.k_p, p.pee_variant, p.k_2p)
+		return p.phi_c * (psi_e + psi_p)
 
 	@cached_property
 	def pk2(self) -> Any:

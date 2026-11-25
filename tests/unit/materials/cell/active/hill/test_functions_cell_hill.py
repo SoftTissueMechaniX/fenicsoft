@@ -48,40 +48,92 @@ def test_see_natural_state(variant: str, mean: Callable[..., float]) -> None:
 	"""T_e = Psi_e = 0 at I4e = 1, for every variant."""
 	k_2e = 1.0 if variant == "exponential" else 0.0
 	one = dolfin.Constant(1.0)
-	assert mean(hill.see_tension(one, K_E, variant, k_2e)) == pytest.approx(0.0, rel=0.0, abs=1e-9)
-	assert mean(hill.see_energy(one, K_E, variant, k_2e)) == pytest.approx(0.0, rel=0.0, abs=1e-9)
+	assert mean(hill.tension_see(one, K_E, variant, k_2e)) == pytest.approx(0.0, rel=0.0, abs=1e-9)
+	assert mean(hill.energy_see(one, K_E, variant, k_2e)) == pytest.approx(0.0, rel=0.0, abs=1e-9)
 
 
 @pytest.mark.parametrize("variant", hill.SEE_VARIANTS)
-def test_see_tension_is_energy_derivative(variant: str, mean: Callable[..., float]) -> None:
+def test_tension_see_is_energy_derivative(variant: str, mean: Callable[..., float]) -> None:
 	"""T_e = 2 I4e dPsi_e/dI4e, checked by UFL differentiation at I4e = 1.2."""
 	k_2e = 0.5 if variant == "exponential" else 0.0
 	inv4e = dolfin.variable(dolfin.Constant(1.2))
-	derivative = 2.0 * inv4e * dolfin.diff(hill.see_energy(inv4e, K_E, variant, k_2e), inv4e)
-	assert math.isclose(mean(derivative), mean(hill.see_tension(inv4e, K_E, variant, k_2e)), rel_tol=1e-10)
+	derivative = 2.0 * inv4e * dolfin.diff(hill.energy_see(inv4e, K_E, variant, k_2e), inv4e)
+	assert mean(derivative) == pytest.approx(mean(hill.tension_see(inv4e, K_E, variant, k_2e)), rel=1e-10, abs=0.0)
 
 
 def test_see_slack_in_compression(mean: Callable[..., float]) -> None:
 	"""Tension-only SEE: T_e = 0 for I4e < 1."""
-	assert mean(hill.see_tension(dolfin.Constant(0.8), K_E, "tension_only")) == 0.0
+	assert mean(hill.tension_see(dolfin.Constant(0.8), K_E, "tension_only")) == pytest.approx(0.0, rel=0.0, abs=1e-9)
 
 
-def test_pee_tension_is_energy_derivative(mean: Callable[..., float]) -> None:
-	"""T_p = lambda_a dPsi_p/dlambda_a = dPsi_p/deps_a."""
-	eps_a = dolfin.variable(dolfin.Constant(-0.1))
-	derivative = dolfin.diff(hill.pee_energy(eps_a, K_P), eps_a)
-	assert math.isclose(mean(derivative), mean(hill.pee_tension(eps_a, K_P)), rel_tol=1e-10)
+def _k_2p(variant: str) -> float:
+	"""Stiffening exponent of the PEE: 0.5 for ``"exponential"``, unused (0) otherwise."""
+	return 0.5 if variant == "exponential" else 0.0
 
 
-def test_pee_initial_stiffness(mean: Callable[..., float]) -> None:
-	"""dT_p/deps_a = k_p at rest (k_p is the initial stiffness)."""
-	eps_a = dolfin.variable(dolfin.Constant(0.0))
-	assert math.isclose(mean(dolfin.diff(hill.pee_tension(eps_a, K_P), eps_a)), K_P, rel_tol=1e-12)
+@pytest.mark.parametrize("eps_a", [-0.1, 0.0, 0.1])
+def test_pee_mooney_is_default_law(eps_a: float, mean: Callable[..., float]) -> None:
+	r"""The default PEE is the Mooney law (behaviour unchanged).
+
+	:math:`T_p = \tfrac{k_p}{4}(\lambda_a^2 - \lambda_a^{-2})`,
+	:math:`\Psi_p = \tfrac{k_p}{8}(\lambda_a^2 + \lambda_a^{-2} - 2)`.
+	"""
+	eps = dolfin.Constant(eps_a)
+	stretch_sq = math.exp(2.0 * eps_a)
+	assert mean(hill.tension_pee(eps, K_P)) == pytest.approx(
+		K_P / 4.0 * (stretch_sq - 1.0 / stretch_sq), rel=0.0, abs=1e-9
+	)
+	assert mean(hill.tension_pee(eps, K_P, "mooney")) == pytest.approx(
+		mean(hill.tension_pee(eps, K_P)), rel=1e-14, abs=0.0
+	)
+	expected_energy = K_P / 8.0 * (stretch_sq + 1.0 / stretch_sq - 2.0)
+	assert mean(hill.energy_pee(eps, K_P)) == pytest.approx(expected_energy, rel=0.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("variant", ["tension_only", "exponential"])
+@pytest.mark.parametrize("eps_a", [-0.3, -0.05, 0.0])
+def test_pee_slack_in_compression(variant: str, eps_a: float, mean: Callable[..., float]) -> None:
+	r"""Non-Mooney PEE: :math:`T_p = \Psi_p = 0` for :math:`\lambda_a \le 1`."""
+	eps = dolfin.Constant(eps_a)
+	assert mean(hill.tension_pee(eps, K_P, variant, _k_2p(variant))) == pytest.approx(0.0, rel=0.0, abs=1e-9)
+	assert mean(hill.energy_pee(eps, K_P, variant, _k_2p(variant))) == pytest.approx(0.0, rel=0.0, abs=1e-9)
+
+
+@pytest.mark.parametrize("variant", ["tension_only", "exponential"])
+def test_pee_tension_values(variant: str, mean: Callable[..., float]) -> None:
+	r"""Taut non-Mooney PEE at :math:`\lambda_a = 1.1`.
+
+	:math:`T_p = \tfrac{k_p}{2} I \langle I-1\rangle_+ e^{k_{2p}\langle I-1\rangle_+^2}`, :math:`I = \lambda_a^2`
+	(:math:`k_{2p} = 0` for ``"tension_only"``).
+	"""
+	stretch_sq = 1.1**2
+	k_2p = _k_2p(variant)
+	expected = K_P / 2.0 * stretch_sq * (stretch_sq - 1.0) * math.exp(k_2p * (stretch_sq - 1.0) ** 2)
+	tension = hill.tension_pee(dolfin.Constant(math.log(1.1)), K_P, variant, k_2p)
+	assert mean(tension) == pytest.approx(expected, rel=1e-12, abs=0.0)
+
+
+@pytest.mark.parametrize("variant", hill.PEE_VARIANTS)
+def test_pee_initial_stiffness(variant: str, mean: Callable[..., float]) -> None:
+	r""":math:`\mathrm dT_p/\mathrm d\varepsilon_a = k_p` just above :math:`\lambda_a = 1` (every variant)."""
+	eps_a = dolfin.variable(dolfin.Constant(1e-9))
+	slope = dolfin.diff(hill.tension_pee(eps_a, K_P, variant, _k_2p(variant)), eps_a)
+	assert mean(slope) == pytest.approx(K_P, rel=1e-6, abs=0.0)
+
+
+@pytest.mark.parametrize("variant", hill.PEE_VARIANTS)
+@pytest.mark.parametrize("eps_a", [-0.1, 0.1])
+def test_tension_pee_is_energy_derivative(variant: str, eps_a: float, mean: Callable[..., float]) -> None:
+	r""":math:`T_p = \lambda_a\,\mathrm d\Psi_p/\mathrm d\lambda_a = \mathrm d\Psi_p/\mathrm d\varepsilon_a`."""
+	eps = dolfin.variable(dolfin.Constant(eps_a))
+	k_2p = _k_2p(variant)
+	derivative = mean(dolfin.diff(hill.energy_pee(eps, K_P, variant, k_2p), eps))
+	assert derivative == pytest.approx(mean(hill.tension_pee(eps, K_P, variant, k_2p)), rel=1e-10, abs=1e-9)
 
 
 def test_force_length_peak(mean: Callable[..., float]) -> None:
 	"""f_FL(lambda_opt) = 1."""
-	assert math.isclose(mean(hill.force_length(dolfin.Constant(math.log(1.05)), 1.05, 0.3)), 1.0, rel_tol=1e-12)
+	assert mean(hill.force_length(dolfin.Constant(math.log(1.05)), 1.05, 0.3)) == pytest.approx(1.0, rel=1e-12, abs=0.0)
 
 
 @pytest.mark.parametrize(
@@ -95,7 +147,7 @@ def test_force_length_peak(mean: Callable[..., float]) -> None:
 )
 def test_force_velocity_values(rate: float, expected: float, mean: Callable[..., float]) -> None:
 	"""h(0) = 1, h(-b/A) = 0, hyperbola for D_a < 0, h -> f_ecc."""
-	assert math.isclose(mean(hill.force_velocity(dolfin.Constant(rate), A, B, F_ECC)), expected, abs_tol=1e-5)
+	assert mean(hill.force_velocity(dolfin.Constant(rate), A, B, F_ECC)) == pytest.approx(expected, rel=0.0, abs=1e-5)
 
 
 def test_force_velocity_c1_at_zero(mean: Callable[..., float]) -> None:
@@ -106,20 +158,24 @@ def test_force_velocity_c1_at_zero(mean: Callable[..., float]) -> None:
 	def h(rate: float) -> float:
 		return mean(hill.force_velocity(dolfin.Constant(rate), A, B, F_ECC))
 
-	assert math.isclose((h(0.0) - h(-step)) / step, slope, rel_tol=1e-4)
-	assert math.isclose((h(step) - h(0.0)) / step, slope, rel_tol=1e-4)
+	assert (h(0.0) - h(-step)) / step == pytest.approx(slope, rel=1e-4, abs=0.0)
+	assert (h(step) - h(0.0)) / step == pytest.approx(slope, rel=1e-4, abs=0.0)
 
 
 def test_force_velocity_tangent_at_zero(mean: Callable[..., float]) -> None:
 	"""UFL tangent at D_a = 0 exactly (first Newton iterate of a step): h'(0) = (1 + A)/b, not 0."""
 	rate = dolfin.Constant(0.0)
 	tangent = dolfin.diff(hill.force_velocity(rate, A, B, F_ECC), rate)
-	assert math.isclose(mean(tangent), (1 + A) / B, rel_tol=1e-12)
+	assert mean(tangent) == pytest.approx((1 + A) / B, rel=1e-12, abs=0.0)
 
 
 def test_unknown_variant() -> None:
-	"""Unknown SEE variant raises, for the tension and the energy."""
+	"""Unknown SEE or PEE variant raises, for the tension and the energy."""
 	with pytest.raises(ValueError):
-		hill.see_tension(dolfin.Constant(1.0), K_E, "nope")
+		hill.tension_see(dolfin.Constant(1.0), K_E, "nope")
 	with pytest.raises(ValueError):
-		hill.see_energy(dolfin.Constant(1.0), K_E, "nope")
+		hill.energy_see(dolfin.Constant(1.0), K_E, "nope")
+	with pytest.raises(ValueError):
+		hill.tension_pee(dolfin.Constant(0.0), K_P, "nope")
+	with pytest.raises(ValueError):
+		hill.energy_pee(dolfin.Constant(0.0), K_P, "nope")

@@ -36,10 +36,16 @@ import dolfin
 from .....ufl_functions import floored, macaulay, macaulay_negative, piecewise
 
 SeeVariant = Literal["mooney", "tension_only", "exponential"]
-"""SEE law: ``"mooney"`` (baseline), ``"tension_only"``, ``"exponential"`` (see :func:`see_tension`)."""
+"""SEE law: ``"mooney"`` (baseline), ``"tension_only"``, ``"exponential"`` (see :func:`tension_see`)."""
 
 SEE_VARIANTS: tuple[str, ...] = get_args(SeeVariant)
 """Values of :data:`SeeVariant`, for runtime checks (``Literal`` is static only)."""
+
+PeeVariant = SeeVariant
+r"""PEE law: same three laws as the SEE, evaluated at :math:`\lambda_a^2` (see :func:`tension_pee`)."""
+
+PEE_VARIANTS: tuple[str, ...] = SEE_VARIANTS
+"""Values of :data:`PeeVariant`, for runtime checks."""
 
 
 def fibre_invariant(kinematics: Any, f0: Any, floor: float = 1e-6) -> Any:
@@ -69,7 +75,7 @@ def elastic_invariant(inv4: Any, eps_a: Any) -> Any:
 	return inv4 * dolfin.exp(-2.0 * eps_a)
 
 
-def see_tension(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) -> Any:
+def tension_see(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) -> Any:
 	r"""SEE tension :math:`T_e = 2 I_{4e}\, \partial\Psi_e / \partial I_{4e}`.
 
 	- ``"mooney"``: :math:`T_e = \tfrac{k_e}{4}(I_{4e} - I_{4e}^{-1})`
@@ -96,10 +102,10 @@ def see_tension(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) 
 		return 0.5 * k_e * inv4e * stretch_excess
 	if variant == "exponential":
 		return 0.5 * k_e * inv4e * stretch_excess * dolfin.exp(k_2e * stretch_excess**2)
-	raise ValueError(f"Unknown SEE variant '{variant}', expected one of {SEE_VARIANTS}.")
+	raise ValueError(f"Unknown variant '{variant}', expected one of {SEE_VARIANTS}.")
 
 
-def see_energy(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) -> Any:
+def energy_see(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) -> Any:
 	r"""SEE energy :math:`\Psi_e` per unit reference cell volume.
 
 	- ``"mooney"``: :math:`\Psi_e = \tfrac{k_e}{8}(I_{4e} + I_{4e}^{-1} - 2)`
@@ -125,37 +131,57 @@ def see_energy(inv4e: Any, k_e: Any, variant: str = "mooney", k_2e: Any = 0.0) -
 		return k_e / 8.0 * stretch_excess**2
 	if variant == "exponential":
 		return k_e / (8.0 * k_2e) * (dolfin.exp(k_2e * stretch_excess**2) - 1.0)
-	raise ValueError(f"Unknown SEE variant '{variant}', expected one of {SEE_VARIANTS}.")
+	raise ValueError(f"Unknown variant '{variant}', expected one of {SEE_VARIANTS}.")
 
 
-def pee_tension(eps_a: Any, k_p: Any) -> Any:
-	r"""PEE tension :math:`T_p = \tfrac{k_p}{4}(\lambda_a^2 - \lambda_a^{-2}) = \tfrac{k_p}{2}\sinh(2\varepsilon_a)`.
+def tension_pee(eps_a: Any, k_p: Any, variant: str = "mooney", k_2p: Any = 0.0) -> Any:
+	r"""PEE tension :math:`T_p`: SEE law (:func:`tension_see`) at :math:`I = \lambda_a^2 = e^{2\varepsilon_a}`.
 
-	Mooney law of the SEE (:func:`see_tension`) evaluated at :math:`\lambda_a^2 = e^{2\varepsilon_a}`.
+	- ``"mooney"``: :math:`T_p = \tfrac{k_p}{4}(\lambda_a^2 - \lambda_a^{-2}) = \tfrac{k_p}{2}\sinh(2\varepsilon_a)`
+	- ``"tension_only"``: :math:`T_p = \tfrac{k_p}{2} \lambda_a^2 \langle \lambda_a^2-1 \rangle_+`
+	  (slack, :math:`T_p = 0`, for :math:`\lambda_a \le 1`)
+	- ``"exponential"``:
+	  :math:`T_p = \tfrac{k_p}{2} \lambda_a^2 \langle \lambda_a^2-1 \rangle_+ e^{k_{2p}\langle\lambda_a^2-1\rangle_+^2}`
 
-	Args:
-	    eps_a: :math:`\varepsilon_a`.
-	    k_p: PEE initial stiffness (Pa).
-
-	Returns:
-	    UFL scalar (Pa).
-	"""
-	return see_tension(dolfin.exp(2.0 * eps_a), k_p, "mooney")
-
-
-def pee_energy(eps_a: Any, k_p: Any) -> Any:
-	r"""PEE energy :math:`\Psi_p = \tfrac{k_p}{8}(\lambda_a^2 + \lambda_a^{-2} - 2)`.
-
-	Mooney law of the SEE (:func:`see_energy`) evaluated at :math:`\lambda_a^2 = e^{2\varepsilon_a}`.
+	In every case :math:`\mathrm dT_p/\mathrm d\varepsilon_a = k_p` at :math:`\lambda_a = 1^+`.
 
 	Args:
 	    eps_a: :math:`\varepsilon_a`.
 	    k_p: PEE initial stiffness (Pa).
+	    variant: One of :data:`PEE_VARIANTS`.
+	    k_2p: Stiffening exponent (``"exponential"`` only).
 
 	Returns:
 	    UFL scalar (Pa).
+
+	Raises:
+	    ValueError: Unknown ``variant``.
 	"""
-	return see_energy(dolfin.exp(2.0 * eps_a), k_p, "mooney")
+	return tension_see(dolfin.exp(2.0 * eps_a), k_p, variant, k_2p)
+
+
+def energy_pee(eps_a: Any, k_p: Any, variant: str = "mooney", k_2p: Any = 0.0) -> Any:
+	r"""PEE energy :math:`\Psi_p`: SEE energy (:func:`energy_see`) evaluated at :math:`I = \lambda_a^2`.
+
+	- ``"mooney"``: :math:`\Psi_p = \tfrac{k_p}{8}(\lambda_a^2 + \lambda_a^{-2} - 2)`
+	- ``"tension_only"``: :math:`\Psi_p = \tfrac{k_p}{8}\langle \lambda_a^2-1 \rangle_+^2`
+	- ``"exponential"``: :math:`\Psi_p = \tfrac{k_p}{8 k_{2p}}\big(e^{k_{2p}\langle \lambda_a^2-1 \rangle_+^2} - 1\big)`
+
+	Consistent with :func:`tension_pee`: :math:`T_p = \mathrm d\Psi_p / \mathrm d\varepsilon_a`.
+
+	Args:
+	    eps_a: :math:`\varepsilon_a`.
+	    k_p: PEE initial stiffness (Pa).
+	    variant: One of :data:`PEE_VARIANTS`.
+	    k_2p: Stiffening exponent (``"exponential"`` only, > 0).
+
+	Returns:
+	    UFL scalar (Pa).
+
+	Raises:
+	    ValueError: Unknown ``variant``.
+	"""
+	return energy_see(dolfin.exp(2.0 * eps_a), k_p, variant, k_2p)
 
 
 def force_length(eps_a: Any, lmbda_opt: Any, width: Any) -> Any:
