@@ -45,7 +45,7 @@ FORCE="${FORCE:-0}"
 IMAGE_NAME="${IMAGE_NAME:-fenicsoft:latest}"
 DIJITSO_VOLUME="${DIJITSO_VOLUME:-fenicsoft-dijitso-cache-$(id -un)}"
 
-DEMO=/app/demos/applications/mostert2026_constraints  # code snapshot in the container (import path of the modules)
+DEMO=/app/mostert2026_constraints  # code snapshot in the container (package mostert2026_constraints, /app on sys.path)
 WORK=/work                                            # case folder in the container (outputs, case.json)
 
 case "${GEOMETRY}" in

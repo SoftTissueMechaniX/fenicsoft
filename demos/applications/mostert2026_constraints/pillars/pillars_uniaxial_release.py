@@ -59,7 +59,7 @@ import logging
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Sequence, Tuple
+from typing import Any, Dict, Sequence, Tuple
 
 import dolfin
 import dolfin_mech
@@ -70,12 +70,12 @@ import fenicsoft
 from fenicsoft import integration, io
 from fenicsoft.materials.cell.active.activation import ActivatedStep, ActivePowerConfig
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-import demos.applications.mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
-from demos.applications.mostert2026_constraints.pillars.pillars_scaling import Coefficients  # noqa: E402
+import mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
+from mostert2026_constraints.pillars.pillars_scaling import Coefficients  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -210,9 +210,11 @@ def frozen_momentum_form(problem: dolfin_mech.problems.Problem, k_step: int = 0)
 	forms = [op.res_form for op in problem.steps[k_step].operators if isinstance(op, MOMENTUM_OPERATORS)]
 	if not forms:
 		raise RuntimeError(f"No momentum operator in step {k_step}.")
-	mapping = {problem.sol_func: problem.sol_func.copy(deepcopy=True)}
-	if getattr(problem, "sol_old_func", None) is not None:
-		mapping[problem.sol_old_func] = problem.sol_func.copy(deepcopy=True)
+	old: Any = getattr(problem, "sol_old_func", None)
+	mapping: Dict[Any, Any] = {}  # dolfin Functions as keys (hashed by UFL, not declared hashable)
+	mapping[problem.sol_func] = problem.sol_func.copy(deepcopy=True)
+	if old is not None:
+		mapping[old] = problem.sol_func.copy(deepcopy=True)  # s^n = s_A
 	for subsol in problem.subsols:
 		mapping[subsol.func_old] = subsol.func_old.copy(deepcopy=True)
 	return ufl_legacy.replace(sum(forms), mapping)

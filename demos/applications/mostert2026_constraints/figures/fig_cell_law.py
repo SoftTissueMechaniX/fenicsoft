@@ -13,9 +13,14 @@ Parameters read from ``case.json`` of the reference pillar case. Usage: ``python
 """
 
 import json
+import sys
+from pathlib import Path
+from typing import Any, cast
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -23,13 +28,13 @@ import matplotlib.pyplot as plt  # noqa: E402
 EPS0, EPS1 = 0.12, 0.17  # Mostert et al. 2026, Table S2
 
 
-def mooney(stretch, k):
+def mooney(stretch: c.Array | float, k: float) -> Any:
 	r"""Mooney SEE tension :math:`\tfrac{k}{4}(\lambda^2 - \lambda^{-2})` (Pa)."""
 	i = stretch**2
 	return 0.25 * k * (i - 1.0 / i)
 
 
-def tension_only(stretch, k):
+def tension_only(stretch: c.Array | float, k: float) -> Any:
 	r"""Tension-only PEE :math:`\tfrac{k}{2}\lambda^2\langle\lambda^2 - 1\rangle_+` (Pa)."""
 	i = stretch**2
 	return 0.5 * k * i * np.clip(i - 1.0, 0.0, None)
@@ -70,7 +75,11 @@ def main() -> None:
 	from scipy.optimize import brentq
 
 	for f in c.FMAX_KPA:
-		x = brentq(lambda s: mooney(s, ke) - f * 1e3, 1.0, 2.0)
+
+		def excess(s: float, level: float = f * 1e3) -> float:
+			return float(mooney(s, ke)) - level
+
+		x = cast(float, brentq(excess, 1.0, 2.0))
 		ax.plot([x], [f], "o", ms=3.5, color=colors[f])
 		ax.plot([0.9, x], [f, f], color=colors[f], lw=0.5)
 	ax.set_xlim(0.95, 1.3)

@@ -50,7 +50,7 @@ from fenicsoft.operators.cell import ContractileEvolution
 from fenicsoft.scaling import CharacteristicScales
 
 if TYPE_CHECKING:
-	from demos.applications.mostert2026_constraints.cylinder.hill_cylinder import UserInputs
+	from mostert2026_constraints.cylinder.hill_cylinder import UserInputs
 
 _E_X = dolfin.Constant((1.0, 0.0, 0.0))
 _E_Z = dolfin.Constant((0.0, 0.0, 1.0))

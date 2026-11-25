@@ -30,7 +30,7 @@ from fenicsoft import integration
 from fenicsoft.scaling import nondimensionalize_step
 
 if TYPE_CHECKING:
-	from demos.applications.mostert2026_constraints.cylinder.hill_cylinder import UserInputs
+	from mostert2026_constraints.cylinder.hill_cylinder import UserInputs
 
 
 @dataclass(frozen=True)

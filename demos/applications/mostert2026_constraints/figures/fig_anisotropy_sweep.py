@@ -11,8 +11,13 @@ r"""Figure: organisation of the cells for every f_max of the sweep.
 Data: ``common.time_series`` (HDF5, cached). Usage: ``python3 fig_anisotropy_sweep.py``.
 """
 
-import common as c
+import sys
+from pathlib import Path
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402

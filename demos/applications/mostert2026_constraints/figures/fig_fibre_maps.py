@@ -16,9 +16,13 @@ Data: HDF5 files (renders in ``cache/render_glyphs_<case>.png``). Usage: ``xvfb-
 """
 
 import argparse
+import sys
+from pathlib import Path
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -44,7 +48,7 @@ WINDOW = 1600
 """Pixels of each rendered panel (square), for a field of view of 1000 x 1000 um."""
 
 
-def render(case: str, t: float, fmax: int, sample: np.ndarray, png) -> np.ndarray:
+def render(case: str, t: float, fmax: int, sample: c.Array, png: Path) -> c.Array:
 	"""Orthographic top view of the glyphs of ``sample`` (element indices), deformed gel and pillar lids, PyVista."""
 	import pyvista as pv
 
@@ -123,14 +127,15 @@ def main(fmax: int) -> None:
 		for side in ("left", "bottom"):
 			ax.spines[side].set_visible(False)
 		ax.set_title(title, fontsize=7, loc="left")
+	ax = fig.axes[len(PANELS) - 1]  # last panel: scale bar
 	ax.plot([300, 400], [-470, -470], color=c.INK, lw=1.2)
 	ax.text(350, -455, r"100 $\mu$m", ha="center", va="bottom", fontsize=6)
-	cax = fig.add_axes([0.35, 0.06, 0.3, 0.012])
+	cax = fig.add_axes((0.35, 0.06, 0.3, 0.012))
 	bar = fig.colorbar(
 		plt.cm.ScalarMappable(norm=norm, cmap=CMAP), cax=cax, orientation="horizontal", ticks=[0, 45, 90, 135, 180]
 	)
 	bar.set_label(r"in-plane angle $\psi$ (deg); segment length $\propto$ in-plane projection")
-	bar.outline.set_linewidth(0.4)
+	c.set_outline_width(bar, 0.4)
 	c.save(fig, "fig_fibre_maps")
 
 

@@ -16,12 +16,19 @@ Data: ``common.time_series`` (AI) and the ``fibre_current`` of the HDF5 files (h
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Dict
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Rectangle  # noqa: E402
 
 H = 3600.0
 SNAPSHOTS = (
@@ -32,7 +39,7 @@ SNAPSHOTS = (
 EDGES = np.linspace(-93.0, 87.0, 31)  # 6 deg bins centred on the experimental ones (0, 6, ..., 174 deg)
 
 
-def build(fmax: int):
+def build(fmax: int) -> Dict[str, c.Array]:
 	"""Cell-direction angles in the ROI at each snapshot of ``SNAPSHOTS`` (cached).
 
 	Args:
@@ -125,9 +132,9 @@ def main(fmax: int) -> None:
 		ax.set_title(title, loc="left")
 		if k == 2:
 			hs = [
-				plt.Rectangle((0, 0), 1, 1, color=blues(0.7)),
-				plt.Line2D([], [], color=c.INK, lw=1.0),
-				plt.Line2D([], [], color=c.MUTED, lw=0.9),
+				Rectangle((0, 0), 1, 1, color=blues(0.7)),
+				Line2D([], [], color=c.INK, lw=1.0),
+				Line2D([], [], color=c.MUTED, lw=0.9),
 			]
 			ax.legend(
 				hs,

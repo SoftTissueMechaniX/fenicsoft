@@ -15,11 +15,16 @@ Data: J, T_e, S_z from the .dat files (every time step); fractions and pressure 
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Dict, Tuple
 
-import common as c
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
 
 T0 = 0.05  # first time shown (s)
 
@@ -31,7 +36,7 @@ def main(fmax: int) -> None:
 	    fmax: Level (kPa).
 	"""
 
-	def merged(case):
+	def merged(case: str) -> Tuple[Dict[str, c.Array], Dict[str, c.Array]]:
 		"""HDF5 frames (fractions, pressure) + every time step of the .dat file (J, T_e, S_z)."""
 		ts, dat = c.time_series(case, fmax), c.read_dat(case, fmax)
 		return ts, {"t": dat["time_si"], "J": dat["mean_jacobian"], "Te": dat["mean_tension_see"], "Sz": dat["order_z"]}
@@ -125,7 +130,7 @@ def main(fmax: int) -> None:
 		color=c.MUTED,
 	)
 	fig.suptitle(rf"$f_{{\max}} = {fmax}$ kPa", y=0.955, fontsize=8)
-	handles = [plt.Line2D([], [], color=c.CASE_COLORS[k], lw=1.5) for k in ("free", "held", "pillars")]
+	handles = [Line2D([], [], color=c.CASE_COLORS[k], lw=1.5) for k in ("free", "held", "pillars")]
 	fig.legend(
 		handles,
 		["free disc", "held disc", "pillars (whole microtissue in stage A, core patch in stage B)"],

@@ -31,7 +31,7 @@ from fenicsoft import integration
 from fenicsoft.scaling import nondimensionalize_step
 
 if TYPE_CHECKING:
-	from demos.applications.mostert2026_constraints.pillars.pillars_biaxial import UserInputs
+	from mostert2026_constraints.pillars.pillars_biaxial import UserInputs
 
 
 @dataclass(frozen=True)

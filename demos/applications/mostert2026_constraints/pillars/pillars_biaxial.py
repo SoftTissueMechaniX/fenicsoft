@@ -147,12 +147,12 @@ from fenicsoft.operators.cell import ContractileEvolution
 from fenicsoft.operators.cell.rotation.orientation_change import OrientationChange
 from fenicsoft.scaling import CharacteristicScales
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-from demos.applications.mostert2026_constraints.pillars.pillars_outputs import add_outputs  # noqa: E402
-from demos.applications.mostert2026_constraints.pillars.pillars_scaling import Coefficients  # noqa: E402
+from mostert2026_constraints.pillars.pillars_outputs import add_outputs  # noqa: E402
+from mostert2026_constraints.pillars.pillars_scaling import Coefficients  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)

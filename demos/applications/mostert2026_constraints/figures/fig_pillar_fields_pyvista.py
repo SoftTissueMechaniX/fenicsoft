@@ -14,10 +14,15 @@ Usage: ``python3 fig_pillar_fields_pyvista.py [--fmax 80] [--refresh]``.
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Dict
 
-import common as c
-import fig_pillar_fields as f13
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
+from mostert2026_constraints.figures import fig_pillar_fields as f13  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -27,7 +32,7 @@ DZ = 2.5e-6
 KEYS = ("J", "Te", "tilt", "ai")
 
 
-def build(fmax: int):
+def build(fmax: int) -> Dict[str, c.Array]:
 	"""PyVista column averages of J, T_e, tilt and alignment on the pixels of Fig. 13 (cached).
 
 	Args:
@@ -87,7 +92,7 @@ def main(fmax: int) -> None:
 	cmaps = {"J": "viridis", "Te": "magma", "tilt": "cividis", "ai": "Greens"}
 	titles = {"J": r"$J$", "Te": r"$T_e$ (kPa)", "tilt": "tilt (deg)", "ai": "local alignment"}
 
-	def get(d, case, k):
+	def get(d: Dict[str, c.Array], case: str, k: str) -> c.Array:
 		return np.hypot(d[f"{case}_c2"], d[f"{case}_s2"]) if k == "ai" else d[f"{case}_{k}"]
 
 	rows = [("pillars_A", "A, 48 h", f13.PILLARS_A), ("pillars_B", "B, +48 h", f13.PILLARS_B)]

@@ -17,9 +17,14 @@ Data: HDF5 files (cached in ``cache/pillar_fields_<fmax>.npz``). Usage: ``python
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Dict
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -44,7 +49,7 @@ PILLARS_A = [
 PILLARS_B = [(M + S, M), (L - M - S, M), (M + S, L - M), (L - M - S, L - M)]
 
 
-def build_binned(fmax: int):
+def build_binned(fmax: int) -> Dict[str, c.Array]:
 	"""Thickness averages by centroid binning (former method, kept for comparison).
 
 	Args:
@@ -76,7 +81,7 @@ def build_binned(fmax: int):
 	return out
 
 
-def build(fmax: int):
+def build(fmax: int) -> Dict[str, c.Array]:
 	"""Thickness averages by PyVista column sampling (``common.column_average``) of J, T_e, tilt and alignment.
 
 	Args:
@@ -151,7 +156,7 @@ def main(fmax: int) -> None:
 			if key == "ai":
 				xc = 0.5 * (e[1:] + e[:-1])
 				grid_x, grid_y = np.meshgrid(xc, xc)
-				ang = 0.5 * np.arctan2(s2, c2)
+				ang = 0.5 * np.arctan2(data[f"{case}_s2"], data[f"{case}_c2"])
 				k = (slice(1, None, 3), slice(1, None, 3))
 				ax.quiver(
 					grid_x[k],
@@ -177,9 +182,9 @@ def main(fmax: int) -> None:
 				bar = fig.colorbar(
 					im, ax=axes[:, col].tolist(), orientation="horizontal", fraction=0.04, pad=0.03, aspect=18
 				)
-				bar.outline.set_linewidth(0.4)
+				c.set_outline_width(bar, 0.4)
 				every = 3 if key == "J" else 2
-				bar.set_ticks(bounds[::every])
+				bar.set_ticks(list(bounds[::every]))
 				bar.set_ticklabels([f"{b:g}" for b in np.round(bounds[::every], 3)])
 			if col == 0:
 				ax.text(-0.06, 0.5, label, transform=ax.transAxes, rotation=90, ha="right", va="center")

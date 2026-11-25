@@ -26,12 +26,12 @@ import dolfin
 
 from fenicsoft import io
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-import demos.applications.mostert2026_constraints.cylinder.hill_cylinder as cylinder  # noqa: E402
-from demos.applications.mostert2026_constraints import sweep_case  # noqa: E402
+import mostert2026_constraints.cylinder.hill_cylinder as cylinder  # noqa: E402
+from mostert2026_constraints import sweep_case  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)

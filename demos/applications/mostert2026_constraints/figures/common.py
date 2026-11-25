@@ -21,14 +21,24 @@ import re
 import sys
 from functools import cached_property
 from pathlib import Path
-from typing import Callable, Dict, List, Tuple
+from typing import TYPE_CHECKING, Any, Callable, Dict, List, Optional, Tuple, TypeAlias, cast
 
 os.environ.setdefault("HDF5_USE_FILE_LOCKING", "FALSE")
 
 import warnings
 
 import numpy as np  # noqa: E402
+from numpy.typing import NDArray  # noqa: E402
 
+if TYPE_CHECKING:  # annotations only: matplotlib, h5py and pyvista are imported where they are used
+	import h5py
+	from matplotlib.axes import Axes
+	from matplotlib.colorbar import Colorbar
+	from matplotlib.colors import Colormap, Normalize
+	from matplotlib.figure import Figure
+
+Array: TypeAlias = NDArray[Any]
+"""Array of the result files (float or integer, any shape)."""
 HERE = Path(__file__).resolve().parent
 SWEEP = Path(os.environ.get("SWEEP_DIR", HERE.parent / "outputs_sweep"))
 """Sweep folder (``launch_sweep.sh``: ``SWEEP_DIR``)."""
@@ -128,7 +138,7 @@ def fmax_colors() -> Dict[int, Tuple[float, float, float, float]]:
 	return dict(zip(FMAX_KPA, blue_red(len(FMAX_KPA))))
 
 
-def fmax_colorbar(fig, ax, label: str = r"$f_{\max}$ (kPa)", **kwargs):
+def fmax_colorbar(fig: Figure, ax: Axes, label: str = r"$f_{\max}$ (kPa)", **kwargs: Any) -> Colorbar:
 	"""Discrete colour bar of the f_max levels."""
 	import matplotlib.pyplot as plt
 	from matplotlib.colors import BoundaryNorm, ListedColormap
@@ -140,19 +150,24 @@ def fmax_colorbar(fig, ax, label: str = r"$f_{\max}$ (kPa)", **kwargs):
 	bar.set_ticks(range(len(FMAX_KPA)))
 	bar.set_ticklabels([str(f) for f in FMAX_KPA])
 	bar.set_label(label)
-	bar.outline.set_linewidth(0.4)
+	set_outline_width(bar, 0.4)
 	return bar
 
 
-def panel_label(ax, letter: str, x: float = -0.22, y: float = 1.04) -> None:
+def set_outline_width(bar: Colorbar, width: float) -> None:
+	"""Line width of the frame of a colour bar (its ``outline`` is a Spine; the stubs type it as a mapping)."""
+	cast(Any, bar.outline).set_linewidth(width)
+
+
+def panel_label(ax: Axes, letter: str, x: float = -0.22, y: float = 1.04) -> None:
 	"""Bold panel letter at the top left of ``ax``."""
 	ax.text(x, y, f"({letter})", transform=ax.transAxes, fontweight="bold", va="bottom", ha="left")
 
 
-def save(fig, name: str) -> None:
+def save(fig: Figure, name: str) -> None:
 	"""Write ``out/<name>.pdf`` and ``out/<name>.png``."""
 	for ext in ("pdf", "png"):
-		fig.savefig(OUT / f"{name}.{ext}", bbox_inches="tight")
+		fig.savefig(str(OUT / f"{name}.{ext}"), bbox_inches="tight")
 	print(f"written {OUT / name}.pdf/.png")
 
 
@@ -170,7 +185,7 @@ def results_path(case: str, fmax: int, suffix: str) -> Path:
 	return case_dir(case, fmax) / folder / f"{stem}{suffix}"
 
 
-def read_dat(case: str, fmax: int) -> Dict[str, np.ndarray]:
+def read_dat(case: str, fmax: int) -> Dict[str, Array]:
 	"""QOI time series written by the demo (``.dat``): column name -> array (SI)."""
 	path = results_path(case, fmax, ".dat")
 	names = path.read_text().splitlines()[0].lstrip("#").split()
@@ -178,14 +193,14 @@ def read_dat(case: str, fmax: int) -> Dict[str, np.ndarray]:
 	return {name: data[:, i] for i, name in enumerate(names)}
 
 
-def at_time(series: Dict[str, np.ndarray], key: str, time_s: float) -> float:
+def at_time(series: Dict[str, Array], key: str, time_s: float) -> float:
 	"""Value of ``key`` at the last stored time not after ``time_s`` (+1 s)."""
 	t = series["time_si"]
 	i = max(int(np.searchsorted(t, time_s + 1.0) - 1), 0)
 	return float(series[key][i])
 
 
-def cached(name: str, build: Callable[[], Dict[str, np.ndarray]]) -> Dict[str, np.ndarray]:
+def cached(name: str, build: Callable[[], Dict[str, Array]]) -> Dict[str, Array]:
 	"""Load ``cache/<name>.npz`` or build it with ``build()`` (``--refresh`` on the command line rebuilds)."""
 	path = CACHE / f"{name}.npz"
 	if path.exists() and "--refresh" not in sys.argv:
@@ -193,8 +208,21 @@ def cached(name: str, build: Callable[[], Dict[str, np.ndarray]]) -> Dict[str, n
 			return {k: data[k] for k in data.files}
 	print(f"building cache/{name}.npz ...")
 	out = build()
-	np.savez_compressed(path, **out)
+	savez = cast(Callable[..., None], np.savez_compressed)  # arrays passed by name (kwargs)
+	savez(path, **out)
 	return out
+
+
+def _first_group(pattern: str, text: str) -> str:
+	"""First group of the first match of ``pattern`` in ``text``.
+
+	Raises:
+	    ValueError: No match (unexpected XDMF layout).
+	"""
+	match = re.search(pattern, text, re.S)
+	if match is None:
+		raise ValueError(f"Pattern {pattern!r} not found in the XDMF.")
+	return match.group(1)
 
 
 class Results:
@@ -207,76 +235,80 @@ class Results:
 		text = self.xdmf.read_text()
 		self.frames: List[Tuple[float, Dict[str, str]]] = []
 		for grid in re.findall(r'<Grid Name="mesh" GridType="Uniform">(.*?)</Grid>', text, re.S):
-			time = float(re.search(r'<Time Value="([^"]+)"', grid).group(1))
-			paths = dict(re.findall(r'<Attribute Name="([^"]+)".*?h5:([^<]+)</DataItem>', grid, re.S))
-			paths["topology"] = re.search(r"h5:([^<]+/topology)", grid).group(1)
-			paths["geometry"] = re.search(r"h5:([^<]+/geometry)", grid).group(1)
+			time = float(_first_group(r'<Time Value="([^"]+)"', grid))
+			paths: Dict[str, str] = dict(re.findall(r'<Attribute Name="([^"]+)".*?h5:([^<]+)</DataItem>', grid, re.S))
+			paths["topology"] = _first_group(r"h5:([^<]+/topology)", grid)
+			paths["geometry"] = _first_group(r"h5:([^<]+/geometry)", grid)
 			self.frames.append((time, paths))
 		self.times = np.array([t for t, _ in self.frames])
 
 	@cached_property
-	def h5(self):
+	def h5(self) -> h5py.File:
 		"""HDF5 file of the run, opened read-only on first use."""
 		import h5py
 
 		return h5py.File(self.xdmf.with_suffix(".h5"), "r")
 
+	def dataset(self, path: str) -> Array:
+		"""Whole HDF5 dataset ``path`` as an array."""
+		return np.asarray(cast(Any, self.h5[path])[()])
+
 	def frame(self, time_s: float) -> int:
 		"""Index of the stored frame closest to ``time_s``."""
 		return int(np.argmin(np.abs(self.times - time_s)))
 
-	def field(self, name: str, i: int) -> np.ndarray:
+	def field(self, name: str, i: int) -> Array:
 		"""Field ``name`` of frame ``i`` (cell or node values; scalars squeezed)."""
-		data = self.h5[self.frames[i][1][name]][:]
+		data = self.dataset(self.frames[i][1][name])
 		return data[:, 0] if data.ndim == 2 and data.shape[1] == 1 else data
 
 	@cached_property
-	def points(self) -> np.ndarray:
+	def points(self) -> Array:
 		"""Reference coordinates of the vertices (m)."""
-		return self.h5[self.frames[0][1]["geometry"]][:]
+		return self.dataset(self.frames[0][1]["geometry"])
 
 	@cached_property
-	def cells(self) -> np.ndarray:
+	def cells(self) -> Array:
 		"""Tetrahedra (vertex indices)."""
-		return self.h5[self.frames[0][1]["topology"]][:].astype(np.int64)
+		return self.dataset(self.frames[0][1]["topology"]).astype(np.int64)
 
 	@cached_property
-	def volumes(self) -> np.ndarray:
+	def volumes(self) -> Array:
 		"""Reference volume of every tetrahedron (m^3)."""
 		x = self.points[self.cells]
 		e = x[:, 1:] - x[:, :1]
 		return np.abs(np.einsum("ij,ij->i", e[:, 0], np.cross(e[:, 1], e[:, 2]))) / 6.0
 
 	@cached_property
-	def centroids(self) -> np.ndarray:
+	def centroids(self) -> Array:
 		"""Reference centroids of the tetrahedra (m)."""
 		return self.points[self.cells].mean(axis=1)
 
 	@cached_property
-	def gel(self) -> np.ndarray:
+	def gel(self) -> Array:
 		"""Boolean mask of the gel cells (all cells for the discs)."""
 		for _, paths in self.frames:
 			if "gel_indicator" in paths:
-				return self.h5[paths["gel_indicator"]][:, 0] > 0.5
+				return self.dataset(paths["gel_indicator"])[:, 0] > 0.5
 		return np.ones(len(self.cells), dtype=bool)
 
 	@cached_property
-	def centre_xy(self) -> np.ndarray:
+	def centre_xy(self) -> Array:
 		"""Centre of the gel footprint (m)."""
 		x = self.points[self.cells[self.gel]].reshape(-1, 3)
 		return 0.5 * (x[:, :2].min(axis=0) + x[:, :2].max(axis=0))
 
 	@cached_property
-	def roi(self) -> np.ndarray:
+	def roi(self) -> Array:
 		"""Mask of the gel cells of the central 130 x 130 um region of interest (whole thickness)."""
 		d = np.abs(self.centroids[:, :2] - self.centre_xy)
 		return self.gel & np.all(d <= ROI_HALF_SIDE, axis=1)
 
-	def cell_mean_of_nodal(self, values: np.ndarray) -> np.ndarray:
+	def cell_mean_of_nodal(self, values: Array) -> Array:
 		"""Cell average of a P1 nodal field (exact for a linear field on a tetrahedron)."""
 		return values[self.cells].mean(axis=1)
 
-	def deformation_gradient(self, i: int) -> np.ndarray:
+	def deformation_gradient(self, i: int) -> Array:
 		"""Cell-wise F from the nodal displacement of frame ``i`` (linear interpolation on each tetrahedron)."""
 		u = self.field("displacement_si", i)
 		x = self.points[self.cells]
@@ -285,30 +317,30 @@ class Results:
 		return np.eye(3) + np.transpose(grad_t, (0, 2, 1))
 
 
-def weighted_mean(values: np.ndarray, weights: np.ndarray) -> float:
+def weighted_mean(values: Array, weights: Array) -> float:
 	"""Weighted average."""
 	return float(np.sum(values * weights) / np.sum(weights))
 
 
-def unit(vectors: np.ndarray) -> np.ndarray:
+def unit(vectors: Array) -> Array:
 	"""Normalised rows."""
 	return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
 
 
-def order_parameters(f: np.ndarray, w: np.ndarray) -> np.ndarray:
+def order_parameters(f: Array, w: Array) -> Array:
 	r"""Diagonal of the order tensor :math:`\langle \tfrac32 f\otimes f - \tfrac12 I\rangle`: (S_x, S_y, S_z)."""
 	w = w / w.sum()
 	return 1.5 * np.einsum("e,ei->i", w, f**2) - 0.5
 
 
-def anisotropy_index(f: np.ndarray, w: np.ndarray) -> Tuple[float, float]:
+def anisotropy_index(f: Array, w: Array) -> Tuple[float, float]:
 	r"""In-plane anisotropy index of Mostert et al. and mean angle (deg): :math:`|\langle e^{2i\psi}\rangle|`."""
 	w = w / w.sum()
 	z = np.sum(w * np.exp(2j * np.arctan2(f[:, 1], f[:, 0])))
 	return float(abs(z)), float(np.degrees(0.5 * np.angle(z)) % 180.0)
 
 
-def lambert(f: np.ndarray) -> np.ndarray:
+def lambert(f: Array) -> Array:
 	r"""Equal-area (Lambert azimuthal) projection of the axes :math:`\pm\mathbf f` onto the unit disc.
 
 	The axis is taken with :math:`f_z\ge0`; :math:`(X,Y)=(f_x,f_y)/\sqrt{1+f_z}`, so that :math:`X^2+Y^2=1-f_z`:
@@ -318,7 +350,7 @@ def lambert(f: np.ndarray) -> np.ndarray:
 	return g[:, :2] / np.sqrt(1.0 + g[:, 2:3])
 
 
-def time_series(case: str, fmax: int) -> Dict[str, np.ndarray]:
+def time_series(case: str, fmax: int) -> Dict[str, Array]:
 	r"""Gel averages per stored frame, from the HDF5 file (cached in ``cache/ts_<case>_<fmax>.npz``).
 
 	Keys: ``t`` (s, from the start of the run, i.e. from the release for ``pillars_B``); ``J`` = <J> (V/V0);
@@ -328,7 +360,7 @@ def time_series(case: str, fmax: int) -> Dict[str, np.ndarray]:
 	``tilt`` (:math:`\langle\arcsin|f_z|\rangle`, deg). Averages weighted by the reference volume of the gel cells.
 	"""
 
-	def build() -> Dict[str, np.ndarray]:
+	def build() -> Dict[str, Array]:
 		r = Results(case, fmax)
 		gel, roi, vol = r.gel, r.roi, r.volumes
 		w, w_roi = vol[gel], vol[roi]
@@ -367,7 +399,7 @@ MOSTERT_XLSX = Path(os.environ.get("MOSTERT_XLSX", HERE / "resources" / "42003_2
 Data 4: orientation histograms), copied in ``resources/``; ``MOSTERT_XLSX`` overrides the path."""
 
 
-def mostert_histograms(sheet: str = "Fig2_panelC") -> Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray]]:
+def mostert_histograms(sheet: str = "Fig2_panelC") -> Dict[str, Tuple[Array, Array, Array]]:
 	r"""Orientation histograms of the non-beating BUMTs of Mostert et al. 2026 (6 deg bins, one column per tissue).
 
 	``Fig2_panelC``: cells; ``Fig2_panelF``: collagen. In the source, 90 deg is the direction of the free edges after
@@ -402,7 +434,9 @@ DIVERGING = ["#2166ac", "#67a9cf", "#d1e5f0", "#f7f7f7", "#fddbc7", "#ef8a62", "
 """Blue-white-red diverging palette (ColorBrewer RdBu, colour-blind safe)."""
 
 
-def discrete_scale(cmap_name: str, vmin: float, vmax: float, n: int = N_LEVELS, colors=None):
+def discrete_scale(
+	cmap_name: str, vmin: float, vmax: float, n: int = N_LEVELS, colors: Optional[List[str]] = None
+) -> Tuple[Colormap, Normalize, Array]:
 	"""(cmap, norm, boundaries) of a discrete colour scale with ``n`` equal levels on [vmin, vmax].
 
 	``cmap_name="blue_red"``: the sequential blue-yellow-red map RdYlBu (reversed), used for the field maps.
@@ -424,7 +458,7 @@ def discrete_scale(cmap_name: str, vmin: float, vmax: float, n: int = N_LEVELS, 
 	return cmap, BoundaryNorm(bounds, n, extend="neither"), bounds
 
 
-def boundary_faces(cells: np.ndarray):
+def boundary_faces(cells: Array) -> Tuple[Array, Array]:
 	"""Boundary triangles of a tetrahedral mesh: (faces (m, 3), index of the owning tetrahedron (m,))."""
 	local = np.array([[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]])
 	faces = cells[:, local].reshape(-1, 3)
@@ -434,7 +468,7 @@ def boundary_faces(cells: np.ndarray):
 	return faces[keep], keep // 4
 
 
-def binned_map(xy: np.ndarray, values: np.ndarray, weights: np.ndarray, edges_x: np.ndarray, edges_y: np.ndarray):
+def binned_map(xy: Array, values: Array, weights: Array, edges_x: Array, edges_y: Array) -> Array:
 	"""Weighted average of ``values`` on a regular grid of the plane (NaN where empty), shape (ny, nx)."""
 	w, _, _ = np.histogram2d(xy[:, 0], xy[:, 1], bins=[edges_x, edges_y], weights=weights)
 	h, _, _ = np.histogram2d(xy[:, 0], xy[:, 1], bins=[edges_x, edges_y], weights=weights * values)
@@ -443,12 +477,12 @@ def binned_map(xy: np.ndarray, values: np.ndarray, weights: np.ndarray, edges_x:
 
 def column_average(
 	r: "Results",
-	arrays: Dict[str, np.ndarray],
-	centres_x: np.ndarray,
-	centres_y: np.ndarray,
+	arrays: Dict[str, Array],
+	centres_x: Array,
+	centres_y: Array,
 	dz: float = 2.5e-6,
-	mask: np.ndarray = None,
-) -> Dict[str, np.ndarray]:
+	mask: Optional[Array] = None,
+) -> Dict[str, Array]:
 	"""Thickness average of fields of the gel on a regular grid of the plane, sampled with PyVista.
 
 	The gel elements (``mask``, default ``r.gel``) form a VTK unstructured grid on the reference configuration.
@@ -492,15 +526,15 @@ def column_average(
 
 
 def draw_surface_3d(
-	ax,
-	points: np.ndarray,
-	faces: np.ndarray,
-	values: np.ndarray,
-	cmap,
-	norm,
-	grey=None,
+	ax: Any,
+	points: Array,
+	faces: Array,
+	values: Array,
+	cmap: Colormap,
+	norm: Normalize,
+	grey: Optional[Array] = None,
 	z_scale: float = 1.0,
-	view=(25, -60),
+	view: Tuple[float, float] = (25, -60),
 	zoom: float = 1.0,
 	edges: bool = True,
 ) -> None:
@@ -536,15 +570,15 @@ def draw_surface_3d(
 def render_pyvista(
 	r: "Results",
 	i: int,
-	node_values: np.ndarray,
-	cmap,
-	bounds,
+	node_values: Array,
+	cmap: Colormap,
+	bounds: Array,
 	png: Path,
 	deform: bool = True,
-	view=(0.55, 1.0, 0.75),
+	view: Tuple[float, float, float] = (0.55, 1.0, 0.75),
 	zoom: float = 1.3,
-	window=(1400, 1000),
-) -> np.ndarray:
+	window: Tuple[int, int] = (1400, 1000),
+) -> Array:
 	"""3D view of frame ``i`` with PyVista, coloured by ``node_values``; RGBA image (also written to ``png``).
 
 	Crinkle clip by the plane y = y_centre (whole elements of the half y <= y_c), deformed by the displacement, mesh

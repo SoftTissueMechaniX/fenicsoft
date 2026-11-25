@@ -34,12 +34,13 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import numpy as np
+from numpy.typing import ArrayLike, NDArray
 
 MOSTERT_EPS0 = 0.12
 MOSTERT_EPS1 = 0.17
 
 
-def fibre_law(stretch: np.ndarray, stiffness: float, variant: str, k_2: float = 0.0) -> np.ndarray:
+def fibre_law(stretch: ArrayLike, stiffness: float, variant: str, k_2: float = 0.0) -> NDArray[np.float64]:
 	r"""SEE/PEE tension :math:`T(\lambda)` (Pa) of ``variant`` (module docstring).
 
 	Args:
@@ -54,7 +55,7 @@ def fibre_law(stretch: np.ndarray, stiffness: float, variant: str, k_2: float = 
 	Raises:
 	    ValueError: Unknown variant.
 	"""
-	inv = stretch**2
+	inv = np.asarray(stretch, dtype=np.float64) ** 2
 	if variant == "mooney":
 		return 0.25 * stiffness * (inv - 1.0 / inv)
 	excess = np.clip(inv - 1.0, 0.0, None)

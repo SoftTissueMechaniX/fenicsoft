@@ -10,13 +10,19 @@ The free and held discs share one mesh.
 Output: ``out/table_mesh.tex`` (and printed). Usage: ``python3 table_mesh.py``.
 """
 
-import common as c
+import sys
+from pathlib import Path
+from typing import Dict
+
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 CASES = (("free", "discs (free and held)"), ("pillars_A", "microtissue, stage A"), ("pillars_B", "core patch, stage B"))
 
 
-def stats(case):
+def stats(case: str) -> Dict[str, float]:
 	"""Mesh statistics of ``case`` at ``FMAX_REF``: vertices, tetrahedra, gel element size, unknowns.
 
 	Args:

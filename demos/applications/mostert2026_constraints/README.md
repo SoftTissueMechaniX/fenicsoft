@@ -108,11 +108,16 @@ wall traction), `fig_three_cases` (histories at 80 kPa), `fig_orientation_sphere
 
 ## Run
 
-Sweep (Docker image `fenicsoft:latest`, `docker/fenicsoft/Dockerfile`; each case mounts its `code/` snapshot at
-`/app/demos/applications/mostert2026_constraints`, read only, and runs in its case folder):
+The folder is a self-contained package, `mostert2026_constraints`: its modules import each other as
+`mostert2026_constraints.<pillars|cylinder>.*` and put the folder holding it on `sys.path`. It runs in place in
+fenicsoft or from a copy anywhere (e.g. a repository of the article), with any image providing fenicsoft and
+`dolfin_mech` (`IMAGE_NAME`).
+
+Sweep (Docker image `fenicsoft:latest` by default, `docker/fenicsoft/Dockerfile`; each case mounts its `code/` snapshot
+at `/app/mostert2026_constraints`, read only, and runs in its case folder):
 
 ```bash
-cd demos/applications/mostert2026_constraints
+cd mostert2026_constraints                   # demos/applications/mostert2026_constraints in fenicsoft
 nohup ./launch_sweep.sh all > sweep.log 2>&1 < /dev/null &   # or: pillars | cylinders | cylinder_free | cylinder_held
 SWEEP_DIR=outputs_sweep python3 collect_sweep.py
 ```
@@ -122,8 +127,7 @@ Options (environment, see the header of `launch_sweep.sh`): `SWEEP_DIR`, `FMAX_K
 `N_RANKS_PILLARS` (30), `N_RANKS_CYLINDER` (16), `FENICSOFT_DIR`, `FORCE=1`. Cost: pillars ≈ 8–14 h per case on
 30 cores, disc ≈ 5 h on 16 cores.
 
-One case by hand (from the case folder holding `case.json`, `<demo>` = this folder in the import path
-`demos/applications/mostert2026_constraints`):
+One case by hand (from the case folder holding `case.json`, `<demo>` = this folder, wherever it is):
 
 ```bash
 mpirun -np 30 python3 <demo>/pillars/sweep_pillars.py stage_a

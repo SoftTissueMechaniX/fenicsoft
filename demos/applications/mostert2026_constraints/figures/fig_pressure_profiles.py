@@ -18,9 +18,14 @@ Usage: ``python3 fig_pressure_profiles.py [--fmax 80] [--refresh]``.
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Any, Dict, Tuple
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -35,7 +40,7 @@ LINES = ((0.0, 0.0), (15e-6, 0.0), (-15e-6, 0.0), (0.0, 15e-6), (0.0, -15e-6), (
 """Vertical lines near the axis (offsets from the centre, m) over which the profile is averaged."""
 
 
-def sample_profile(grid, centre, height, values):
+def sample_profile(grid: Any, centre: c.Array, height: float, values: c.Array) -> Tuple[c.Array, c.Array]:
 	"""Mean over LINES of the pressure sampled at N_HEIGHTS equally spaced heights (PyVista, linear interpolation)."""
 	grid.point_data["p"] = values
 	z = np.linspace(0.0, height, N_HEIGHTS)
@@ -47,7 +52,7 @@ def sample_profile(grid, centre, height, values):
 	return z / height, np.nanmean(prof, axis=0)
 
 
-def build(fmax: int):
+def build(fmax: int) -> Dict[str, c.Array]:
 	"""Pore-pressure profiles on the axis during the activation, held and free disc (cached).
 
 	Args:
@@ -66,6 +71,7 @@ def build(fmax: int):
 		height = r.points[:, 2].max()
 		centre = r.centre_xy
 		prof, times = [], []
+		zr = np.linspace(0.0, 1.0, N_HEIGHTS)  # z / H of the samples (sample_profile)
 		for t in TIMES:
 			i = r.frame(t)
 			zr, pz = sample_profile(grid, centre, height, r.field("pressure_si", i))

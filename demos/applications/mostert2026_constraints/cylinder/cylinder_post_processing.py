@@ -73,6 +73,8 @@ import matplotlib  # noqa: E402
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
+from matplotlib.axes import Axes  # noqa: E402
+from matplotlib.collections import QuadMesh  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, LogNorm  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
 
@@ -391,7 +393,7 @@ def format_time(seconds: float) -> str:
 	return f"{seconds / 3600.0:.1f} h"
 
 
-def _style(ax: plt.Axes) -> None:
+def _style(ax: Axes) -> None:
 	"""Recessive frame and grid."""
 	ax.grid(True, color="#e4e3df", linewidth=0.6)
 	ax.set_axisbelow(True)
@@ -496,7 +498,7 @@ def plot_sphere(
 	bin_area = (edges[1] - edges[0]) ** 2 * np.maximum(coverage, 0.25)  # in-disc area of each bin
 	norm = LogNorm(vmin=0.1, vmax=10.0)  # type: ignore  # matplotlib < 3.8: no stubs, decorated signature
 	fig, axes = plt.subplots(len(DIRECTIONS), len(frames), figsize=(4.2 * len(frames) + 1.2, 8.4), squeeze=False)
-	image = None
+	image: Optional[QuadMesh] = None
 	circle = np.linspace(0.0, 2.0 * np.pi, 361)
 	for row, label in enumerate(DIRECTIONS):
 		for col, (key, (time, directions, measures)) in enumerate(frames.items()):
@@ -538,6 +540,8 @@ def plot_sphere(
 			ax.set_xlim(-1.15, 1.2)
 			ax.set_ylim(-1.15, 1.2)
 			ax.axis("off")
+	if image is None:
+		raise ValueError("No projection drawn (no direction field).")
 	bar = fig.colorbar(image, ax=axes.ravel().tolist(), shrink=0.6, pad=0.02)
 	bar.set_label("density / isotropic density")
 	fig.suptitle(

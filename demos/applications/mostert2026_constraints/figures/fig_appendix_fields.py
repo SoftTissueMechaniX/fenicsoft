@@ -26,9 +26,14 @@ Data: HDF5 files (no cache: one frame per panel). Usage: ``python3 fig_appendix_
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Any, Dict, Optional, Sequence, Tuple
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -58,7 +63,7 @@ ROWS = {
 STEPS = (0.1, 0.2, 0.25, 0.5, 1.0, 2.0, 2.5, 5.0, 10.0, 20.0)
 
 
-def nice_scale(vmax: float, n_max: int = 12):
+def nice_scale(vmax: float, n_max: int = 12) -> Tuple[float, int]:
 	"""Upper bound and step of a discrete scale [0, top] with at most n_max levels."""
 	for step in STEPS:
 		n = int(np.ceil(vmax / step))
@@ -67,17 +72,17 @@ def nice_scale(vmax: float, n_max: int = 12):
 	return vmax, n_max
 
 
-def nice_range(vmin: float, vmax: float, n_max: int = 12):
+def nice_range(vmin: float, vmax: float, n_max: int = 12) -> Tuple[float, float, int]:
 	"""Bounds and number of levels of a discrete scale covering [vmin, vmax] with a round step."""
 	for step in STEPS:
 		lo, hi = np.floor(vmin / step) * step, np.ceil(vmax / step) * step
 		n = int(round((hi - lo) / step))
 		if n <= n_max:
-			return lo, hi, max(n, 1)
+			return float(lo), float(hi), max(n, 1)
 	return vmin, vmax, n_max
 
 
-def top_face(r):
+def top_face(r: c.Results) -> c.Array:
 	"""Boundary triangles of the top face of the gel (z = max of the gel), reference configuration."""
 	faces, owner = c.boundary_faces(r.cells)
 	zmax = r.points[np.unique(r.cells[r.gel])][:, 2].max()
@@ -85,10 +90,12 @@ def top_face(r):
 
 
 SCALE_GROUP = {"free": "free", "held": "held", "pillars_A": "pillars", "pillars_B": "pillars"}
+Scales = Dict[str, Tuple[Tuple[float, int], Tuple[float, float, int]]]
+"""Configuration -> ((top, levels) of the displacement scale, (lo, hi, levels) of the top-face u_z scale)."""
 """Rows of the same configuration share their colour scales, so that the instants can be compared."""
 
 
-def shared_scales(rows, fmax):
+def shared_scales(rows: Sequence[Tuple[str, float, str]], fmax: int) -> Scales:
 	r"""Shared colour scales per configuration, over all its rows.
 
 	Args:
@@ -110,8 +117,20 @@ def shared_scales(rows, fmax):
 	return {g: (nice_scale(umax[g]), nice_range(zlo[g], zhi[g], n_max=10)) for g in umax}
 
 
-def top_face_map(fig, ax, r, values_node, cmap_name, label, zscale=None):
-	"""Values on the top face of the gel (z = max of the gel), on the reference configuration, one colour per face."""
+def top_face_map(
+	fig: Any,
+	ax: Any,
+	r: c.Results,
+	values_node: c.Array,
+	cmap_name: str,
+	label: str,
+	zscale: Optional[Tuple[float, float, int]] = None,
+) -> c.Array:
+	"""Values on the top face of the gel (z = max of the gel), on the reference configuration, one colour per face.
+
+	Returns:
+	    The value of each top-face triangle (mean of its nodes).
+	"""
 	from matplotlib.tri import Triangulation
 
 	f = top_face(r)
@@ -133,7 +152,7 @@ def top_face_map(fig, ax, r, values_node, cmap_name, label, zscale=None):
 	bar.set_ticklabels([f"{b:g}" for b in np.round(bounds[::every], 3)])
 	bar.ax.tick_params(labelsize=5.5)
 	bar.set_label(label, fontsize=6)
-	bar.outline.set_linewidth(0.4)
+	c.set_outline_width(bar, 0.4)
 	ax.set_aspect("equal")
 	ax.set_xlim(-500, 500)
 	ax.set_ylim(-500, 500)
@@ -146,7 +165,16 @@ def top_face_map(fig, ax, r, values_node, cmap_name, label, zscale=None):
 	return vals
 
 
-def row(fig, gs_row, case, t, title, kind, fmax, scales=None):
+def row(
+	fig: Any,
+	gs_row: Any,
+	case: str,
+	t: float,
+	title: str,
+	kind: str,
+	fmax: int,
+	scales: Optional[Scales] = None,
+) -> None:
 	"""Draw one row: thickness-averaged top view and 3D half view of one field of one case at time ``t``.
 
 	Args:
@@ -202,7 +230,7 @@ def row(fig, gs_row, case, t, title, kind, fmax, scales=None):
 	if kind == "displacement" and np.nanmedian(img) > 1.0:  # no arrows when the in-plane motion is below 1 um
 		k = 6  # one arrow per block of 6 x 6 pixels
 
-		def block(a):
+		def block(a: c.Array) -> c.Array:
 			ny, nx = (a.shape[0] // k) * k, (a.shape[1] // k) * k
 			with np.errstate(all="ignore"), __import__("warnings").catch_warnings():
 				__import__("warnings").simplefilter("ignore", RuntimeWarning)
@@ -262,14 +290,14 @@ def row(fig, gs_row, case, t, title, kind, fmax, scales=None):
 	bar3.set_ticks(bounds[::every3])
 	bar3.set_ticklabels([f"{b:g}" for b in np.round(bounds[::every3], 3)])
 	bar3.ax.tick_params(labelsize=5.5)
-	bar3.outline.set_linewidth(0.4)
+	c.set_outline_width(bar3, 0.4)
 	bar = fig.colorbar(plt.cm.ScalarMappable(norm=norm, cmap=cmap), ax=ax, fraction=0.046, pad=0.03)
 	bar.set_label(label, fontsize=6)
 	every = 2 if n > 6 else 1
 	bar.set_ticks(bounds[::every])
 	bar.set_ticklabels([f"{b:g}" for b in np.round(bounds[::every], 3)])
 	bar.ax.tick_params(labelsize=5.5)
-	bar.outline.set_linewidth(0.4)
+	c.set_outline_width(bar, 0.4)
 	print(f"{kind} {case} t={r.times[i]:.1f} s: max {np.nanmax(node_val[np.unique(r.cells[gel])]):.3g}")
 
 

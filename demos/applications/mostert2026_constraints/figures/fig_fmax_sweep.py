@@ -14,9 +14,14 @@ Data: the ``.dat`` QOI files of every case (no HDF5). Usage: ``python3 fig_fmax_
 """
 
 import re
+import sys
+from pathlib import Path
+from typing import Dict
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -24,7 +29,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 H = 3600.0
 
 
-def core_norm_um(b):
+def core_norm_um(b: Dict[str, c.Array]) -> c.Array:
 	"""Mean in-plane deflection norm of the four core pillars, stage B (um)."""
 	stems = sorted({m.group(1) for n in b if (m := re.match(r"(pillar_center_x\d+_y\d+)_ux", n))})
 	return 1e6 * np.mean([np.hypot(b[f"{s}_ux"], b[f"{s}_uy"]) for s in stems], axis=0)

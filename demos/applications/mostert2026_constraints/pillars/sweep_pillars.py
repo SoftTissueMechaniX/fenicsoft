@@ -12,7 +12,7 @@ stages, so that the stage A hand-over is consistent with stage B):
 Unknowns, weak form, BCs: module docstrings of these files. Outputs: those of the demo
 (``outputs_pillars_biaxial/``, ``outputs_pillars_uniaxial_release/``) in the current (case) folder.
 
-Usage (in the case folder; the launcher mounts the demo code at ``/app/demos/applications/mostert2026_constraints``)::
+Usage (in the case folder; the launcher mounts the demo code at ``/app/mostert2026_constraints``)::
 
     mpirun -np 30 python3 <demo>/pillars/sweep_pillars.py stage_a
     python3 <demo>/pillars/sweep_pillars.py cut
@@ -31,14 +31,14 @@ import dolfin
 
 from fenicsoft import io
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-import demos.applications.mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
-import demos.applications.mostert2026_constraints.pillars.pillars_cut_to_core as cut_to_core  # noqa: E402
-import demos.applications.mostert2026_constraints.pillars.pillars_uniaxial_release as stage_b  # noqa: E402
-from demos.applications.mostert2026_constraints import sweep_case  # noqa: E402
+import mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
+import mostert2026_constraints.pillars.pillars_cut_to_core as cut_to_core  # noqa: E402
+import mostert2026_constraints.pillars.pillars_uniaxial_release as stage_b  # noqa: E402
+from mostert2026_constraints import sweep_case  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 rank = dolfin.MPI.rank(comm)
@@ -80,7 +80,7 @@ def main(stage: str) -> bool:
 
 
 if __name__ == "__main__":
-	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+	parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
 	parser.add_argument("stage", choices=("stage_a", "cut", "stage_b"))
 	args = parser.parse_args()
 	io.configure_logging(rank)

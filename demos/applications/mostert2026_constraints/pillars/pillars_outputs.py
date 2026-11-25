@@ -42,6 +42,7 @@ from typing import TYPE_CHECKING, Any, Dict, Iterable, List, Tuple
 import dolfin
 import dolfin_mech
 import numpy as np
+from numpy.typing import NDArray
 
 import fenicsoft.materials.orientation.spherical as spherical_mod
 from fenicsoft.materials import saturated_mixture
@@ -50,7 +51,7 @@ from fenicsoft.materials.orientation import display, generic
 from fenicsoft.operators.cell import ContractileEvolution
 
 if TYPE_CHECKING:
-	from demos.applications.mostert2026_constraints.pillars.pillars_biaxial import UserInputs
+	from mostert2026_constraints.pillars.pillars_biaxial import UserInputs
 
 _E_X = dolfin.Constant((1.0, 0.0, 0.0))
 _E_Z = dolfin.Constant((0.0, 0.0, 1.0))
@@ -78,7 +79,7 @@ class PillarLid:
 	inward: Tuple[float, float]
 
 
-def _connected_components(points: np.ndarray, link: float) -> np.ndarray:
+def _connected_components(points: NDArray[np.float64], link: float) -> NDArray[np.int64]:
 	"""Label of each point, points closer than ``link`` connected (grid hashing, union-find)."""
 	parent = list(range(len(points)))
 

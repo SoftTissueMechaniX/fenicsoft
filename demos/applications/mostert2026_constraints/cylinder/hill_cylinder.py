@@ -164,12 +164,12 @@ from fenicsoft.operators.cell import ContractileEvolution
 from fenicsoft.operators.cell.rotation.orientation_change import OrientationChange
 from fenicsoft.scaling import CharacteristicScales
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-from demos.applications.mostert2026_constraints.cylinder.hill_cylinder_outputs import add_outputs  # noqa: E402
-from demos.applications.mostert2026_constraints.cylinder.hill_cylinder_scaling import (  # noqa: E402
+from mostert2026_constraints.cylinder.hill_cylinder_outputs import add_outputs  # noqa: E402
+from mostert2026_constraints.cylinder.hill_cylinder_scaling import (  # noqa: E402
 	Coefficients,
 )
 
@@ -260,8 +260,8 @@ class UserInputs:
 	        (:math:`\theta, \varphi, \Phi_c, \tilde\phi_s, \varepsilon_a`);
 	        no :math:`\hat{\mathbf u}, \hat p` nor ``*_old``.
 	    stagnation_plateau_relative_error: Plateau-exit threshold.
-	    project_prefix: Output folder; default ``./outputs_<case_name>``.
-	    stem_name: Output file stem; default :attr:`case_name`.
+	    project_prefix: Output folder; None: ``./outputs_<case_name>`` (:attr:`output_prefix`).
+	    stem_name: Output file stem; None: :attr:`case_name` (:attr:`output_stem`).
 	    stem_mesh_name: Mesh file stem.
 	"""
 
@@ -402,7 +402,7 @@ class UserInputs:
 	stem_mesh_name: str = "hill_cylinder_mesh"
 
 	def __post_init__(self) -> None:
-		r"""Default output names (:attr:`case_name`), check the saturation and the uniqueness of the CE equilibrium.
+		r"""Check the saturation and the uniqueness of the CE equilibrium.
 
 		Raises:
 		    ValueError: :math:`\Phi_{s,0} + \Phi_{c,0} \ge 1`, uniqueness condition
@@ -410,10 +410,6 @@ class UserInputs:
 		        ``Literal`` (``permeability_law``, ``volumetric_law``, ``see_variant``,
 		        ``pee_variant``).
 		"""
-		if self.project_prefix is None:  # frozen dataclass: set the defaults that depend on ``held``
-			object.__setattr__(self, "project_prefix", Path(f"./outputs_{self.case_name}"))
-		if self.stem_name is None:
-			object.__setattr__(self, "stem_name", self.case_name)
 		for name, choices in _CHOICES.items():
 			value = getattr(self, name)
 			if value not in get_args(choices):
@@ -430,6 +426,16 @@ class UserInputs:
 	def case_name(self) -> str:
 		"""``hill_cylinder_held`` if :attr:`held`, else ``hill_cylinder_free`` (default output folder and stem)."""
 		return "hill_cylinder_held" if self.held else "hill_cylinder_free"
+
+	@property
+	def output_prefix(self) -> Path:
+		"""Output folder: :attr:`project_prefix`, else ``./outputs_<case_name>``."""
+		return self.project_prefix if self.project_prefix is not None else Path(f"./outputs_{self.case_name}")
+
+	@property
+	def output_stem(self) -> str:
+		"""Output file stem: :attr:`stem_name`, else :attr:`case_name`."""
+		return self.stem_name if self.stem_name is not None else self.case_name
 
 	@property
 	def mesh_min_size(self) -> float:
@@ -529,7 +535,7 @@ def build_mesh(user_inputs: UserInputs) -> io.SimulationPaths:
 	Returns:
 	    Output-folder layout.
 	"""
-	simulation_paths = io.configure_environment(user_inputs.project_prefix, user_inputs.stem_name)
+	simulation_paths = io.configure_environment(user_inputs.output_prefix, user_inputs.output_stem)
 	mesh_file_path = simulation_paths.mesh_folder / f"{user_inputs.stem_mesh_name}.msh"
 
 	if not mesh_file_path.exists() or user_inputs.regenerate_mesh:

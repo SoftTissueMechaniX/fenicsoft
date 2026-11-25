@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import numpy as np
+from numpy.typing import NDArray
 
 ROOT = Path(os.environ.get("SWEEP_DIR", Path(__file__).resolve().parent / "outputs_sweep"))
 """Sweep folder (``launch_sweep.sh``: ``SWEEP_DIR``)."""
@@ -47,7 +48,7 @@ TARGETS: Dict[str, Tuple[float, float, float]] = {
 """Experimental mean and SD band (µm), Mostert et al. 2026, Fig. S5A."""
 
 
-def read_dat(path: Path) -> Optional[Tuple[List[str], np.ndarray]]:
+def read_dat(path: Path) -> Optional[Tuple[List[str], NDArray[np.float64]]]:
 	"""Header and rows of a QOI ``.dat`` file.
 
 	Args:
@@ -65,7 +66,7 @@ def read_dat(path: Path) -> Optional[Tuple[List[str], np.ndarray]]:
 	return names, data
 
 
-def row_at(names: List[str], data: np.ndarray, time_si: float) -> Dict[str, float]:
+def row_at(names: List[str], data: NDArray[np.float64], time_si: float) -> Dict[str, float]:
 	r"""Row at the last time :math:`\le` ``time_si`` (+1 s), as name -> value.
 
 	Args:
@@ -139,8 +140,8 @@ def cylinder_case(folder: Path, prefix: str = "cyl") -> Dict[str, float]:
 		"wall_traction_Pa": ("wall_traction_r", 1.0),
 	}
 	for hours in (48, 96):
-		row = row_at(*d, hours * 3600.0) if d else None
-		ok = row is not None and row["reached"] >= hours * 3600.0 - 1.0
+		row = row_at(*d, hours * 3600.0) if d else {}
+		ok = row.get("reached", 0.0) >= hours * 3600.0 - 1.0
 		for key, (name, factor) in columns.items():
 			value = float(row[name]) * factor if ok and name in row else np.nan
 			out[f"{prefix}_{hours}h_{key}"] = value
@@ -173,7 +174,7 @@ def case_folder(geometry: str, fmax_kpa: int) -> Path:
 	return ROOT / geometry / f"fmax_{fmax_kpa:03d}kPa"
 
 
-def interpolate_fmax(fmax: np.ndarray, values: np.ndarray, target: float) -> float:
+def interpolate_fmax(fmax: NDArray[np.float64], values: NDArray[np.float64], target: float) -> float:
 	"""First :math:`f_{max}` where the response crosses ``target`` (linear between completed cases).
 
 	Args:
@@ -228,7 +229,7 @@ def main() -> None:
 	draw(rows, fmax)
 
 
-def draw(rows: List[Dict[str, float]], fmax: np.ndarray) -> None:
+def draw(rows: List[Dict[str, float]], fmax: NDArray[np.float64]) -> None:
 	"""Pillar deflections vs :math:`f_{max}` with the targets, cylinder volumes, held-cylinder wall force.
 
 	Args:
@@ -244,7 +245,7 @@ def draw(rows: List[Dict[str, float]], fmax: np.ndarray) -> None:
 		print("matplotlib missing: no figure.")
 		return
 
-	def col(key: str) -> np.ndarray:
+	def col(key: str) -> NDArray[np.float64]:
 		return np.array([r.get(key, np.nan) for r in rows], dtype=float)
 
 	series = (

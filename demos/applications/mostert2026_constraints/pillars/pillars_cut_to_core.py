@@ -31,12 +31,12 @@ from fenicsoft.mesh import (
 	transfer_field_by_interpolation,
 )
 
-project_root = str(Path(__file__).resolve().parents[4])
+project_root = str(Path(__file__).resolve().parents[2])  # folder holding mostert2026_constraints/
 if project_root not in sys.path:
 	sys.path.insert(0, project_root)
 
-import demos.applications.mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
-import demos.applications.mostert2026_constraints.pillars.pillars_uniaxial_release as stage_b  # noqa: E402
+import mostert2026_constraints.pillars.pillars_biaxial as stage_a  # noqa: E402
+import mostert2026_constraints.pillars.pillars_uniaxial_release as stage_b  # noqa: E402
 
 comm = dolfin.MPI.comm_world
 

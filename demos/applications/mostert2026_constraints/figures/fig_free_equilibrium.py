@@ -27,10 +27,15 @@ Data: .dat files and ``common.time_series`` (cached). Usage: ``python3 fig_free_
 """
 
 import json
+import sys
+from pathlib import Path
+from typing import Any, Callable, Dict, cast
 
-import common as c
 import numpy as np
 from scipy.optimize import brentq
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -40,40 +45,40 @@ JC0 = 0.30
 PHI_C0 = 0.05
 
 
-def sigma_vol(jac, jac_c=JC0):
+def sigma_vol(jac: Any, jac_c: Any = JC0) -> Any:
 	"""Volumetric stress of the skeleton (compaction energy), > 0 in compression (Pa)."""
 	return KAPPA * (1 - jac_c) * (1 - jac) / (jac - jac_c)
 
 
-def see_tension(lam_e, k_e):
+def see_tension(lam_e: Any, k_e: float) -> Any:
 	r"""Mooney SEE tension :math:`\tfrac{k_e}{4}(\lambda_e^2 - \lambda_e^{-2})` (Pa)."""
 	i = lam_e**2
 	return 0.25 * k_e * (i - 1 / i)
 
 
-def isometric_te(lam, fmax, case):
+def isometric_te(lam: float, fmax: float, case: Dict[str, Any]) -> float:
 	"""T_e of the Hill chain in isometric equilibrium at the tissue stretch lam (< 1: tension-only PEE slack)."""
 	w, lopt, ke = case["width_fl"], case["lmbda_opt"], case["k_e"]
 
-	def g(la):
+	def g(la: float) -> float:
 		return fmax * np.exp(-(((la - lopt) / w) ** 2)) - see_tension(lam / la, ke)
 
-	return see_tension(lam / brentq(g, 0.3 * lam, lam), ke)
+	return float(see_tension(lam / cast(float, brentq(g, 0.3 * lam, lam)), ke))
 
 
-def cells(jac, fmax, case):
+def cells(jac: Any, fmax: float, case: Dict[str, Any]) -> c.Array:
 	"""Mean active stress of the cells (Pa)."""
 	return np.array([PHI_C0 * isometric_te(j ** (1 / 3), fmax, case) / (3 * j) for j in np.atleast_1d(jac)])
 
 
-def crossing(fmax, case, skeleton=sigma_vol):
+def crossing(fmax: float, case: Dict[str, Any], skeleton: Callable[[Any], Any] = sigma_vol) -> float:
 	"""J where the skeleton balances the cells (NaN if no crossing above J = 0.1)."""
 
-	def f(j):
-		return skeleton(j) - cells(j, fmax, case)[0]
+	def f(j: float) -> float:
+		return float(skeleton(j) - cells(j, fmax, case)[0])
 
 	lo = JC0 + 0.005 if skeleton is sigma_vol else 0.1
-	return brentq(f, lo, 0.999) if f(lo) * f(0.999) < 0 else np.nan
+	return cast(float, brentq(f, lo, 0.999)) if f(lo) * f(0.999) < 0 else float("nan")
 
 
 def main() -> None:
@@ -125,7 +130,7 @@ def main() -> None:
 	sk = sigma_vol(jac) / 1e3
 	(hs_,) = b.plot(jac, np.where(sk <= 2.7, sk, np.nan), color=c.INK, lw=1.8)  # cut below the legend
 
-	def quad(j):
+	def quad(j: Any) -> Any:
 		return KAPPA * (1 - j)
 
 	(hq,) = b.plot(jac, quad(jac) / 1e3, color=c.MUTED, lw=1.2, ls=(0, (3, 1.5)))
@@ -196,7 +201,7 @@ def main() -> None:
 			"J compaction",
 			round(crossing(c.FMAX_REF * 1e3, cw), 3),
 			"J quadratic",
-			round(crossing(c.FMAX_REF * 1e3, cw, lambda j: KAPPA * (1 - j)), 3),
+			round(crossing(c.FMAX_REF * 1e3, cw, quad), 3),
 		)
 	for cs in ("held", "pillars_A", "pillars_B"):
 		dd, tss = c.read_dat(cs, c.FMAX_REF), c.time_series(cs, c.FMAX_REF)

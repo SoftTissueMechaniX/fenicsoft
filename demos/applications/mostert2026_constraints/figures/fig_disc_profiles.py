@@ -15,9 +15,14 @@ Usage: ``python3 fig_disc_profiles.py [--fmax 80]``.
 """
 
 import argparse
+import sys
+from pathlib import Path
+from typing import Dict
 
-import common as c
 import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # folder holding mostert2026_constraints/
+from mostert2026_constraints.figures import common as c  # noqa: E402
 
 c.setup_style()
 import matplotlib.pyplot as plt  # noqa: E402
@@ -26,7 +31,7 @@ TIMES = (0.0, 120.0, 3600.0, 6 * 3600.0, 24 * 3600.0, c.T48, 2 * c.T48)
 NLAYER = 10
 
 
-def build(fmax: int):
+def build(fmax: int) -> Dict[str, c.Array]:
 	"""Profiles through the thickness of S_z and of the alignment with the largest stretch, free and held disc.
 
 	Args:
