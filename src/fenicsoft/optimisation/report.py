@@ -129,7 +129,7 @@ def run_settings(
 			"working_directory": os.getcwd(),
 			"output_directory": str(identification.output_dir),
 		},
-		"worker": {key: value for key, value in identification.worker.spec().items() if key != "sys_path"},
+		"worker": {key: value for key, value in identification.runner.worker.spec().items() if key != "sys_path"},
 		"runner": identification.runner.describe(),
 		"optimiser": dataclasses.asdict(settings),
 		"penalty": {

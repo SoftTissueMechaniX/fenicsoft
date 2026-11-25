@@ -20,8 +20,9 @@ times, options), whose :meth:`Worker.simulate` solves at the given parameters an
                     raise SimulationError("Newton did not converge")
                 return {"time": t, "elongation": u}
 
-A :class:`~fenicsoft.optimisation.runner.Runner` executes it (in-process, or on MPI ranks in a subprocess) and the
-:class:`~fenicsoft.optimisation.identification.Identification` turns its outputs into the misfit :math:`J`.
+A :class:`~fenicsoft.optimisation.runner.Runner` owns it and executes it (in-process, or on MPI ranks in a subprocess,
+:mod:`.execution`); the :class:`~fenicsoft.optimisation.identification.Identification` turns its outputs into the
+misfit :math:`J`.
 
 **Contract.**
 
@@ -32,49 +33,22 @@ A :class:`~fenicsoft.optimisation.runner.Runner` executes it (in-process, or on 
 * The worker must live in an importable module (not ``__main__``) and its settings must survive a JSON round trip
   (``str``, numbers, ``bool``, ``Path``, tuples, ``None``): the subprocess rebuilds it from ``worker.json``
   (:mod:`.run_folder`). Override :meth:`Worker.settings` / :meth:`Worker.from_spec` for other fields.
-
-:func:`run_worker` is the common execution of one run (both runners); :func:`exit_now` ends an MPI process without
-the interpreter teardown.
 """
 
 import dataclasses
 import json
-import os
 import sys
 import typing
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Mapping, Optional, Protocol, Sequence
+from typing import Any, Dict, Mapping, Sequence
 
 import numpy
 from numpy.typing import ArrayLike
 
-from .run_folder import Outputs, check_outputs, write_outputs, write_status
-
 
 class SimulationError(Exception):
 	r"""Clean failure of a simulation (e.g. non-convergence): the evaluation is penalised, the optimisation goes on."""
-
-
-class Communicator(Protocol):
-	r"""What :func:`run_worker` needs of an MPI communicator (``mpi4py.MPI.Comm``)."""
-
-	@property
-	def rank(self) -> int:
-		r"""Rank of this process."""
-		...  # pragma: no cover (protocol: no body)
-
-	def allgather(self, sendobj: Any) -> Sequence[Any]:
-		r"""Values of every rank.
-
-		Args:
-		    sendobj: Value of this rank.
-
-		Returns:
-		    Values, by rank.
-		"""
-		...  # pragma: no cover (protocol: no body)
 
 
 class Worker(ABC):
@@ -198,81 +172,3 @@ def _from_json(value: Any, hint: Any) -> Any:
 			return tuple(_from_json(item, arg) for item, arg in zip(items, args))
 		return tuple(items)
 	return value
-
-
-@dataclass(frozen=True)
-class WorkerOutcome:
-	r"""Result of :func:`run_worker` on one rank.
-
-	Attributes:
-	    success: Converged on every rank, valid outputs.
-	    message: Diagnostic.
-	    outputs: Checked outputs on rank 0 if success, else None.
-	"""
-
-	success: bool
-	message: str
-	outputs: Optional[Outputs] = None
-
-
-def run_worker(
-	worker: Worker, parameters: Mapping[str, float], run_dir: Path, comm: Optional[Communicator] = None
-) -> WorkerOutcome:
-	r"""Run ``worker.simulate`` and write ``outputs.json`` then ``status.json`` (rank 0).
-
-	Success :math:`= \min_r s_r` over the ranks, :math:`s_r` = no :class:`SimulationError` on rank :math:`r` (and
-	valid outputs on rank 0). Other exceptions propagate: the caller aborts (subprocess) or records them (in-process).
-
-	Args:
-	    worker: Worker.
-	    parameters: Physical parameters by name.
-	    run_dir: Run folder.
-	    comm: MPI communicator; None: one process.
-
-	Returns:
-	    Outcome of this rank.
-	"""
-	run_dir = Path(run_dir)
-	run_dir.mkdir(parents=True, exist_ok=True)
-	rank = 0 if comm is None else comm.rank
-	raw: object = None
-	outputs: Optional[Outputs] = None
-	message = "converged"
-	try:
-		raw = worker.simulate({name: float(value) for name, value in parameters.items()}, run_dir)
-		success = True
-	except SimulationError as failure:
-		success, message = False, str(failure) or "simulation failed"
-	if success and rank == 0:
-		try:
-			outputs = check_outputs(raw)
-		except ValueError as error:
-			success, message = False, f"invalid outputs: {error}"
-	if comm is not None:
-		all_success = min(int(flag) for flag in comm.allgather(int(success))) == 1
-		if success and not all_success:
-			message = "simulation failed on another rank"
-		success = all_success
-	if rank == 0:
-		if success and outputs is not None:
-			write_outputs(run_dir, outputs)
-		write_status(run_dir, success, message)
-	return WorkerOutcome(success, message, outputs if success else None)
-
-
-def exit_now(code: int) -> None:
-	r"""End the process with ``code`` once every rank is here, without the interpreter teardown.
-
-	Barrier, ``MPI_Finalize``, then ``os._exit``: the collective PETSc/dolfin destructors of a normal teardown can
-	deadlock once the run is over.
-
-	Args:
-	    code: Exit code.
-	"""
-	from mpi4py import MPI
-
-	sys.stdout.flush()
-	sys.stderr.flush()
-	MPI.COMM_WORLD.Barrier()
-	MPI.Finalize()
-	os._exit(code)

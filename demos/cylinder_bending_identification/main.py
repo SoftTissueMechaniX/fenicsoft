@@ -282,13 +282,13 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 		forces=tuple(float(f) for f in reference["force"]),
 		fail_poisson_above=args.fail_poisson_above,
 	)
+	runner = MpiRunner(worker, n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"})
 	identification = Identification(
 		parameters=[
 			BoundedParameter("young", inputs.young_initial, *inputs.young_bounds),
 			BoundedParameter("poisson", inputs.poisson_initial, *inputs.poisson_bounds),
 		],
-		worker=worker,
-		runner=MpiRunner(n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"}),
+		runner=runner,
 		cost=make_cost(reference),
 		output_dir=prefix,
 	)
@@ -312,10 +312,9 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	result = run_nlopt(identification, settings)
 
 	optimum = read_outputs(Path(result.best.run_dir)) if result.best is not None else None
-	if optimum is not None and not args.no_final_run:  # same worker, with the displacement XDMF
-		final = identification.simulate(
-			result.parameters, prefix / "best", dataclasses.replace(worker, write_solution=True)
-		)
+	if optimum is not None and not args.no_final_run:  # same runner and worker, with the displacement XDMF
+		final_runner = dataclasses.replace(runner, worker=dataclasses.replace(worker, write_solution=True))
+		final = identification.simulate(result.parameters, prefix / "best", final_runner)
 		optimum = final.outputs or optimum
 
 	targets = {"young": inputs.young_target, "poisson": inputs.poisson_target}
@@ -328,4 +327,4 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 
 
 if __name__ == "__main__":
-	main()
+	fenicsoft.io.exit_now(0 if main().success else 1)

@@ -33,7 +33,6 @@ def make_identification(tmp_path: Path, runner: Runner) -> Identification:
 	"""
 	return Identification(
 		parameters=[BoundedParameter("young", 2.0, 0.2, 5.0), BoundedParameter("poisson", 0.1, 0.0, 0.49)],
-		worker=FakeWorker(),
 		runner=runner,
 		cost=lambda outputs: 0.0,
 		output_dir=tmp_path,
@@ -42,7 +41,7 @@ def make_identification(tmp_path: Path, runner: Runner) -> Identification:
 
 def test_sections_of_an_mpi_run(tmp_path: Path) -> None:
 	r"""Standard sections, the worker spec, the runner description, every optimiser field, then the caller's."""
-	runner = MpiRunner(n_ranks=1, timeout=60.0)
+	runner = MpiRunner(FakeWorker(), n_ranks=1, timeout=60.0)
 	settings = NloptSettings(algorithm="GN_CRS2_LM", population=20, seed=1)
 	sections = run_settings(
 		make_identification(tmp_path, runner), settings, extra={"command_line": {"np": 1, "output": tmp_path}}
@@ -62,7 +61,9 @@ def test_sections_of_an_mpi_run(tmp_path: Path) -> None:
 
 def test_console_block_and_json(tmp_path: Path) -> None:
 	r"""One ``[section]`` header per section, aligned ``key: value`` lines; the JSON reads back equal."""
-	sections = run_settings(make_identification(tmp_path, SerialRunner()), NloptSettings(), extra={"x": {"t": (1, 2)}})
+	sections = run_settings(
+		make_identification(tmp_path, SerialRunner(FakeWorker())), NloptSettings(), extra={"x": {"t": (1, 2)}}
+	)
 	assert sections["runner"] == {"type": "SerialRunner", "n_ranks": 1}
 	text = format_run_settings(sections)
 	lines = text.splitlines()

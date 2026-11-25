@@ -1,12 +1,17 @@
-r"""Runners: execute a :class:`~fenicsoft.optimisation.worker.Worker` at given parameters, in a run folder.
+r"""Runners: execute their :class:`~fenicsoft.optimisation.worker.Worker` at given parameters, in a run folder.
 
 .. code-block:: text
 
-	Identification.evaluate(p) --> runner.run(worker, p, run_dir) --> RunResult(success, outputs, ...)
+	Identification.evaluate(p) --> runner.run(p, run_dir) --> RunResult(success, outputs, ...)
 	                                  |
-	          SerialRunner            |   MpiRunner
+	          SerialRunner(worker)    |   MpiRunner(worker, n_ranks=N)
 	          worker.simulate(p) in   |   mpirun -n N python3 -m fenicsoft.optimisation <run_dir>
 	          this process            |   (subprocess, own process group, time-out, logs)
+
+A runner owns its worker (fixed for the whole identification); a run with another worker (e.g. the re-run at the
+optimum with more outputs) is another runner, ``dataclasses.replace(runner, worker=...)``. The worker is checked at
+construction (:meth:`~fenicsoft.optimisation.worker.Worker.spec`): a worker that cannot be rebuilt from
+``worker.json`` fails before the first run.
 
 Both write the same run folder (:mod:`.run_folder`: ``worker.json``, ``parameters.json``, ``outputs.json``,
 ``status.json``) and return the same :class:`RunResult`, outputs as arrays. ``run`` never raises on a simulation
@@ -30,6 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple
 
+from .execution import run_worker
 from .run_folder import (
 	FAILURE_FILE,
 	STDERR_FILE,
@@ -41,7 +47,7 @@ from .run_folder import (
 	tail,
 	write_status,
 )
-from .worker import Worker, run_worker
+from .worker import Worker
 
 #: Prefixes of the MPI variables of the driver, dropped from the child environment.
 MPI_ENVIRONMENT_PREFIXES = ("OMPI_", "PMIX_", "PMI_", "HYDRA_")
@@ -73,13 +79,17 @@ class RunResult:
 
 
 class Runner(Protocol):
-	r"""Executes a worker: :class:`SerialRunner`, :class:`MpiRunner`, or a test double."""
+	r"""Executes its worker: :class:`SerialRunner`, :class:`MpiRunner`, or a test double."""
 
-	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
-		r"""Run ``worker`` at ``parameters`` in ``run_dir``; never raises on a simulation failure.
+	@property
+	def worker(self) -> Worker:
+		r"""Simulation run by :meth:`run`."""
+		...  # pragma: no cover (protocol: no body)
+
+	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Run :attr:`worker` at ``parameters`` in ``run_dir``; never raises on a simulation failure.
 
 		Args:
-		    worker: Simulation.
 		    parameters: Physical parameters by name.
 		    run_dir: Run folder.
 
@@ -99,13 +109,27 @@ class Runner(Protocol):
 
 @dataclass(frozen=True)
 class SerialRunner:
-	r"""Runs the worker in this process (one rank, no time-out, no log capture)."""
+	r"""Runs its worker in this process (one rank, no time-out, no log capture).
 
-	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+	Attributes:
+	    worker: Simulation.
+	"""
+
+	worker: Worker
+
+	def __post_init__(self) -> None:
+		r"""Check the worker can be written to ``worker.json`` (the run folder records it).
+
+		Raises:
+		    ValueError: Worker that cannot be rebuilt from ``worker.json``
+		        (:meth:`~fenicsoft.optimisation.worker.Worker.spec`).
+		"""
+		self.worker.spec()
+
+	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
 		r"""Call ``worker.simulate``; any exception is a failed run (traceback in ``failure_rank0.txt``).
 
 		Args:
-		    worker: Simulation.
 		    parameters: Physical parameters by name.
 		    run_dir: Run folder.
 
@@ -113,9 +137,9 @@ class SerialRunner:
 		    Outcome, with the outputs on success.
 		"""
 		start = time.perf_counter()
-		run_dir = prepare_run(run_dir, worker, parameters)
+		run_dir = prepare_run(run_dir, self.worker, parameters)
 		try:
-			outcome = run_worker(worker, parameters, run_dir)
+			outcome = run_worker(self.worker, parameters, run_dir)
 		except Exception as error:  # a bug of the simulation is a failed evaluation, not a stopped optimisation
 			(run_dir / FAILURE_FILE.format(rank=0)).write_text(traceback.format_exc())
 			message = f"{type(error).__name__}: {error}"
@@ -174,9 +198,10 @@ def clean_mpi_environment(environment: Optional[Mapping[str, str]] = None) -> Di
 
 @dataclass(frozen=True)
 class MpiRunner:
-	r"""Runs the worker on ``n_ranks`` MPI ranks: ``mpirun -n N python3 -m fenicsoft.optimisation <run_dir>``.
+	r"""Runs its worker on ``n_ranks`` MPI ranks: ``mpirun -n N python3 -m fenicsoft.optimisation <run_dir>``.
 
 	Attributes:
+	    worker: Simulation (importable class, JSON-friendly settings: :meth:`Worker.spec`).
 	    n_ranks: MPI ranks; 1: plain ``python`` (no ``mpirun``).
 	    python: Python interpreter of the simulation.
 	    mpirun: ``mpirun`` executable.
@@ -186,6 +211,7 @@ class MpiRunner:
 	    environment: Extra environment variables of the simulation (e.g. ``{"OMP_NUM_THREADS": "1"}``).
 	"""
 
+	worker: Worker
 	n_ranks: int = 1
 	python: str = sys.executable
 	mpirun: str = "mpirun"
@@ -195,12 +221,13 @@ class MpiRunner:
 	environment: Optional[Mapping[str, str]] = None
 
 	def __post_init__(self) -> None:
-		r"""Check ``n_ranks >= 1``, the time-out and, if needed, that ``mpirun`` exists.
+		r"""Check the worker spec, ``n_ranks >= 1``, the time-out and, if needed, that ``mpirun`` exists.
 
 		Raises:
-		    ValueError: ``n_ranks < 1`` or ``timeout <= 0``.
+		    ValueError: Worker that cannot be rebuilt from ``worker.json``, ``n_ranks < 1`` or ``timeout <= 0``.
 		    FileNotFoundError: ``n_ranks > 1`` and ``mpirun`` not found.
 		"""
+		self.worker.spec()  # the subprocess rebuilds the worker from worker.json: fail now, not at the first run
 		if self.n_ranks < 1:
 			raise ValueError(f"n_ranks must be >= 1, got {self.n_ranks}.")
 		if self.timeout is not None and self.timeout <= 0:
@@ -236,21 +263,20 @@ class MpiRunner:
 			"command": " ".join(self.command(Path("<run_dir>"))),
 		}
 
-	def run(self, worker: Worker, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
-		r"""Run ``worker`` in a subprocess; never raises on a simulation failure.
+	def run(self, parameters: Mapping[str, float], run_dir: Path) -> RunResult:
+		r"""Run :attr:`worker` in a subprocess; never raises on a simulation failure.
 
 		Writes ``worker.json`` and ``parameters.json`` (files of a previous run removed), runs :meth:`command`,
 		kills its whole process group after ``timeout``, then reads ``status.json`` and ``outputs.json``.
 
 		Args:
-		    worker: Simulation (importable class, JSON-friendly settings: :meth:`Worker.spec`).
 		    parameters: Physical parameters by name.
 		    run_dir: Run folder.
 
 		Returns:
 		    Outcome, with the outputs on success.
 		"""
-		run_dir = prepare_run(run_dir, worker, parameters)
+		run_dir = prepare_run(run_dir, self.worker, parameters)
 		environment = clean_mpi_environment()
 		environment.update(self.environment or {})
 		start = time.perf_counter()

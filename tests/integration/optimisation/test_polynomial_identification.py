@@ -33,6 +33,7 @@ from fenicsoft.optimisation import (
 	Outputs,
 	Runner,
 	SerialRunner,
+	Worker,
 	curve_rmse,
 	read_outputs,
 	read_parameters,
@@ -74,18 +75,17 @@ def runners() -> List[Any]:
 	"""
 	two = pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
 	return [
-		pytest.param(lambda: SerialRunner(), id="serial"),
-		pytest.param(lambda: MpiRunner(n_ranks=2, timeout=120.0), id="mpi2", marks=two),
+		pytest.param(lambda worker: SerialRunner(worker), id="serial"),
+		pytest.param(lambda worker: MpiRunner(worker, n_ranks=2, timeout=120.0), id="mpi2", marks=two),
 	]
 
 
 @pytest.mark.parametrize("make_runner", runners())
-def test_converges_to_the_known_optimum(tmp_path: Path, make_runner: Callable[[], Runner]) -> None:
+def test_converges_to_the_known_optimum(tmp_path: Path, make_runner: Callable[[Worker], Runner]) -> None:
 	r"""Known :math:`(a^\star, b^\star)` recovered, in-process and on 2 MPI ranks."""
-	runner = make_runner()
+	runner = make_runner(PolynomialWorker(times=TIMES))
 	identification = Identification(
 		parameters=[BoundedParameter("a", 2.0, 0.0, 3.0), BoundedParameter("b", 0.5, -2.0, 2.0)],
-		worker=PolynomialWorker(times=TIMES),
 		runner=runner,
 		cost=cost,
 		output_dir=tmp_path,

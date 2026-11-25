@@ -64,7 +64,7 @@ def reference_at(worker: Worker, target: Dict[str, float], run_dir: Path) -> Out
 	Returns:
 	    The reference outputs.
 	"""
-	result = SerialRunner().run(worker, target, run_dir)
+	result = SerialRunner(worker).run(target, run_dir)
 	assert result.success and result.outputs is not None, result.message
 	return result.outputs
 
@@ -89,8 +89,7 @@ def test_terzaghi_identification_recovers_the_target(tmp_path: Path) -> None:
 			BoundedParameter("young", 1.4 * target["young"], *inputs.young_bounds),
 			BoundedParameter("conductivity", target["conductivity"] / 2, *inputs.conductivity_bounds, log_scale=True),
 		],
-		worker=worker,
-		runner=MpiRunner(n_ranks=2, timeout=600.0, environment={"OMP_NUM_THREADS": "1"}),
+		runner=MpiRunner(worker, n_ranks=2, timeout=600.0, environment={"OMP_NUM_THREADS": "1"}),
 		cost=lambda outputs: misfit(outputs) ** 2,
 		output_dir=tmp_path,
 	)
@@ -131,8 +130,7 @@ def test_cylinder_bending_identification_recovers_the_target(tmp_path: Path) -> 
 			BoundedParameter("young", 1.5, *inputs.young_bounds),
 			BoundedParameter("poisson", 0.2, *inputs.poisson_bounds),
 		],
-		worker=worker,
-		runner=SerialRunner(),
+		runner=SerialRunner(worker),
 		cost=lambda outputs: misfit(outputs) ** 2,
 		output_dir=tmp_path,
 	)

@@ -5,19 +5,22 @@ Three pieces, one interface each:
 .. code-block:: text
 
 	Worker   simulate(p, run_dir) -> {name: array}           the model (user: a frozen dataclass)
-	Runner   run(worker, p, run_dir) -> RunResult(outputs)    where it runs: SerialRunner | MpiRunner
+	Runner   run(p, run_dir) -> RunResult(outputs)            where its worker runs: SerialRunner | MpiRunner
 	cost     cost(outputs) -> J                               the misfit (user, e.g. curve_rmse)
 
 	NLopt -> Identification.evaluate(p)
-	           result = runner.run(worker, p, evaluations/eval_<k>)
+	           result = runner.run(p, evaluations/eval_<k>)
 	           J = cost(result.outputs)   (penalty if the run failed)
 	           EvaluationLog (evaluations.csv): every p, J, status
 
 	MpiRunner:  driver --worker.json, parameters.json--> mpirun -n N python3 -m fenicsoft.optimisation <run_dir>
-	            driver <--outputs.json, status.json-----  (run_worker on every rank)
+	            driver <--outputs.json, status.json-----  (run_from_folder -> run_worker on every rank)
 
-* :mod:`.worker`: :class:`Worker` (abstract), :class:`SimulationError`, :func:`run_worker`, :func:`exit_now`.
-* :mod:`.runner`: :class:`Runner` protocol, :class:`SerialRunner`, :class:`MpiRunner` (``mpirun``, time-out, logs).
+* :mod:`.worker`: :class:`Worker` (abstract), :class:`SimulationError`.
+* :mod:`.execution`: one run of a worker, :func:`run_worker` (both runners), :func:`run_from_folder` (subprocess side
+  of :class:`MpiRunner`, called by ``__main__``).
+* :mod:`.runner`: :class:`Runner` protocol, :class:`SerialRunner`, :class:`MpiRunner` (``mpirun``, time-out, logs);
+  a runner owns its worker.
 * :mod:`.run_folder`: files of one run (human-readable record, the only transport across ``mpirun``).
 * :mod:`.parameters`: bounded parameters and their unit-box scaling.
 * :mod:`.error`: interpolation of the reference curve and (scaled) RMSE.
@@ -32,6 +35,7 @@ a :class:`SerialRunner` runs a ``dolfin`` worker in it).
 
 from .error import combined_rmse, curve_rmse, interpolate_reference, rmse
 from .evaluation_log import EvaluationLog, EvaluationRecord, EvaluationStatus, read_evaluation_log
+from .execution import WorkerOutcome, run_from_folder, run_worker
 from .identification import NEEDS_LOCAL_ALGORITHM, Identification, IdentificationResult, NloptSettings, run_nlopt
 from .parameters import BoundedParameter, FloatArray, from_unit_vector, initial_values, to_unit_vector
 from .report import (
@@ -54,7 +58,7 @@ from .runner import (
 	format_parameters,
 	mpirun_flags,
 )
-from .worker import SimulationError, Worker, WorkerOutcome, exit_now, run_worker
+from .worker import SimulationError, Worker
 
 __all__ = [
 	"NEEDS_LOCAL_ALGORITHM",
@@ -78,7 +82,6 @@ __all__ = [
 	"clean_mpi_environment",
 	"combined_rmse",
 	"curve_rmse",
-	"exit_now",
 	"format_duration",
 	"format_identification_summary",
 	"format_parameters",
@@ -95,6 +98,7 @@ __all__ = [
 	"rmse",
 	"run_directory",
 	"run_nlopt",
+	"run_from_folder",
 	"run_settings",
 	"run_worker",
 	"to_unit_vector",

@@ -226,18 +226,19 @@ def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Outputs,
 	plt.close(fig)
 
 
-def make_runner(args: argparse.Namespace) -> Runner:
-	r"""Runner of the command line: in this process (``--serial``), else ``MpiRunner`` on ``--np`` ranks.
+def make_runner(args: argparse.Namespace, worker: TerzaghiWorker) -> Runner:
+	r"""Runner of ``worker``: in this process (``--serial``), else ``MpiRunner`` on ``--np`` ranks.
 
 	Args:
 	    args: Command-line options.
+	    worker: Simulation run by the runner.
 
 	Returns:
 	    The runner.
 	"""
 	if args.serial:
-		return SerialRunner()
-	return MpiRunner(n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"})
+		return SerialRunner(worker)
+	return MpiRunner(worker, n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"})
 
 
 def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
@@ -267,8 +268,7 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	worker = TerzaghiWorker(mesh=mesh_base, times=tuple(float(t) for t in reference["time"]))
 	identification = Identification(
 		parameters=identified_parameters(inputs, log_scale=not args.linear_scale),
-		worker=worker,
-		runner=make_runner(args),
+		runner=make_runner(args, worker),
 		cost=make_cost(reference),
 		output_dir=prefix,
 	)
@@ -294,10 +294,9 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 	runs: Dict[str, Tuple[Outputs, str]] = {}
 	if result.best is not None:
 		optimum = read_outputs(Path(result.best.run_dir))
-		if not args.no_final_run:  # same worker, with the XDMF fields
-			final = identification.simulate(
-				result.parameters, prefix / "best", dataclasses.replace(worker, write_solution=True)
-			)
+		if not args.no_final_run:  # same runner and worker, with the XDMF fields
+			final_runner = make_runner(args, dataclasses.replace(worker, write_solution=True))
+			final = identification.simulate(result.parameters, prefix / "best", final_runner)
 			optimum = final.outputs or optimum
 		if optimum is not None:
 			runs["optimum"] = (optimum, "-")
@@ -314,4 +313,4 @@ def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
 
 
 if __name__ == "__main__":
-	main()
+	io.exit_now(0 if main().success else 1)

@@ -9,19 +9,19 @@ The three user pieces and how they couple:
 .. code-block:: text
 
 	Identification.evaluate(p)
-	  result = runner.run(worker, p, run_dir)      Runner executes the Worker (in-process or MPI subprocess)
+	  result = runner.run(p, run_dir)               Runner executes its Worker (in-process or MPI subprocess)
 	  J      = cost(result.outputs)                 cost: {name: array} -> float (e.g. scaled RMSE)
 	  log.append(p, J, status)                      evaluations.csv
 
 1. the :class:`~fenicsoft.optimisation.worker.Worker` (``simulate(p) -> {name: array}``) is run by the
-   :class:`~fenicsoft.optimisation.runner.Runner` in ``<output_dir>/evaluations/eval_<k>``;
+   :class:`~fenicsoft.optimisation.runner.Runner` that owns it, in ``<output_dir>/evaluations/eval_<k>``;
 2. :math:`J` is computed from its outputs (arrays, no file) by the user's ``cost`` (e.g. a scaled RMSE,
    :mod:`fenicsoft.optimisation.error`);
 3. the parameters, :math:`J` and the status are logged in ``<output_dir>/evaluations.csv``
    (:class:`~fenicsoft.optimisation.evaluation_log.EvaluationLog`).
 
 Simulations outside the optimisation (re-run at the optimum with more outputs, run at the initial guess) use the
-same worker and runner: :meth:`Identification.simulate` and :meth:`Identification.outputs_at`.
+same runner (or a copy with another worker): :meth:`Identification.simulate` and :meth:`Identification.outputs_at`.
 
 A failed simulation (non-converged, crash, time-out, or ``cost`` error) is logged and returns the penalty
 :math:`J_{fail} = f \max_k J_k` (successful :math:`J_k` so far; :math:`J_{fail}` = ``failure_value`` before the first
@@ -69,7 +69,6 @@ from .parameters import (
 )
 from .run_folder import Outputs, read_outputs, run_directory
 from .runner import Runner, RunResult, format_duration, format_parameters
-from .worker import Worker
 
 logger = logging.getLogger(__name__)
 
@@ -85,8 +84,8 @@ class Identification:
 
 	Attributes:
 	    parameters: Identified parameters (bounds, initial guesses).
-	    worker: Simulation (:class:`~fenicsoft.optimisation.worker.Worker`).
-	    runner: Executes the worker (:class:`~fenicsoft.optimisation.runner.SerialRunner`, ``MpiRunner``).
+	    runner: Executes the simulation, its ``worker`` (:class:`~fenicsoft.optimisation.runner.SerialRunner`,
+	        ``MpiRunner``).
 	    cost: ``cost(outputs) -> J`` of a converged simulation.
 	    output_dir: Root folder (``evaluations/``, ``evaluations.csv``).
 	    failure_factor: :math:`f` of the penalty :math:`J_{fail} = f \max_k J_k`.
@@ -95,7 +94,6 @@ class Identification:
 	"""
 
 	parameters: Sequence[BoundedParameter]
-	worker: Worker
 	runner: Runner
 	cost: CostFunction
 	output_dir: Path
@@ -104,14 +102,12 @@ class Identification:
 	log: EvaluationLog = field(init=False)
 
 	def __post_init__(self) -> None:
-		r"""Check the parameters, the penalty and the worker spec, create the log.
+		r"""Check the parameters and the penalty, create the log (the runner checked its worker).
 
 		Raises:
-		    ValueError: Repeated parameter names, :math:`f < 1`, ``failure_value`` not finite, or a worker that
-		        cannot be rebuilt from ``worker.json`` (:meth:`~fenicsoft.optimisation.worker.Worker.spec`).
+		    ValueError: Repeated parameter names, :math:`f < 1` or ``failure_value`` not finite.
 		"""
 		check_unique_names(self.parameters)
-		self.worker.spec()  # fail now, not at the first evaluation
 		if self.failure_factor < 1.0:
 			raise ValueError(f"failure_factor must be >= 1, got {self.failure_factor}.")
 		if not math.isfinite(self.failure_value):
@@ -148,7 +144,7 @@ class Identification:
 		logger.info(f"[eval {index:4d}] {format_parameters(values, self.names)}")
 
 		start = time.perf_counter()
-		result = self.runner.run(self.worker, values, run_dir)
+		result = self.runner.run(values, run_dir)
 		status = EvaluationStatus.TIMEOUT if result.timed_out else EvaluationStatus.FAILED
 		message = result.message
 		objective = math.nan
@@ -181,18 +177,19 @@ class Identification:
 			logger.warning(f"[eval {index:4d}] {status.value}: {message} -> penalty J = {objective:.3e}")
 		return objective
 
-	def simulate(self, values: Mapping[str, float], run_dir: Path, worker: Optional[Worker] = None) -> RunResult:
+	def simulate(self, values: Mapping[str, float], run_dir: Path, runner: Optional[Runner] = None) -> RunResult:
 		r"""One simulation outside the optimisation (not logged, not counted), e.g. the re-run at the optimum.
 
 		Args:
 		    values: Physical parameters by name.
 		    run_dir: Run folder.
-		    worker: Worker to run instead of :attr:`worker`, e.g. ``dataclasses.replace(worker, write_solution=True)``.
+		    runner: Runner to use instead of :attr:`runner`, e.g. the same one with more outputs,
+		        ``dataclasses.replace(runner, worker=dataclasses.replace(worker, write_solution=True))``.
 
 		Returns:
 		    Outcome, with the outputs on success.
 		"""
-		result = self.runner.run(worker or self.worker, values, run_dir)
+		result = (runner or self.runner).run(values, run_dir)
 		logger.info(f"Run at {format_parameters(values, self.names)} ({run_dir}): {result.message}")
 		return result
 
