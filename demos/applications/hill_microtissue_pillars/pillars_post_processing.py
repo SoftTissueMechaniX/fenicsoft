@@ -84,7 +84,7 @@ import numpy as np  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, LogNorm  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
 
-from fenicsoft.io import read_qois, xdmf_units  # noqa: E402
+from fenicsoft.io import exit_now, read_qois, xdmf_units  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 RESULTS = {
@@ -801,3 +801,4 @@ def main(argv: Optional[Sequence[str]] = None) -> Dict[str, Path]:
 
 if __name__ == "__main__":
 	main()
+	exit_now(0)

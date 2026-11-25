@@ -93,5 +93,4 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 if __name__ == "__main__":
 	io.configure_logging(rank)
-	if not main():
-		dolfin.MPI.comm_world.Abort(errorcode=1)
+	io.exit_now(0 if main() else 1)

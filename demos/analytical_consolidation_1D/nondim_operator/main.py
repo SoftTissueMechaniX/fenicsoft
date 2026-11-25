@@ -544,3 +544,4 @@ if __name__ == "__main__":
 	errors = main()
 	if rank == 0:
 		print(errors)
+	io.exit_now(0)

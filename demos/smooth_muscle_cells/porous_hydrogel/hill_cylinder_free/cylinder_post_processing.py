@@ -76,7 +76,7 @@ import numpy as np  # noqa: E402
 from matplotlib.colors import LinearSegmentedColormap, LogNorm  # noqa: E402
 from numpy.typing import NDArray  # noqa: E402
 
-from fenicsoft.io import read_qois, xdmf_units  # noqa: E402
+from fenicsoft.io import exit_now, read_qois, xdmf_units  # noqa: E402
 
 DEFAULT_RESULTS = Path(__file__).resolve().parent / "outputs_hill_cylinder_free" / "results" / "hill_cylinder_free.xdmf"
 DIRECTIONS: Dict[str, str] = {"reference": "fibre", "current": "fibre_current"}
@@ -649,3 +649,4 @@ def main(argv: Optional[Sequence[str]] = None) -> Dict[str, Path]:
 
 if __name__ == "__main__":
 	main()
+	exit_now(0)

@@ -318,4 +318,4 @@ def main(user_inputs: UserInputs = UserInputs()) -> bool:
 
 if __name__ == "__main__":
 	io.configure_logging(rank)
-	main(UserInputs())
+	io.exit_now(0 if main(UserInputs()) else 1)

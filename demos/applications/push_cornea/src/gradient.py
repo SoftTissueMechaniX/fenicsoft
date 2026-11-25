@@ -108,6 +108,7 @@ def compute_gradient(xdmf_base_filepath: Path, user_inputs: UserInputs) -> Funct
 	)
 
 	assert integrator.integrate(), "Integrator failed to compute gradient: Aborting!"
+	integrator.close()  # release the .out log before the process ends (fenicsoft.io.exit_now does not)
 
 	compute_gradient.cache = gradient_subsol.subfunc  # type: ignore
 
