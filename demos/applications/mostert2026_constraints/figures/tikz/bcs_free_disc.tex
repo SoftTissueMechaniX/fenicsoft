@@ -1,0 +1,70 @@
+% Free-floating disc: same thickness, footprint area and volume as the pillar microtissue.
+% Top view at the scale of the pillar top view (1 unit = 100 um, scale 0.62), and xz section (vertical scale x4).
+% Build: pdflatex bcs_free_disc.tex (or ../make_all.sh)
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{arrows.meta,calc}
+\tikzset{
+	edge/.style={thick},
+	gel/.style={fill=cyan!10},
+	drained/.style={draw=cyan!60!black,line width=2pt},
+	support/.style={fill=red!70!black},
+	block/.style={-{Latex[length=1.6mm]},red!70!black,thick},
+	roi/.style={draw=orange!80!black,thick,dashed},
+	ax/.style={-{Latex[length=2mm]}},
+	dim/.style={{Latex[length=1.6mm]}-{Latex[length=1.6mm]},thin},
+}
+\begin{document}
+\begin{tikzpicture}[font=\small]
+	% ---------------- top view, 1 unit = 100 um ----------------
+	\begin{scope}[scale=0.62]
+		\def\R{4.937}\def\a{4.375}% R = 875/sqrt(pi) um; half side of the 875 um square
+		\fill[gel] (0,0) circle (\R); \draw[edge] (0,0) circle (\R);
+		\draw[thin,gray,dash pattern=on 3pt off 2pt] (-\a,-\a) rectangle (\a,\a);
+		
+		\draw[roi] (-0.65,-0.65) rectangle (0.65,0.65);
+		\node[orange!60!black,below,font=\footnotesize] at (0,-0.65) {ROI};
+		\draw[dim] (0,0) -- node[above,sloped,inner sep=1pt] {$R$} (135:\R);
+		% supports (on the bottom face z = 0)
+		\fill[support] (0,0) circle (3.2pt) node[above right=-1pt] {$A$};
+		\fill[support] (\R,0) circle (3.2pt) node[right=1pt] {$B$};
+		\fill[support] (0,\R) circle (3.2pt) node[above=1pt] {$C$};
+		\begin{scope}[shift={(-5.6,-5.4)}]
+			\draw[ax] (0,0) -- (0.9,0) node[right] {$x$};
+			\draw[ax] (0,0) -- (0,0.9) node[above] {$y$};
+		\end{scope}
+		\node[font=\bfseries] at (0,-6.2) {top view};
+	\end{scope}
+
+	% ---------------- section y = 0, horizontal 1 unit = 100 um (scale 0.62), vertical x4 ----------------
+	\begin{scope}[shift={(7.6,0.6)}]
+		\def\R{3.061}\def\H{1.24}% 0.62 * 4.937; 4 * 0.62 * 0.5
+		\fill[gel] (-\R,0) rectangle (\R,\H);
+		\draw[drained] (-\R,0) rectangle (\R,\H);
+		\coordinate (A) at (0,0); \coordinate (B) at (\R,0);
+		\fill[support] (A) circle (2.2pt) node[above=1pt] {$A$};
+		\fill[support] (B) circle (2.2pt) node[above left=-1pt] {$B$};
+		\draw[block] (A) -- ++(0,-0.45); \draw[block] (A) -- ++(0.45,0);
+		\draw[block] (B) -- ++(0,-0.45);
+		\draw[dim] (\R+0.35,0) -- node[right] {$H$} (\R+0.35,\H);
+		\draw[dim] (0,\H+0.3) -- node[above] {$R$} (\R,\H+0.3);
+		\node at (-1.5,\H/2) {gel};
+		\begin{scope}[shift={(-\R-0.6,-1.1)}]
+			\draw[ax] (0,0) -- (0.6,0) node[right] {$x$};
+			\draw[ax] (0,0) -- (0,0.6) node[above] {$z$};
+		\end{scope}
+		\node[font=\bfseries,align=center] at (0,-1.3) {section $xz$ (thickness $\times 4$)};
+	\end{scope}
+
+	% ---------------- legend ----------------
+	\begin{scope}[shift={(4.3,-2.1)}]
+		\draw[drained] (0,0) -- (0.5,0);
+		\node[right] at (0.6,0) {whole boundary: $p = 0$, traction-free, no cell flux};
+		\fill[support] (0.25,-0.55) circle (2.2pt); \draw[block] (0.25,-0.55) -- ++(0.35,0);
+		\node[right,align=left] at (0.6,-0.55) {bottom face, isostatic support: $A$: $u_x, u_y, u_z$;\\ $B$: $u_y, u_z$;\quad $C$: $u_z$};
+		\draw[roi] (0.05,-1.35) rectangle (0.45,-1.05);
+		\node[right] at (0.6,-1.2) {central region of interest, $130\times130\,\mu$m};
+		\draw[thin,gray,dash pattern=on 3pt off 2pt] (0.05,-1.85) rectangle (0.45,-1.55);
+		\node[right] at (0.6,-1.7) {footprint of the microtissue, $875\times875\,\mu$m (same area)};
+	\end{scope}
+\end{tikzpicture}
+\end{document}
