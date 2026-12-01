@@ -1,13 +1,15 @@
 r"""Soft biological tissue mechanics on top of dolfin_mech.
 
-High-level wrapper of `dolfin_mech <https://github.com/mgenet/dolfin_mech>`_
-(`docs <https://th0maslavigne.github.io/dolfin_mech_doc/>`_, FEniCS-based): material laws, mesh generation for
+High-level wrapper of `dolfin_mech <https://github.com/SoftTissueMechaniX/dolfin_mech>`_
+(`docs <https://softtissuemechanix.github.io/dolfin_mech>`_, FEniCS-based): material laws, mesh generation for
 complex geometries, poroelastic operators.
 
 Author:
     Thomas Lavigne (École Polytechnique, Palaiseau, France)
 Date:
     2026
+License:
+    GNU LGPL v3.0 (``LGPL-3.0-only``), as ``dolfin_mech``: see ``LICENSE``.
 """
 
 import importlib.metadata
