@@ -34,9 +34,10 @@ RUN pip3 install --no-cache-dir \
     statsmodels trimesh rtree \
     pytz scikit-optimize
 
-# Dolfin_mech 
-ADD https://api.github.com/repos/th0maslavigne/dolfin_mech_devel_lavigne/git/refs/heads/master /tmp/dolfin_mech_version.json
-RUN pip3 install --no-cache-dir "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master" 
+# --- dolfin_mech (restructured): release of https://github.com/SoftTissueMechaniX/dolfin_mech ---
+# A tag is fixed: the layer is rebuilt only when DOLFIN_MECH_REF changes (same default as in the Makefile)
+ARG DOLFIN_MECH_REF=v2026.12.1
+RUN pip3 install --no-cache-dir "git+https://github.com/SoftTissueMechaniX/dolfin_mech.git@${DOLFIN_MECH_REF}"
 
 # --- User Setup ---
 ARG USER_ID=1000

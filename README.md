@@ -1,24 +1,24 @@
 # `fenicsoft` 
 ![Python](https://img.shields.io/badge/python-3.10+-blue)
 ![FEniCS](https://img.shields.io/badge/FEniCS-v2019.2.dev0-green)
+[![License: LGPL v3](https://img.shields.io/badge/license-LGPL--3.0-blue)](https://github.com/SoftTissueMechaniX/fenicsoft/blob/main/LICENSE)
+[![Docs](https://img.shields.io/badge/docs-gh--pages-orange)](https://softtissuemechanix.github.io/fenicsoft)
 
 
-> ![dolfin_mech](https://img.shields.io/badge/dolfin_mech-orange)
+> [![dolfin_mech](https://img.shields.io/badge/dolfin_mech-orange)](https://github.com/SoftTissueMechaniX/dolfin_mech)
 > [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.8010870.svg?style=flat-square)](https://doi.org/10.5281/zenodo.8010870)
-> [![PyPi Version](https://img.shields.io/pypi/v/dolfin-mech.svg?style=flat-square)](https://pypi.org/project/dolfin-mech)
-> [![PyPI Downloads](https://static.pepy.tech/badge/dolfin-mech)](https://pepy.tech/projects/dolfin-mech)
-> [![Docs](https://img.shields.io/badge/docs-orange)](https://mgenet.github.io/dolfin_mech)
-> [![Docs_restructure_lavigne](https://img.shields.io/badge/docs_restructure-orange)](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne)
+> [![Release](https://img.shields.io/badge/release-v2026.12.1-blue)](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1)
+> [![Docs](https://img.shields.io/badge/docs-orange)](https://softtissuemechanix.github.io/dolfin_mech)
 
 This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
 
-The codebase is built upon [`dolfin_mech`](https://github.com/mgenet/dolfin_mech) ([docs](https://th0maslavigne.github.io/dolfin_mech_doc/), [temporary_accessible_docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne), [`FEniCS 2019`](https://fenicsproject.org/)-based). It adds constitutive laws, weak-form operators for (poro)elastic and cell-populated media, mesh generators for biological geometries and benchmark verification. It solves **poroelastic** problems (consolidation and mechanics of collagen hydrogels and soft tissues, cell contraction, migration and proliferation) and **material identification** problems (cornea). 
+The codebase is built upon [`dolfin_mech`](https://github.com/SoftTissueMechaniX/dolfin_mech) ([docs](https://softtissuemechanix.github.io/dolfin_mech), [`FEniCS 2019`](https://fenicsproject.org/)-based). It adds constitutive laws, weak-form operators for (poro)elastic and cell-populated media, mesh generators for biological geometries and benchmark verification. It solves **poroelastic** problems (consolidation and mechanics of collagen hydrogels and soft tissues, cell contraction, migration and proliferation) and **material identification** problems (cornea). 
 
 > This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft` operators.
 
 > Name | Module | Version | Source / Documentation |
 >| --- | --- | --- | --- |
->| **Dolfin Mech** | `dolfin_mech` | `>=2025.12.5` (restructured, `master` of `dolfin_mech_devel_lavigne`) | [![Docs_restructure_lavigne](https://img.shields.io/badge/docs_restructure-orange)](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne) |
+>| **Dolfin Mech** | `dolfin_mech` | `>=2026.12.1` (restructured, release [`v2026.12.1`](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1) of `SoftTissueMechaniX/dolfin_mech`) | [![Docs](https://img.shields.io/badge/docs-orange)](https://softtissuemechanix.github.io/dolfin_mech) |
 >| **FEniCS** | `dolfin` | `2019.2.0.dev0` | [![`FEniCS 2019`](https://img.shields.io/badge/FEniCS-orange)](https://fenicsproject.org/) |
 >| **NLopt** | `nlopt` | `2.7.1` | [![`nlopt v2.7.1`](https://img.shields.io/badge/nlopt_v2.7.1-green)](https://github.com/stevengj/nlopt/releases/tag/v2.7.1) |
 >| **Trimesh** | `trimesh` | `4.11.2` | [![`trimesh`](https://img.shields.io/badge/trimesh-green)](https://trimesh.org/) |
@@ -34,8 +34,8 @@ The codebase is built upon [`dolfin_mech`](https://github.com/mgenet/dolfin_mech
 > [!CAUTION]
 > **MANDATORY DEPENDENCIES:**
 > This code requires a working installation of `dolfin_mech` (restructured version) and [`fenics`](https://fenicsproject.org/) 2019.
-> Until the restructured version is merged into `dolfin_mech`, install it with
-> `pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"` (done by `make install`).
+> Install the release `v2026.12.1` of [`SoftTissueMechaniX/dolfin_mech`](https://github.com/SoftTissueMechaniX/dolfin_mech) from GitHub (PyPI may lag behind) with
+> `pip install "git+https://github.com/SoftTissueMechaniX/dolfin_mech.git@v2026.12.1"` (done by `make install`).
 
 ---
 
@@ -128,9 +128,12 @@ FEniCS dependencies are complex: use the provided [Docker](https://docs.docker.c
 
 | Image | Content | Build |
 | --- | --- | --- |
-| `fenicsoft:latest` | FEniCS 2019 + restructured `dolfin_mech` + `fenicsoft` (installed from the current source) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .` |
-| `dolfin_mech:latest` | FEniCS 2019 + `dolfin_mech` from PyPI | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .` |
+| `fenicsoft:latest` | FEniCS 2019 + `dolfin_mech` `v2026.12.1` + `fenicsoft` (installed from the current source) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .` |
+| `dolfin_mech:latest` | FEniCS 2019 + `dolfin_mech` `v2026.12.1` | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .` |
 | `dolfin:v2019.2.0.dev0` | FEniCS 2019 only (used by the dev container) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .` |
+
+`dolfin_mech` is the GitHub release named by `ARG DOLFIN_MECH_REF` in the Dockerfiles (default `v2026.12.1`, same as
+`DOLFIN_MECH_REF` in the `Makefile`); another release: `--build-arg DOLFIN_MECH_REF=<tag>`.
 
 > [!WARNING]
 > **ARM64 (Apple silicon):** add `--platform linux/amd64` to `docker build` (x86_64 emulation with Rosetta 2).
@@ -150,10 +153,10 @@ then install the package (next section). In the `fenicsoft` image, the package i
 From the root of the repository, inside an environment with FEniCS 2019:
 
 ```bash
-make install            # editable install with [dev,docs], pre-commit hooks, restructured dolfin_mech
-# or, by hand:
+make install            # dolfin_mech v2026.12.1, editable install with [dev,docs], pre-commit hooks
+# or, by hand (dolfin_mech first: its release is not on PyPI):
+pip install "git+https://github.com/SoftTissueMechaniX/dolfin_mech.git@v2026.12.1"
 pip install -e .[dev,docs]
-pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"
 ```
 
 `pip install .` installs the package for use only.
@@ -210,7 +213,7 @@ The `Makefile` gathers the common tasks (`make help`):
 
 | Target | Action |
 | --- | --- |
-| `make install` | Editable install with `[dev,docs]`, `pre-commit install`, restructured `dolfin_mech` |
+| `make install` | `dolfin_mech` release `DOLFIN_MECH_REF` (default `v2026.12.1`), editable install with `[dev,docs]`, `pre-commit install` |
 | `make linter` / `make format` | `ruff check` / `ruff format` |
 | `make test` | Full test suite (`pytest`) |
 | `make cov` | Tests with coverage report (fails under 90 %) |
@@ -221,7 +224,23 @@ The `Makefile` gathers the common tasks (`make help`):
 ### Documentation
 
 `make docs` builds the documentation (this README, then the API generated by `sphinx-autoapi`): core package, demos,
-applications, tests and archives.
+applications, tests and archives. Online: <https://softtissuemechanix.github.io/fenicsoft> (built from `main`).
+
+### Continuous integration
+
+The same sources are checked by GitLab CI on the Koda runners (`.gitlab-ci.yml`: ruff, package build, unit tests,
+documentation) and by GitHub Actions on the mirror [`SoftTissueMechaniX/fenicsoft`](https://github.com/SoftTissueMechaniX/fenicsoft) (`.github/workflows/`):
+
+| Workflow | When | What |
+| --- | --- | --- |
+| `docs.yml` | each push on `main` (mirror); manual | `make docs` (warnings are errors), published on the `gh-pages` branch |
+| `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache |
+
+Each push checks the change; the weekly run checks that the image still builds with the current upstream packages
+(unpinned in the Dockerfile). The coverage HTML report and the demo logs are attached to each run (artifacts).
+
+Once, on GitHub: Settings > Pages > Source "Deploy from a branch", branch `gh-pages`, folder `/ (root)`. The token
+that pushes the mirror needs the `workflow` scope: GitHub refuses a push that changes `.github/workflows/` otherwise.
 
 ---
 
@@ -261,6 +280,16 @@ Conventions:
   which drops `min_simu_seconds`. Guard: `tests/conventions/test_load_steps.py`.
 * **UFL guards:** floors, caps and positive/negative parts go through `fenicsoft.ufl_functions` (`floored`, `capped`,
   `macaulay`, `macaulay_negative`, all built on `piecewise`), not an inline `dolfin.conditional`.
+
+---
+
+## License
+
+`fenicsoft` is distributed under the GNU Lesser General Public License v3.0 (`LGPL-3.0-only`, text in
+[`LICENSE`](https://github.com/SoftTissueMechaniX/fenicsoft/blob/main/LICENSE)), the license of `dolfin_mech` and of
+FEniCS (`dolfin`). It imports GPL packages: `gmsh` (GPL-2.0-or-later) and, through `dolfin_mech`, `myPythonLibrary`,
+`myVTKPythonLibrary` and `vtkpython_cbl` (GPL-3.0): a distribution that bundles them, such as the Docker images, also
+follows the GNU GPL v3.
 
 ---
 

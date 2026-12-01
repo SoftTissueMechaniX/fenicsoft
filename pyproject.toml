@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel", "setuptools_scm>=8.0"]
+requires = ["setuptools>=77.0", "wheel", "setuptools_scm>=8.0"]  # 77: SPDX `license` (PEP 639)
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -10,7 +10,8 @@ readme = "README.md"
 authors = [
   { name = "Thomas Lavigne", email = "thomas.lavigne@polytechnique.edu" },
 ]
-license = { file = "LICENSE" }
+license = "LGPL-3.0-only"  # GNU LGPL v3, as dolfin_mech (text in LICENSE)
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -19,7 +20,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
 ]
 dependencies = [
-    "dolfin_mech>=2025.12.5",
+    "dolfin_mech>=2026.12.1",  # release v2026.12.1 of SoftTissueMechaniX/dolfin_mech (make install)
     "gmsh",
     "h5py",
     "meshio",
@@ -69,8 +70,8 @@ docs = [
 ]
 
 [project.urls]
-"Homepage" = "https://github.com/yourusername/rosaly_hydrogel"
-"Bug Tracker" = "https://github.com/yourusername/rosaly_hydrogel/issues"
+"Homepage" = "https://github.com/SoftTissueMechaniX/fenicsoft"
+"Documentation" = "https://softtissuemechanix.github.io/fenicsoft"
 
 [tool.setuptools_scm]
 # version_scheme = "post-release"

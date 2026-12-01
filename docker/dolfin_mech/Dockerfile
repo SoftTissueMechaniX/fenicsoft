@@ -31,8 +31,9 @@ RUN pip3 install --no-cache-dir \
     statsmodels trimesh rtree "nlopt<2.10" \
     pytz scikit-optimize
 
-# Dolfin_mech 
-RUN pip3 install dolfin_mech 
+# --- dolfin_mech (restructured): release of https://github.com/SoftTissueMechaniX/dolfin_mech ---
+ARG DOLFIN_MECH_REF=v2026.12.1
+RUN pip3 install --no-cache-dir "git+https://github.com/SoftTissueMechaniX/dolfin_mech.git@${DOLFIN_MECH_REF}"
 
 # --- User Setup ---
 ARG USER_ID=1000
