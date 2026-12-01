@@ -1,0 +1,77 @@
+% Held disc: the free disc (same R, H) cast in a rigid, impermeable well (sweep case cylinder_held, option held).
+% u = 0 and no liquid flux on the lateral wall and on the bottom; top face drained (p = 0) and traction-free.
+% Same scales as bcs_free_disc.tex: top view 1 unit = 100 um (scale 0.62), xz section with the thickness x4.
+% Build: pdflatex bcs_held_disc.tex (or ../make_all.sh)
+\documentclass[tikz,border=4pt]{standalone}
+\usetikzlibrary{arrows.meta,patterns,calc}
+\tikzset{
+	edge/.style={thick},
+	gel/.style={fill=cyan!10},
+	drained/.style={draw=cyan!60!black,line width=2pt},
+	clamp/.style={fill=red!8,path picture={% vector hatching clipped to the path (small SVG, unlike a pattern)
+		\begin{scope}[reset cm]
+			\path (path picture bounding box.south west) coordinate (hsw)
+				(path picture bounding box.north east) coordinate (hne);
+			\pgfpointdiff{\pgfpointanchor{hsw}{center}}{\pgfpointanchor{hne}{center}}
+			\pgfgetlastxy{\hw}{\hh}
+			\pgfmathtruncatemacro{\hn}{(\hw + \hh) / 2.845 + 1}% one line every 1 mm
+			\foreach \i in {0,...,\hn} \draw[red!60!black,line width=0.3pt]
+				($(hsw) + (-\hh, 0) + (\i * 1mm, 0)$) -- ++(\hh + 1pt, \hh + 1pt);
+		\end{scope}}},
+	wall/.style={draw=red!60!black,line width=1.6pt},
+	roi/.style={draw=orange!80!black,thick,dashed},
+	ax/.style={-{Latex[length=2mm]}},
+	dim/.style={{Latex[length=1.6mm]}-{Latex[length=1.6mm]},thin},
+}
+\begin{document}
+\begin{tikzpicture}[font=\small]
+	% ---------------- top view, 1 unit = 100 um ----------------
+	\begin{scope}[scale=0.62]
+		\def\R{4.937}\def\a{4.375}\def\e{0.45}% R = 875/sqrt(pi) um; half side of the 875 um square; drawn wall thickness
+		\fill[red!8] (0,0) circle (\R+\e); \fill[clamp] (0,0) circle (\R+\e);
+		\fill[gel] (0,0) circle (\R);
+		\draw[edge] (0,0) circle (\R+\e); \draw[wall] (0,0) circle (\R);
+		\draw[thin,gray,dash pattern=on 3pt off 2pt] (-\a,-\a) rectangle (\a,\a);
+		\draw[roi] (-0.65,-0.65) rectangle (0.65,0.65);
+		\node[orange!60!black,below,font=\footnotesize] at (0,-0.65) {ROI};
+		\draw[dim] (0,0) -- node[above,sloped,inner sep=1pt] {$R$} (135:\R);
+		\node[red!50!black,font=\footnotesize,fill=white,inner sep=1pt] at (45:\R+\e+0.55) {rigid well};
+		\begin{scope}[shift={(-5.6,-5.4)}]
+			\draw[ax] (0,0) -- (0.9,0) node[right] {$x$};
+			\draw[ax] (0,0) -- (0,0.9) node[above] {$y$};
+		\end{scope}
+		\node[font=\bfseries] at (0,-6.2) {top view};
+	\end{scope}
+
+	% ---------------- section y = 0, horizontal scale 0.62, vertical x4 ----------------
+	\begin{scope}[shift={(7.6,0.6)}]
+		\def\R{3.061}\def\H{1.24}\def\e{0.28}
+		% well: lateral walls and bottom, hatched
+		\fill[red!8] (-\R-\e,-\e) rectangle (\R+\e,\H+0.15);
+		\fill[clamp] (-\R-\e,-\e) rectangle (\R+\e,\H+0.15);
+		\fill[gel] (-\R,0) rectangle (\R,\H);
+		\fill[white] (-\R,\H) rectangle (\R,\H+0.2);
+		\draw[wall] (-\R,\H) -- (-\R,0) -- (\R,0) -- (\R,\H);
+		\draw[drained] (-\R,\H) -- (\R,\H);
+		\draw[dim] (\R+0.6,0) -- node[right] {$H$} (\R+0.6,\H);
+		\draw[dim] (0,\H+0.45) -- node[above] {$R$} (\R,\H+0.45);
+		\node at (-1.5,\H/2) {gel};
+		\begin{scope}[shift={(-\R-0.6,-1.1)}]
+			\draw[ax] (0,0) -- (0.6,0) node[right] {$x$};
+			\draw[ax] (0,0) -- (0,0.6) node[above] {$z$};
+		\end{scope}
+		\node[font=\bfseries,align=center] at (0,-1.3) {section $xz$ (thickness $\times 4$)};
+	\end{scope}
+
+	% ---------------- legend ----------------
+	\begin{scope}[shift={(4.3,-2.1)}]
+		\draw[drained] (0,0) -- (0.5,0);
+		\node[right] at (0.6,0) {top face: $p = 0$, traction-free (only drained face)};
+		\draw[wall] (0,-0.55) -- (0.5,-0.55);
+		\node[right,align=left] at (0.6,-0.55) {lateral wall and bottom: $\mathbf u = \mathbf 0$, impermeable};
+		\draw[roi] (0.05,-1.25) rectangle (0.45,-0.95);
+		\node[right] at (0.6,-1.1) {central region of interest, $130\times130\,\mu$m};
+		\node[right] at (0.6,-1.6) {no cell flux through the whole boundary};
+	\end{scope}
+\end{tikzpicture}
+\end{document}

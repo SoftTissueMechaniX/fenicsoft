@@ -22,12 +22,14 @@
 				"python.analysis.extraPaths": [
 					"/usr/lib/python3/dist-packages",
 					"/home/fenics_user/dolfin_mech",
-					"${containerWorkspaceFolder}/src"
+					"${containerWorkspaceFolder}/src",
+					"${containerWorkspaceFolder}/demos/applications"
 				],
 				"python.autoComplete.extraPaths": [
 					"/usr/lib/python3/dist-packages",
 					"/home/fenics_user/dolfin_mech",
-					"${containerWorkspaceFolder}/src"
+					"${containerWorkspaceFolder}/src",
+					"${containerWorkspaceFolder}/demos/applications"
 				],
 				"python.analysis.diagnosticSeverityOverrides": {
 					"reportUnknownParameterType": "none",
