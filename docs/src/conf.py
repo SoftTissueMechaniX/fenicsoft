@@ -7,6 +7,7 @@ import sys
 current_dir = Path(__file__).parent.resolve()
 project_root = current_dir.parent.parent
 sys.path.insert(0, str(project_root))
+sys.path.insert(0, str(current_dir / "_ext"))  # local extensions (github_alerts)
 # -----------------------------------------------------------------------------
 # Project information
 # -----------------------------------------------------------------------------
@@ -31,6 +32,7 @@ extensions = [
 	"autoapi.extension",  # AutoAPI for automatic API docs
 	"sphinx.ext.viewcode", # add source button
 	"sphinx.ext.mathjax", # render latex
+	"github_alerts",  # > [!NOTE] / [!WARNING] / [!CAUTION] ... of the READMEs as admonitions (docs/src/_ext)
 	# "sphinx.ext.autodoc",
 ]
 

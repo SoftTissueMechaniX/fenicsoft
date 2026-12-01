@@ -70,3 +70,15 @@
     content: "✘ Caution";
     color: #d1242f;
 }
+
+/* Tip (Green) */
+.admonition.tip {
+    border-left: .25rem solid #1a7f37 !important;
+    background-color: #dafbe1 !important;
+    border-radius: 6px;
+    padding: 1rem !important;
+}
+.admonition.tip > .admonition-title::before {
+    content: "✔ Tip";
+    color: #1a7f37;
+}
