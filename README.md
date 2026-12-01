@@ -253,13 +253,14 @@ The same sources are checked by GitLab CI on the Koda runners (`.gitlab-ci.yml`,
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `docs.yml` | each push on `main` (mirror); manual | `make docs` (warnings are errors), published on the `gh-pages` branch |
+| `docs.yml` | each push on `main` (mirror); manual | `make docs` (warnings are errors), deployed to GitHub Pages by GitHub Actions (no `gh-pages` branch) |
 | `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov-fast` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache. `cov-fast` does **not** run the slow integration tests (Terzaghi consolidation solves, demo identifications) and has no coverage threshold: run `make cov` before a release |
 
 Each push checks the change; the weekly run checks that the image still builds with the current upstream packages
 (unpinned in the Dockerfile). The coverage HTML report and the demo logs are attached to each run (artifacts).
 
-Once, on GitHub: Settings > Pages > Source "Deploy from a branch", branch `gh-pages`, folder `/ (root)`. The token
+Once, on GitHub: Settings > Pages > Build and deployment > Source "GitHub Actions" (no branch: the GitLab push mirror
+deletes the refs that GitLab does not have, a `gh-pages` branch would vanish at each mirror). The token
 that pushes the mirror needs the `workflow` scope: GitHub refuses a push that changes `.github/workflows/` otherwise.
 
 ---

@@ -1,8 +1,10 @@
-# Documentation: `make docs` (Sphinx, warnings are errors), published on the gh-pages branch, as in
-# SoftTissueMechaniX/dolfin_mech: https://softtissuemechanix.github.io/fenicsoft
+# Documentation: `make docs` (Sphinx, warnings are errors), deployed to GitHub Pages by GitHub Actions:
+# https://softtissuemechanix.github.io/fenicsoft
 #
 # No FEniCS needed: AutoAPI reads the sources without importing them (same build as the `docs` job of .gitlab-ci.yml).
-# Once, in the repository settings: Pages > Source "Deploy from a branch", branch gh-pages, folder / (root).
+# No gh-pages branch: the site is uploaded as a Pages artifact (actions/upload-pages-artifact) and deployed by
+# actions/deploy-pages, so the GitLab push mirror, which deletes the refs absent from GitLab, cannot remove it.
+# Once, in the repository settings: Pages > Build and deployment > Source "GitHub Actions".
 name: Documentation
 
 on:
@@ -11,15 +13,17 @@ on:
   workflow_dispatch:  # by hand (Actions > Documentation > Run workflow); deployed from main only
 
 permissions:
-  contents: write  # push to gh-pages
+  contents: read
+  pages: write     # deploy to Pages
+  id-token: write  # OIDC token checked by actions/deploy-pages
 
-# One build per branch at a time; a newer push waits (gh-pages is never pushed by two jobs at once)
+# One deployment at a time; a newer push waits (an in-progress deployment is never cancelled)
 concurrency:
-  group: docs-${{ github.ref }}
+  group: pages
   cancel-in-progress: false
 
 jobs:
-  build-and-deploy:
+  build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -40,13 +44,22 @@ jobs:
           python -m pip install --no-deps -e .  # conf.py reads the fenicsoft version
 
       - name: Build
-        run: |
-          make docs DOC_OUT="$RUNNER_TEMP/html"
-          touch "$RUNNER_TEMP/html/.nojekyll"  # no Jekyll: _static/ and _modules/ served as they are
+        run: make docs DOC_OUT="$RUNNER_TEMP/html"  # no Jekyll with an Actions deployment: _static/ served as is
 
-      - name: Deploy to gh-pages
-        if: github.ref == 'refs/heads/main'
-        uses: JamesIves/github-pages-deploy-action@v4
+      - name: Upload the Pages artifact
+        uses: actions/upload-pages-artifact@v5
         with:
-          folder: ${{ runner.temp }}/html
-          branch: gh-pages
+          path: ${{ runner.temp }}/html
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
