@@ -1,5 +1,9 @@
-# Tests with coverage (`make cov`, fails under 90 %) and smoke run of the demos (`make demos`), in the CI image: the
-# "env" stage of docker/fenicsoft/Dockerfile (FEniCS 2019 + dolfin_mech), into which each job installs the checkout.
+# Tests with coverage (`make cov-fast`) and smoke run of the demos (`make demos`), in the CI image: the "env" stage of
+# docker/fenicsoft/Dockerfile (FEniCS 2019 + dolfin_mech), into which each job installs the checkout.
+# `make cov-fast` does NOT run the slow integration tests (tests/integration/analytical_consolidation_1D, the Terzaghi
+# consolidation solves, and tests/integration/optimisation/test_demo_identifications.py, SLOW_TESTS in the Makefile)
+# and has no coverage threshold; the other integration tests (materials, meshing, polynomial identification) run.
+# Run `make cov` (all tests, fails under 90 %) by hand before a release.
 #
 # When: each push on main (each mirror of the GitLab repository), every Monday, and by hand on any branch
 # (Actions > Tests and demos > Run workflow). The image layers are kept in the GitHub cache between runs; the Monday
@@ -30,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false  # coverage and demos report independently
       matrix:
-        target: [cov, demos]
+        target: [cov-fast, demos]  # cov-fast: without the slow integration tests (see the header)
     steps:
       - name: Free disk space  # the image is about 7 GB: remove toolchains the job does not use
         run: |

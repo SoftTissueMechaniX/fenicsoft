@@ -10,26 +10,36 @@
 > [![Release](https://img.shields.io/badge/release-v2026.12.1-blue)](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1)
 > [![Docs](https://img.shields.io/badge/docs-orange)](https://softtissuemechanix.github.io/dolfin_mech)
 
-This repository contains the computational framework developed for the **ANR Rosaly** project. It models **collagen hydrogels populated with smooth muscle cells** using the Finite Element Method (FEM).
+`fenicsoft` is a finite element toolbox for the **mechanics of soft and active materials**: hyperelastic and
+anisotropic solids, saturated poro-elastic mixtures, cell-populated gels whose cells contract (Hill chain), migrate,
+proliferate and reorient, and the **identification** of their parameters from experiments.
 
-The codebase is built upon [`dolfin_mech`](https://github.com/SoftTissueMechaniX/dolfin_mech) ([docs](https://softtissuemechanix.github.io/dolfin_mech), [`FEniCS 2019`](https://fenicsproject.org/)-based). It adds constitutive laws, weak-form operators for (poro)elastic and cell-populated media, mesh generators for biological geometries and benchmark verification. It solves **poroelastic** problems (consolidation and mechanics of collagen hydrogels and soft tissues, cell contraction, migration and proliferation) and **material identification** problems (cornea). 
+It is built upon [`dolfin_mech`](https://github.com/SoftTissueMechaniX/dolfin_mech)
+([docs](https://softtissuemechanix.github.io/dolfin_mech), [`FEniCS 2019`](https://fenicsproject.org/)-based) and adds
+constitutive laws, weak-form operators, tagged Gmsh geometries, load steps and time integration, nondimensionalisation,
+input/output utilities and an NLopt identification driver, verified against analytical benchmarks.
 
-> This project includes the following environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft` operators.
+It was started within the **ANR ROSALY** project (collagen hydrogels populated with smooth muscle cells); its
+applications include gel consolidation and inflation, microtissue contraction (free, in a well, on pillars) and cornea
+indentation.
 
-> Name | Module | Version | Source / Documentation |
->| --- | --- | --- | --- |
->| **Dolfin Mech** | `dolfin_mech` | `>=2026.12.1` (restructured, release [`v2026.12.1`](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1) of `SoftTissueMechaniX/dolfin_mech`) | [![Docs](https://img.shields.io/badge/docs-orange)](https://softtissuemechanix.github.io/dolfin_mech) |
->| **FEniCS** | `dolfin` | `2019.2.0.dev0` | [![`FEniCS 2019`](https://img.shields.io/badge/FEniCS-orange)](https://fenicsproject.org/) |
->| **NLopt** | `nlopt` | `2.7.1` | [![`nlopt v2.7.1`](https://img.shields.io/badge/nlopt_v2.7.1-green)](https://github.com/stevengj/nlopt/releases/tag/v2.7.1) |
->| **Trimesh** | `trimesh` | `4.11.2` | [![`trimesh`](https://img.shields.io/badge/trimesh-green)](https://trimesh.org/) |
->| **Scikit-Optimize** | `skopt` | `0.10.2` | [![`skopt`](https://img.shields.io/badge/skopt-green)](http://scikit-optimize.github.io/stable/) |
->| **Statsmodels** | `statsmodels` | `0.14.6` | [![`statsmodels`](https://img.shields.io/badge/statsmodels-green)](https://www.statsmodels.org/stable/index.html) |
->| **Rtree** | `rtree` | `1.4.1` | [![`rtree`](https://img.shields.io/badge/rtree-green)](https://pypi.org/project/rtree/) |
->| **Scipy** | `scipy` | `1.8.0` | [![`scipy`](https://img.shields.io/badge/scipy-orange)](https://scipy.org/) |
->| **Numpy** | `numpy` | `>=1.21,<1.23` (pinned in the Docker images) | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
->| **ImageIO** | `imageio` | `2.37.2` | [![`imageio`](https://img.shields.io/badge/imageio-green)](https://pypi.org/project/ImageIO/) |
->| **Pytz** | `pytz` | `2022.1` | [![`pytz`](https://img.shields.io/badge/pytz-green)](https://pypi.org/project/pytz/) |
->| **h5py** | `h5py` | as in the Docker images (`fenicsoft.io.xdmf_units`) | [![`h5py`](https://img.shields.io/badge/h5py-green)](https://www.h5py.org/) |
+> Environment stack. The restructured version of `dolfin_mech` is mandatory for compatibility with the `fenicsoft`
+> operators. Versions: pinned ones are given; the others are the latest compatible ones at image build time.
+
+> Name | Module | Version | Needed by | Source / Documentation |
+>| --- | --- | --- | --- | --- |
+>| **Dolfin Mech** | `dolfin_mech` | `>=2026.12.1` (restructured, release [`v2026.12.1`](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1)) | package | [![Docs](https://img.shields.io/badge/docs-orange)](https://softtissuemechanix.github.io/dolfin_mech) |
+>| **FEniCS** | `dolfin` | `2019.2.0.dev0` | package | [![`FEniCS 2019`](https://img.shields.io/badge/FEniCS-orange)](https://fenicsproject.org/) |
+>| **Gmsh** | `gmsh` | unpinned | package (`mesh_geometries`) | [![`gmsh`](https://img.shields.io/badge/gmsh-orange)](https://gmsh.info/) |
+>| **meshio** | `meshio` | unpinned | package (`io.mesh`) | [![`meshio`](https://img.shields.io/badge/meshio-orange)](https://pypi.org/project/meshio/) |
+>| **h5py** | `h5py` | unpinned | package (`io.xdmf_units`) | [![`h5py`](https://img.shields.io/badge/h5py-orange)](https://www.h5py.org/) |
+>| **mpi4py** | `mpi4py` | unpinned | package | [![`mpi4py`](https://img.shields.io/badge/mpi4py-orange)](https://mpi4py.readthedocs.io/) |
+>| **Numpy** | `numpy` | `>=1.21,<1.23` (pinned in the Docker images, FEniCS 2019) | package | [![`numpy`](https://img.shields.io/badge/numpy-orange)](https://pypi.org/project/numpy/) |
+>| **NLopt** | `nlopt` | `<2.10` | `optimisation.run_nlopt` (imported on call) | [![`nlopt`](https://img.shields.io/badge/nlopt-green)](https://github.com/stevengj/nlopt) |
+>| **SciPy, pandas, Matplotlib, PyVista, ImageIO** | | unpinned | demos, post-processing, tests | [![`scipy`](https://img.shields.io/badge/scipy-green)](https://scipy.org/) |
+
+The Docker images also install `trimesh`, `rtree`, `statsmodels`, `scikit-optimize` and `pytz`, which `fenicsoft` does
+not import.
 
 > [!CAUTION]
 > **MANDATORY DEPENDENCIES:**
@@ -48,15 +58,15 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | Sub-package | Role | Main content |
 | --- | --- | --- |
 | `mesh_geometries` | Tagged Gmsh meshes (domains, boundaries, refinement zones) | `Box`, `Rectangle`, `Cylinder`, `CubeMinusCylinder`, `Cornea`, `MicrotissuePillars` geometries and generators |
-| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties; `CompactionVolumetricPenalty`: barrier at $J_{\min} = \Phi_{s,0} + \Phi_c$), `permeability` ($k(\phi_\ell)/\eta$: `constant`, `kozeny_carman`, `holmes_mow`, `compaction_power`; $\mathbf K_L = (k/\eta) J\mathbf C^{-1}$), `saturated_mixture` ($J_{\min}$, $\Phi_\ell$, $\phi_\ell$, $\phi_s$), `cell.active` (`activation.ActivationSchedule` $\alpha(t)$ from `ActivePowerConfig`, `ActivatedStep` + `configs_from_steps`: $\alpha$ carried by its step, `iso` cell prestress, `hill` chain SEE–(CE ∥ PEE): $\mathbf S_h = \Phi_c T_e/I_4\,\mathbf f_0\otimes\mathbf f_0$, `check_uniqueness`), `orientation` (fibre direction $\mathbf f_0$, `fiber_reorientation_angle`; `display`: current fibre, tilt, order parameter), `cell_fraction` (prescribed $\phi_c$), parameter conversions |
-| `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (PK1/PK2, optional $\Phi_c$: bi- or triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`, `ContractileEvolution` $R_a$ of the Hill chain); `ResidualRows`: per residual row, quadrature degree $q_r$ (`measure`) and `scale_factor` $s_r v/\mathcal N_r$ |
-| `constraints` | Kinematic constraints built from expressions on faces | `expression_face_constraint` |
+| `materials` | Constitutive laws $\Psi \to \mathbf S, \mathbf P, \boldsymbol\sigma$ and parameters | `iso` (Neo-Hooke, Kirchhoff, exponential), `volumetric` (penalties; `CompactionVolumetricPenalty`: barrier at $J_{\min} = \Phi_{s,0} + \Phi_c$), `permeability` ($k(\phi_\ell)/\eta$: `constant`, `kozeny_carman`, `holmes_mow`, `compaction_power`; $\mathbf K_L = (k/\eta) J\mathbf C^{-1}$), `saturated_mixture` ($J_{\min}$, $\Phi_\ell$, $\phi_\ell$, $\phi_s$), `cell.active` (`activation.ActivationSchedule` $\alpha(t)$ from `ActivePowerConfig`, `ActivatedStep` + `configs_from_steps`: $\alpha$ carried by its step, `iso` cell prestress, `hill` chain SEE–(CE ∥ PEE): $\mathbf S_h = \Phi_c T_e/I_4\,\mathbf f_0\otimes\mathbf f_0$, `check_uniqueness`), `orientation` (fibre direction $\mathbf f_0$, `fiber_reorientation_angle`; `display`: current fibre, tilt, order parameter), `cell_fraction` (prescribed $\phi_c$), `domain_fields` (cell / interior-vertex indicators of a sub-domain), incompressible Neo-Hooke, parameter conversions |
+| `operators` | One term of the weak form each | `hyper_elasticity` (PK1/PK2/energy), `fluid_stress` (PK1/PK2, optional $\Phi_c$: bi- or triphasic), `DarcyGradient`, `ChangeRate`, `InterfaceResistance`, `cell` (diffusion, haptotaxis, clipped proliferation, `OrientationChange`, `ContractileEvolution` $R_a$ of the Hill chain), incompressibility constraint; `ResidualRows`: per residual row, quadrature degree $q_r$ (`measure`) and `scale_factor` $s_r v/\mathcal N_r$ |
+| `constraints` | Kinematic constraints built from expressions on faces | `ExpressionFaceConstraint`, `add_expression_constraint` (e.g. rigid rotation of a face) |
 | `integration` | Load steps and time integration on top of `dolfin_mech` | `Step` (duration, time increments, plateau floor, XDMF `write_period`: substeps or `TimeInterval`), `add_step` / `add_steps` (register on the `dolfin_mech` problem, `min_simu_seconds` and `write_period` included), `DecimatedTimeIntegrator` (XDMF output throttled by each step's `write_period`, plateau exit, selected XDMF fields, logs on rank 0 only) |
-| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps` |
-| `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
+| `io` | File input/output: workspace, mesh files, checkpoints, CSV, logs, results back in SI | `configure_environment`, `convert_msh_to_xdmf`, `load_mesh_data`, `write_submesh_to_xdmf`, `write_function_checkpoint`, `read_function_checkpoint`, `redimensionalize_results` ($\mathbf X \leftarrow L_0\hat{\mathbf X}$, $t \leftarrow t_0\hat t$), `is_redimensionalized`, `read_time_stamps`, `read_qois`, CSV (`export_to_csv`, `read_csv_columns`, `transpose_csv`), `configure_logging`, `exit_now` |
+| `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh, `closest_vertex` |
 | `scaling` | Characteristic scales of a dimensionless solve | `CharacteristicScales` ($L_0, \mu_0, \rho_0$, $t_0 = L_0^2\eta/(k\kappa)$; $\hat x = x/X_0$ on floats and UFL), `nondimensionalize_step` (steps, write period included, in $\hat t = t/t_0$) |
-| `debug` | Mesh verification | quality and tagging checks |
-| `optimisation` | Parameter identification: serial NLopt driver, one simulation per evaluation | `Worker` (`simulate(p) -> {name: array}`, user model), `SerialRunner` / `MpiRunner` (execute a worker in-process or in an `mpirun` subprocess: time-out, logs, readable run folder `worker.json` / `parameters.json` / `outputs.json` / `status.json`), `BoundedParameter` (unit-box scaling), `curve_rmse` (reference interpolated at the simulated times), `EvaluationLog` (`evaluations.csv`, failures included), `Identification` (`cost(outputs)`, failure penalty, extra runs), `run_nlopt` |
+| `debug` | Mesh verification | `check_mesh_quality`, `tagging_sanity_check`, `get_mesh_object_size_stats` |
+| `optimisation` | Parameter identification: serial NLopt driver, one simulation per evaluation | `Worker` (`simulate(p) -> {name: array}`, user model), `SerialRunner` / `MpiRunner` (execute a worker in-process or in an `mpirun` subprocess: time-out, logs, readable run folder `worker.json` / `parameters.json` / `outputs.json` / `status.json`), `BoundedParameter` (unit-box scaling), `curve_rmse` / `combined_rmse` (reference interpolated at the simulated times), `EvaluationLog` (`evaluations.csv`, failures included), `Identification` (`cost(outputs)`, failure penalty, extra runs), `run_nlopt`, `report` (run settings and summary); `python -m fenicsoft.optimisation <run_dir>`: MPI entry point |
 | `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |
 
 Docstrings (Sphinx, Google style) give for each object its objective and its equation: start from the API documentation.
@@ -68,20 +78,27 @@ Docstrings (Sphinx, Google style) give for each object its objective and its equ
 ```text
 .
 ├── src/fenicsoft/          # MAIN PACKAGE (sub-packages above)
-├── demos/                  # ELEMENTARY DEMOS (simple geometries, one physics each)
+├── demos/                  # ELEMENTARY DEMOS (simple geometries, one physics each; table below)
 │   ├── applications/       # Complex demos (real geometries, reproduced experiments)
 │   ├── run_demos.sh        # Smoke run of every demo (`make demos`)
 │   └── smoke.py            # One converged increment per time step (used by run_demos.sh)
 ├── tests/
-│   ├── unit/               # Component-level tests
-│   ├── integration/        # Full solves (Terzaghi, incl. nondimensionalization methods; materials, Hill one element vs 0D, meshing)
+│   ├── unit/               # Component-level tests (one folder per sub-package)
+│   ├── integration/        # Full solves: Terzaghi (incl. nondimensionalisation, plateau exit), materials
+│   │                       # (Hill one element vs 0D), meshing, optimisation (polynomial worker, demo identifications)
 │   ├── environment/        # Installation checks
-│   └── conventions/        # Code rules (explicit tolerances, load steps via integration.add_step)
-├── docs/                   # Sphinx documentation; TikZ schematics in docs/src/_static/resources
+│   ├── conventions/        # Code rules (explicit tolerances, load steps via integration.add_step)
+│   └── conftest.py         # Shared test helpers
+├── docs/src/               # Sphinx documentation (conf.py, index.md, extensions in _ext/); TikZ schematics in _static/resources
 ├── archives/               # Superseded code kept for reference (not installed, tested nor linted; in the docs)
-├── docker/                 # Dockerfiles: dolfin, dolfin_mech, fenicsoft, fenicsx
+├── docker/                 # Dockerfiles: dolfin, dolfin_mech, fenicsoft (+ CI "env" stage), fenicsx (FEniCSx 0.10, standalone)
 ├── .devcontainer/          # VS Code dev container
-└── asimov/                 # How to connect to and run jobs on the LMS server asimov
+├── .github/workflows/      # GitHub Actions (docs, tests and demos) on the mirror
+├── .gitlab-ci.yml          # GitLab CI on the Koda runners
+├── .kodalabo/              # Artifactory repositories of the Koda project (PyPI proxy, CI image)
+├── asimov/                 # How to connect to and run jobs on the LMS server asimov
+├── Makefile                # Development tasks (`make help`)
+└── pyproject.toml          # Package metadata, ruff, pytest and coverage settings
 ```
 
 ### Demos
@@ -90,8 +107,9 @@ Elementary demos (`demos/`):
 
 | Demo | Physics |
 | --- | --- |
-| `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step, in SI or nondimensionalised (by the parameters or by the operators' `scale_factor`) |
-| `transient_thermic` | Transient heat diffusion in a rectangle |
+| `analytical_consolidation_1D` | Terzaghi consolidation (plane strain), compared with the analytical solution; single step or with an initialising step, in SI or nondimensionalised (by the parameters or by the operators' `scale_factor`), see its `README.md` |
+| `analytical_consolidation_1D/terzaghi_identification` | Identification of $(E, k)$ of the Terzaghi column from its settlement and impermeable-face pressure: serial NLopt, each solve on MPI (`terzaghi_worker.py`), $k$ on a logarithmic unit scale; tests in its `test/` folder |
+| `transient_thermic` | Transient heat diffusion in a rectangle, single step or with an initialising step |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
 | `beam_flexion` | Neo-Hookean beam clamped at one end, bent by a rigid rotation of the other end imposed with `constraints.add_expression_constraint` (one step) |
 | `cylinder_bending_identification` | Identification of $(E, \nu)$ of a neo-Hookean cantilever cylinder (end force from a CSV) against the analytical tip deflection and anticlastic $u_y$: NLopt in a serial driver (`main.py`), each solve on `--np` MPI ranks (worker `cylinder_worker.py`), log of every evaluation, failed solves penalised; Docker batch for asimov (`batch_cylinder_bending_identification.sh`); tests in its `test/` folder |
@@ -110,6 +128,7 @@ Applications (`demos/applications/`):
 | `push_cornea` | Cornea indentation: material identification (SVK / HGO-type, constant, linear or exponential through-thickness gradient), see its `README.md` |
 | `gradient` | Through-thickness gradient fields on the cornea |
 | `hill_microtissue_pillars` | Hill-chain gel held by twelve mushroom micropillars (Mostert et al. 2026): stage A biaxial, cut to the core patch, stage B uniaxial release; gel/pillar split by `fenicsoft.materials.domain_fields`, nondimensionalised by the parameters, SI checkpoints and Docker batch; supersedes the archived `microtissue_pillar_spherical`, see its `README.md` |
+| `mostert2026_constraints` | Supplementary codes of the Mostert et al. 2026 comparison: one Hill-chain gel model under three constraints (free-floating disc, disc in a rigid well, twelve pillars cut to four), sweep over the maximal isometric tension $f_{max}$ (`launch_sweep.sh`, `sweep_case.py`, `collect_sweep.py`), pillar case calibrated on static deflections; TikZ schematics and article figures in `figures/`, see its `README.md`; `make demos-all` / `demos-asimov` run one case per constraint ($f_{max}$ = 100 kPa) as `launch_sweep.sh` does |
 
 Each demo module docstring states the geometry, the boundary conditions (with a figure), the residuals and the validation.
 A demo may carry its own tests in a `test/` sub-folder (they import the demo); `make test` does not collect them: run
@@ -131,6 +150,7 @@ FEniCS dependencies are complex: use the provided [Docker](https://docs.docker.c
 | `fenicsoft:latest` | FEniCS 2019 + `dolfin_mech` `v2026.12.1` + `fenicsoft` (installed from the current source) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t fenicsoft:latest -f docker/fenicsoft/Dockerfile .` |
 | `dolfin_mech:latest` | FEniCS 2019 + `dolfin_mech` `v2026.12.1` | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin_mech:latest -f docker/dolfin_mech/Dockerfile .` |
 | `dolfin:v2019.2.0.dev0` | FEniCS 2019 only (used by the dev container) | `docker build --build-arg USER_ID=$(id -u) --build-arg GROUP_ID=$(id -g) -t dolfin:v2019.2.0.dev0 -f docker/dolfin/Dockerfile .` |
+| `fenicsx:0.10.0` | FEniCSx 0.10 and post-processing packages (standalone, `fenicsoft` does not run on it) | `docker build -t fenicsx:0.10.0 -f docker/fenicsx/Dockerfile .` |
 
 `dolfin_mech` is the GitHub release named by `ARG DOLFIN_MECH_REF` in the Dockerfiles (default `v2026.12.1`, same as
 `DOLFIN_MECH_REF` in the `Makefile`); another release: `--build-arg DOLFIN_MECH_REF=<tag>`.
@@ -215,10 +235,11 @@ The `Makefile` gathers the common tasks (`make help`):
 | --- | --- |
 | `make install` | `dolfin_mech` release `DOLFIN_MECH_REF` (default `v2026.12.1`), editable install with `[dev,docs]`, `pre-commit install` |
 | `make linter` / `make format` | `ruff check` / `ruff format` |
-| `make test` | Full test suite (`pytest`) |
-| `make cov` | Tests with coverage report (fails under 90 %) |
+| `make test` / `make test-fast` | Full test suite (`pytest`) / without the slow Terzaghi and demo-identification tests |
+| `make cov` / `make cov-fast` | Tests with coverage report (fails under 90 %) / without the slow tests (no threshold) |
 | `make docs` | Sphinx HTML documentation (warnings are errors), in `~/docs_output` |
 | `make demos` / `make demos-all` / `make demos-asimov` | Smoke run of every demo: one converged increment per time step, progress and summary; `demos-all` adds the heavy applications, `demos-asimov` runs them in the Docker image with more ranks and memory |
+| `make ci-image` | Build the CI image (`env` stage of `docker/fenicsoft/Dockerfile`) and upload its file system to Artifactory for GitLab CI (`ARTIFACTORY_TOKEN=<token>`, `CI_IMAGE_TAG=<tag>`) |
 | `make clean` | Remove build artefacts, caches and every `outputs/` folder |
 
 ### Documentation
@@ -228,13 +249,12 @@ applications, tests and archives. Online: <https://softtissuemechanix.github.io/
 
 ### Continuous integration
 
-The same sources are checked by GitLab CI on the Koda runners (`.gitlab-ci.yml`: ruff, package build, unit tests,
-documentation) and by GitHub Actions on the mirror [`SoftTissueMechaniX/fenicsoft`](https://github.com/SoftTissueMechaniX/fenicsoft) (`.github/workflows/`):
+The same sources are checked by GitLab CI on the Koda runners (`.gitlab-ci.yml`, merge requests and `main`: ruff check and format, package build, unit tests with coverage in the CI image uploaded by `make ci-image`, documentation published with GitLab Pages) and by GitHub Actions on the mirror [`SoftTissueMechaniX/fenicsoft`](https://github.com/SoftTissueMechaniX/fenicsoft) (`.github/workflows/`):
 
 | Workflow | When | What |
 | --- | --- | --- |
 | `docs.yml` | each push on `main` (mirror); manual | `make docs` (warnings are errors), published on the `gh-pages` branch |
-| `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache |
+| `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov-fast` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache. `cov-fast` does **not** run the slow integration tests (Terzaghi consolidation solves, demo identifications) and has no coverage threshold: run `make cov` before a release |
 
 Each push checks the change; the weekly run checks that the image still builds with the current upstream packages
 (unpinned in the Dockerfile). The coverage HTML report and the demo logs are attached to each run (artifacts).
@@ -300,4 +320,4 @@ follows the GNU GPL v3.
 * **Affiliation:** LMS, École Polytechnique
 * **Funding:** ANR ROSALY
 
-*Date: 26/10/2026*
+*Date: 01/12/2026*

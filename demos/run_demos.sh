@@ -30,6 +30,8 @@ ENTRIES=(
 	"terzaghi/initialising_step | analytical_consolidation_1D/initialising_step | main.py | "
 	"terzaghi/nondim_parameters | analytical_consolidation_1D/nondim_parameters | main.py | "
 	"terzaghi/nondim_operator | analytical_consolidation_1D/nondim_operator | main.py | "
+	"terzaghi/identification | analytical_consolidation_1D/terzaghi_identification | main.py --max-evaluations 3 --no-final-run | "
+	"terzaghi/identification/tests | analytical_consolidation_1D/terzaghi_identification | -m pytest -q -p no:cacheprovider test | "
 	"thermic/single_step | transient_thermic/single_step | main.py | "
 	"thermic/initialising_step | transient_thermic/initialising_step | main.py | "
 	"cube_hgo | cube_hgo | main.py | "
@@ -67,6 +69,24 @@ ENTRIES=(
 	"app/pillars/post_processing_b | applications/hill_microtissue_pillars | pillars_post_processing.py --stage b | heavy,after=app/pillars/stage_b"
 	"app/pillars/post_processing_a_gel | applications/hill_microtissue_pillars | pillars_post_processing.py --stage a --whole-domain | heavy,after=app/pillars/stage_a"
 	"app/pillars/post_processing_b_gel | applications/hill_microtissue_pillars | pillars_post_processing.py --stage b --whole-domain | heavy,after=app/pillars/stage_b"
+	# Mostert et al. 2026 comparison: one case of the f_max sweep (100 kPa) per constraint, run as launch_sweep.sh runs
+	# it (sweep_*.py in a case folder outputs_sweep/<geometry>/fmax_100kPa/ holding case.json, defaults of launch_sweep.sh)
+	"app/mostert/cases | applications/mostert2026_constraints | -c import json, pathlib; base = {'f_max': 1e5, 'lmbda_opt': 1.0, 'width_fl': 0.15, 'k_e': 1e6, 'k_p': 1e6, 'pee_variant': 'tension_only', 'k_2p': 0.0}; extra = {'pillars': {'release_duration': 5.0}, 'cylinder_free': {'held': False}, 'cylinder_held': {'held': True}}; [pathlib.Path('outputs_sweep', g, 'fmax_100kPa').mkdir(parents=True, exist_ok=True) or pathlib.Path('outputs_sweep', g, 'fmax_100kPa', 'case.json').write_text(json.dumps(dict(geometry=g, **base, **e), indent=2)) for g, e in extra.items()] | heavy"
+	"app/mostert/pillars/stage_a | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/sweep_pillars.py stage_a | heavy,mpi,after=app/mostert/cases"
+	"app/mostert/pillars/cut | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/sweep_pillars.py cut | heavy,after=app/mostert/pillars/stage_a"
+	"app/mostert/pillars/stage_b | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/sweep_pillars.py stage_b | heavy,mpi,after=app/mostert/pillars/cut"
+	"app/mostert/pillars/post_processing_a | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/pillars_post_processing.py --stage a | heavy,after=app/mostert/pillars/stage_a"
+	"app/mostert/pillars/post_processing_a_gel | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/pillars_post_processing.py --stage a --whole-domain | heavy,after=app/mostert/pillars/stage_a"
+	"app/mostert/pillars/post_processing_b | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/pillars_post_processing.py --stage b | heavy,after=app/mostert/pillars/stage_b"
+	"app/mostert/pillars/post_processing_b_gel | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../pillars/pillars_post_processing.py --stage b --whole-domain | heavy,after=app/mostert/pillars/stage_b"
+	"app/mostert/pillars/cell_law | applications/mostert2026_constraints/outputs_sweep/pillars/fmax_100kPa | ../../../cell_law_plot.py | heavy,after=app/mostert/pillars/post_processing_a"
+	"app/mostert/cylinder_free | applications/mostert2026_constraints/outputs_sweep/cylinder_free/fmax_100kPa | ../../../cylinder/sweep_cylinder.py | heavy,mpi,after=app/mostert/cases"
+	"app/mostert/cylinder_free/post_processing | applications/mostert2026_constraints/outputs_sweep/cylinder_free/fmax_100kPa | ../../../cylinder/cylinder_post_processing.py | heavy,after=app/mostert/cylinder_free"
+	"app/mostert/cylinder_free/cell_law | applications/mostert2026_constraints/outputs_sweep/cylinder_free/fmax_100kPa | ../../../cell_law_plot.py | heavy,after=app/mostert/cylinder_free/post_processing"
+	"app/mostert/cylinder_held | applications/mostert2026_constraints/outputs_sweep/cylinder_held/fmax_100kPa | ../../../cylinder/sweep_cylinder.py | heavy,mpi,after=app/mostert/cases"
+	"app/mostert/cylinder_held/post_processing | applications/mostert2026_constraints/outputs_sweep/cylinder_held/fmax_100kPa | ../../../cylinder/cylinder_post_processing.py | heavy,after=app/mostert/cylinder_held"
+	"app/mostert/cylinder_held/cell_law | applications/mostert2026_constraints/outputs_sweep/cylinder_held/fmax_100kPa | ../../../cell_law_plot.py | heavy,after=app/mostert/cylinder_held/post_processing"
+	"app/mostert/collect_sweep | applications/mostert2026_constraints | collect_sweep.py | heavy,after=app/mostert/cases"
 )
 
 # --- Options ---------------------------------------------------------------------------------------------------------
