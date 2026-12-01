@@ -419,3 +419,4 @@ def set_qois_fois(
 if __name__ == "__main__":
 	io.configure_logging(rank)
 	main(UserInputs())
+	io.exit_now(0)

@@ -1,0 +1,330 @@
+r"""Identify :math:`(E, \nu)` of a neo-Hookean cylinder from a bending test: serial NLopt, FE solves on MPI ranks.
+
+.. image:: /_static/resources/cylinder_bending_identification_bcs.svg
+	:alt: Cylinder clamped at z = 0, end force F(t) along x at z = L, probes of u_x at the tip and u_y at mid-span
+	:width: 80%
+	:align: center
+
+**Problem.** Cylinder :math:`\Omega_0` of radius :math:`R`, length :math:`L` (axis :math:`z`), clamped on BOTTOM
+(:math:`z = 0`), bent by an end force :math:`F(t)\,\mathbf e_x` on TOP (:math:`z = L`, uniform dead traction), WALL
+traction-free. Unknown: the displacement :math:`\mathbf u` (P2). Compressible neo-Hookean law, weak form
+(``cylinder_worker.py``):
+
+.. math::
+	\Psi = C_1(\bar I_1 - 3) + \frac{\kappa}{2}(J - 1)^2, \quad C_1 = \frac{E}{4(1+\nu)}, \quad
+	\kappa = \frac{E}{3(1-2\nu)}, \qquad
+	\int_{\Omega_0} \mathbf P : \nabla \delta\mathbf u \,\mathrm dV
+	= \int_{\Gamma_{top}} \frac{F(t)}{|\Gamma_{top}|}\, \mathbf e_x \cdot \delta\mathbf u \,\mathrm d\Gamma_0 .
+
+**Measurements.** Tip deflection :math:`\delta = u_x(0, 0, L)` and anticlastic lateral displacement
+:math:`u_y(a, a, L/2)`. The "experimental" CSV is the small-strain analytical solution at the target
+:math:`(E^\star, \nu^\star)` (``analytical.py``): :math:`\delta \approx F L^3/(3EI)` fixes :math:`E`,
+:math:`u_y = \nu F (L - z) a^2/(EI)` fixes :math:`\nu` (with :math:`\delta` alone, :math:`\nu` is not identifiable).
+
+**Identification.** The simulation reproduces the CSV loading :math:`F(t_j)` (one step per CSV interval) and
+
+.. math::
+	J(E, \nu) = \sqrt{\tfrac12 \left(\widehat{\mathrm{RMSE}}_\delta^2 + \widehat{\mathrm{RMSE}}_{u_y}^2\right)},
+	\qquad \widehat{\mathrm{RMSE}}_q = \frac{1}{\max_j |q^{ref}_j|}
+	\sqrt{\frac1n \sum_i \big(q_i - q^{ref}(t_i)\big)^2},
+
+the reference being linearly interpolated at the simulated times :math:`t_i`
+(:mod:`fenicsoft.optimisation.error`), is minimised by NLopt over the bounds of :math:`(E, \nu)`
+(:func:`fenicsoft.optimisation.run_nlopt`). This script is the serial driver: the *worker*
+:class:`cylinder_worker.CylinderBendingWorker` (mesh, loading; ``simulate(E, nu) -> curves``) is executed by the
+*runner* :class:`fenicsoft.optimisation.MpiRunner` (``mpirun -n <np> python3 -m fenicsoft.optimisation <run_dir>``),
+and the *cost* :func:`analytical.make_cost` turns its outputs (arrays) into :math:`J`. A failed simulation is logged and
+penalised, and the optimisation goes on.
+
+**Outputs** (``outputs/``): ``reference.csv`` (synthetic data), ``mesh/``, ``evaluations.csv`` (every evaluation:
+parameters, :math:`J`, status, time), ``evaluations/eval_<k>/`` (``worker.json``, ``parameters.json``,
+``outputs.json``, ``status.json``, logs and QOIs of each run), ``best/`` (re-run at the
+optimum, with the displacement XDMF), ``identification.json`` (in SI: target, identified values, relative errors,
+MPI ranks, total wall time; also printed), ``run_settings.json`` (every setting of the run: environment, command,
+optimiser, bounds, command line, inputs; also printed at start), ``initial/`` (run at the initial guess, if not
+already evaluated) and ``images/`` (parameter history, fit at the optimum, initial guess vs optimum).
+
+The identified values differ from the target by the model error of the beam solution (3D clamp and end-load
+distribution, ignored by the beam theory; finite strains) and the discretisation error: at the target, the FE
+:math:`\delta` is 2.8 % and :math:`u_y` 4.2 % above the analytical values, and the default run (49 evaluations,
+LN_NELDERMEAD) identifies :math:`E = 1.029` (+2.9 %), :math:`\nu = 0.296` (-1.3 %), :math:`J = 4.5 \cdot 10^{-4}`.
+Failures can be tried with ``--fail-poisson-above 0.25``: the solves above are logged ``failed`` and penalised, the
+optimiser goes on below.
+
+Usage::
+
+	python3 main.py [--np 4] [--max-evaluations 80] [--algorithm LN_NELDERMEAD] [--fail-poisson-above 0.45]
+	python3 main.py --algorithm GN_CRS2_LM --population 20 --seed 1 --max-evaluations 300
+
+On asimov (Docker, image ``fenicsoft``; one output folder ``outputs/<RUN_NAME>`` per run, logs inside)::
+
+	NP=16 RUN_NAME=nm nohup ./batch_cylinder_bending_identification.sh > batch_nm.log 2>&1 &
+	NP=8 RUN_NAME=crs2 nohup ./batch_cylinder_bending_identification.sh --algorithm GN_CRS2_LM --population 20 \
+		--max-evaluations 300 > batch_crs2.log 2>&1 &
+"""
+
+import argparse
+import dataclasses
+import logging
+import os
+from pathlib import Path
+from typing import Dict, Optional, Sequence, Tuple
+
+import numpy
+from analytical import MEASURED, FloatArray, make_cost, read_reference_csv, reference_curves, write_reference_csv
+from cylinder_worker import CylinderBendingWorker
+from inputs import UNITS, UserInputs
+
+import fenicsoft
+from fenicsoft.mesh_geometries import CylinderGeometry, CylinderMeshGenerator, GmshKeys, MeshOptions
+from fenicsoft.optimisation import (
+	BoundedParameter,
+	Identification,
+	IdentificationResult,
+	MpiRunner,
+	NloptSettings,
+	Outputs,
+	format_identification_summary,
+	format_run_settings,
+	identification_summary,
+	initial_values,
+	read_evaluation_log,
+	read_outputs,
+	run_nlopt,
+	run_settings,
+	write_json,
+	write_run_settings,
+)
+
+logger = logging.getLogger(__name__)
+
+
+def parse_arguments(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
+	r"""Command-line options.
+
+	Args:
+	    argv: Arguments; default ``sys.argv[1:]``.
+
+	Returns:
+	    Options.
+	"""
+	parser = argparse.ArgumentParser(description="Identify (E, nu) of a cylinder in bending (NLopt + MPI solves).")
+	parser.add_argument("--np", type=int, default=min(4, os.cpu_count() or 1), help="MPI ranks of each solve.")
+	parser.add_argument("--max-evaluations", type=int, default=80, help="Maximal number of solves.")
+	parser.add_argument("--algorithm", default="LN_NELDERMEAD", help="Derivative-free NLopt algorithm.")
+	parser.add_argument("--population", type=int, default=None, help="Population (GN_CRS2_LM, GN_ISRES...).")
+	parser.add_argument("--seed", type=int, default=None, help="NLopt seed (stochastic algorithms).")
+	parser.add_argument("--timeout", type=float, default=1800.0, help="Time limit of one solve (s).")
+	parser.add_argument("--output", type=Path, default=UserInputs().project_prefix, help="Output folder.")
+	parser.add_argument("--reference", type=Path, default=None, help="Experimental CSV (default: analytical).")
+	parser.add_argument("--noise", type=float, default=UserInputs().noise, help="Relative noise of the data.")
+	parser.add_argument("--fail-poisson-above", type=float, default=None, help="Inject failures above this nu.")
+	parser.add_argument("--no-final-run", action="store_true", help="Skip the re-run at the optimum.")
+	return parser.parse_args(argv)
+
+
+def generate_mesh(inputs: UserInputs, mesh_folder: Path) -> Path:
+	r"""Mesh the cylinder once (Gmsh, serial driver) and convert it to XDMF for the workers.
+
+	Args:
+	    inputs: Inputs.
+	    mesh_folder: Mesh folder.
+
+	Returns:
+	    Base path of the XDMF files.
+	"""
+	geometry = CylinderGeometry(radius=inputs.radius, height=inputs.length)
+	options = MeshOptions(
+		min_size=inputs.mesh_min_size, max_size=inputs.mesh_max_size, extra_opts={GmshKeys.OPTIMIZE_NETGEN: 1}
+	)
+	with CylinderMeshGenerator(geometry, options, mesh_folder) as generator:
+		msh_file = generator.generate(inputs.stem_mesh_name)
+	fenicsoft.io.convert_msh_to_xdmf(msh_file)
+	return mesh_folder / inputs.stem_mesh_name
+
+
+def make_reference(inputs: UserInputs, path: Path, noise: float) -> Path:
+	r"""Synthetic experimental CSV: analytical curves at :math:`(E^\star, \nu^\star)`, :math:`F = F_{max} t`.
+
+	Args:
+	    inputs: Inputs (target, geometry, loading).
+	    path: CSV file.
+	    noise: Relative noise level.
+
+	Returns:
+	    ``path``.
+	"""
+	times = numpy.round(numpy.linspace(0.0, 1.0, inputs.n_load_points), 12)
+	curves = reference_curves(
+		times=times,
+		forces=inputs.force_max * times,
+		young=inputs.young_target,
+		poisson=inputs.poisson_target,
+		radius=inputs.radius,
+		length=inputs.length,
+		lateral_point=inputs.lateral_point,
+		noise=noise,
+	)
+	return write_reference_csv(path, curves)
+
+
+def plot_results(
+	inputs: UserInputs,
+	log_path: Path,
+	reference: Dict[str, FloatArray],
+	optimum: Optional[Outputs],
+	initial: Optional[Outputs],
+	folder: Path,
+) -> None:
+	r"""Plot the parameter history and the curves (skipped if ``matplotlib`` is missing).
+
+	* ``parameters_history.png``: :math:`E`, :math:`\nu`, :math:`J` per evaluation, failures in red;
+	* ``fit.png``: reference vs simulation at the optimum;
+	* ``initial_vs_optimum.png``: reference, initial guess and optimum.
+
+	Args:
+	    inputs: Inputs (target).
+	    log_path: ``evaluations.csv``.
+	    reference: Reference curves.
+	    optimum: Outputs at the optimum (None: no curve plot).
+	    initial: Outputs at the initial guess (None: no ``initial_vs_optimum.png``).
+	    folder: Image folder.
+	"""
+	try:
+		import matplotlib
+
+		matplotlib.use("Agg")
+		import matplotlib.pyplot as plt
+	except ImportError:
+		logger.warning("matplotlib not available: no plot.")
+		return
+	folder.mkdir(parents=True, exist_ok=True)
+	records = read_evaluation_log(log_path)
+	index = numpy.array([r.index for r in records])
+	ok = numpy.array([r.succeeded for r in records])
+	series = [
+		("young", r"$E$ (MPa)", [r.parameters["young"] for r in records], inputs.young_target),
+		("poisson", r"$\nu$", [r.parameters["poisson"] for r in records], inputs.poisson_target),
+		("objective", r"$J$", [r.objective for r in records], None),
+	]
+	fig, axes = plt.subplots(3, 1, sharex=True, figsize=(6, 7))
+	for ax, (name, label, values, target) in zip(axes, series):
+		values = numpy.asarray(values)
+		ax.plot(index[ok], values[ok], "o-", ms=3, label="converged")
+		if numpy.any(~ok):
+			ax.plot(index[~ok], values[~ok], "x", color="tab:red", label="failed (penalty)")
+		if target is not None:
+			ax.axhline(target, ls="--", color="k", lw=1, label="target")
+		if name == "objective":
+			ax.set_yscale("log")
+		ax.set_ylabel(label)
+	axes[0].legend(fontsize=8)
+	axes[-1].set_xlabel("evaluation")
+	fig.tight_layout()
+	fig.savefig(str(folder / "parameters_history.png"), dpi=150)
+	plt.close(fig)
+
+	if optimum is None:
+		return
+	curves = {"FE at optimum": (optimum, "-")}
+	plot_curves(reference, curves, folder / "fit.png")
+	if initial is not None:
+		curves = {"FE at initial guess": (initial, "--"), **curves}
+		plot_curves(reference, curves, folder / "initial_vs_optimum.png")
+
+
+def plot_curves(reference: Dict[str, FloatArray], runs: Dict[str, Tuple[Outputs, str]], path: Path) -> None:
+	r"""Measured curves (:math:`\delta(F)`, :math:`u_y(F)`): reference points and the simulations of ``runs``.
+
+	Args:
+	    reference: Reference curves.
+	    runs: Label -> (simulated curves, line style).
+	    path: PNG file.
+	"""
+	import matplotlib.pyplot as plt
+
+	fig, axes = plt.subplots(1, 2, figsize=(9, 3.5))
+	for ax, name in zip(axes, MEASURED):
+		ax.plot(reference["force"], reference[name], "ko", label="reference (CSV)")
+		for label, (simulated, style) in runs.items():
+			force = numpy.interp(simulated["time"], reference["time"], reference["force"])
+			ax.plot(force, simulated[name], style, label=label)
+		ax.set_xlabel("force $F$ (N)")
+		ax.set_ylabel(f"{name} (mm)")
+		ax.legend(fontsize=8)
+	fig.tight_layout()
+	fig.savefig(str(path), dpi=150)
+	plt.close(fig)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> IdentificationResult:
+	r"""Mesh, reference data, NLopt identification, re-run at the optimum, summary and plots.
+
+	Args:
+	    argv: Command-line arguments (:func:`parse_arguments`).
+
+	Returns:
+	    Identification result.
+	"""
+	args = parse_arguments(argv)
+	fenicsoft.io.configure_logging(0)
+	inputs = UserInputs()
+	prefix = args.output.resolve()
+	prefix.mkdir(parents=True, exist_ok=True)
+
+	mesh_base = generate_mesh(inputs, prefix / "mesh")
+	reference_path = args.reference or make_reference(inputs, prefix / "reference.csv", args.noise)
+	reference = read_reference_csv(reference_path)
+
+	worker = CylinderBendingWorker(
+		mesh=mesh_base,
+		times=tuple(float(t) for t in reference["time"]),
+		forces=tuple(float(f) for f in reference["force"]),
+		fail_poisson_above=args.fail_poisson_above,
+	)
+	runner = MpiRunner(worker, n_ranks=args.np, timeout=args.timeout, environment={"OMP_NUM_THREADS": "1"})
+	identification = Identification(
+		parameters=[
+			BoundedParameter("young", inputs.young_initial, *inputs.young_bounds),
+			BoundedParameter("poisson", inputs.poisson_initial, *inputs.poisson_bounds),
+		],
+		runner=runner,
+		cost=make_cost(reference),
+		output_dir=prefix,
+	)
+	settings = NloptSettings(
+		algorithm=args.algorithm,
+		max_evaluations=args.max_evaluations,
+		population=args.population,
+		seed=args.seed,
+	)
+	sections = run_settings(
+		identification,
+		settings,
+		extra={
+			"command_line": vars(args),
+			"reference": {"path": Path(reference_path).resolve(), "n_points": reference["time"].size},
+			"inputs": {"units": "mm, N, MPa (N/mm^2), s (summary in SI)", **dataclasses.asdict(inputs)},
+		},
+	)
+	write_run_settings(prefix / "run_settings.json", sections)
+	logger.info(f"Run settings ({prefix / 'run_settings.json'}):\n{format_run_settings(sections)}")
+	result = run_nlopt(identification, settings)
+
+	optimum = read_outputs(Path(result.best.run_dir)) if result.best is not None else None
+	if optimum is not None and not args.no_final_run:  # same runner and worker, with the displacement XDMF
+		final_runner = dataclasses.replace(runner, worker=dataclasses.replace(worker, write_solution=True))
+		final = identification.simulate(result.parameters, prefix / "best", final_runner)
+		optimum = final.outputs or optimum
+
+	targets = {"young": inputs.young_target, "poisson": inputs.poisson_target}
+	summary = identification_summary(result, settings.algorithm, args.np, UNITS, targets)
+	write_json(prefix / "identification.json", summary)
+	logger.info(format_identification_summary(summary))
+	initial = identification.outputs_at(initial_values(identification.parameters), prefix / "initial")
+	plot_results(inputs, identification.log.path, reference, optimum, initial, prefix / "images")
+	return result
+
+
+if __name__ == "__main__":
+	fenicsoft.io.exit_now(0 if main().success else 1)

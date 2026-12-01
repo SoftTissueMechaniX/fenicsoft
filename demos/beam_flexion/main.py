@@ -243,3 +243,4 @@ def main():
 
 if __name__ == "__main__":
 	main()
+	fenicsoft.io.exit_now(0)

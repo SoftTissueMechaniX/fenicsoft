@@ -56,6 +56,7 @@ The weak form is the sum of independent operators, each one fed by a constitutiv
 | `mesh` | Operations on `dolfin` meshes in memory (serial) | `extract_submesh_by_tags`, `project_facet_tags`, P1/DG0 field gather, interpolation onto a submesh |
 | `scaling` | Characteristic scales of a dimensionless solve | `CharacteristicScales` ($L_0, \mu_0, \rho_0$, $t_0 = L_0^2\eta/(k\kappa)$; $\hat x = x/X_0$ on floats and UFL), `nondimensionalize_step` (steps, write period included, in $\hat t = t/t_0$) |
 | `debug` | Mesh verification | quality and tagging checks |
+| `optimisation` | Parameter identification: serial NLopt driver, one simulation per evaluation | `Worker` (`simulate(p) -> {name: array}`, user model), `SerialRunner` / `MpiRunner` (execute a worker in-process or in an `mpirun` subprocess: time-out, logs, readable run folder `worker.json` / `parameters.json` / `outputs.json` / `status.json`), `BoundedParameter` (unit-box scaling), `curve_rmse` (reference interpolated at the simulated times), `EvaluationLog` (`evaluations.csv`, failures included), `Identification` (`cost(outputs)`, failure penalty, extra runs), `run_nlopt` |
 | `ufl_functions` | Newton-safe UFL guards shared by laws and operators | `piecewise`, `floored` $\max(x, x_f)$, `capped` $\min(x, x_c)$, `macaulay` $\langle x\rangle_+$, `macaulay_negative` $\langle x\rangle_-$ |
 
 Docstrings (Sphinx, Google style) give for each object its objective and its equation: start from the API documentation.
@@ -93,6 +94,7 @@ Elementary demos (`demos/`):
 | `transient_thermic` | Transient heat diffusion in a rectangle |
 | `cube_hgo` | Cube with an isotropic exponential (HGO-type) matrix, clamped and pressed |
 | `beam_flexion` | Neo-Hookean beam clamped at one end, bent by a rigid rotation of the other end imposed with `constraints.add_expression_constraint` (one step) |
+| `cylinder_bending_identification` | Identification of $(E, \nu)$ of a neo-Hookean cantilever cylinder (end force from a CSV) against the analytical tip deflection and anticlastic $u_y$: NLopt in a serial driver (`main.py`), each solve on `--np` MPI ranks (worker `cylinder_worker.py`), log of every evaluation, failed solves penalised; Docker batch for asimov (`batch_cylinder_bending_identification.sh`); tests in its `test/` folder |
 | `smooth_muscle_cells/cell_continuity_equation` | Cell diffusion, haptotaxis and proliferation alone (no mechanics) |
 | `smooth_muscle_cells/monophasic_environment/rectangle_iso_contracted` | Isotropic cell contraction of a gel block, free or clamped on two faces |
 | `smooth_muscle_cells/porous_hydrogel/cube_iso_contraction` | Triphasic gel (solid, liquid, cells) contracting in a well |

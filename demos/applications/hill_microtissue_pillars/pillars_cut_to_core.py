@@ -115,3 +115,4 @@ def cut(
 if __name__ == "__main__":
 	io.configure_logging(0)
 	cut()
+	io.exit_now(0)

@@ -1,0 +1,53 @@
+% Cylinder bending identification: geometry, clamp, end force F(t) and measurement points.
+% Build: pdflatex cylinder_bending_identification_bcs.tex && pdftocairo -svg cylinder_bending_identification_bcs.pdf cylinder_bending_identification_bcs.svg
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{amsmath}
+\usetikzlibrary{arrows.meta,patterns,calc}
+\tikzset{
+	edge/.style={thick},
+	hidden/.style={thin,dashed,gray},
+	load/.style={-{Latex[length=2.5mm]},very thick,red!70!black},
+	probe/.style={blue!70!black},
+	ax/.style={-{Latex[length=2mm]}},
+}
+\begin{document}
+\begin{tikzpicture}[font=\small]
+	\def\L{8} \def\R{0.8} \def\e{0.3}
+	% clamp on BOTTOM (z = 0)
+	\fill[pattern=north east lines] (-0.35,-\R-0.3) rectangle (0,\R+0.3);
+	\draw[thick] (0,-\R-0.3) -- (0,\R+0.3);
+	% body: lateral surface and the two discs
+	\fill[gray!10] (0,-\R) -- (\L,-\R) arc[start angle=-90,end angle=90,x radius=\e,y radius=\R] -- (0,\R) -- cycle;
+	\draw[edge] (0,\R) -- (\L,\R) (0,-\R) -- (\L,-\R);
+	\draw[hidden] (0,-\R) arc[start angle=-90,end angle=90,x radius=\e,y radius=\R];
+	\draw[edge] (\L,0) ellipse[x radius=\e,y radius=\R];
+	\draw[thin,dash dot] (-0.6,0) -- (\L+1.0,0);
+	\node at (0.25*\L,-0.45*\R) {$(E, \nu)$: neo-Hooke};
+	\node[above] at (0.2*\L,\R) {WALL: traction-free};
+	\node[left,align=right] at (-0.45,0) {BOTTOM\\$\mathbf u = \mathbf 0$};
+	% TOP (z = L): end force F(t) e_x
+	\draw[load] (\L+0.15,-0.2*\R) -- (\L+0.15,1.9*\R) node[above,align=center] {TOP: $\mathbf T = \frac{F(t)}{|\Gamma_{top}|}\,\mathbf e_x$};
+	% probes
+	\fill[probe] (\L,0) circle (2pt);
+	\node[probe,right,fill=white,inner sep=1pt] at (\L+0.45,-0.45*\R) {$\delta = u_x(0, 0, L)$};
+	\fill[probe] (0.5*\L,0.6*\R) circle (2pt);
+	\draw[probe,thin] (0.5*\L,0.6*\R) -- (0.5*\L+0.8,1.6*\R) node[above] {$u_y(a, a, L/2)$};
+	% dimensions
+	\draw[{Latex[length=2mm]}-{Latex[length=2mm]},thin] (0,-\R-0.55) -- node[fill=white,inner sep=1pt] {$L$} (\L,-\R-0.55);
+	\draw[{Latex[length=2mm]}-{Latex[length=2mm]},thin] (0.75*\L,0) -- node[fill=gray!10,inner sep=1pt,right] {$R$} (0.75*\L,-\R);
+	% axes
+	\begin{scope}[shift={(-1.9,-1.6)}]
+		\draw[ax] (0,0) -- (0.6,0) node[right] {$z$};
+		\draw[ax] (0,0) -- (0,0.6) node[above] {$x$};
+		\draw[ax] (0,0) -- (-0.35,-0.3) node[below left=-2pt] {$y$};
+	\end{scope}
+	% cross-section at z = L/2: lateral probe (a, a)
+	\begin{scope}[shift={(\L+3.4,-0.2)}]
+		\draw[edge,fill=gray!10] (0,0) circle (\R);
+		\draw[ax] (0,0) -- (1.25*\R,0) node[right] {$y$};
+		\draw[ax] (0,0) -- (0,1.25*\R) node[above] {$x$};
+		\fill[probe] (0.6*\R,0.6*\R) circle (2pt) node[above right=-1pt] {$(a, a)$};
+		\node[below,align=center] at (0,-\R-0.05) {section $z = L/2$\\$u_y = \nu \kappa x y$, $\kappa = \frac{F (L - z)}{E I}$};
+	\end{scope}
+\end{tikzpicture}
+\end{document}

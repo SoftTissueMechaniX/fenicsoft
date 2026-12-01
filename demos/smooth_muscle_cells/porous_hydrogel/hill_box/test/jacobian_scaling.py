@@ -136,3 +136,4 @@ if __name__ == "__main__":
 	for key in next(iter(table.values())):
 		cells = "".join(f"{row[key]:>12d}" if key == "n" else f"{row[key]:>12.2e}" for row in table.values())
 		print(f"{key:20s}{cells}")
+	io.exit_now(0)

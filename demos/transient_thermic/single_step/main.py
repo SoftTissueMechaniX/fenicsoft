@@ -325,4 +325,4 @@ def post_processing(results_base_name: Path, images_folder: Path) -> None:
 
 if __name__ == "__main__":
 	io.configure_logging(rank)
-	main()
+	io.exit_now(0 if main() else 1)

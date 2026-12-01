@@ -1,4 +1,4 @@
-r"""CSV utilities: export a table and transpose it (e.g. for LaTeX tables).
+r"""CSV utilities: export a table, read numeric columns by name, and transpose a table (e.g. for LaTeX tables).
 
 With a table :math:`A` of :math:`m` rows (the first one being the column names) and :math:`n` columns,
 :func:`transpose_csv` writes :math:`A^T`: :math:`n` rows, each starting with its former column name.
@@ -6,7 +6,11 @@ With a table :math:`A` of :math:`m` rows (the first one being the column names) 
 
 import csv
 import logging
-from typing import Any, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Union
+
+import numpy
+from numpy.typing import NDArray
 
 logger = logging.getLogger(__name__)
 
@@ -60,3 +64,41 @@ def export_to_csv(data: List[List[Any]], filename: str, header: Optional[List[st
 			writer.writerow(header)
 		writer.writerows(data)
 	logger.info(f"Data exported to {filename}")
+
+
+def read_csv_columns(
+	path: Union[str, Path], columns: Optional[Sequence[str]] = None, comment: str = "#"
+) -> Dict[str, NDArray[numpy.float64]]:
+	r"""Numeric columns of a CSV with a header row, by name (e.g. an experimental curve).
+
+	Lines starting with ``comment`` (after leading spaces) are skipped, before or after the header.
+
+	.. code-block:: text
+
+		# test 3, 2026-11-04            ->  {"time": [0.0, 0.5], "force": [0.0, 1.2]}
+		time,force,displacement             (columns=["time", "force"])
+		0.0,0.0,0.0
+		0.5,1.2,0.01
+
+	Args:
+	    path: CSV file.
+	    columns: Columns to return, in this order; None: every column of the header.
+	    comment: Prefix of the skipped lines.
+
+	Returns:
+	    Column name -> float values (one per data row).
+
+	Raises:
+	    ValueError: No header, a requested column missing, or a value not convertible to float.
+	"""
+	with open(path, newline="") as file:
+		reader = csv.DictReader(line for line in file if not line.lstrip().startswith(comment))
+		rows = list(reader)
+		header = list(reader.fieldnames or [])
+	if not header:
+		raise ValueError(f"No header row in {path}.")
+	names = header if columns is None else list(columns)
+	missing = [name for name in names if name not in header]
+	if missing:
+		raise ValueError(f"{path}: missing columns {missing} (header: {header}).")
+	return {name: numpy.array([float(row[name]) for row in rows], dtype=numpy.float64) for name in names}

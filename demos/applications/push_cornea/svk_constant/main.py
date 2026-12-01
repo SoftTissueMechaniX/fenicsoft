@@ -84,3 +84,4 @@ if __name__ == "__main__":
 			# experimental_data_path=Path("../resources/apex_pressure_JMA.csv"),
 		)
 	)
+	fenicsoft.io.exit_now(0)

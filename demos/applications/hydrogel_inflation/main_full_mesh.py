@@ -779,3 +779,4 @@ if __name__ == "__main__":
 
 	# FE Solving & Post-Proc
 	sim_success = main()
+	io.exit_now(0 if sim_success else 1)

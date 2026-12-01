@@ -897,3 +897,4 @@ if __name__ == "__main__":
 	io.configure_logging(rank)
 	user_inputs = UserInputs()
 	sim_success = main(user_inputs)
+	io.exit_now(0 if sim_success else 1)

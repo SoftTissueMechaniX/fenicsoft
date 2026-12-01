@@ -12,9 +12,11 @@ hours. The script runs unchanged (``runpy``); only :class:`dolfin_mech.core.Time
 * every ``integrate`` that returns False marks the run failed, even if the demo ignores it (exit code 1);
 * ``--max-integrations N`` stops the script after its N-th time integration (:class:`SmokeDone`, exit code 0), for
   demos that integrate in a loop (parameter identification);
-* the process ends right after the script (:func:`exit_now`): no interpreter teardown, whose collective PETSc/dolfin
-  destructors can deadlock under MPI once the demo is over; an exception aborts every rank (exit code 1) instead of
-  leaving the other ranks waiting.
+* the demo's own :func:`fenicsoft.io.exit_now` is intercepted (:class:`ScriptExit`): its exit code is kept (non-zero:
+  failed run) and the smoke run reports its counters before ending;
+* the process ends right after the script (:func:`fenicsoft.io.exit_now`): no interpreter teardown,
+  whose collective PETSc/dolfin destructors can deadlock under MPI once the demo is over; an exception aborts every
+  rank (exit code 1) instead of leaving the other ranks waiting.
 
 Usage::
 
@@ -25,7 +27,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import os
 import runpy
 import sys
 import traceback
@@ -35,12 +36,45 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import dolfin_mech
 from mpi4py import MPI
 
+import fenicsoft.io
+import fenicsoft.io.process
+from fenicsoft.io import exit_now
+
 
 class SmokeDone(BaseException):
 	"""Raised after ``--max-integrations`` time integrations: the smoke run is complete (not an error).
 
 	A ``BaseException``, so that the ``except Exception`` blocks of a demo do not catch it.
 	"""
+
+
+class ScriptExit(BaseException):
+	"""Raised instead of ending the process when the demo calls :func:`fenicsoft.io.exit_now`.
+
+	Attributes:
+	    code: Exit code asked by the demo.
+	"""
+
+	def __init__(self, code: int) -> None:
+		"""Store the exit code.
+
+		Args:
+		    code: Exit code asked by the demo.
+		"""
+		super().__init__(code)
+		self.code = code
+
+
+def raise_script_exit(code: int) -> None:
+	"""Stand-in for :func:`fenicsoft.io.exit_now` during the demo: hand the exit code back to :func:`main`.
+
+	Args:
+	    code: Exit code asked by the demo.
+
+	Raises:
+	    ScriptExit: Always.
+	"""
+	raise ScriptExit(code)
 
 
 def patch_time_integrator(max_integrations: Optional[int] = None) -> Dict[str, int]:
@@ -91,9 +125,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 	    argv: ``[--max-integrations N] script [script arguments]``; default ``sys.argv[1:]``.
 
 	Returns:
-	    0 if every time integration succeeded, 1 otherwise.
+	    0 if every time integration succeeded and the demo exited with 0, 1 otherwise.
 	"""
-	parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+	parser = argparse.ArgumentParser(description=(__doc__ or "Smoke run of a demo script.").splitlines()[0])
 	parser.add_argument("--max-integrations", type=int, default=None, help="Stop after N time integrations.")
 	parser.add_argument("script", type=Path, help="Demo script, run as __main__.")
 	parser.add_argument("script_args", nargs=argparse.REMAINDER, help="Arguments of the script.")
@@ -105,36 +139,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 		print(f"[smoke] {script} {args.script_args}: MPI size {MPI.COMM_WORLD.size}", flush=True)
 	sys.argv = [str(script), *args.script_args]
 	sys.path[0] = str(script.parent)  # as `python3 script.py`
+	fenicsoft.io.exit_now = raise_script_exit  # the demo's `io.exit_now(...)` / `from fenicsoft.io import exit_now`
+	fenicsoft.io.process.exit_now = raise_script_exit
+	script_code = 0
 	try:
 		runpy.run_path(str(script), run_name="__main__")
 	except SmokeDone:
 		pass
+	except ScriptExit as script_exit:
+		script_code = script_exit.code
 	except Exception:  # one failing rank would leave the others waiting: abort them all
 		traceback.print_exc()
 		sys.stdout.flush()
 		sys.stderr.flush()
 		MPI.COMM_WORLD.Abort(1)
 
-	messages: List[str] = [f"{key}={value}" for key, value in counters.items()]
+	messages: List[str] = [f"{key}={value}" for key, value in counters.items()] + [f"exit_code={script_code}"]
 	if MPI.COMM_WORLD.rank == 0:
 		print(f"[smoke] {script.name}: " + ", ".join(messages), flush=True)
-	return 1 if counters["failed"] else 0
-
-
-def exit_now(code: int) -> None:
-	"""End the process with ``code`` once every rank is here, without the interpreter teardown.
-
-	Barrier, ``MPI_Finalize``, then ``os._exit``: the remaining dolfin/PETSc objects are not destroyed one by one
-	(their collective destructors, called in a rank-dependent order, can hang after the demo has finished).
-
-	Args:
-	    code: Exit code.
-	"""
-	sys.stdout.flush()
-	sys.stderr.flush()
-	MPI.COMM_WORLD.Barrier()
-	MPI.Finalize()
-	os._exit(code)
+	return 1 if counters["failed"] or script_code else 0
 
 
 if __name__ == "__main__":
