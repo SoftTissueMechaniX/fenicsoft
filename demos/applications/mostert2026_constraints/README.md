@@ -26,7 +26,7 @@ post-processing needs only a plain Python 3 (see [Run](#run)). The simulations r
 | Layer | Source |
 | --- | --- |
 | FEniCS 2019.2 (legacy) + Gmsh | base image `ghcr.io/scientificcomputing/fenics-gmsh:2024-05-30` ([scientificcomputing/packages](https://github.com/scientificcomputing/packages), [FEniCS project](https://fenicsproject.org/)) |
-| `dolfin_mech` (restructured) | `master` of [dolfin_mech_devel_lavigne](https://github.com/th0maslavigne/dolfin_mech_devel_lavigne) ([docs](https://th0maslavigne.github.io/dolfin_mech_devel_lavigne)), built on [dolfin_mech](https://github.com/mgenet/dolfin_mech) |
+| `dolfin_mech` (restructured) | release [`v2026.12.1`](https://github.com/SoftTissueMechaniX/dolfin_mech/releases/tag/v2026.12.1) of [SoftTissueMechaniX/dolfin_mech](https://github.com/SoftTissueMechaniX/dolfin_mech) ([docs](https://softtissuemechanix.github.io/dolfin_mech)) |
 | `fenicsoft` | installed from the source tree of the clone the image is built from (`src/`, with its `[dev,docs]` extras) |
 | Python packages | `numpy<1.23` (FEniCS 2019), `pyvista`, `meshio`, `h5py`, `pandas`, … (see the Dockerfile) |
 

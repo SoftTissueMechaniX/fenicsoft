@@ -13,6 +13,11 @@ DOCTREE_CACHE = /tmp/sphinx_cache
 SLOW_TESTS = --ignore=tests/integration/analytical_consolidation_1D \
 	--ignore=tests/integration/optimisation/test_demo_identifications.py
 
+# dolfin_mech (restructured): release of https://github.com/SoftTissueMechaniX/dolfin_mech installed by make install
+# and by make ci-image (same default as ARG DOLFIN_MECH_REF of the Dockerfiles)
+DOLFIN_MECH_REF ?= v2026.12.1
+DOLFIN_MECH_URL = git+https://github.com/SoftTissueMechaniX/dolfin_mech.git@$(DOLFIN_MECH_REF)
+
 # make demos-asimov: smoke run of every demo in the fenicsoft image (override on the command line)
 DEMOS_IMAGE ?= fenicsoft:latest
 DEMOS_NP ?= 16
@@ -31,7 +36,7 @@ help:
 	@echo "Usage: make [target]"
 	@echo ""
 	@echo "Targets:"
-	@echo "  install   Install dependencies and configure the environment"
+	@echo "  install   Install dolfin_mech $(DOLFIN_MECH_REF), the package [dev,docs] and the pre-commit hooks"
 	@echo "  linter     Execute ruff check"
 	@echo "  format     Execute ruff format"
 	@echo "  test      Run tests using pytest"
@@ -45,11 +50,11 @@ help:
 	@echo "  ci-image  Build the CI image and upload its file system to Artifactory (ARTIFACTORY_TOKEN=<token>)"
 	@echo "  clean     Remove temporary files and build artifacts and all outputs."
 install:
+	# dolfin_mech first: its release is not on PyPI, pip would not find the version required by pyproject.toml
+	pip install "$(DOLFIN_MECH_URL)"
 	pip install -e '.[dev,docs]'
 	pre-commit install
 	git config core.editor "nano"
-	# reinstall dolfin_mech since not on pypi (dependency)
-	pip install "git+https://github.com/th0maslavigne/dolfin_mech_devel_lavigne.git@master"
 
 linter:
 	ruff check
@@ -98,7 +103,8 @@ demos-asimov:
 CI_IMAGE_UPLOAD ?= 1
 ci-image:
 	@[ "$(CI_IMAGE_UPLOAD)" = 0 ] || [ -n "$$ARTIFACTORY_TOKEN" ] || { echo "Set ARTIFACTORY_TOKEN=<token>."; exit 1; }
-	docker build --target env -t fenicsoft-ci:$(CI_IMAGE_TAG) -f docker/fenicsoft/Dockerfile .
+	docker build --target env --build-arg DOLFIN_MECH_REF=$(DOLFIN_MECH_REF) -t fenicsoft-ci:$(CI_IMAGE_TAG) \
+		-f docker/fenicsoft/Dockerfile .
 	docker rm -f fenicsoft-ci-export > /dev/null 2>&1 || true
 	docker create --name fenicsoft-ci-export fenicsoft-ci:$(CI_IMAGE_TAG)
 	mkdir -p build
