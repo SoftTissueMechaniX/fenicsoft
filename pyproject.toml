@@ -88,6 +88,9 @@ where = ["src"]
 minversion = "6.0"
 addopts = "-ra"
 testpaths = ["tests"]
+markers = [
+    "mpi: launches mpirun on several ranks (auto for the run_mpi fixture); deselected by make cov-ci",
+]
 filterwarnings = [
     "ignore::DeprecationWarning:ufl_legacy.*",
     "ignore::DeprecationWarning:pkg_resources.*",

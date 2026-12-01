@@ -76,7 +76,9 @@ def runners() -> List[Any]:
 	two = pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
 	return [
 		pytest.param(lambda worker: SerialRunner(worker), id="serial"),
-		pytest.param(lambda worker: MpiRunner(worker, n_ranks=2, timeout=120.0), id="mpi2", marks=two),
+		pytest.param(
+			lambda worker: MpiRunner(worker, n_ranks=2, timeout=120.0), id="mpi2", marks=[two, pytest.mark.mpi]
+		),
 	]
 
 

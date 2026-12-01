@@ -52,6 +52,7 @@ def test_physical_displacement_sign(simulation_results: Dict[str, Any]) -> None:
 	assert df["u_inlet"].iloc[-1] > 0
 
 
+@pytest.mark.mpi
 def test_mpi_vs_serial_consistency(tmp_path: Path) -> None:
 	r"""Under ``mpirun -n 2`` the QOI ``.dat`` matches the serial one (atol = rtol = :math:`10^{-8}`)."""
 	# Path to main.py relative to this test

@@ -16,6 +16,18 @@ import pytest
 
 from fenicsoft.optimisation.runner import clean_mpi_environment, mpirun_flags
 
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+	"""Mark ``mpi`` every test using the ``run_mpi`` fixture (deselected by ``-m "not mpi"``).
+
+	Args:
+	    items: Collected tests.
+	"""
+	for item in items:
+		if "run_mpi" in getattr(item, "fixturenames", ()):
+			item.add_marker(pytest.mark.mpi)
+
+
 K_E, K_P, F_MAX, PHI_C = 200e3, 5e3, 20e3, 0.05  # nominal Hill chain of make_setup: k_e, k_p, f_max (Pa), Phi_c
 
 

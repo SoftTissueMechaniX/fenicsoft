@@ -69,6 +69,7 @@ def reference_at(worker: Worker, target: Dict[str, float], run_dir: Path) -> Out
 	return result.outputs
 
 
+@pytest.mark.mpi
 @pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
 def test_terzaghi_identification_recovers_the_target(tmp_path: Path) -> None:
 	r""":math:`(E, k)` from :math:`(1.4 E^\star, k^\star/2)`: target recovered on 2 MPI ranks."""

@@ -1,6 +1,8 @@
-# Tests with coverage (`make cov-fast`) and smoke run of the demos (`make demos`), in the CI image: the "env" stage of
+# Tests with coverage (`make cov-ci`) and smoke run of the demos (`make demos`), in the CI image: the "env" stage of
 # docker/fenicsoft/Dockerfile (FEniCS 2019 + dolfin_mech), into which each job installs the checkout.
-# `make cov-fast` does NOT run the slow integration tests (tests/integration/analytical_consolidation_1D, the Terzaghi
+# `make cov-ci` = `make cov-fast` without the tests launching mpirun on several ranks (pytest marker `mpi`, which
+# could hang the runner); the parallel paths are still exercised by `make demos` (DEMOS_ARGS="--np 2").
+# Like `make cov-fast`, it does NOT run the slow integration tests (tests/integration/analytical_consolidation_1D, the Terzaghi
 # consolidation solves, and tests/integration/optimisation/test_demo_identifications.py, SLOW_TESTS in the Makefile)
 # and has no coverage threshold; the other integration tests (materials, meshing, polynomial identification) run.
 # Run `make cov` (all tests, fails under 90 %) by hand before a release.
@@ -34,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false  # coverage and demos report independently
       matrix:
-        target: [cov-fast, demos]  # cov-fast: without the slow integration tests (see the header)
+        target: [cov-ci, demos]  # cov-ci: without the slow and the mpirun tests (see the header)
     steps:
       - name: Free disk space  # the image is about 7 GB: remove toolchains the job does not use
         run: |

@@ -10,6 +10,7 @@ PYTEST_CACHE = /tmp/pytest_$(USER)
 DOCTREE_CACHE = /tmp/sphinx_cache
 
 # Fast runs (test-fast / cov-fast): skip the slow Terzaghi consolidation and demo identification integration tests
+# CI runs (cov-ci): also skip the tests launching mpirun on several ranks (marker mpi, see tests/conftest.py)
 SLOW_TESTS = --ignore=tests/integration/analytical_consolidation_1D \
 	--ignore=tests/integration/optimisation/test_demo_identifications.py
 
@@ -30,7 +31,7 @@ ARTIFACTORY_USER ?= fenicsoft-4568
 CI_IMAGE_URL ?= https://bin.koda.cnrs.fr/artifactory/$(ARTIFACTORY_USER)-local-generic/fenicsoft-ci
 CI_IMAGE_TAG ?= latest
 
-.PHONY: install test test-fast cov cov-fast clean docs help linter format demos demos-all demos-asimov ci-image
+.PHONY: install test test-fast cov cov-fast cov-ci clean docs help linter format demos demos-all demos-asimov ci-image
 
 help:
 	@echo "Usage: make [target]"
@@ -43,6 +44,7 @@ help:
 	@echo "  test-fast Run tests without the slow ones (analytical_consolidation_1D, demo identifications)"
 	@echo "  cov       Run tests and generate coverage reports (terminal + HTML)"
 	@echo "  cov-fast  Same as cov without the slow tests (no coverage threshold)"
+	@echo "  cov-ci    Same as cov-fast without the mpirun tests (marker mpi): GitHub Actions"
 	@echo "  docs      Build documentation using Sphinx"
 	@echo "  demos     Smoke run of the demos, one increment per step (DEMOS_ARGS=\"--only REGEX --np N\")"
 	@echo "  demos-all Same, heavy applications included"
@@ -73,6 +75,9 @@ cov:
 
 cov-fast:
 	pytest -v $(SLOW_TESTS) --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch -o "cache_dir=$(PYTEST_CACHE)"
+
+cov-ci:
+	pytest -v $(SLOW_TESTS) -m "not mpi" --cov=$(SRC_DIR) --cov-report=term-missing --cov-report=html --cov-branch -o "cache_dir=$(PYTEST_CACHE)"
 
 docs:
 	@mkdir -p $(DOC_OUT)

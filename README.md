@@ -236,7 +236,7 @@ The `Makefile` gathers the common tasks (`make help`):
 | `make install` | `dolfin_mech` release `DOLFIN_MECH_REF` (default `v2026.12.1`), editable install with `[dev,docs]`, `pre-commit install` |
 | `make linter` / `make format` | `ruff check` / `ruff format` |
 | `make test` / `make test-fast` | Full test suite (`pytest`) / without the slow Terzaghi and demo-identification tests |
-| `make cov` / `make cov-fast` | Tests with coverage report (fails under 90 %) / without the slow tests (no threshold) |
+| `make cov` / `make cov-fast` / `make cov-ci` | Tests with coverage report (fails under 90 %) / without the slow tests (no threshold) / also without the `mpirun` tests (marker `mpi`) |
 | `make docs` | Sphinx HTML documentation (warnings are errors), in `~/docs_output` |
 | `make demos` / `make demos-all` / `make demos-asimov` | Smoke run of every demo: one converged increment per time step, progress and summary; `demos-all` adds the heavy applications, `demos-asimov` runs them in the Docker image with more ranks and memory |
 | `make ci-image` | Build the CI image (`env` stage of `docker/fenicsoft/Dockerfile`) and upload its file system to Artifactory for GitLab CI (`ARTIFACTORY_TOKEN=<token>`, `CI_IMAGE_TAG=<tag>`) |
@@ -254,7 +254,7 @@ The same sources are checked by GitLab CI on the Koda runners (`.gitlab-ci.yml`,
 | Workflow | When | What |
 | --- | --- | --- |
 | `docs.yml` | each push on `main` (mirror); manual | `make docs` (warnings are errors), deployed to GitHub Pages by GitHub Actions (no `gh-pages` branch) |
-| `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov-fast` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache. `cov-fast` does **not** run the slow integration tests (Terzaghi consolidation solves, demo identifications) and has no coverage threshold: run `make cov` before a release |
+| `tests.yml` | each push on `main` (mirror); every Monday; manual, any branch | `make cov-ci` and `make demos DEMOS_ARGS="--np 2"` (two parallel jobs) in the `env` stage of `docker/fenicsoft/Dockerfile`; the Monday run rebuilds the image without cache. `cov-ci` does **not** run the slow integration tests (Terzaghi consolidation solves, demo identifications) nor the `mpirun` tests (marker `mpi`) and has no coverage threshold: run `make cov` before a release |
 
 Each push checks the change; the weekly run checks that the image still builds with the current upstream packages
 (unpinned in the Dockerfile). The coverage HTML report and the demo logs are attached to each run (artifacts).

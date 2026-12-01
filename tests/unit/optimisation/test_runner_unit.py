@@ -114,6 +114,7 @@ def test_mpi_timeout_kills_the_run(tmp_path: Path) -> None:
 	assert "time-out" in result.message
 
 
+@pytest.mark.mpi
 @pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
 @pytest.mark.parametrize("mode", ["ok", "raise"])
 def test_mpi_two_ranks(tmp_path: Path, mode: str) -> None:
