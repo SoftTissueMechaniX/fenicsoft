@@ -52,7 +52,7 @@ def main() -> None:
 
 	fig, axes = plt.subplots(1, 2, figsize=(6.6, 2.4), gridspec_kw={"wspace": 0.35})
 	ax = axes[0]
-	ax.plot(lam, ce / 1e3, color="#1f4e9c", label=r"CE: $f_{\max} f_{FL}(\lambda_a)$")
+	ax.plot(lam, ce / 1e3, color="#1f4e9c", label=r"CE: $T_{\max} f_{FL}(\lambda_a)$")
 	ax.plot(lam, pee / 1e3, color="#7a3f98", label=r"PEE: $T_p$ (tension only)")
 	ax.plot(lam, (ce + pee) / 1e3, color=c.INK, lw=1.6, label="CE + PEE")
 	ax.plot(lam, ref / 1e3, color="#d9622b", ls=(0, (4, 2)), label="Mostert et al. (shape)")
@@ -62,7 +62,7 @@ def main() -> None:
 	ax.set_xlabel(r"stretch of the contractile element $\lambda_a$")
 	ax.set_ylabel("tension (kPa)")
 	ax.set_title(
-		rf"$f_{{\max}}={fmax / 1e3:.0f}$ kPa, $\lambda_{{opt}}={lopt:g}$, $w={w:g}$, $k_p={kp / 1e6:g}$ MPa",
+		rf"$T_{{\max}}={fmax / 1e3:.0f}$ kPa, $\lambda_{{opt}}={lopt:g}$, $w={w:g}$, $k_p={kp / 1e6:g}$ MPa",
 		fontsize=6.5,
 	)
 	ax.legend(loc="upper left")

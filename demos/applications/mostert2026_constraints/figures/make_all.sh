@@ -11,7 +11,9 @@ cd "$(dirname "$0")"
 FLAG=""; [ "${REFRESH:-0}" = "1" ] && FLAG="--refresh"
 for script in fig_cell_law.py fig_fmax_sweep.py fig_three_cases.py fig_orientation_sphere.py fig_fibre_maps.py \
 	fig_pillar_fields.py fig_ai_mostert.py fig_pressure_profiles.py fig_free_equilibrium.py fig_appendix_fields.py \
-	table_mesh.py fig_anisotropy_sweep.py fig_disc_profiles.py; do
+	table_mesh.py fig_anisotropy_sweep.py fig_disc_profiles.py \
+	fig_hill_laws.py fig_fmax_sweep_v2.py fig_three_cases_split.py fig_orientation_sphere_roi.py fig_fibre_maps_v2.py \
+	fig_free_plateau_width.py fig_section_profiles.py; do
 	echo "== ${script}"
 	if { [ "${script}" = fig_appendix_fields.py ] || [ "${script}" = fig_fibre_maps.py ]; } \
 		&& [ -z "${DISPLAY:-}" ] && command -v xvfb-run >/dev/null; then

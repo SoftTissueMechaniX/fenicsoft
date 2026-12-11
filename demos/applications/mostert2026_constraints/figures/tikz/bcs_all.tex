@@ -72,8 +72,8 @@
 \end{scope}
 
 % ===================== (b) held disc =====================
-\begin{scope}[xshift=\colB]
-\node[title,anchor=west] at (-3.3,3.75) {(b) disc in a rigid well};
+\begin{scope}[xshift=\colC]
+\node[title,anchor=west] at (-3.3,3.75) {(c) disc in a rigid well};
 \begin{scope}[top]
 	\fill[red!8] (0,0) circle (\R+0.45); \fill[clamp] (0,0) circle (\R+0.45);
 	\fill[gel] (0,0) circle (\R); \draw[edge] (0,0) circle (\R+0.45); \draw[wall] (0,0) circle (\R);
@@ -93,8 +93,8 @@
 \end{scope}
 
 % ===================== (c) microtissue =====================
-\begin{scope}[xshift=\colC]
-\node[title,anchor=west] at (-3.3,3.75) {(c) microtissue on pillars};
+\begin{scope}[xshift=\colB]
+\node[title,anchor=west] at (-3.3,3.75) {(b) microtissue on pillars};
 \begin{scope}[top]
 	\def\p{3.275}\def\q{1.0917}\def\c{1.875}% pillar axes (110 um from the edges, 218 um apart); cut faces
 	\fill[gel] (-\a,-\a) rectangle (\a,\a); \fill[core] (-\c,-\a) rectangle (\c,\a);
@@ -126,7 +126,7 @@
 	\draw[cut] (-\c,0) -- (-\c,0.5) (\c,0) -- (\c,0.5);
 	\node[sub,font=\scriptsize\bfseries] at (-\p,-0.08) {C}; \node[sub,font=\scriptsize\bfseries] at (\p,-0.08) {C};
 	\node[sub,font=\scriptsize\bfseries] at (-\q,-0.08) {E}; \node[sub,font=\scriptsize\bfseries] at (\q,-0.08) {E};
-	\draw[dim] (\a+1.0,0) -- node[right] {$T$} (\a+1.0,0.5);
+	\draw[dim] (\a+1.0,0) -- node[right] {$H$} (\a+1.0,0.5);
 \end{scope}
 \end{scope}
 

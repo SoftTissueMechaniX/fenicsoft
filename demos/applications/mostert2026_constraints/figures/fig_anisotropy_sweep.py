@@ -94,7 +94,7 @@ def main() -> None:
 	cc.axhline(0, color=c.GRID, lw=0.6, zorder=0)
 	cc.set_xticks(c.FMAX_KPA[::2])
 	cc.set_ylim(-0.55, 0.85)
-	cc.set_xlabel(r"$f_{\max}$ (kPa)")
+	cc.set_xlabel(r"$T_{\max}$ (kPa)")
 	cc.set_ylabel("value at 96 h")
 	cc.legend(loc="center right", fontsize=5.5, bbox_to_anchor=(1.02, 0.62))
 	c.panel_label(cc, "c")

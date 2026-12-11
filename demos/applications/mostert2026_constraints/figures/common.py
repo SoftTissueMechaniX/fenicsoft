@@ -138,7 +138,7 @@ def fmax_colors() -> Dict[int, Tuple[float, float, float, float]]:
 	return dict(zip(FMAX_KPA, blue_red(len(FMAX_KPA))))
 
 
-def fmax_colorbar(fig: Figure, ax: Axes, label: str = r"$f_{\max}$ (kPa)", **kwargs: Any) -> Colorbar:
+def fmax_colorbar(fig: Figure, ax: Axes, label: str = r"$T_{\max}$ (kPa)", **kwargs: Any) -> Colorbar:
 	"""Discrete colour bar of the f_max levels."""
 	import matplotlib.pyplot as plt
 	from matplotlib.colors import BoundaryNorm, ListedColormap

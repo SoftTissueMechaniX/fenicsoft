@@ -91,7 +91,7 @@ def main(fmax: int) -> None:
 	a.set_xlabel("time (h)")
 	a.set_ylabel("anisotropy index AI")
 	a.set_title("(a) in-plane AI of the cell directions, central ROI", loc="left")
-	a.legend(title=r"$f_{\max}$", loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=6.5, title_fontsize=7)
+	a.legend(title=r"$T_{\max}$", loc="center left", bbox_to_anchor=(1.0, 0.5), fontsize=6.5, title_fontsize=7)
 
 	d = c.cached(f"ai_hist_{fmax:03d}", lambda: build(fmax))
 	exp_cells, exp_coll = c.mostert_histograms("Fig2_panelC"), c.mostert_histograms("Fig2_panelF")
@@ -148,7 +148,7 @@ def main(fmax: int) -> None:
 	fig.text(
 		0.98,
 		0.0,
-		rf"model: $f_{{\max}}$ = {fmax} kPa; exp.: Mostert et al. 2026, Fig. 2C, F; dotted: isotropic",
+		rf"model: $T_{{\max}}$ = {fmax} kPa; exp.: Mostert et al. 2026, Fig. 2C, F; dotted: isotropic",
 		ha="right",
 		fontsize=6.5,
 		color=c.MUTED,
