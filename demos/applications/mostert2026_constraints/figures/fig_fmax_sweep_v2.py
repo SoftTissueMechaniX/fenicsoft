@@ -5,12 +5,12 @@ Same data as ``fig_fmax_sweep.py`` (``.dat`` QOI files only), reorganised after 
 ratio is shown against time for the three configurations, always in the order free disc - pillars - held disc,
 together with the pillar deflections and the wall traction of the held disc.
 
-(a) Deflection of the pillar lids vs time (corner/edge in stage A, core after the release) with the measurements of
-    Mostert et al. 2026 (Fig. S5A, mean +- SD).
-(b) Deflection at the measurement times vs T_max; bands: experimental SD; dotted vertical: reference level.
-(c) Held disc: mean radial traction on the well wall vs time.
-(d) V/V0 at 96 h vs T_max, free disc - pillars (core patch) - held disc.
-(e,f,g) V/V0 vs time: free disc, pillars (whole gel in stage A, core patch in stage B), held disc.
+- (a) Deflection of the pillar lids vs time (corner/edge in stage A, core after the release) with the measurements of
+  Mostert et al. 2026 (Fig. S5A, mean +- SD).
+- (b) Deflection at the measurement times vs T_max; bands: experimental SD; dotted vertical: reference level.
+- (c) Held disc: mean radial traction on the well wall vs time.
+- (d) V/V0 at 96 h vs T_max, free disc - pillars (core patch) - held disc.
+- (e,f,g) V/V0 vs time: free disc, pillars (whole gel in stage A, core patch in stage B), held disc.
 
 Usage: ``python3 fig_fmax_sweep_v2.py`` -> ``out/fig_fmax_sweep_v2.pdf|png``.
 """
