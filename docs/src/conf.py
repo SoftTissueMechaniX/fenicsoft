@@ -215,12 +215,12 @@ def generate_simple_toc(app):
 				readme_file = actual_source_dir / "README.md"
 				
 				if readme_file.exists():
-					depth = len(current_rel_path.split('/')) + 3
-					ups = "../" * depth
+					# README path relative to the generated index.rst (folder_path), whatever the depth
+					readme_rel = Path(os.path.relpath(readme_file, folder_path)).as_posix()
 
 					f.write(".. raw:: html\n\n   <hr>\n\n")
 					# Include the README using the calculated relative path
-					f.write(f".. include:: {ups}{current_rel_path}/README.md\n")
+					f.write(f".. include:: {readme_rel}\n")
 					f.write("   :parser: myst_parser.sphinx_\n\n")
 					f.write(".. raw:: html\n\n   <hr>\n\n")
 				
